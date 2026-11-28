@@ -19,6 +19,7 @@
  */
 
 import * as fs from "node:fs";
+import { namingRule } from "./evidence-tags.js";
 import * as path from "node:path";
 import { type Departure, type Finding, type Judgments, openItems } from "@nexus/pr-acceptance/judgments-block";
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
@@ -282,7 +283,7 @@ export function implementationPrompt(epic: number, turns: number, testCommand: s
         "brief's 'Before implementation' items before the first story; if one cannot be " +
         "done from this checkout, end with outcome (b). Leave 'Delivered by another " +
         "epic' and 'Committed follow-up' items and Concept-store changes alone — other " +
-        "issues and /nxs.distill deliver them. ") +
+        "issues and /nxs.distill deliver them. " + namingRule(epic) + " ") +
         "Before starting each story, re-read its epic.md section and the decisions it " +
         `delivers. ${TEST_FIRST_RULE} ${scope}Stay on the current branch. The calling command publishes each commit as soon as you make it, so never amend, rebase or reset a commit, and never use a force operation. Do not push and do not open a PR — the calling command does both. ` +
         `${suite} Stop after ${turns} turns.` +

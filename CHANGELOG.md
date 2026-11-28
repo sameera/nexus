@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.24.0
+
+- **`implement` names a test after every guarantee.** The build stage gives each guarantee of an
+  approved decision record at least one test whose name carries the epic-qualified tag, such as
+  `1087:G3`. A bare ID such as `(G3)` never counts. A pure-logic guarantee gets a property test
+  written with the tools the repository already has. A retroactive run is exempt.
+
 ## 1.23.0
 
 - **`fix` reads why the change mattered from the pull request before it asks.** When the pull
