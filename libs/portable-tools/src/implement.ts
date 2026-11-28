@@ -18,8 +18,10 @@
  * stage stops the run.
  */
 
-import * as fs from "node:fs";
 import { namingRule } from "./evidence-tags.js";
+import { releaseVersion } from "@nexus/release-identity/release";
+import { TEST_RUN_MARKER, prResultComments, runTestRun, testRunDeps } from "./test-run.js";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { type Departure, type Finding, type Judgments, openItems } from "@nexus/pr-acceptance/judgments-block";
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
@@ -176,6 +178,10 @@ export interface ImplementDeps {
     writeFile(cwd: string, file: string, text: string): Outcome<null>;
     /** A file's content at a commit, or null when it is absent there. */
     fileAt(cwd: string, sha: string, file: string): string | null;
+    /** Run the test-run command at the head of `pr` with `command`; whether it passed, and the head it ran at (D3, D10). */
+    runTests(cwd: string, pr: number, command: string): Outcome<{ passed: boolean; head: string }>;
+    /** How many test-run results are on the pull request, whoever posted them (G13). */
+    testResultCount(cwd: string, pr: number, repo: string): Outcome<number>;
     autoModeAvailable(): boolean;
     /** The planning and implementing models `harness` resolves to at `root`, through the one catalogue (D10). */
     modelSettings(root: string, harness: Harness): HarnessModels;
@@ -819,6 +825,9 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const declared = deps.testCommandSetting(facts.root).trim();
             testCommand = declared === "" ? null : declared;
         }
+        // D4, G8: the agent never picks the suite; with none named or declared, no agent runs.
+        if (testCommand === null) fail("preflight", "no test command is named with --test-command or declared as github.test-command in the settings. Declare one, then re-run nexus implement.");
+        const suiteCommand: string = testCommand ?? "";
         if (!deps.clean(cwd)) fail("preflight", "the working tree has uncommitted changes. Commit or stash them first.");
         // The copy is gitignored, so writing it before the branch exists leaves the checkout clean and a failed write refuses nothing on re-run (G13).
         if (page !== null) {
@@ -1030,7 +1039,6 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const blocked = prefixedLine(impl.finalMessage, BLOCKED_PREFIX);
             if (blocked !== null) fail("implementation", `the stage ended blocked: ${blocked}`);
             if (impl.exitCode !== 0 || impl.error !== null) fail("implementation", `the stage failed: ${impl.error ?? `exit ${impl.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}`);
-            if (testCommand === null) testCommand = prefixedLine(impl.finalMessage, TEST_COMMAND_PREFIX);
             onBranch("implementation");
         }
         // D5: every commit on the branch when the run started is still there, unchanged.
@@ -1049,10 +1057,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         const repo = deps.prRepo(cwd);
         if (repo === null) return fail("pull-request", "the pull request's repository could not be read.");
         prRepo = repo;
-        // D10: a run that built nothing ran no suite, and says so.
-        const testNote =
-            (testCommand === null ? "no test command was declared or named" : `test command \`${testCommand}\``) +
-            (built ? "" : "; every story was already committed, so this run did not run the test suite — the lead or CI confirms it before merge");
+        // D3: Nexus runs the suite itself before every analyze round, even in a run that built nothing.
+        const testNote = `test command \`${suiteCommand}\`, run by Nexus at the head before every analyze round` + (built ? "" : "; every story was already committed, so no agent built in this run");
         const body = prBody(epic, facts.stories, facts.issuesRepo, prRepo, `implemented; analyze runs next (${testNote}).`, extra);
         const existing = deps.openPr(cwd, branch);
         if (!existing.ok) fail("pull-request", existing.message);
@@ -1073,10 +1079,18 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             return answerRows(r.value);
         };
         // An answer line that appears or changes during an agent stage stops the run (G14).
+        const resultCount = (stage: string): number => {
+            const r = deps.testResultCount(cwd, prNum, prRepo);
+            if (!r.ok) return fail(stage, `the test-run results on PR #${prNum} could not be read: ${r.message}`);
+            return r.value;
+        };
         const guarded = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs): Promise<SessionEnd> => {
             const before = readAnswers(stage);
+            const resultsBefore = resultCount(stage);
             const end = await runStage(stage, prompt, model, args);
             const after = readAnswers(stage);
+            // G13: during an implement run only the command itself posts a test-run result.
+            if (resultCount(stage) !== resultsBefore) fail(stage, "a test-run result was posted during the stage, which only the command itself may do in this run.");
             const posted = [...after].filter((row) => !before.has(row)).map((row) => row.split("\t")[0]);
             if (posted.length > 0) fail(stage, `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(posted)].join(", ")}`);
             return end;
@@ -1090,6 +1104,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         let round = 0;
         let lastIds: string | null = null;
         let resolveNext = false;
+        let passedAt: string | null = null;
         for (;;) {
             // 3b. As-built record (epic #1041, D4–D8, D12): once, after the story commits and before the first review round.
             if (round === 0 && retroactive && !asBuiltDone) {
@@ -1129,6 +1144,16 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 say(`implement: as-built decision record #${rec.number} filed and approved by the run.`);
             }
 
+            // 3c. Test run (D3, G5, G6): Nexus runs the suite at the head before every analyze round.
+            const at = deps.headSha(cwd);
+            if (at !== passedAt) {
+                say(">>> test-run");
+                const t = deps.runTests(cwd, prNum, suiteCommand);
+                if (!t.ok) fail("test-run", `the test-run command could not run at ${at ?? "the head"}: ${t.message}`);
+                if (t.ok && !t.value.passed) fail("test-run", `the test command \`${suiteCommand}\` failed at head ${t.value.head}; the result is on PR #${prNum}, which stays a draft.`);
+                passedAt = t.ok ? t.value.head : null;
+            }
+
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
             const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}`);
@@ -1155,6 +1180,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (open.length === 0) {
                 // 9. Finish (D10): only a verdict for the current head with nothing open.
                 if (v.head !== v.prHead) fail("finish", `the newest verdict is for ${v.head}, but PR #${prNum}'s head is ${v.prHead}.`);
+                // G7: ready only with a passing test-run result for the newest verdict's head.
+                if (passedAt !== v.head) fail("finish", `no passing test-run result exists for ${v.head}, the newest verdict's head.`);
                 if (!setStatus(`finished. The newest verdict, for ${v.head}, has no open Critical, High or Medium item (${testNote}).`)) {
                     io.stderr(`implement could not update the status section of PR #${prNum}.`);
                 }
@@ -1240,6 +1267,17 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             });
         },
         testCommandSetting: (root) => resolvePublishingKey(root, TEST_COMMAND_KEY),
+        runTests: (cwd, pr, command) => {
+            const lines: string[] = [];
+            const r = runTestRun(testRunDeps(run, releaseVersion() ?? "unknown"), { cwd, pr, command }, { stdout: (l) => lines.push(l), stderr: (l) => lines.push(l) });
+            for (const l of lines) process.stdout.write(`${l}\n`);
+            if (r.result === null) return { ok: false, message: lines.join(" ") };
+            return { ok: true, value: { passed: r.code === 0, head: r.result.head } };
+        },
+        testResultCount: (cwd, pr, repo) => {
+            const c = prResultComments(run, cwd, pr, repo);
+            return c === null ? { ok: false, message: "gh could not list the comments" } : { ok: true, value: c.filter((x) => x.body.startsWith(TEST_RUN_MARKER)).length };
+        },
         defaultBranch: (cwd) => {
             const r = run("gh", ["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"], { cwd });
             const name = r.stdout.trim();

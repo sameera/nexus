@@ -140,6 +140,10 @@ interface World {
     recordAppearsEarly: boolean;
     /** How many open-pull-request lookups fail before one succeeds. */
     openPrFailures?: number;
+    /** The heads at which the test command fails (epic #1087). */
+    testFailsAt?: string[];
+    /** Test-run results that appear on the pull request during the session with this index. */
+    resultsDuring?: Record<number, number>;
     /** The uncommitted paths the working tree holds after an aborted build stage. */
     leftover?: string[];
 }
@@ -191,6 +195,7 @@ function harness(w: World) {
     let answers: PrAnswer[] = [...(w.priorAnswers ?? [])];
     let head = 0;
     let analyzeRuns = 0;
+    let results = 0;
     let lastPublished: { head: string; judgments: Judgments } | null = null;
     const asBuiltRan = (): boolean => sessions.some((s) => s.args.some((a) => a.includes("--as-built")));
     let checkout = w.checkout;
@@ -277,6 +282,13 @@ function harness(w: World) {
         },
         readVerdict: (): VerdictRead => (lastPublished === null ? { ok: true, found: false, prHead: `head${head}` } : { ok: true, found: true, head: lastPublished.head, prHead: `head${head}`, judgments: lastPublished.judgments }),
         answers: () => ({ ok: true, value: answers }),
+        runTests: (_c, _pr, command) => {
+            const at = `head${head}`;
+            log.push(`test-run ${at} ${command}`);
+            results++;
+            return { ok: true, value: { passed: !(w.testFailsAt ?? []).includes(at), head: at } };
+        },
+        testResultCount: () => ({ ok: true, value: results }),
         postComment: (_c, _pr, body) => {
             comments.push(body);
             return true;
@@ -320,6 +332,7 @@ function harness(w: World) {
             log.push(`session ${index}`);
             if (w.planningFails && index === 0 && spec.args.some((a) => a.includes(PLANNING_MARK))) return { started: false, exitCode: null, error: "model not available", finalMessage: null };
             answers = [...answers, ...(w.answersDuring[index] ?? [])];
+            results += w.resultsDuring?.[index] ?? 0;
             if (index === 0 && w.buildTips.length > 0) {
                 const end: SessionEnd = { started: true, exitCode: 0, error: null, finalMessage: w.finals[0] ?? "done" };
                 return new Promise((resolve) => {
@@ -425,9 +438,9 @@ describe("implementation stage (G4, G5, G6)", () => {
 
     it.each<[string, string | null]>([
         ["a declared test command", "npm test"],
-        ["no declared test command", null],
+        ["a test command from the settings", null],
     ])("tells the stage to write each story's tests before its code, with %s", async (_name, testCommand) => {
-        const prompt = (await run(world({ finals: ["done\nTest command: pnpm vitest"] }), { testCommand })).sessions[0].args[1];
+        const prompt = (await run(world({ setting: "make check", finals: ["done\nTest command: pnpm vitest"] }), { testCommand })).sessions[0].args[1];
         expect(prompt).toMatch(/test-first/i);
         expect(prompt).toMatch(/write the tests that pin (its|the story's) acceptance criteria before the code that satisfies them/i);
     });
@@ -630,10 +643,12 @@ describe("harness and configuration (G20, G21)", () => {
         expect(r.sessions[0].args[1]).toContain("`make check`");
     });
 
-    it("asks the stage to name the suite when nothing is declared, and records it", async () => {
+    it("refuses before any agent runs when no test command is named or declared (1087:G8)", async () => {
         const r = await run(world({ finals: ["done\nTest command: pnpm vitest"] }), { testCommand: null });
-        expect(r.sessions[0].args[1]).toContain("Test command:");
-        expect(r.bodies[r.bodies.length - 1]).toContain("pnpm vitest");
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight/);
+        expect(r.err).toMatch(/test command/);
+        expect(r.sessions).toHaveLength(0);
     });
 });
 
@@ -1343,20 +1358,21 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         expect(r.sessions).toHaveLength(0);
     });
 
-    it("starts no build stage when every live story is committed, and says the suite was not run", async () => {
+    it("starts no build stage when every live story is committed, and still has Nexus run the suite (1087:G5)", async () => {
         const all = [storyCommit(1), storyCommit(2), storyCommit(3)];
         const r = await run(resumed({ existing: all, commits: all }));
         expect(r.code).toBe(0);
         expect(r.sessions[0].args.join(" ")).toMatch(/nxs\.analyze --pr/);
         expect(r.log).toContain("push nxs/epic-7");
         expect(r.log).toContain("ready");
-        expect(r.bodies[0]).toMatch(/did not run the test suite/);
-        expect(r.bodies[r.bodies.length - 1]).toMatch(/did not run the test suite/);
+        expect(r.log.some((l) => l.startsWith("test-run "))).toBe(true);
+        expect(r.log.findIndex((l) => l.startsWith("test-run "))).toBeLessThan(r.log.indexOf("session 0"));
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/no agent built/);
     });
 
     it("never says the suite was skipped when the run built a story", async () => {
         const r = await run(resumed());
-        expect(r.bodies.join("\n")).not.toMatch(/did not run the test suite/);
+        expect(r.bodies.join("\n")).not.toMatch(/no agent built/);
     });
 });
 
@@ -1510,5 +1526,46 @@ describe("each story commit reaches the remote as it is made (epic #991, story #
     it("tells the build stage each commit is published as soon as it is made", async () => {
         const r = await run(world());
         expect(r.sessions[0].args[1]).toMatch(/publishes each commit as soon as you make it/);
+    });
+});
+
+describe("Nexus runs the suite itself (epic #1087, story #1089)", () => {
+    const fixing = (): Partial<World> => ({ verdicts: [judged(finding("F1", "high")), judged()] });
+
+    it("runs the test command at the head before every analyze round (1087:G5)", async () => {
+        const r = await run(world(fixing()));
+        expect(r.code).toBe(0);
+        const runs = r.log.filter((l) => l.startsWith("test-run "));
+        const analyzes = r.sessions.filter((s) => s.args.some((a) => a.includes("nxs.analyze --pr")));
+        expect(runs.length).toBe(analyzes.length);
+        expect(runs.every((l) => l.endsWith(" npm test"))).toBe(true);
+    });
+
+    it("stops on a failing suite, names the head, and leaves the pull request a draft (1087:G6)", async () => {
+        const r = await run(world({ testFailsAt: ["head0"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at test-run/);
+        expect(r.err).toMatch(/head0/);
+        expect(r.log).not.toContain("ready");
+        expect(r.sessions.some((s) => s.args.some((a) => a.includes("nxs.analyze --pr")))).toBe(false);
+    });
+
+    it("stops when a fix round leaves a failing suite, instead of another round (1087:G6, 1087:G7)", async () => {
+        const r = await run(world({ ...fixing(), testFailsAt: ["head1"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/head1/);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("keeps the command fixed at preflight whatever the settings say later (1087:G9)", async () => {
+        const r = await run(world({ ...fixing(), setting: "make check" }), { testCommand: null });
+        expect(r.log.filter((l) => l.startsWith("test-run ")).every((l) => l.endsWith(" make check"))).toBe(true);
+    });
+
+    it("stops when a test-run result appears during an agent stage (1087:G13)", async () => {
+        const r = await run(world({ resultsDuring: { 1: 1 } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/test-run result was posted during the stage/);
+        expect(r.log).not.toContain("ready");
     });
 });

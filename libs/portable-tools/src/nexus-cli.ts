@@ -123,6 +123,8 @@ import { RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/re
 import { authoredComponentRoot, checkoutComponentRoot, COMPONENT_PAYLOAD_DIRNAME, hashComponentTree } from "./vendor-components.js";
 import { runRecordAmendments } from "./record-amendments.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
+import { runTestRun, testRunDeps } from "./test-run.js";
+import { defaultRunner } from "@nexus/workspace/run";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
 import { runWorkspaceAddRepo } from "./workspace-add-repo.js";
@@ -920,6 +922,18 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      File one GitHub issue per STORY-*.md work item in the folder, resumably.",
         ].join("\n"),
         run: (argv, io) => Promise.resolve(runCreateStory(argv, io)),
+    },
+    "test-run": {
+        summary: "Run the declared test command at a pull request's head and post the result on it.",
+        usage: [
+            "  nexus test-run --pr <N> [--test-command <cmd>]",
+            "      Runs no model. Refuses unless the checkout is clean and at PR N's head. Runs the test command",
+            "      named here, else the one the base branch's settings declare, never the pull request's own. The",
+            "      command finds a fresh, empty folder in NEXUS_TEST_REPORT_DIR and should write a JUnit-style report",
+            "      there. Posts the head, command, exit status and each named test's outcome as a marked comment.",
+            "      Exits 0 only when the test command exits 0.",
+        ].join("\n"),
+        run: (argv, io) => Promise.resolve(runTestRunCli(argv, io)),
     },
     "review-post": {
         summary: "Check a ranked review from /nxs.code-review and post it as one pull request review.",
@@ -3617,3 +3631,23 @@ async function main(): Promise<void> {
 if (isDirectRun(import.meta.url, process.argv[1])) {
     main();
 }
+
+/** `nexus test-run --pr <N> [--test-command <cmd>]` (epic #1087, D10). */
+export function runTestRunCli(argv: string[], io: CliIo): number {
+    let pr: number | null = null;
+    let command: string | null = null;
+    for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === "--pr") pr = Number(argv[++i]);
+        else if (argv[i] === "--test-command") command = argv[++i] ?? null;
+        else {
+            io.stderr(`test-run: unknown argument '${argv[i]}'. Usage: nexus test-run --pr <N> [--test-command <cmd>]`);
+            return 2;
+        }
+    }
+    if (pr === null || !Number.isInteger(pr) || pr <= 0) {
+        io.stderr("test-run: --pr <N> is required. Usage: nexus test-run --pr <N> [--test-command <cmd>]");
+        return 2;
+    }
+    return runTestRun(testRunDeps(defaultRunner, releaseVersion() ?? "unknown"), { cwd: process.cwd(), pr, command }, io).code;
+}
+

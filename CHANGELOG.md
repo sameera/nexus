@@ -11,6 +11,15 @@ behaviour says so.
   approved decision record at least one test whose name carries the epic-qualified tag, such as
   `1087:G3`. A bare ID such as `(G3)` never counts. A pure-logic guarantee gets a property test
   written with the tools the repository already has. A retroactive run is exempt.
+- **Nexus runs the test suite itself; `implement` no longer trusts the agent's report.** New
+  `nexus test-run --pr <N>` runs no model: it refuses unless the checkout is clean and at the pull
+  request's head, runs the test command (from `--test-command`, else the base branch's settings),
+  and posts the head, command, exit status and each named test's outcome as a marked comment. The
+  test command finds a fresh folder in `NEXUS_TEST_REPORT_DIR` for a JUnit-style report; without one,
+  every guarantee is marked judged. `implement` runs it before every analyze round, stops on a
+  failure leaving the pull request a draft, and marks ready only with a passing result for the newest
+  verdict's head. **Breaking:** with no test command named or declared, `implement` now refuses
+  before any agent runs; declare `github.test-command` in the settings.
 
 ## 1.23.0
 
