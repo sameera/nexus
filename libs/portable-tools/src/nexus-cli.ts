@@ -27,7 +27,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as readline from "node:readline";
 import { resolveAbsDocPath } from "@nexus/abs-doc-path/resolve";
-import { defaultRunner as closeMigrationRunner, git } from "@nexus/workspace/run";
+import { defaultRunner as closeMigrationRunner, git, type Runner } from "@nexus/workspace/run";
 import { closePreflight } from "@nexus/workspace/close-role";
 import { closeCommandDeps, renderCloseOutcome, runCloseCommand, type CloseTarget } from "@nexus/epic-verdicts/close-command";
 import { canonicalIssuesRepo, fetchRecordIn, issuesRepoHost, issuesRepoPath, onIssuesHost, sameIssuesRepo } from "@nexus/epic-verdicts/verdict-repos";
@@ -123,7 +123,8 @@ import { RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/re
 import { authoredComponentRoot, checkoutComponentRoot, COMPONENT_PAYLOAD_DIRNAME, hashComponentTree } from "./vendor-components.js";
 import { runRecordAmendments } from "./record-amendments.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
-import { runTestRun, testRunDeps } from "./test-run.js";
+import { newestTrustedResult, prResultComments, runTestRun, testRunDeps } from "./test-run.js";
+import { mechanicalCheck } from "./test-check.js";
 import { defaultRunner } from "@nexus/workspace/run";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
@@ -934,6 +935,15 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      Exits 0 only when the test command exits 0.",
         ].join("\n"),
         run: (argv, io) => Promise.resolve(runTestRunCli(argv, io)),
+    },
+    "test-check": {
+        summary: "Sort an epic's named tests for analyze's test check, from the test-run result and git.",
+        usage: [
+            "  nexus test-check --epic <N> --pr <N> --guarantees <G1,G2,...> [--review <fit-review.json>]",
+            "      Reads the newest trusted test-run result for PR N's head and the base's test files. Prints the",
+            "      check as JSON. Never runs the test suite.",
+        ].join("\n"),
+        run: (argv, io) => Promise.resolve(runTestCheckCli(argv, io)),
     },
     "review-post": {
         summary: "Check a ranked review from /nxs.code-review and post it as one pull request review.",
@@ -3651,3 +3661,33 @@ export function runTestRunCli(argv: string[], io: CliIo): number {
     return runTestRun(testRunDeps(defaultRunner, releaseVersion() ?? "unknown"), { cwd: process.cwd(), pr, command }, io).code;
 }
 
+/** `nexus test-check` (epic #1087, D7): the mechanical half of analyze's test check. */
+export function runTestCheckCli(argv: string[], io: CliIo, run: Runner = defaultRunner, cwd: string = process.cwd()): number {
+    const opt = (name: string): string | null => {
+        const i = argv.indexOf(name);
+        return i === -1 ? null : (argv[i + 1] ?? null);
+    };
+    const epic = Number(opt("--epic"));
+    const pr = Number(opt("--pr"));
+    const ids = (opt("--guarantees") ?? "").split(",").map((s) => s.trim()).filter((s) => /^G\d+$/.test(s));
+    if (!Number.isInteger(epic) || epic <= 0 || !Number.isInteger(pr) || pr <= 0 || ids.length === 0) {
+        io.stderr("test-check: usage: nexus test-check --epic <N> --pr <N> --guarantees <G1,G2,...> [--review <file>]");
+        return 2;
+    }
+    const view = run("gh", ["pr", "view", String(pr), "--json", "headRefOid,baseRefOid,url", "--jq", "[.headRefOid,.baseRefOid,.url]|@tsv"], { cwd });
+    const [head, base, url] = view.status === 0 ? view.stdout.trim().split("\t") : [];
+    const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(url ?? "")?.[1];
+    if (!head || !base || !repo) {
+        io.stderr(`test-check: PR #${pr} could not be read.`);
+        return 1;
+    }
+    const comments = prResultComments(run, cwd, pr, repo);
+    if (comments === null) {
+        io.stderr(`test-check: the comments on PR #${pr} could not be read.`);
+        return 1;
+    }
+    const grepAt = (sha: string): string => git(run, cwd, "grep", "-h", `${epic}:G`, sha, "--") ?? "";
+    const check = mechanicalCheck(epic, ids, newestTrustedResult(comments, head), grepAt(base), grepAt(head), head);
+    io.stdout(JSON.stringify(check, null, 2));
+    return 0;
+}

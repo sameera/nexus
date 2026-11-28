@@ -20,6 +20,13 @@ behaviour says so.
   failure leaving the pull request a draft, and marks ready only with a passing result for the newest
   verdict's head. **Breaking:** with no test command named or declared, `implement` now refuses
   before any agent runs; declare `github.test-command` in the settings.
+- **`analyze` checks each named test before it relies on it.** A new first step, `nexus test-check`,
+  sorts out skipped, disabled, unrun and failed named tests from the test-run result and reports a
+  named test deleted against the base. A fresh-context, read-only reviewer that never sees the build
+  transcript then records, per guarantee, whether its tests assert, were not weakened, and exercise
+  the guarantee's text, and reviews every change to how the suite runs. A deleted or weakened test
+  is a low finding that never blocks. The reviewer does not run when the suite failed. Analyze never
+  runs the suite.
 
 ## 1.23.0
 

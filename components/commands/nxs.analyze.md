@@ -488,6 +488,29 @@ evidence check on its report. Severity, IDs and deferral stay yours.
 
 Save each story's results to `<run>/story-<n>.md`, then tick its line in the run checklist.
 
+## 2.0 Test check (`--pr` mode, new-format record; epic #1087)
+
+Run this first, before any conformance judgment. Analyze **never runs the test suite** itself.
+
+1. Run `nexus test-check --epic <N> --pr <ref> --guarantees G1,G2,…` with every guarantee ID the
+   record lists. It reads the newest trusted test-run result for the analyzed head (posted by
+   `nexus test-run --pr <ref>`), sorts out skipped, disabled, unrun and failed named tests, and
+   reports any named test present at the base and missing at the head. It prints JSON.
+2. When its `reviewerRuns` is `false`, skip step 3: the suite failed or no result exists, and no
+   review is spent on it.
+3. Otherwise spawn one **fresh-context, read-only test-fit reviewer** subagent, in the same
+   permission mode as this session. Give it only: each guarantee's text, its named tests at the
+   head, the base version of every changed test file, and every change in the diff to how the
+   suite runs (runner configuration, test scripts, report wiring). Never give it the build or fix
+   transcript. It edits nothing and posts nothing. For every guarantee with named tests it returns
+   `{ id, accepted: [test names], reason }`: a test is accepted only when it makes assertions, was
+   not weakened against the base, and exercises the guarantee's text. Write that list as JSON to
+   `.nexus/tmp/epic-<N>/fit-review.json`.
+4. Each named test deleted or weakened against the base, and each change that weakens how the suite
+   runs, is a **low** finding citing its guarantee and the reason. It never blocks.
+5. Record the check in the verdict for the same head: under **Evidence marks** (§2.2), the
+   per-guarantee result and the test files the reviewer read.
+
 ## 2.2 Guarantee and invariant conformance (full mode only)
 
 For a new-format record, check every guarantee returned by `nexus record-sections --body` by
