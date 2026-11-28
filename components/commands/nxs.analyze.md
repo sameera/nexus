@@ -528,6 +528,22 @@ Skip this section only in **degraded** mode, which by Phase 0.5 means the epic g
 record. The record has a durable home (the record sub-issue), so degraded mode is reached only by
 the deliberate no-record outcome.
 
+### Evidence marks (`--pr` mode, new-format record; epic #1087)
+
+After step 3 of §2.0, run `nexus test-check … --review .nexus/tmp/epic-<N>/fit-review.json` (omit
+`--review` when the reviewer did not run). It prints each guarantee's mark and a ready-made
+`### Evidence marks` section. Copy that section into the verdict **verbatim**: you never write or
+change a mark yourself. A mark is `broken` when a named test failed at the head, `tested` when a
+named test passed and the check accepted it, and `judged` otherwise; with no test-run result for
+the head every guarantee is `judged` and the section names `nexus test-run --pr <N>`. The same rule
+applies to a pull request built by hand.
+
+A `broken` mark is reported **once, as a critical departure** citing the guarantee and the failing
+test, never also as a finding. The marks do not replace the code reading above: still judge every
+guarantee from the code as held, broken or unconfirmed. A run without a pull request runs no check,
+writes nothing, and treats every guarantee as `judged`. A verdict written before this release has no
+marks section and is read exactly as before.
+
 ## 2.2b Concept invariants (full and degraded mode)
 
 The epic's reading list names concept pages whose recorded invariants the change must keep. Run the

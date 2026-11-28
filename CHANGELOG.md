@@ -27,6 +27,11 @@ behaviour says so.
   the guarantee's text, and reviews every change to how the suite runs. A deleted or weakened test
   is a low finding that never blocks. The reviewer does not run when the suite failed. Analyze never
   runs the suite.
+- **`analyze` marks each guarantee `tested`, `judged` or `broken`.** `nexus test-check --review`
+  computes the marks from the test-run result and the test check, and analyze copies them into the
+  verdict without changing them. A failing named test is one critical departure. With no test-run
+  result for the head, as on a hand-built pull request until the lead runs `nexus test-run`, every
+  guarantee is `judged`. Analyze still judges every guarantee from the code.
 
 ## 1.23.0
 

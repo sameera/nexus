@@ -125,6 +125,7 @@ import { runRecordAmendments } from "./record-amendments.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
 import { newestTrustedResult, prResultComments, runTestRun, testRunDeps } from "./test-run.js";
 import { mechanicalCheck } from "./test-check.js";
+import { evidenceMarks, renderMarks, type FitReview } from "./evidence-marks.js";
 import { defaultRunner } from "@nexus/workspace/run";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
@@ -940,6 +941,7 @@ const REGISTRY: Record<string, VerbEntry> = {
         summary: "Sort an epic's named tests for analyze's test check, from the test-run result and git.",
         usage: [
             "  nexus test-check --epic <N> --pr <N> --guarantees <G1,G2,...> [--review <fit-review.json>]",
+            "      With --review, adds each guarantee's evidence mark (tested, judged or broken) and the verdict section.",
             "      Reads the newest trusted test-run result for PR N's head and the base's test files. Prints the",
             "      check as JSON. Never runs the test suite.",
         ].join("\n"),
@@ -3688,6 +3690,20 @@ export function runTestCheckCli(argv: string[], io: CliIo, run: Runner = default
     }
     const grepAt = (sha: string): string => git(run, cwd, "grep", "-h", `${epic}:G`, sha, "--") ?? "";
     const check = mechanicalCheck(epic, ids, newestTrustedResult(comments, head), grepAt(base), grepAt(head), head);
-    io.stdout(JSON.stringify(check, null, 2));
+    const reviewFile = opt("--review");
+    if (reviewFile === null) {
+        io.stdout(JSON.stringify(check, null, 2));
+        return 0;
+    }
+    let reviews: FitReview[];
+    try {
+        reviews = check.reviewerRuns ? (JSON.parse(fs.readFileSync(path.resolve(cwd, reviewFile), "utf8")) as FitReview[]) : [];
+    } catch (e) {
+        io.stderr(`test-check: the review file ${reviewFile} could not be read: ${(e as Error).message}`);
+        return 1;
+    }
+    // D9, G27: the marks are computed here, from the recorded result and the check, never by the model.
+    const marks = evidenceMarks(check, reviews);
+    io.stdout(JSON.stringify({ ...check, marks, section: renderMarks(marks) }, null, 2));
     return 0;
 }
