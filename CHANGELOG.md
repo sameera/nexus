@@ -40,6 +40,12 @@ behaviour says so.
   builds that story again. This is the first time the command moves a local branch pointer; it
   never rewrites the remote branch. If a story session pushed the run branch itself, the run stops
   and names the commit to reset the remote branch to.
+  A re-run applies the same check to every commit the local run branch holds and the remote does
+  not, as a run stopped during a story's suite leaves one, before any agent runs: the declared test
+  command runs at each of those commits, and they are pushed, and the draft pull request opened,
+  before the first story session. A story commit that fails is set aside the same way, under its
+  story's `refs/nexus/rejected/...` reference, and the run stops; a re-run builds that story again.
+  A follow-up commit that claims no story and fails stops the run without moving the branch.
 - **New model defaults for `nexus implement` on Claude Code: story sessions run on Sonnet, fix
   rounds on Opus.** Story sessions now run on the implementing model, whose built-in is `sonnet`.
   Fix rounds move from the implementing model to the planning model (built-in `opus`), beside the

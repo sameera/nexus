@@ -126,6 +126,12 @@ interface World {
     storyWork?: Record<number, { commits?: Commit[]; leftover?: string[]; rewrite?: boolean }>;
     /** The commits at which the command's own local suite run fails. */
     localTestFails?: string[];
+    /** The commits at which the command's own local suite run does not finish. */
+    localTestHangs?: string[];
+    /** The commits the checkout cannot be detached at. */
+    detachFails?: string[];
+    /** The commits at which the command's own local suite run leaves changes in the checkout. */
+    localTestDirties?: string[];
     /** Whether moving the local branch back after a failed story check fails. */
     rejectFails?: boolean;
     /** The stories whose session pushes the run branch itself. */
@@ -233,7 +239,7 @@ function harness(w: World) {
     let checkout = w.checkout;
     // A small model of the run branch: the commits it held at the start, and those story sessions add.
     const resumedRun = w.local !== null || w.remote !== null;
-    const start: Commit[] = resumedRun ? (w.existing ?? w.commits) : [];
+    const start: Commit[] = resumedRun ? [...(w.existing ?? w.commits)] : [];
     const added: Commit[] = [];
     let created = false;
     let localRef: string | null = w.local;
@@ -241,6 +247,8 @@ function harness(w: World) {
     let remoteNow: string | null = w.remote;
     let dirty: string[] = [];
     let rewrittenAt: number | null = null;
+    // The commit the checkout is detached at, while the command checks commits it never published.
+    let detached: string | null = null;
     const all = (): Commit[] => [...start, ...added];
     const startTip = (): string | null => w.local ?? w.remote;
     const tipNow = (): string | null => (added.length > 0 ? added[added.length - 1].sha : created ? "base" : localRef);
@@ -300,6 +308,14 @@ function harness(w: World) {
         switchBranch: (_c, branch) => {
             log.push(`switch ${branch}`);
             checkout = branch;
+            detached = null;
+            return { ok: true, value: null };
+        },
+        detach: (_c, sha) => {
+            log.push(`detach ${sha}`);
+            if ((w.detachFails ?? []).includes(sha)) return { ok: false, message: "unable to unpack objects" };
+            checkout = "HEAD";
+            detached = sha;
             return { ok: true, value: null };
         },
         createBranch: (_c, branch, base) => {
@@ -317,8 +333,10 @@ function harness(w: World) {
         },
         changes: () => dirty,
         runTests: (_c, command) => {
-            const tip = tipNow() ?? "none";
+            const tip = detached ?? tipNow() ?? "none";
             log.push(`local-test ${command} ${tip}`);
+            if ((w.localTestHangs ?? []).includes(tip)) return { ok: true, value: { exitStatus: null } };
+            if ((w.localTestDirties ?? []).includes(tip)) dirty = ["coverage/index.html"];
             return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0 } };
         },
         rejectWork: (_c, branch, to, ref) => {
@@ -326,7 +344,12 @@ function harness(w: World) {
             if (w.rejectFails === true) return { ok: false, message: "cannot lock ref" };
             const keep = all().length - Math.max(0, idx(to));
             const kept = keep > 0 || dirty.length > 0;
-            if (keep > 0) added.splice(added.length - keep, keep);
+            const fromAdded = Math.min(keep, added.length);
+            if (fromAdded > 0) added.splice(added.length - fromAdded, fromAdded);
+            if (keep > fromAdded) {
+                start.splice(start.length - (keep - fromAdded), keep - fromAdded);
+                localRef = to;
+            }
             dirty = [];
             return { ok: true, value: { kept } };
         },
@@ -1367,6 +1390,121 @@ describe("a re-run continues on the epic's existing run branch (epic #991, story
     });
 });
 
+describe("a re-run checks the commits it never published before it builds on them (epic #1099, story #1103: D4, D7)", () => {
+    const three = { stories: [1, 2, 3], blockedBy: new Map([[2, [1]], [3, [2]]]) };
+    // Story #1 reached the remote; story #2 is committed only in the local copy, as a run stopped during its suite leaves it.
+    const ahead = (over: Partial<World> = {}): World =>
+        world({ local: "tip", remote: "sha1", ancestry: ["sha1<tip"], facts: three, existing: [storyCommit(1), storyCommit(2)], ...over });
+    const storySessions = (r: { sessions: SessionSpec[] }): string[] => r.sessions.map(kindOf).filter((k) => k.startsWith("story"));
+
+    it("runs the suite at a commit only the local copy holds, before any session starts (1099:G7, 1099:G10)", async () => {
+        const r = await run(ahead());
+        expect(r.code).toBe(0);
+        expect(r.log).toContain("local-test npm test sha2");
+        expect(r.log).not.toContain("local-test npm test sha1");
+        expect(r.log.indexOf("local-test npm test sha2")).toBeLessThan(r.log.indexOf("session 0"));
+        expect(storySessions(r)).toEqual(["story 3"]);
+    });
+
+    it("publishes the checked commit to the pull request before the next story session starts (1099:G12)", async () => {
+        const r = await run(ahead());
+        expect(r.code).toBe(0);
+        const firstSession = r.log.indexOf("session 0");
+        expect(r.log.slice(0, firstSession)).toContain("push nxs/epic-7");
+        expect(r.log.slice(0, firstSession)).toContain("create-pr");
+        expect(r.pushed[0]).toBe("tip");
+    });
+
+    it("tells the lead how many unpublished commits it checks before it runs the suite", async () => {
+        const r = await run(ahead());
+        expect(r.err).toMatch(/checking 1 commit on nxs\/epic-7 that the remote does not hold/);
+    });
+
+    it("leaves the checkout on the run branch after checking the commits", async () => {
+        const r = await run(ahead());
+        const lastDetach = r.log.map((l, i) => (l.startsWith("detach ") ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
+        expect(lastDetach).toBeGreaterThan(-1);
+        expect(r.log.indexOf("switch nxs/epic-7", lastDetach)).toBeGreaterThan(lastDetach);
+        expect(r.log.indexOf("switch nxs/epic-7", lastDetach)).toBeLessThan(r.log.indexOf("session 0"));
+    });
+
+    it("stops before any session when the suite fails at an unpublished commit, publishing nothing and keeping the work aside (1099:G7, 1099:G11, 1099:G13)", async () => {
+        const r = await run(ahead({ localTestFails: ["sha2"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight/);
+        expect(r.err).toMatch(/#2/);
+        expect(r.err).toMatch(/exited 1 at commit sha2/);
+        expect(r.err).toMatch(/refs\/nexus\/rejected\/epic-7\/story-2/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toEqual([]);
+        expect(r.log).toContain("reject nxs/epic-7 sha1 refs/nexus/rejected/epic-7/story-2");
+    });
+
+    it("stops before any session on an unpublished story commit that also closes another issue, publishing nothing (1099:G10, 1099:G21)", async () => {
+        const r = await run(ahead({ existing: [storyCommit(1), { sha: "x2", message: "story 2\n\nCloses #2\nFixes #99\n" }] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight/);
+        expect(r.err).toMatch(/x2 also closes #99/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toEqual([]);
+        expect(r.log).toContain("reject nxs/epic-7 sha1 refs/nexus/rejected/epic-7/story-2");
+    });
+
+    it("runs the suite at an unpublished follow-up commit and publishes it when the suite passes", async () => {
+        const r = await run(ahead({ existing: [storyCommit(1), storyCommit(2), { sha: "f3", message: "tidy up\n" }] }));
+        expect(r.code).toBe(0);
+        expect(r.log).toContain("local-test npm test f3");
+        expect(r.log.slice(0, r.log.indexOf("session 0"))).toContain("push nxs/epic-7");
+    });
+
+    it("stops before any session, moving nothing, when the suite fails at an unpublished follow-up commit", async () => {
+        const r = await run(ahead({ existing: [storyCommit(1), storyCommit(2), { sha: "f3", message: "tidy up\n" }], localTestFails: ["f3"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight/);
+        expect(r.err).toMatch(/exited 1 at commit f3/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toEqual([]);
+        expect(r.log.some((l) => l.startsWith("reject "))).toBe(false);
+        expect(r.log.filter((l) => l === "switch nxs/epic-7").length).toBeGreaterThan(1);
+    });
+
+    it("checks every commit of a run branch that never reached the remote, oldest first, rewinding to the base at the first failure", async () => {
+        const r = await run(ahead({ remote: null, ancestry: [], localTestFails: ["sha1"] }));
+        expect(r.code).toBe(1);
+        expect(r.log).toContain("local-test npm test sha1");
+        expect(r.log).not.toContain("local-test npm test sha2");
+        expect(r.log).toContain("reject nxs/epic-7 fork refs/nexus/rejected/epic-7/story-1");
+        expect(r.pushed).toEqual([]);
+    });
+
+    it.each<[string, Partial<World>, RegExp]>([
+        ["the checkout cannot be moved to it", { detachFails: ["sha2"] }, /could not be moved to commit sha2 .*unable to unpack objects/],
+        ["the suite does not finish there", { localTestHangs: ["sha2"] }, /did not finish at commit sha2/],
+        ["the suite leaves changes in the checkout there", { localTestDirties: ["sha2"] }, /left changes in the checkout at commit sha2 \(coverage\/index.html\)/],
+    ])("stops before any session, naming the reason, when %s (1099:G11)", async (_name, over, reason) => {
+        const r = await run(ahead(over));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight/);
+        expect(r.err).toMatch(reason);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("tells the lead to move the branch back by hand when setting the work aside fails (1099:G13)", async () => {
+        const r = await run(ahead({ localTestFails: ["sha2"], rejectFails: true }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/could not be moved back to the last published commit sha1: cannot lock ref/);
+        expect(r.err).toMatch(/by hand/);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("runs no extra suite when the local copy matches the remote", async () => {
+        const r = await run(ahead({ remote: "tip", ancestry: [] }));
+        expect(r.code).toBe(0);
+        expect(r.log.slice(0, r.log.indexOf("session 0")).some((l) => l.startsWith("local-test"))).toBe(false);
+    });
+});
+
 describe("a re-run builds only the stories without a commit (epic #991, story #993: G7-G11, G22, G29)", () => {
     const three = { stories: [1, 2, 3], blockedBy: new Map([[2, [1]], [3, [2]]]) };
     const resumed = (over: Partial<World> = {}): World =>
@@ -1399,7 +1537,8 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         const r = await run(resumed({ storyWork: { 3: { commits: [] } } }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at story-commit-check: no new commit claims #3/);
-        expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
+        // Only the earlier run's commits, which passed the resume check, reach the remote; nothing of #3 does.
+        expect(r.pushed).toEqual(["tip"]);
     });
 
     it.each([
@@ -1416,7 +1555,7 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         const r = await run(resumed({ storyWork: { 3: { rewrite: true } } }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/does not descend from the last checked commit tip/);
-        expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
+        expect(r.pushed).toEqual(["tip"]);
     });
 
     it("stops before review when the branch no longer descends from its start tip", async () => {

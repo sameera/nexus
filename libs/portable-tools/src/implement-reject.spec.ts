@@ -173,3 +173,22 @@ describe("the preflight's real resolve step (epic #1099, story #1100)", () => {
         expect(r.message).toMatch(/^epic-resolve epic-not-found: /);
     });
 });
+
+describe("checking a commit the remote does not hold in a real checkout (epic #1099, story #1103)", () => {
+    const deps = implementEpicDeps(defaultRunner);
+
+    it("runs the suite at an older commit of the run branch without moving the branch, then returns to it (1099:G10)", () => {
+        const { cwd, checked, unchecked } = repo();
+        expect(deps.detach(cwd, checked)).toEqual({ ok: true, value: null });
+        expect(deps.runTests(cwd, "test ! -e b.txt")).toEqual({ ok: true, value: { exitStatus: 0 } });
+        expect(sh(cwd, "rev-parse", "nxs/epic-7")).toBe(unchecked);
+        expect(deps.switchBranch(cwd, "nxs/epic-7")).toEqual({ ok: true, value: null });
+        expect(sh(cwd, "rev-parse", "--abbrev-ref", "HEAD")).toBe("nxs/epic-7");
+        expect(fs.existsSync(path.join(cwd, "b.txt"))).toBe(true);
+    });
+
+    it("reports a commit it cannot check out", () => {
+        const { cwd } = repo();
+        expect(deps.detach(cwd, "0000000000000000000000000000000000000000").ok).toBe(false);
+    });
+});

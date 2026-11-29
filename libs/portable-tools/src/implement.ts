@@ -181,6 +181,11 @@ export interface ImplementDeps {
     prBase(cwd: string, pr: number): string | null;
     /** Check out the existing local `branch`. */
     switchBranch(cwd: string, branch: string): Outcome<null>;
+    /**
+     * Check out commit `sha` with a detached HEAD, so the suite can run at a commit of the run branch
+     * without moving the branch (epic #1099, D4). The run branch is checked out again afterwards.
+     */
+    detach(cwd: string, sha: string): Outcome<null>;
     /** Create `branch` off `base` and check it out; the base commit it was cut from. */
     createBranch(cwd: string, branch: string, base: string): Outcome<string>;
     currentBranch(cwd: string): string | null;
@@ -962,6 +967,64 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         }
         say(`implement: epic #${epic} on ${branch} off ${base} | harness ${harness} | permission mode ${mode} | test command ${testCommand}`);
 
+        // 1c. Resume check (epic #1099, D4, D7): a commit only the local copy holds was never published after
+        // a passing story check, as a run stopped during its suite leaves one. It counts as built only once it
+        // passes the story check here, before any agent runs; a failure sets the work aside as D7 does.
+        const unpublishedAtStart = startTip !== null && startTip !== remoteTip;
+        if (startTip !== null && unpublishedAtStart) {
+            const published = remoteTip ?? baseSha;
+            const unpublished = deps.commits(cwd, published, startTip);
+            if (unpublished === null) return fail("preflight", `the commits on ${branch} that the remote does not hold could not be read.`);
+            if (unpublished.length > 0) say(`implement: checking ${unpublished.length} commit${unpublished.length === 1 ? "" : "s"} on ${branch} that the remote does not hold before building on them.`);
+            const backToBranch = (why: string): void => {
+                const back = deps.switchBranch(cwd, branch);
+                if (!back.ok) fail("preflight", `${why} The checkout could not be switched back to ${branch}: ${back.message} Nothing was pushed.`);
+            };
+            let good = published;
+            let walked = false;
+            for (const c of unpublished) {
+                const sha = c.sha.slice(0, 12);
+                // A commit that claims no story is a follow-up (checkStoryCommits); it gets the suite run, and no story to rebuild.
+                const story = claimedStories(c.message, facts.issuesRepo).find((n) => facts.stories.includes(n)) ?? null;
+                let condition: string | null = null;
+                const others = story === null ? [] : otherClosingReferences(c.message, story, facts.issuesRepo);
+                if (others.length > 0) condition = `commit ${sha} also closes ${others.join(", ")}; a story's commit closes only its story.`;
+                if (condition === null) {
+                    walked = true;
+                    const at = deps.detach(cwd, c.sha);
+                    if (!at.ok) condition = `the checkout could not be moved to commit ${sha} to run the test command: ${at.message}`;
+                    else {
+                        const t = deps.runTests(cwd, testCommand);
+                        if (!t.ok) condition = `the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`;
+                        else if (t.value.exitStatus !== 0) condition = `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`;
+                        else {
+                            // The next story session must start on a clean tree, as the story check requires.
+                            const left = deps.changes(cwd);
+                            if (left === null) condition = `the working tree could not be read after the test command ran at commit ${sha}.`;
+                            else if (left.length > 0) condition = `the test command \`${testCommand}\` left changes in the checkout at commit ${sha} (${left.join(", ")}).`;
+                        }
+                    }
+                }
+                if (condition !== null) {
+                    if (walked) backToBranch(condition);
+                    if (story === null) {
+                        return fail(
+                            "preflight",
+                            `follow-up commit ${sha}, which claims no story and which the remote does not hold, fails the story check: ${condition} Nothing was pushed, and ${branch} was left as it was. Fix or remove that commit by hand before a re-run.`,
+                        );
+                    }
+                    const ref = rejectedRef(epic, story);
+                    const r = deps.rejectWork(cwd, branch, good, ref, `nexus implement: unpublished work from story #${story} on, rejected by the resume check`);
+                    const where = !r.ok
+                        ? ` ${branch} could not be moved back to the last published commit ${good}: ${r.message} Move it back by hand before a re-run.`
+                        : ` ${branch} was moved back to the last published commit ${good}, and the work from story #${story} on is kept at ${ref}. A re-run builds story #${story} again.`;
+                    return fail("preflight", `story #${story}'s commit, which the remote does not hold, fails the story check: ${condition} Nothing was pushed.${where}`);
+                }
+                good = c.sha;
+            }
+            if (walked) backToBranch("The unpublished commits passed the story check.");
+        }
+
         const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, setting: ModelSetting | null = null): Promise<SessionEnd> => {
             say(`>>> ${stage}`);
             const end = await deps.session(stageSpec(harness, prompt + UNATTENDED_CLAUSE, mode, args, cwd, model), (l) => io.stdout(l));
@@ -1091,8 +1154,30 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const refs = (ns: number[]): string => (ns.length === 0 ? "none" : ns.map((n) => issueRef(n, facts.issuesRepo, prRepo)).join(", "));
                 return `Stories built: ${refs(builtList)}; pending: ${refs(pendingList)}.`;
             };
+            // G12: a checked commit reaches the pull request, opened as a draft at the first one, before the next story starts.
+            const publish = (sha: string): void => {
+                const p = deps.push(cwd, branch, sha);
+                if (!p.ok) fail("push", p.message);
+                remoteKnown = sha;
+                progress = progressText();
+                if (pr === null) {
+                    const found = deps.openPr(cwd, branch);
+                    if (!found.ok) return fail("pull-request", found.message);
+                    if (found.value === null) {
+                        const opened = deps.createPr(cwd, { base, branch, title: `epic #${epic}: ${facts.title}`, body: prBody(epic, facts.stories, facts.issuesRepo, prRepo, progress, extra) });
+                        if (!opened.ok) return fail("pull-request", opened.message);
+                        pr = opened.value;
+                        say(`implement: draft PR #${pr}`);
+                        return;
+                    }
+                    pr = found.value;
+                }
+                if (!setStatus(progress)) fail("pull-request", `the status section of PR #${pr} could not be rewritten.`);
+            };
+            // D4 (epic #1099): the commits the resume check just passed are published before any story session starts.
+            if (unpublishedAtStart && startTip !== null) publish(startTip);
             // G16, G22 (#991): the stories an earlier run built are named from the start, and the open PR's status is rewritten with them.
-            if (builtSoFar.size > 0) {
+            else if (builtSoFar.size > 0) {
                 progress = progressText();
                 if (pr !== null && !setStatus(progress)) fail("pull-request", `the status section of PR #${pr} could not be rewritten.`);
             }
@@ -1145,23 +1230,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 lastChecked = tip;
                 builtSoFar = committedStories(checked.ok ? checked.all : [], facts.stories, facts.issuesRepo);
                 // G12: the checked commit reaches the pull request before the next story starts.
-                const p = deps.push(cwd, branch, lastChecked);
-                if (!p.ok) fail("push", p.message);
-                remoteKnown = lastChecked;
-                progress = progressText();
-                if (pr === null) {
-                    const found = deps.openPr(cwd, branch);
-                    if (!found.ok) return fail("pull-request", found.message);
-                    if (found.value !== null) pr = found.value;
-                    else {
-                        const opened = deps.createPr(cwd, { base, branch, title: `epic #${epic}: ${facts.title}`, body: prBody(epic, facts.stories, facts.issuesRepo, prRepo, progress, extra) });
-                        if (!opened.ok) return fail("pull-request", opened.message);
-                        pr = opened.value;
-                        say(`implement: draft PR #${pr}`);
-                        continue;
-                    }
-                }
-                if (!setStatus(progress)) fail("pull-request", `the status section of PR #${pr} could not be rewritten.`);
+                publish(lastChecked);
             }
         }
         // D5: every commit on the branch when the run started is still there, unchanged.
@@ -1441,6 +1510,10 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
         switchBranch: (cwd, branch) => {
             const r = run("git", ["switch", branch], { cwd });
             return r.status === 0 ? ok(null) : err(r, "git switch");
+        },
+        detach: (cwd, sha) => {
+            const r = run("git", ["switch", "-q", "--detach", sha], { cwd });
+            return r.status === 0 ? ok(null) : err(r, "git switch --detach");
         },
         createBranch: (cwd, branch, base) => {
             const r = run("git", ["switch", "-c", branch, `refs/remotes/origin/${base}`, "--no-track"], { cwd });
