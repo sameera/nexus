@@ -28,11 +28,12 @@ import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { harnessModels, type HarnessModels, type ModelSetting } from "@nexus/delivery-config/harness-models";
 import { resolveEpic } from "@nexus/epic-resolve/resolve";
 import { renderDiagnostic as renderEpicResolveDiagnostic } from "@nexus/epic-resolve/render";
-import { defaultOutPath, writeMaterializedEpic } from "@nexus/epic-resolve/write";
+import { MATERIALIZED_DIR, writeMaterializedEpic } from "@nexus/epic-resolve/write";
 import { readPrVerdict } from "@nexus/epic-verdicts/pr-verdict";
 import { readItemRegistry } from "@nexus/epic-verdicts/verdict-items";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveWorkspace } from "@nexus/workspace/resolve";
+import { renderWorkspaceStatus } from "@nexus/workspace/status";
 import { git, type Runner } from "@nexus/workspace/run";
 import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdicts/verdict-repos";
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
@@ -157,8 +158,9 @@ export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string }
 export interface ImplementDeps {
     /**
      * The epic's facts from the one resolver. With `write`, the resolved epic is also written to the
-     * file every session is told about; a later re-read leaves that file as the preflight wrote it
-     * (epic #1099, D1: the run builds the epic as it stood at preflight).
+     * run's own copy every session is told about ({@link runEpicPath}); a re-read without `write`
+     * leaves it as it was. The preflight writes it, and so does the re-read after an as-built record,
+     * so the copy names the record the later prompts name (epic #1099, D1).
      */
     resolveEpic(cwd: string, epic: number, write?: boolean): Outcome<EpicFacts>;
     /** The test command the settings declare, or "" when none does. */
@@ -247,6 +249,15 @@ export interface ImplementDeps {
 export interface ImplementIo {
     stdout: (line: string) => void;
     stderr: (line: string) => void;
+}
+
+/**
+ * The run's own copy of the resolved epic (epic #1099, D1): in the run's scratch folder, apart from
+ * the epic.md that `nexus epic-resolve` and analyze write, so analyze's live read never changes what
+ * the story and fix sessions read.
+ */
+export function runEpicPath(root: string, epic: number): string {
+    return path.join(root, MATERIALIZED_DIR, `epic-${epic}`, "implement-epic.md");
 }
 
 /** The local reference a story's rejected work is kept under (epic #1099, D7); never pushed. */
@@ -1349,7 +1360,8 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
     return {
         resolveEpic: (cwd, epic, write = false) => {
             const ws = resolveWorkspace(cwd);
-            if (!ws.ok) return { ok: false, message: "the workspace could not be resolved" };
+            // G1: the same status block `nexus epic-resolve` prints when the workspace cannot be resolved.
+            if (!ws.ok) return { ok: false, message: renderWorkspaceStatus(ws) };
             const root = ws.workspace.mode === "workspace" ? ws.workspace.hubRoot : ws.workspace.root;
             // No singleRepo option: it would drop the issues repository, which the run needs for every claim and record read.
             const r = resolveEpic(run, root, epic);
@@ -1362,7 +1374,10 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             const needsDesignLabel = resolvePublishingKey(root, "needs-design-label");
             let epicPath: string;
             try {
-                epicPath = write ? writeMaterializedEpic(root, epic, r.markdown) : defaultOutPath(root, epic);
+                // The run's own copy, beside its plan and choices log: analyze's live resolve rewrites epic.md,
+                // never this file, so story and fix sessions read the epic as the run resolved it (D1).
+                const runCopy = runEpicPath(root, epic);
+                epicPath = write ? writeMaterializedEpic(root, epic, r.markdown, runCopy) : runCopy;
             } catch (e) {
                 return { ok: false, message: `the resolved epic could not be written: ${e instanceof Error ? e.message : String(e)}` };
             }

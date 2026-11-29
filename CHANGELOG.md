@@ -9,7 +9,7 @@ behaviour says so.
 
 - **`nexus implement` hands every session the resolved epic as facts.** The command already
   resolves the epic before any agent runs. It now writes the resolved epic to
-  `.nexus/tmp/epic-<N>/epic.md` and tells the planning, build, as-built and fix sessions where that
+  `.nexus/tmp/epic-<N>/implement-epic.md`, its own copy that analyze never rewrites, and tells the planning, build, as-built and fix sessions where that
   file is and which issue is the decision record, or that the epic has none. Each analyze round
   is told the same facts after its slash command and still resolves the epic itself, live. No session runs the
   epic resolver itself or loads its skill any more. A resolver failure stops the run in preflight
@@ -44,9 +44,10 @@ behaviour says so.
   rounds on Opus.** Story sessions now run on the implementing model, whose built-in is `sonnet`.
   Fix rounds move from the implementing model to the planning model (built-in `opus`), beside the
   retroactive planning and as-built sessions. A Claude run with no model set now passes a model to
-  each of these sessions, which it did not before. To keep the old behaviour, set
-  `implementing-model` in the `claude` section of the settings, or pass
-  `--implementing-model` or `--planning-model` for one run. `--planning-model` no longer needs
+  each of these sessions, which it did not before. To choose other models, set
+  `implementing-model` or `planning-model` in the `claude` section of the settings, or pass
+  `--implementing-model` or `--planning-model` for one run; fix rounds now always follow the
+  planning model. `--planning-model` no longer needs
   `--retroactive`. A model passed after `--` still wins for story sessions and fix rounds. Codex has
   no built-in: with nothing set in its section, no model is passed, as before. Analyze still gets no
   model from the command. Before any session starts, the run prints each stage's model and where it

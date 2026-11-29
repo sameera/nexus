@@ -128,6 +128,28 @@ describe("the preflight's real resolve step (epic #1099, story #1100)", () => {
         expect(r.value.issuesRepo).toBe("acme/app");
         expect(r.value.stories).toEqual([8, 9]);
         expect(fs.readFileSync(r.value.epicPath, "utf8")).toContain("### Story #9: Two");
+        expect(path.basename(r.value.epicPath)).toBe("implement-epic.md");
+    });
+
+    it("keeps the run's copy apart from the epic.md that analyze's live resolve rewrites (1099:G2)", () => {
+        const cwd = singleRepo();
+        const first = implementEpicDeps(makeGhRunner(graph)).resolveEpic(cwd, 7, true);
+        if (!first.ok) throw new Error(first.message);
+        const before = fs.readFileSync(first.value.epicPath, "utf8");
+        // What analyze's own `nexus epic-resolve` step writes, from a graph edited since.
+        const verbCopy = path.join(cwd, ".nexus", "tmp", "epic-7", "epic.md");
+        fs.writeFileSync(verbCopy, "# a later resolve\n");
+        expect(first.value.epicPath).not.toBe(verbCopy);
+        expect(fs.readFileSync(first.value.epicPath, "utf8")).toBe(before);
+    });
+
+    it("prints the workspace status when the workspace cannot be resolved (1099:G1)", () => {
+        const cwd = singleRepo();
+        fs.writeFileSync(path.join(cwd, ".nexus", "config", "workspace.yml"), "not: [valid\n");
+        const r = implementEpicDeps(makeGhRunner(graph)).resolveEpic(cwd, 7, true);
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.message).toMatch(/Workspace resolution failed/);
     });
 
     it("leaves the preflight's resolved epic as it was on a re-read that does not write (1099:G2)", () => {

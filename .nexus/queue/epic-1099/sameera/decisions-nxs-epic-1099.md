@@ -82,3 +82,8 @@
 - **Choice:** The remote tip is read right after a story session, before its blocked, failed or answer outcome is read; and a story commit that closes anything besides its own story, anywhere in its message and in any repository, fails the check.
 - **Why:** A session that pushed and then ended blocked would otherwise leave unchecked work on the remote that a re-run counts as built (G7, G13); GitHub reads closing keywords anywhere in a commit message, so only one reference may close anything.
 - **Refuted alternative:** Read the remote only after the other outcomes, and match only whole `Closes` lines in the issues repository (the first fix round); both left the gaps the review found.
+
+## 2026-11-29 — The run keeps its own copy of the resolved epic, apart from epic.md
+- **Choice:** The preflight writes the resolved epic to `.nexus/tmp/epic-<N>/implement-epic.md` with the resolver's writer, and every prompt names that file; analyze's own `nexus epic-resolve` step keeps writing `epic.md`. The implement copy carries the `issues_repo:` line, because the run resolves without `singleRepo` (this replaces the first stub's "same options").
+- **Why:** Analyze's live resolve rewrote the shared `epic.md`, so fix rounds after it would read the live epic, the opposite of D1's trade-off; a separate copy keeps the build on the preflight's epic while analyze reads live.
+- **Refuted alternative:** Forbid analyze to resolve; the conformance gate would then judge a stale epic.
