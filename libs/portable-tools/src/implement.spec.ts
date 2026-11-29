@@ -1823,13 +1823,13 @@ describe("the command resolves the epic before any session and states it as fact
         expect(fix && promptOf(fix)).toMatch(/decision record is issue #12 in o\/r/);
     });
 
-    it("refuses before the branch exists when git would show the resolved epic as a change (1099:G1)", async () => {
-        const h = harness(world());
+    it("names the resolved epic in the dirty-tree refusal when git would show it as a change (1099:G21)", async () => {
+        const h = harness(world({ clean: false }));
         h.deps.ignored = (_c, file) => file !== EPIC_PATH;
         const err: string[] = [];
         const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
         expect(code).toBe(1);
-        expect(err.join("\n")).toMatch(/does not ignore .nexus\/tmp\/epic-7\/epic.md/);
+        expect(err.join("\n")).toMatch(/uncommitted changes.*resolved epic .nexus\/tmp\/epic-7\/epic.md, which git does not ignore/);
         expect(h.sessions).toHaveLength(0);
         expect(h.log.some((l) => l.startsWith("branch "))).toBe(false);
     });

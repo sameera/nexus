@@ -900,12 +900,12 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         // D4, G8, G9: the command is fixed here, before any agent runs, and the agent never picks one.
         if (testCommand.trim() === "") testCommand = deps.testCommandSetting(facts.root).trim();
         if (testCommand === "") fail("preflight", `no test command is named with --test-command or declared as ${TEST_COMMAND_KEY} in the settings. Declare one; the implementation agent no longer chooses the suite.`);
-        // D1: the resolved epic the sessions read must not show as a change in this checkout.
-        const epicInCheckout = path.relative(cwd, path.resolve(cwd, facts.epicPath));
-        if (!epicInCheckout.startsWith("..") && !path.isAbsolute(epicInCheckout) && !deps.ignored(cwd, epicInCheckout)) {
-            fail("preflight", `git does not ignore ${epicInCheckout}, so the resolved epic would show as a change. Add .nexus/tmp/ to .gitignore, then re-run nexus implement.`);
+        if (!deps.clean(cwd)) {
+            // D1: the resolved epic is written in the preflight, so name it when git would show it as a change.
+            const epicInCheckout = path.relative(cwd, path.resolve(cwd, facts.epicPath));
+            const shown = !epicInCheckout.startsWith("..") && !path.isAbsolute(epicInCheckout) && !deps.ignored(cwd, epicInCheckout);
+            fail("preflight", `the working tree has uncommitted changes. Commit or stash them first.${shown ? ` One of them is the resolved epic ${epicInCheckout}, which git does not ignore: add .nexus/tmp/ to .gitignore.` : ""}`);
         }
-        if (!deps.clean(cwd)) fail("preflight", "the working tree has uncommitted changes. Commit or stash them first.");
         // The copy is gitignored, so writing it before the branch exists leaves the checkout clean and a failed write refuses nothing on re-run (G13).
         if (page !== null) {
             const wrote = deps.writeFile(cwd, pageCopyPath(epic), page.text);

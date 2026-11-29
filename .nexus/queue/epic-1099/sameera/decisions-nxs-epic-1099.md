@@ -47,3 +47,18 @@
 - **Choice:** The skill's rationale moved to `docs/features/issue-sourced-planning/epic-resolver.md`, linked from that feature's README, before the skill was cut; the usage note carries no link to it.
 - **Why:** The resolver is issue-sourced planning's shared base, and the shipped note runs in adopters' checkouts, where a path into the Nexus repository would not resolve.
 - **Refuted alternative:** A page under `docs/system/`; that folder describes the stack, not one capability's design.
+
+## 2026-11-29 — The skill scan lives in the existing invocation scanner, not its own module
+- **Choice:** The resolver-skill mention scan moved into `component-invocations.ts` and rides the component-invocation gate in `parity.spec.ts`; it still reads every line, prose included, because the code-span scanner cannot see a prose mention.
+- **Why:** D2 says the existing scan of what components invoke is extended; a separate module was a departure from that wording with no gain.
+- **Refuted alternative:** Keep `retired-skill-invocations.ts` as its own module (the earlier stub's choice); it departed from D2.
+
+## 2026-11-29 — No new preflight refusal for an un-ignored resolved epic; the dirty-tree refusal names it
+- **Choice:** The earlier stub's separate refusal is gone. When the tree is dirty and git does not ignore the resolved epic, the existing uncommitted-changes refusal adds one sentence naming the file and `.nexus/tmp/`.
+- **Why:** The record's Mechanism says the preflight keeps its order and its refusals; the hint keeps the lead from a misleading message without adding a refusal.
+- **Refuted alternative:** The separate refusal (the earlier stub's choice); it changed the preflight's refusals.
+
+## 2026-11-29 — A blocked or failed story session's work is set aside like a failed check's
+- **Choice:** Any stop between a story session's end and its passing check (blocked, failed, an answer or result posted during it, a failed check) runs the same rejection: nothing pushed, local branch back to the last checked commit, work kept under the story's rejected ref.
+- **Why:** G7 says a re-run starts sessions for every story with no checked commit; a blocked session that committed anyway would otherwise leave an unchecked claiming commit that the re-run counts as built.
+- **Refuted alternative:** Rewind only on a failed check, as D7 names; a blocked session's stray commit would then survive into the re-run.

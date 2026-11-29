@@ -9,7 +9,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { asBuiltPrompt, fixPrompt, planningPrompt, storyPrompt } from "./implement.js";
-import { RESOLVER_SKILL, findSkillMentions, formatSkillMentions, scanSkillMentions } from "./retired-skill-invocations.js";
+import { RESOLVER_SKILL, findSkillMentions, formatSkillMentions, scanSkillMentions } from "./component-invocations.js";
 import { authoredComponentRoot, listComponentFiles } from "./vendor-components.js";
 
 const SRC_DIR: string = path.resolve(import.meta.dirname);
