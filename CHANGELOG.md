@@ -56,7 +56,8 @@ behaviour says so.
 - **`nexus close` writes one evidence line per guarantee into the close record and the close
   comment.** Each guarantee takes its mark from the newest verdict that covered it, and reads
   `judged` when none did, so the epic's `judged` list reaches `distill`. Close refuses nothing
-  because of a mark. An epic whose verdicts carry no marks gets the same record as before.
+  because of a mark. An epic whose verdicts carry no marks gets all-`judged` lines; a record with no
+  guarantees (old format or none) gets no evidence section.
 
 ## 1.23.0
 

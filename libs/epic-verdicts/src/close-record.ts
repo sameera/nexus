@@ -203,21 +203,15 @@ export interface CloseContent {
     notes: string[];
     /**
      * One evidence mark per record guarantee (epic #1087, D11), from the newest verdict that covered
-     * it, and judged when none did. Empty when no verdict carries a mark, so an older epic's record
-     * reads exactly as before.
+     * it, and judged when none did. Empty when the record lists no guarantees (an old-format record,
+     * a body in neither format, or no record), so no section is written.
      */
     evidence: Array<{ id: string; mark: EvidenceMark }>;
 }
 
-/** Every guarantee ID a record lists, in order. */
-function recordGuarantees(body: string): string[] {
-    return [...new Set([...body.matchAll(/^\s*[-*]\s+\*{0,2}(G[1-9]\d*)\b/gm)].map((m) => m[1]))];
-}
-
-/** Each record guarantee's mark from the newest verdict that covered it; close never refuses on one (G36, G31). */
-export function guaranteeEvidence(record: CloseRecordSource | null, verdicts: readonly CloseVerdict[]): Array<{ id: string; mark: EvidenceMark }> {
-    if (record === null || !verdicts.some((v) => (v.judgments.results ?? []).some((r) => r.mark !== undefined))) return [];
-    return recordGuarantees(record.body).map((id) => {
+/** Each guarantee's mark from the newest verdict that covered it, else judged; close never refuses on one (G36, G31). */
+export function guaranteeEvidence(ids: readonly string[], verdicts: readonly CloseVerdict[]): Array<{ id: string; mark: EvidenceMark }> {
+    return [...new Set(ids)].map((id) => {
         for (const v of [...verdicts].reverse()) {
             const r = (v.judgments.results ?? []).find((x) => x.kind === "guarantee" && x.about.trim() === id && x.mark !== undefined);
             if (r?.mark !== undefined) return { id, mark: r.mark };
@@ -351,7 +345,7 @@ export function assembleCloseContent(input: CloseContentInput): CloseContent {
         approved,
         waivedStories: input.waivedStories ?? [],
         notes,
-        evidence: guaranteeEvidence(input.record, input.verdicts),
+        evidence: guaranteeEvidence(sections === null ? [] : sections.guarantees.flatMap((g) => g.id ?? []), input.verdicts),
     };
 }
 

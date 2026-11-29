@@ -42,3 +42,8 @@
 - **Choice:** `nexus test-check --since <earlier-head>` writes `rejudge`, computed from the current check's own test files and the plain diff between the two heads (every guarantee when the diff fails); the scoped ID step sets `reuse` to the earlier guarantees minus `rejudge` and the draft's fits. Implements the earlier "Suite-configuration changes" choice in code.
 - **Why:** the toolkit then decides the set (G35), and the new refusal forces a fresh fit for each re-judged guarantee with a passing test.
 - **Refuted alternative:** read the earlier verdict inside `test-check` to use its recorded files (needs the issues repository and a second gh read for the same set, since a guarantee's file only counts when its tag is at the head).
+
+## 2026-11-29 — Close writes one evidence line per guarantee of a new-format record
+- **Choice:** Supersedes "Close writes evidence lines only when some verdict carries a mark". Close writes one line per guarantee of a new-format record, `judged` when no marked verdict covered it, and no section for an old-format record, a body in neither format, or no record.
+- **Why:** D11 states it, and its trade-off already accepts that "no marked verdict" reads as judged.
+- **Refuted alternative:** omit the section when no verdict carries a mark.

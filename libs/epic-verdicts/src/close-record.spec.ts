@@ -121,20 +121,20 @@ describe("close records one evidence mark per guarantee (epic #1087, story #1091
         deferred: [],
         results: Object.entries(marks).map(([about, mark]) => ({ kind: "guarantee" as const, about, verdict: "held", files: [], mark })),
     });
-    const close = (verdicts: Judgments[]): CloseContent =>
-        assembleCloseContent({
-            epic: 1087,
-            title: "Executable evidence",
-            feature: "Executable Evidence",
-            featurePath: "docs/features/executable-evidence",
-            date: "2026-11-30",
-            nexusVersion: null,
-            issuesRepo: "acme/app",
-            codeRepo: "acme/app",
-            record: { number: 1092, body: RECORD_BODY, digest: "d".repeat(64) },
-            verdicts: verdicts.map((judgments, i) => ({ repo: "acme/app", pr: 900 + i, date: "2026-11-29", head: String(i).repeat(40), recordHash: "d".repeat(64), judgments })),
-            ranges: { range: [], stories: [], landed: [], waivers: [] },
-        });
+    const base = () => ({
+        epic: 1087,
+        title: "Executable evidence",
+        feature: "Executable Evidence",
+        featurePath: "docs/features/executable-evidence",
+        date: "2026-11-30",
+        nexusVersion: null,
+        issuesRepo: "acme/app",
+        codeRepo: "acme/app",
+        record: { number: 1092, body: RECORD_BODY, digest: "d".repeat(64) } as { number: number; body: string; digest: string } | null,
+        ranges: { range: [], stories: [], landed: [], waivers: [] },
+    });
+    const verdictOf = (judgments: Judgments, i: number) => ({ repo: "acme/app", pr: 900 + i, date: "2026-11-29", head: String(i).repeat(40), recordHash: "d".repeat(64), judgments });
+    const close = (verdicts: Judgments[]): CloseContent => assembleCloseContent({ ...base(), verdicts: verdicts.map(verdictOf) });
 
     it("takes each guarantee's mark from the newest verdict that covered it, and judged when none did (1087:G36)", () => {
         const c = close([marked({ G1: "judged", G2: "failing" }), marked({ G1: "tested" })]);
@@ -154,9 +154,30 @@ describe("close records one evidence mark per guarantee (epic #1087, story #1091
         }
     });
 
-    it("writes the record exactly as before when no verdict carries a mark (1087:G30)", () => {
+    it("writes one judged line per guarantee when no verdict carries a mark (1087:G36)", () => {
         const c = close([{ items: [], findings: [], deferred: [] }]);
-        expect(c.evidence).toEqual([]);
-        expect(renderCloseRecord(c)).not.toMatch(/Guarantee Evidence/);
+        for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {
+            expect(text).toMatch(/Guarantee Evidence/);
+            expect(text).toContain("- G1 — judged");
+            expect(text).toContain("- G2 — judged");
+        }
     });
+
+    it("marks a covered guarantee from its verdict and an uncovered one judged (1087:G36)", () => {
+        const c = assembleCloseContent({ ...base(), record: { number: 1092, body: "# Decision Record\n\n## Guarantees\n\n- G1. One.\n- G2. Two.\n", digest: "d".repeat(64) }, verdicts: [verdictOf(marked({ G1: "tested" }), 0)] });
+        for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {
+            expect(text).toContain("- G1 — tested");
+            expect(text).toContain("- G2 — judged");
+        }
+    });
+
+    it("writes no evidence section for an old-format record, a body in neither format, or no record (1087:G36)", () => {
+        const oldBody = "# Decision Record\n\n## Constraints & Invariants\n\n- Never drop a row.\n";
+        for (const record of [{ number: 1092, body: oldBody, digest: "d".repeat(64) }, { number: 1092, body: "Just prose.", digest: "d".repeat(64) }, null]) {
+            const c = assembleCloseContent({ ...base(), record, verdicts: [verdictOf(marked({ G1: "tested" }), 0)] });
+            expect(renderCloseRecord(c)).not.toMatch(/Guarantee Evidence/);
+            expect(renderCloseComment(c)).not.toMatch(/Guarantee Evidence/);
+        }
+    });
+
 });
