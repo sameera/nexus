@@ -16,6 +16,9 @@ import {
     type Judgments,
     type KeyDecisions,
     type TestCheck,
+    type TestCheckGuarantee,
+    evidenceMark,
+    markResults,
     type Result,
     deferredScopeStatus,
     isOpen,
@@ -448,5 +451,67 @@ describe("the test check the block carries (epic #1087, story #1090)", () => {
     it("refuses an unreadable check rather than reading it in part", () => {
         const body = renderJudgmentsBlock({ items: [], testCheck: { ...testCheck, result: "maybe" as never } });
         expect(parseJudgmentsBlock(body).ok).toBe(false);
+    });
+});
+
+describe("evidence marks computed from recorded data (epic #1087, story #1091, D9)", () => {
+    const g = (over: Partial<TestCheckGuarantee> = {}): TestCheckGuarantee => ({ id: "G1", passed: [], failing: [], rejected: [], fit: null, files: [], ...over });
+    const ok = { fits: true, reason: "asserts it" };
+
+    it("marks failing when any named test failed, tested only on an accepted pass, and judged otherwise (1087:G23, 1087:G24)", () => {
+        expect(evidenceMark(g({ failing: ["x (7:G1)"], passed: ["y (7:G1)"], fit: ok }))).toBe("failing");
+        expect(evidenceMark(g({ passed: ["y (7:G1)"], fit: ok }))).toBe("tested");
+        expect(evidenceMark(g({ passed: ["y (7:G1)"], fit: { fits: false, reason: "asserts nothing" } }))).toBe("judged");
+        expect(evidenceMark(g({ passed: ["y (7:G1)"], fit: null }))).toBe("judged");
+        expect(evidenceMark(g({ rejected: [{ name: "z", reason: "skipped" }] }))).toBe("judged");
+        expect(evidenceMark(undefined)).toBe("judged");
+    });
+
+    it("property: tested never appears without an accepted pass and no failure (1087:G24, 1087:G27)", () => {
+        let s = 1087;
+        const r = (): number => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
+        for (let i = 0; i < 400; i++) {
+            const row = g({
+                passed: r() < 0.5 ? [] : ["p"],
+                failing: r() < 0.7 ? [] : ["f"],
+                fit: r() < 0.3 ? null : { fits: r() < 0.5, reason: "r" },
+            });
+            const mark = evidenceMark(row);
+            if (mark === "tested") expect(row.failing.length === 0 && row.passed.length > 0 && row.fit?.fits === true).toBe(true);
+            if (row.failing.length > 0) expect(mark).toBe("failing");
+        }
+    });
+
+    it("sets every guarantee result's mark from the check, overwriting any mark the model wrote, beside its code verdict (1087:G23, 1087:G27, 1087:G32)", () => {
+        const j: Judgments = {
+            items: [],
+            findings: [],
+            deferred: [],
+            results: [
+                { kind: "guarantee", about: "G1", verdict: "held", files: [], mark: "tested" },
+                { kind: "guarantee", about: "G2", verdict: "unconfirmed", files: [], looked: "a", confirmBy: "b" },
+                { kind: "criterion", about: "#1 AC1", verdict: "met", files: [] },
+            ],
+            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [g({ id: "G2", passed: ["t (7:G2)"], fit: ok })] },
+        };
+        const marked = markResults(j).results ?? [];
+        expect(marked.map((x) => [x.about, x.verdict, x.mark])).toEqual([
+            ["G1", "held", "judged"],
+            ["G2", "unconfirmed", "tested"],
+            ["#1 AC1", "met", undefined],
+        ]);
+    });
+
+    it("marks every guarantee judged when the verdict carries no check, such as a hand-built pull request with no test run (1087:G26)", () => {
+        const j: Judgments = { items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }] };
+        expect(markResults(j).results?.[0].mark).toBe("judged");
+    });
+
+    it("reads a mark back, and refuses one that is not tested, judged or failing", () => {
+        const body = renderJudgmentsBlock({ items: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [], mark: "failing" }] });
+        const parsed = parseJudgmentsBlock(body);
+        expect(parsed.ok && parsed.judgments?.results?.[0].mark).toBe("failing");
+        const bad = renderJudgmentsBlock({ items: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [], mark: "broken" as never }] });
+        expect(parseJudgmentsBlock(bad).ok).toBe(false);
     });
 });

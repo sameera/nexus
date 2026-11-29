@@ -2,7 +2,7 @@
  * The test check analyze runs first (epic #1087, story #1090, D7, D8).
  */
 import { describe, expect, it } from "vitest";
-import { applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, type SourceTag } from "./test-check.js";
+import { addFailingDepartures, withFailingDepartures, applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, type SourceTag } from "./test-check.js";
 import { type TestRunResult } from "./test-run.js";
 
 const HEAD = "h".repeat(40);
@@ -161,5 +161,29 @@ describe("the check a verdict records (1087:G21, 1087:G35)", () => {
         expect(c.result).toBe("none");
         expect(c.note).toMatch(/nexus test-run/);
         expect(c.guarantees.every((g) => g.passed.length === 0)).toBe(true);
+    });
+});
+
+describe("a failing named test is one departure from its guarantee (1087:G25)", () => {
+    const failing = (): ReturnType<typeof check>["check"] => check({ result: result({ exitStatus: 1, tests: [{ name: "holds one (7:G1)", file: "src/a.spec.ts", outcome: "failed" }] }) }).check;
+
+    it("adds one critical departure citing the failing test when the code reading found none", () => {
+        const d = withFailingDepartures([], failing());
+        expect(d).toHaveLength(1);
+        expect(d[0]).toMatchObject({ departsFrom: "G1", breaksGuarantee: true });
+        expect(d[0].summary).toContain("holds one (7:G1)");
+    });
+
+    it("cites the failing test on the departure the code reading already found, instead of adding a second", () => {
+        const d = withFailingDepartures([{ departsFrom: "G1", summary: "the code skips the check", breaksGuarantee: true, files: ["a.ts"], stub: null, supersedes: null }], failing());
+        expect(d).toHaveLength(1);
+        expect(d[0].summary).toMatch(/the code skips the check .*holds one \(7:G1\)/);
+    });
+
+    it("on an answer run, adds the departure with the next unused ID, and never twice", () => {
+        const j = { items: [], findings: [], deferred: [], testCheck: failing() } as Parameters<typeof addFailingDepartures>[0];
+        addFailingDepartures(j);
+        addFailingDepartures(j);
+        expect(j.items.map((d) => [d.id, d.severity, d.departsFrom])).toEqual([["DV1", "critical", "G1"]]);
     });
 });

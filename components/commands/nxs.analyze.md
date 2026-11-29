@@ -548,6 +548,17 @@ needs one answer. A guarantee or invariant the code you read can neither confirm
 **unconfirmed**, never held or broken: name where you looked and what would confirm it, as §2.1
 says. It is not a departure.
 
+**Evidence marks are the toolkit's, never yours.** Each guarantee result also carries an evidence
+mark — `tested`, `judged` or `failing` — that the ID step computes from the test check (§2.0) by one
+rule for every run, retroactive included: `failing` when a named test failed at the analyzed head,
+`tested` when a named test passed there and the check accepted it, `judged` otherwise. Never write
+a `mark` into the draft; the ID step overwrites any. Keep judging every guarantee from the code as
+held, broken or unconfirmed — the mark is a separate field and changes none of that. A failing named
+test becomes one critical departure from its guarantee, citing the test, added or merged by the ID
+step; do not also report it as a finding. With no test-run result for the head — a hand-built pull
+request whose lead has not run `nexus test-run --pr <N>` — every guarantee is marked `judged`, and
+the verdict names that command.
+
 Skip this section only in **degraded** mode, which by Phase 0.5 means the epic genuinely has no
 record. The record has a durable home (the record sub-issue), so degraded mode is reached only by
 the deliberate no-record outcome.

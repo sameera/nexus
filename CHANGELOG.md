@@ -37,6 +37,19 @@ behaviour says so.
   every change to how the suite runs. When the suite failed, the reviewer does not run. The check is
   recorded in the verdict for the same head. An answer-recording run on a moved head needs a new
   test-run result; without one every guarantee is judged.
+- **The `analyze` verdict marks each guarantee `tested`, `judged` or `failing`.** The mark is
+  computed from the test-run result and the test check by one rule, never written by the model:
+  `failing` when a named test failed at the analyzed head, `tested` when a named test passed and
+  the check accepted it, and `judged` otherwise. The verdict shows it as its own column beside
+  analyze's code reading, which still judges every guarantee as held, broken or unconfirmed. A
+  failing named test is reported as one critical departure from its guarantee, citing the test. A
+  pull request built by hand gets the same rule; with no test run for its head, every guarantee is
+  `judged` and the verdict names `nexus test-run`. A verdict written before this release reads as
+  before.
+- **`nexus close` writes one evidence line per guarantee into the close record and the close
+  comment.** Each guarantee takes its mark from the newest verdict that covered it, and reads
+  `judged` when none did, so the epic's `judged` list reaches `distill`. Close refuses nothing
+  because of a mark. An epic whose verdicts carry no marks gets the same record as before.
 
 ## 1.23.0
 

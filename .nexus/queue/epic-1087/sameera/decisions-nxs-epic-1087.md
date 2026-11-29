@@ -22,3 +22,8 @@
 - **Choice:** On a moved head, a changed runner config, package manifest or CI workflow file re-judges every guarantee; otherwise only guarantees whose named test files changed.
 - **Why:** G35 re-judges guarantees whose suite configuration changed, and a suite-wide file touches all of them.
 - **Refuted alternative:** Ask the reviewer which files count before deciding the re-judge set; that spends a review on every answer run.
+
+## 2026-11-28 — Close writes evidence lines only when some verdict carries a mark
+- **Choice:** Close adds the Guarantee Evidence section when at least one of the epic's verdicts carries a mark; otherwise the close record is unchanged.
+- **Why:** An epic analyzed before this release has no marks at all, and a list of all-`judged` lines would claim a test check that never ran.
+- **Refuted alternative:** Always write one line per guarantee; it changes every older epic's record and its distill input.

@@ -112,3 +112,51 @@ describe("carriesStubKey — an earlier run's stub key in any written form (#906
         expect(carriesStubKey(ghe, { issuesRepo: "acme/app", epic: 830 }, { repo: "github.com/acme/code", pr: 901, id: "DS1" })).toBe(false);
     });
 });
+
+describe("close records one evidence mark per guarantee (epic #1087, story #1091, D11)", () => {
+    const RECORD_BODY = "# Decision Record\n\n## Guarantees\n\n- G1. One.\n- G2. Two.\n\n### Existing behaviour to preserve\n\n- G3. Three.\n";
+    const marked = (marks: Record<string, "tested" | "judged" | "failing">): Judgments => ({
+        items: [],
+        findings: [],
+        deferred: [],
+        results: Object.entries(marks).map(([about, mark]) => ({ kind: "guarantee" as const, about, verdict: "held", files: [], mark })),
+    });
+    const close = (verdicts: Judgments[]): CloseContent =>
+        assembleCloseContent({
+            epic: 1087,
+            title: "Executable evidence",
+            feature: "Executable Evidence",
+            featurePath: "docs/features/executable-evidence",
+            date: "2026-11-30",
+            nexusVersion: null,
+            issuesRepo: "acme/app",
+            codeRepo: "acme/app",
+            record: { number: 1092, body: RECORD_BODY, digest: "d".repeat(64) },
+            verdicts: verdicts.map((judgments, i) => ({ repo: "acme/app", pr: 900 + i, date: "2026-11-29", head: String(i).repeat(40), recordHash: "d".repeat(64), judgments })),
+            ranges: { range: [], stories: [], landed: [], waivers: [] },
+        });
+
+    it("takes each guarantee's mark from the newest verdict that covered it, and judged when none did (1087:G36)", () => {
+        const c = close([marked({ G1: "judged", G2: "failing" }), marked({ G1: "tested" })]);
+        expect(c.evidence).toEqual([
+            { id: "G1", mark: "tested" },
+            { id: "G2", mark: "failing" },
+            { id: "G3", mark: "judged" },
+        ]);
+    });
+
+    it("writes one evidence line per guarantee into the close record and the durable close comment (1087:G36)", () => {
+        const c = close([marked({ G1: "tested" })]);
+        for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {
+            expect(text).toMatch(/Guarantee Evidence/);
+            expect(text).toContain("- G1 — tested");
+            expect(text).toContain("- G3 — judged");
+        }
+    });
+
+    it("writes the record exactly as before when no verdict carries a mark (1087:G30)", () => {
+        const c = close([{ items: [], findings: [], deferred: [] }]);
+        expect(c.evidence).toEqual([]);
+        expect(renderCloseRecord(c)).not.toMatch(/Guarantee Evidence/);
+    });
+});

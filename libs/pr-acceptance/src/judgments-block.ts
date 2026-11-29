@@ -198,6 +198,34 @@ export interface Result {
     confirmBy?: string;
     /** Where the judgment rests, as locations (epic #923, D3); absent on a result judged before it was carried. */
     evidence?: string;
+    /**
+     * A guarantee's evidence mark (epic #1087, D9): computed by the toolkit from the test check,
+     * never written by the model, and a field separate from the code verdict. Absent before it existed.
+     */
+    mark?: EvidenceMark;
+}
+
+/** What a guarantee's evidence rests on: an accepted passing named test, model judgment, or a failing named test. */
+export type EvidenceMark = "tested" | "judged" | "failing";
+
+const MARKS: readonly string[] = ["tested", "judged", "failing"];
+
+/**
+ * The one marking rule (D9, G24, G27), the same for every run: `failing` when any named test failed
+ * at the analyzed head, `tested` when a named test passed there and the check accepted it, and
+ * `judged` otherwise, including when no check covered the guarantee.
+ */
+export function evidenceMark(g: TestCheckGuarantee | undefined): EvidenceMark {
+    if (g === undefined) return "judged";
+    if (g.failing.length > 0) return "failing";
+    return g.passed.length > 0 && g.fit?.fits === true ? "tested" : "judged";
+}
+
+/** `judgments` with every guarantee result's mark set from its test check, whatever mark it carried (G23, G27). */
+export function markResults(judgments: Judgments): Judgments {
+    if (judgments.results === undefined) return judgments;
+    const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
+    return { ...judgments, results: judgments.results.map((r) => (r.kind === "guarantee" ? { ...r, mark: evidenceMark(rows.get(r.about.trim())) } : r)) };
 }
 
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */
@@ -502,7 +530,9 @@ export function readResult(raw: unknown): Result | string {
     if (!Array.isArray(files) || !files.every((f) => typeof f === "string")) return "has no file list (files)";
     const evidence = raw["evidence"] ?? null;
     if (evidence !== null && !nonEmpty(evidence)) return "carries evidence that is not text (evidence)";
-    const extra = evidence === null ? {} : { evidence };
+    const mark = raw["mark"] ?? null;
+    if (mark !== null && (kind !== "guarantee" || !MARKS.includes(mark as string))) return "carries a mark that is not tested, judged or failing on a guarantee (mark)";
+    const extra: { evidence?: string; mark?: EvidenceMark } = { ...(evidence === null ? {} : { evidence: evidence as string }), ...(mark === null ? {} : { mark: mark as EvidenceMark }) };
     if (verdict !== "unconfirmed") return { kind, about, verdict, files: files as string[], ...extra };
     const { looked, confirmBy } = raw;
     if (!nonEmpty(looked)) return "is unconfirmed but does not say where analyze looked, by file or by surface (looked)";

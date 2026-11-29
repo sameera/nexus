@@ -368,10 +368,26 @@ function collapsed(summary: string, content: string[]): string {
 function evidenceSection(judgments: Judgments): string | null {
     const rows = judgments.results ?? [];
     if (rows.length === 0) return null;
-    const table = ["| Check | Result | Evidence |", "|---|---|---|"];
+    // Epic #1087, D9: the evidence mark is its own column, shown only on a verdict that carries marks (G30).
+    const marked = rows.some((r) => r.mark !== undefined);
+    const table = marked ? ["| Check | Result | Evidence mark | Evidence |", "|---|---|---|---|"] : ["| Check | Result | Evidence |", "|---|---|---|"];
     for (const r of rows) {
         const check = r.kind === "metric" ? `Success metric: ${r.about}` : r.about;
-        table.push(`| ${inlineText(check)} | ${r.verdict} | ${inlineText(r.evidence ?? r.files.join(", "))} |`);
+        const mark = marked ? ` ${r.mark ?? ""} |` : "";
+        table.push(`| ${inlineText(check)} | ${r.verdict} |${mark} ${inlineText(r.evidence ?? r.files.join(", "))} |`);
+    }
+    const tc = judgments.testCheck;
+    if (tc !== undefined) {
+        table.push("", `Test check at \`${inlineText(tc.head)}\`: test run ${tc.result === "none" ? "none for this head" : tc.result}, reviewer ${tc.reviewer}.${tc.note === undefined ? "" : ` ${inlineText(tc.note)}`}`);
+        for (const g of tc.guarantees) {
+            const parts = [
+                ...(g.passed.length > 0 ? [`passed: ${g.passed.join("; ")}`] : []),
+                ...(g.failing.length > 0 ? [`failed: ${g.failing.join("; ")}`] : []),
+                ...g.rejected.map((x) => `no evidence: ${x.name} (${x.reason})`),
+                ...(g.fit === null ? [] : [`fit: ${g.fit.fits ? "accepted" : "rejected"} — ${g.fit.reason}`]),
+            ];
+            if (parts.length > 0) table.push(`- ${g.id}: ${inlineText(parts.join(". "))}`);
+        }
     }
     return collapsed("Evidence", table);
 }

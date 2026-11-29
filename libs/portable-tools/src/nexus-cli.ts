@@ -51,7 +51,7 @@ import { mergePrecheck } from "@nexus/epic-verdicts/merge-precheck";
 import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
 import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
-import { type Judgments, type RecordKeyDecisions, type TestCheck, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
+import { markResults, type Judgments, type RecordKeyDecisions, type TestCheck, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveVerdictRepos } from "@nexus/epic-verdicts/verdict-repos";
@@ -106,7 +106,7 @@ import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from 
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
 import { runTestRun, testRunDeps } from "./test-run.js";
-import { noResultCheck, parseMechanicalCheck, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
+import { addFailingDepartures, withFailingDepartures, noResultCheck, parseMechanicalCheck, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -2364,8 +2364,11 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         testCheck = merged.value.testCheck;
         checkFindings = merged.value.findings.map((f) => ({ ...f, fix: "Restore the named test, retag it with a guarantee the record carries, or answer why it no longer applies." }));
     }
-    const judged: Judgments = assignItemIds(registry.registry, draft.departures, [...draft.findings, ...checkFindings]);
-    if (testCheck !== undefined) judged.testCheck = testCheck;
+    // Epic #1087, G25: a failing named test is one critical departure from its guarantee, never also a finding.
+    const departures = withFailingDepartures(draft.departures, testCheck);
+    const judged0: Judgments = assignItemIds(registry.registry, departures, [...draft.findings, ...checkFindings]);
+    if (testCheck !== undefined) judged0.testCheck = testCheck;
+    const judged: Judgments = markResults(judged0);
     if (draft.results !== undefined) judged.results = draft.results;
     if (draft.epicLevel !== undefined) judged.epicLevel = draft.epicLevel;
     judged.keyDecisions = { record: record ?? null, stubs: draft.stubs ?? [] };
@@ -2505,6 +2508,8 @@ function runVerdictItemsScoped(
     } else if (prior !== undefined) {
         merged.judgments.testCheck = scope.scope.mode === "unchanged" ? prior : noResultCheck(flags.facts?.head ?? earlier.head, prior.guarantees.map((g) => g.id));
     }
+    addFailingDepartures(merged.judgments);
+    merged.judgments = markResults(merged.judgments);
     // Only what this run judged again can be refused for a missing field; a carried item is shown as it was (D4).
     const carried = new Set([...earlier.judgments.items, ...earlier.judgments.findings].map((x) => x.id).filter((id) => !scope.scope.rejudge.items.includes(id)));
     const judgedIds =

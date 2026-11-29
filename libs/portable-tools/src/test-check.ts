@@ -10,7 +10,8 @@
  * changed file and judges it (R1).
  */
 
-import { type TestCheck, type TestCheckGuarantee } from "@nexus/pr-acceptance/judgments-block";
+import { type Judgments, type TestCheck, type TestCheckGuarantee } from "@nexus/pr-acceptance/judgments-block";
+import { type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
 import { newestTrustedResult, prComments, type Outcome, type TestRunResult } from "./test-run.js";
@@ -261,4 +262,45 @@ export function noResultCheck(head: string, guarantees: readonly string[]): Test
         note: `No test-run result exists for ${head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then analyze again.`,
         guarantees: guarantees.map((id) => ({ id, passed: [], failing: [], rejected: [], fit: null, files: [] })),
     };
+}
+
+const failingCite = (g: TestCheckGuarantee): string => `named test${g.failing.length === 1 ? "" : "s"} failed at the analyzed head: ${g.failing.join("; ")}`;
+
+/**
+ * The draft's departures with each failing guarantee reported broken once (G25): a departure from
+ * that guarantee cites the failing test, and one is added when the code reading found none.
+ */
+export function withFailingDepartures(departures: readonly DepartureDraft[], check: TestCheck | undefined): DepartureDraft[] {
+    const out = [...departures];
+    for (const g of check?.guarantees ?? []) {
+        if (g.failing.length === 0) continue;
+        const at = out.findIndex((d) => d.departsFrom.trim() === g.id);
+        if (at === -1) out.push({ departsFrom: g.id, summary: `${g.id} is broken: ${failingCite(g)}.`, breaksGuarantee: true, files: [], stub: null, supersedes: null, fix: "Make the failing named test pass, or answer this departure." });
+        else out[at] = { ...out[at], breaksGuarantee: true, summary: `${out[at].summary} (${failingCite(g)})` };
+    }
+    return out;
+}
+
+/**
+ * An answer run's failing named tests, each as one critical departure from its guarantee when no
+ * departure from it is open yet (G25). It takes the next DV number never issued.
+ */
+export function addFailingDepartures(judgments: Judgments): void {
+    let next = 1 + Math.max(0, ...judgments.items.map((d) => Number(/\d+$/.exec(d.id)?.[0] ?? 0)));
+    for (const g of judgments.testCheck?.guarantees ?? []) {
+        if (g.failing.length === 0 || judgments.items.some((d) => d.found && d.departsFrom.trim() === g.id)) continue;
+        judgments.items.push({
+            id: `DV${next++}`,
+            kind: "departure",
+            found: true,
+            severity: "critical",
+            departsFrom: g.id,
+            summary: `${g.id} is broken: ${failingCite(g)}.`,
+            files: [],
+            stub: null,
+            supersedes: null,
+            answer: null,
+            fix: "Make the failing named test pass, or answer this departure.",
+        });
+    }
 }
