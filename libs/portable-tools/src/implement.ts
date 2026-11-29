@@ -34,7 +34,7 @@ import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdict
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
-import { isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
+import { isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
 import { onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -638,7 +638,7 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
         "",
         `If any item is an escalation, change nothing and commit nothing. End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason, and stop. The lead revises the record; the calling command stops the run.`,
         "",
-        "Otherwise fix each item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
+        "Otherwise fix each item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
         "",
         "Never answer a departure, a finding or a deferred-scope proposal. Post no comment on the pull request, and above all no answer line (`<ID> — accepted: <reason>`, `<ID> — waived: <reason>`, `<ID> — approved`). The calling command stops the run if an answer line appears or changes during this round.",
         "",
@@ -927,6 +927,14 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (!openAtStart.ok) return fail("pull-request", `the open pull request for ${branch} could not be read: ${openAtStart.message}`);
             if (openAtStart.value !== null) pr = openAtStart.value;
             const answersBefore = answerRowsNow();
+            // G13: the command posts its first result only after the build, so any result during the build is foreign.
+            const resultRowsNow = (): Set<string> => {
+                if (pr === null) return new Set();
+                const r = deps.testRunResults(cwd, pr);
+                if (!r.ok) return fail("implementation", `the test-run results on PR #${pr} could not be read: ${r.message}`);
+                return new Set(r.value);
+            };
+            const resultsBefore = resultRowsNow();
             let lastChecked = startTip ?? baseSha;
             let pushedTip: string | null = startTip;
             let builtSoFar = new Set(committed);
@@ -1044,6 +1052,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const after = answerRowsNow();
                 const postedNow = [...after].filter((row) => !answersBefore.has(row)).map((row) => row.split("\t")[0]);
                 if (postedNow.length > 0) fail("implementation", `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(postedNow)].join(", ")}`);
+            }
+            if (pr !== null) {
+                const appeared = [...resultRowsNow()].filter((row) => !resultsBefore.has(row));
+                if (appeared.length > 0) fail("implementation", `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`);
             }
             const blocked = prefixedLine(impl.finalMessage, BLOCKED_PREFIX);
             if (blocked !== null) fail("implementation", `the stage ended blocked: ${blocked}`);
@@ -1281,12 +1293,12 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
         testRun: (cwd, pr, command) => {
             const r = runTestRun(testRunDeps(run), { cwd, pr, command }, { stdout: () => undefined, stderr: (l) => process.stderr.write(`${l}\n`) });
             if (r.result === null) return { ok: false, message: "nexus test-run refused; its reason is printed above" };
-            if (r.code !== 0 && r.result.exitStatus === 0) return { ok: false, message: "the result could not be posted on the pull request" };
+            if (!r.posted) return { ok: false, message: "the result could not be posted on the pull request" };
             return ok({ head: r.result.head, passed: r.code === 0, exitStatus: r.result.exitStatus });
         },
         testRunResults: (cwd, pr) => {
             const c = prComments(run, cwd, pr);
-            return c.ok ? ok(c.value.filter((x) => x.body.startsWith("<!-- nexus:test-run -->")).map((x) => `${x.url}\t${x.updatedAt ?? x.createdAt}\t${isTrustedResult(x) ? "trusted" : "untrusted"}`)) : c;
+            return c.ok ? ok(c.value.filter((x) => isTestRunResultBody(x.body)).map((x) => `${x.url}\t${x.updatedAt ?? x.createdAt}\t${isTrustedResult(x) ? "trusted" : "untrusted"}`)) : c;
         },
         defaultBranch: (cwd) => {
             const r = run("gh", ["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"], { cwd });

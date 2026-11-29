@@ -11,7 +11,7 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, implementationPrompt, runImplementEpic, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, implementationPrompt, runImplementEpic, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltStatement, claimedStories, planFilePath, PLANNING_MARK, quoteForBody } from "./implement.js";
@@ -1537,6 +1537,12 @@ describe("the build stage names a test after every guarantee (epic #1087, story 
         expect(prompt).toMatch(/Existing behaviour to preserve/);
     });
 
+    it("tells a fix round the named-test form too (1087:G1, 1087:G2)", () => {
+        const prompt = fixPrompt(1087, 1, 3, [], "npm test", 20);
+        expect(prompt).toContain("1087:G<n>");
+        expect(prompt).toMatch(/bare ID[^.]*counts for nothing/);
+    });
+
     it("says a bare guarantee ID counts for nothing (1087:G2)", () => {
         expect(implementationPrompt(1087, 40, "npm test")).toMatch(/bare ID[^.]*counts for nothing/);
     });
@@ -1607,6 +1613,19 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/test-run result .* during the stage/);
         expect(r.log).not.toContain("ready");
+    });
+
+    it("stops at the build stage when a test-run result appears on an already open pull request during it (1087:G13)", async () => {
+        const r = await run(world({ openPr: 3, resultsDuring: { 0: 1 } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at implementation/);
+        expect(r.err).toMatch(/test-run result .* during the stage/);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("leaves the first build alone when no pull request is open during it (1087:G13)", async () => {
+        const r = await run(world({ openPr: null, resultsDuring: { 0: 1 } }));
+        expect(r.err).not.toMatch(/stopped at implementation/);
     });
 
     it("names the test command in the run line instead of leaving it to the build stage (1087:G8)", async () => {

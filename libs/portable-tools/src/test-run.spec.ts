@@ -8,7 +8,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { defaultRunner } from "@nexus/workspace/run";
 import { afterEach, describe, expect, it } from "vitest";
-import { REPORT_ENV, TEST_RUN_MARKER, baseTestCommand, newestTrustedResult, parseJunitReport, parseTestRunResult, renderTestRunResult, runTestRun, type TestRunDeps, type TestRunResult } from "./test-run.js";
+import { REPORT_ENV, TEST_RUN_MARKER, baseTestCommand, isTestRunResultBody, newestTrustedResult, parseJunitReport, parseTestRunResult, renderTestRunResult, runTestRun, type TestRunDeps, type TestRunResult } from "./test-run.js";
 
 const HEAD = "a".repeat(40);
 
@@ -64,8 +64,8 @@ function go(w: FakeWorld = {}, command: string | null = null) {
     const f = fake(w);
     const out: string[] = [];
     const err: string[] = [];
-    const { code } = runTestRun(f.deps, { cwd: "/r", pr: 5, command }, { stdout: (l) => out.push(l), stderr: (l) => err.push(l) });
-    return { ...f, code, out: out.join("\n"), err: err.join("\n") };
+    const { code, posted: wasPosted } = runTestRun(f.deps, { cwd: "/r", pr: 5, command }, { stdout: (l) => out.push(l), stderr: (l) => err.push(l) });
+    return { ...f, code, wasPosted, out: out.join("\n"), err: err.join("\n") };
 }
 
 describe("reading a JUnit-style report (1087:G10)", () => {
@@ -171,6 +171,28 @@ describe("nexus test-run (1087:G5, 1087:G10, 1087:G11, 1087:G12, 1087:G15)", () 
         const r = go({ exit: 0, postFails: true });
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/could not be posted/);
+    });
+
+    it("says the result was not posted when the suite failed and the post failed, and says it was posted otherwise (1087:G6)", () => {
+        const failedPost = go({ exit: 1, postFails: true });
+        expect(failedPost.code).toBe(1);
+        expect(failedPost.wasPosted).toBe(false);
+        expect(failedPost.err).toMatch(/could not be posted/);
+        expect(go({ exit: 1 }).wasPosted).toBe(true);
+        expect(go({ exit: 0 }).wasPosted).toBe(true);
+        expect(go({ clean: false }).wasPosted).toBe(false);
+    });
+});
+
+describe("the marker predicate agrees with the parser (1087:G13)", () => {
+    const good = renderTestRunResult({ head: HEAD, command: "pnpm test", exitStatus: 0, report: true, reason: null, tests: [], release: "1.24.0" });
+    const bodies = [good, `  ${good}`, `\t${good}`, `\n${good}`, `\r\n${good}`, `text\n${good}`, good.replace(TEST_RUN_MARKER, `${TEST_RUN_MARKER} extra`), "plain comment"];
+    it.each(bodies.map((b, i) => [i, b] as const))("body %i", (_i, body) => {
+        expect(isTestRunResultBody(body)).toBe(parseTestRunResult(body) !== null);
+    });
+    it("accepts a marker line with leading whitespace and rejects a marker that is not on the first line", () => {
+        expect(isTestRunResultBody(`  ${good}`)).toBe(true);
+        expect(isTestRunResultBody(`text\n${good}`)).toBe(false);
     });
 });
 

@@ -52,3 +52,8 @@
 - **Choice:** Supersedes "Base-branch settings read from the committed file, repository layer only". `baseTestCommand` writes both base settings files into a temp dir and resolves `test-command` through `resolvePublishingKey`; the hub layer is empty there and repoSpecific filtering keeps G29. A failed fetch or invalid settings is a refusal.
 - **Why:** the publishing-config-resolution page's invariant 1: one resolver decides keys.
 - **Refuted alternative:** reading the file directly with `readDeliveryConfig` (repeats the file order and layer choice by hand).
+
+## 2026-11-29 — Build stage checks results beside the D7 answer check, not through `guarded`
+- **Choice:** The build stage compares test-run result rows before and after the stage (only when a PR is already known), failing at stage `implementation`; the build keeps its own watcher and abort path.
+- **Why:** `guarded` needs `prNum`, which is set only after the build, and a PR can already be open during it.
+- **Refuted alternative:** Route the build through `guarded`, which would drop the tick watcher.

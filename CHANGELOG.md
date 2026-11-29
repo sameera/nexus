@@ -26,7 +26,11 @@ behaviour says so.
   `NEXUS_TEST_REPORT` to get per-test outcomes. `nexus implement` calls it before every analyze
   round, including a run that built nothing. A failing suite stops the run and leaves the pull
   request a draft, and the pull request is marked ready only when a passing result exists for the
-  newest verdict's head. A test-run result that appears during an agent stage stops the run.
+  newest verdict's head. A test-run result that appears during an agent stage stops the run, the
+  build stage included whenever a pull request is already open during it. When the suite fails and
+  the result cannot be posted, `nexus implement` reports that the result could not be posted
+  instead of pointing at a comment that does not exist. Fix rounds are told the same
+  named-test form as the build stage.
 - **`analyze` checks each guarantee's named tests before it judges conformance.** On a pull request
   it first runs the new `nexus test-check`, which reads the newest trusted test-run result for the
   analyzed head. A named test that was skipped, disabled or not run counts as no evidence, with its

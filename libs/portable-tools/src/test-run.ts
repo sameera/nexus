@@ -121,9 +121,14 @@ export function renderTestRunResult(result: TestRunResult): string {
     return lines.join("\n");
 }
 
+/** Whether a comment body opens with the result marker: its first line, trimmed, is the marker. The one test the parser and every reader share (1087:G13). */
+export function isTestRunResultBody(body: string): boolean {
+    return body.split(/\r?\n/)[0]?.trim() === TEST_RUN_MARKER;
+}
+
 /** The result a comment body carries, or null when it is not a well-formed result comment. */
 export function parseTestRunResult(body: string): TestRunResult | null {
-    if (body.split(/\r?\n/)[0]?.trim() !== TEST_RUN_MARKER) return null;
+    if (!isTestRunResultBody(body)) return null;
     const at = body.indexOf(ENCODED_OPEN);
     if (at === -1) return null;
     const end = body.indexOf(" -->", at);
@@ -209,10 +214,10 @@ export interface TestRunInput {
 export const NO_REPORT_REASON = `The test command wrote no report to the path in ${REPORT_ENV}, so no named test counts and every guarantee is marked judged.`;
 
 /** Run the test command at the pull request's head and post the result; the run and its exit code. */
-export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo): { code: number; result: TestRunResult | null } {
-    const refuse = (message: string): { code: number; result: null } => {
+export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo): { code: number; result: TestRunResult | null; posted: boolean } {
+    const refuse = (message: string): { code: number; result: null; posted: false } => {
         io.stderr(`test-run: ${message}`);
-        return { code: 1, result: null };
+        return { code: 1, result: null, posted: false };
     };
     const state = deps.prState(input.cwd, input.pr);
     if (!state.ok) return refuse(`pull request #${input.pr} could not be read: ${state.message}`);
@@ -245,7 +250,7 @@ export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo
     };
     if (!deps.postComment(input.cwd, input.pr, renderTestRunResult(result))) return { ...refuse(`the result could not be posted on pull request #${input.pr}.`), result };
     io.stdout(JSON.stringify({ command: "test-run", pr: input.pr, head, testCommand: command, exitStatus, passed: passed(result), report: result.report, namedTests: result.tests.length }));
-    return { code: passed(result) ? 0 : 1, result };
+    return { code: passed(result) ? 0 : 1, result, posted: true };
 }
 
 /** A pull request comment, with when it was last edited when the platform says. */
