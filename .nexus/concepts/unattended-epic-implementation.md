@@ -2,7 +2,7 @@
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
 touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
-last_updated_by: "#1087"
+last_updated_by: "#1099"
 status: active
 verification: verified
 ---
@@ -13,12 +13,13 @@ An optional command implements an approved epic with no one watching. It builds 
 
 ## How It Works
 
-Before any agent runs, the command resolves the epic and refuses unless the decision record is approved, or the lead passed the retroactive option and the epic has no record at all, unless the working tree is clean, and unless a test command is named on the invocation or declared in the settings; the implementation agent never chooses one. It then takes up the run branch. When the record's newest trusted HLD comment is current, the command refuses unless the page it links can be read, unless the lead chose to build from the record alone. One implementation agent builds the remaining stories in blocked-by order. While it works, the command checks each new story commit, pushes it, and opens the draft pull request at the first one. The status section lists built and pending stories. When no story remains, no agent builds. Before every analyze round the command runs the test-run command for the pull request with the declared test command at the head commit, stops when it fails, and marks the pull request ready only when a passing run exists for the newest verdict's head.
+Before any agent runs, the command resolves the epic and refuses unless the decision record is approved, or the lead passed the retroactive option and the epic has no record at all, unless the working tree is clean, and unless a test command is named on the invocation or declared in the settings; the implementation agent never chooses one. It then takes up the run branch. Every session prompt gives the resolved epic's location and record number, so no session resolves the epic. When the record's newest trusted HLD comment is current, the command refuses unless the page it links can be read, unless the lead chose to build from the record alone. The command starts one fresh session per remaining story, in blocked-by order, on the implementing model. After each session it checks that story's commit, including a passing run of the declared test command, pushes it, and opens the draft pull request at the first one, before the next story starts. A blocked session stops the run before the next story. The status section lists built and pending stories. When no story remains, no story session starts. Before every analyze round the command runs the test-run command for the pull request with the declared test command at the head commit, stops when it fails, and marks the pull request ready only when a passing run exists for the newest verdict's head.
 
 ## Key Invariants
 
 1. Every refusal that can be decided from the issue graph and the checkout comes before any agent runs. This includes diverged branch copies, a merge commit on the run branch, a branch not made on top of the base, and earlier commits that break the story commit check.
 2. Claude stages default to auto permission mode. The command refuses when auto mode is unavailable and never widens the mode silently.
+3. Claude Code and Codex runs build the same stories in the same order and stop on the same outcomes.
 
 ## Integration Points
 
@@ -61,3 +62,7 @@ The preflight's record refusal now holds wherever a record exists and whenever t
 ### 2026-11-29 — #1087 — Nexus runs the suite itself, and a test command is required
 
 The command trusted the agent's report that the tests passed, and when every story was already built it said it had not run the suite. Now Nexus runs the declared test command itself at the head before every analyze round, including in a run that built nothing, because every fix round moves the head and analyze needs a result for the head it judges. A failing suite stops the run and leaves the pull request a draft. The agent no longer finds and names a test command: a command the agent chooses is the agent's report in another form. With none declared, the preflight refuses before any agent runs, and the command is fixed there for the whole run. This entry also records the new link to guarantee-evidence. Refuted alternative: run the suite once, before marking the pull request ready. It costs one run instead of one per round, but every earlier verdict would be judged with no result for its head.
+
+### 2026-11-29 — #1099 — One fresh session per story, given the resolved epic as facts
+
+The command now runs the build as a sequence of story sessions, one per missing story, in blocked-by order. Each prompt names only that story and the committed stories it waits on, so each story is written from a context that holds only that story. The command, not a prompt, controls the order and the stop, and it checks each story before the next one starts. The single build session and its background watcher are gone. Every session also receives the resolved epic's location and the record number from the preflight, because the agent resolving the epic again cost the most expensive model's tokens and loaded the resolver skill into a long session. The run therefore builds the epic as it stood at preflight. This reverses the #991 reasoning that kept one build session to hold the dependent chain's context; a later story now sees earlier stories only through the branch. Refuted alternative: keep one session and reset its context between stories. It lost because neither harness offers a reset the command can enforce, and the command could not check a story before the next one starts.

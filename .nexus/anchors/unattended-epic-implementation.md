@@ -1,6 +1,6 @@
 ---
 concept: unattended-epic-implementation
-source_sha: 5a5a0b786c1440a3bbfdaebe3c3fce6a2699a950
+source_sha: 87a9dd6b8764c625481aeb0b7a6987110a412457
 generated: 2026-11-29
 ---
 
@@ -9,12 +9,10 @@ generated: 2026-11-29
 
 # Code Anchors: Unattended Epic Implementation
 
-- `libs/portable-tools/src/implement.ts` — the command: preflight and resume, branch reconciliation, build stage, branch watcher that checks and pushes each story commit, draft pull request, status section (#1053)
-- `libs/portable-tools/src/implement.spec.ts` — coverage for the preflight refusals, resume paths, the watcher's push and stop paths (#1053)
-- `libs/portable-tools/src/distill-command.ts` — the harness session runner, which can now end a running agent stage (#1053)
-- `libs/portable-tools/src/nexus-cli.ts` — registers the verb and wires its dependencies (#1053)
+- `libs/portable-tools/src/implement.ts` — the command: preflight and resume, the resolved epic passed to every session, the story loop with one session per story, the story check and push, draft pull request, status section
+- `libs/portable-tools/src/implement.spec.ts` — coverage for the preflight refusals, resume paths, the story loop's order and blocked stop
+- `libs/portable-tools/src/parity.spec.ts` — pins that Claude Code and Codex runs go through the same story loop and outcome reading
+- `libs/portable-tools/src/distill-command.ts` — the harness session runner each story session starts through
+- `libs/portable-tools/src/nexus-cli.ts` — registers the verb, its options and wires its dependencies
 - `libs/delivery-config/src/keys.ts` — the test-command settings key
 - `components/skills/nxs.hld/SKILL.md` — the optional preview step that renders the design page a lead reads before starting an unattended run
-- `libs/portable-tools/src/implement.ts` — the retroactive option in the preflight, model resolution and the unsafe-value refusal, and the stage model passing
-- `libs/portable-tools/src/nexus-cli.ts` — the retroactive, planning-model and implementing-model options on the verb
-- `libs/portable-tools/src/implement.ts` — the preflight that refuses with no declared test command, and the test run before every analyze round
