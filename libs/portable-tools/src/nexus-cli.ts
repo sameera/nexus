@@ -209,10 +209,11 @@ const IMPLEMENT_USAGE: string = [
     "      stops before its branch exists if the page cannot be read; --record-only skips the page and builds from",
     "      the decision record alone. --retroactive builds an epic that has no decision record at all; with an",
     "      open record it refuses as without it, and with an approved record it builds from the record and says so.",
-    "      A retroactive run first asks a read-only planning session for a plan, on the harness's planning model",
-    "      (Opus on Claude Code unless the settings' claude section or --planning-model names another). A",
-    "      configured implementing model (settings section claude or codex, or --implementing-model) runs the",
-    "      implementation stage and the fix rounds of every run.",
+    "      Story sessions run on the harness's implementing model (Sonnet on Claude Code unless the settings'",
+    "      claude section or --implementing-model names another). Fix rounds, a retroactive run's read-only",
+    "      planning session and its as-built session run on the planning model (Opus on Claude Code unless the",
+    "      settings' claude section or --planning-model names another). Codex has no built-in model: with none",
+    "      set in the codex section, no model is passed. The run prints each stage's model and where it came from.",
 ].join("\n");
 
 const TEST_RUN_USAGE: string = [

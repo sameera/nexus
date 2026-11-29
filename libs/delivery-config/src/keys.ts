@@ -116,10 +116,12 @@ export const DECLARED_KEYS: readonly GithubKey[] = [
     // beside the store's, in `asset-store.ts`.
     { githubKey: "asset-renderer", normalized: "assetRenderer" },
     // Each coding-agent harness's planning and implementing models, in a section named exactly like
-    // the `--harness` value (decision record #1051, D10). Read only by `nexus implement`. Only Claude
-    // Code's planning model has a built-in: Opus, by the harness's alias for the newest Opus.
+    // the `--harness` value (decision record #1051, D10). Claude Code's planning and implementing
+    // models each have a built-in, named by the harness's alias that tracks the newest model of its
+    // line (decision record #1106, D5). These two built-ins are the only place a model is named: no
+    // stage, prompt or check names one. Codex models have no built-in.
     { githubKey: "claude.planning-model", normalized: "claudePlanningModel", section: "claude", name: "planning-model", builtin: "opus" },
-    { githubKey: "claude.implementing-model", normalized: "claudeImplementingModel", section: "claude", name: "implementing-model" },
+    { githubKey: "claude.implementing-model", normalized: "claudeImplementingModel", section: "claude", name: "implementing-model", builtin: "sonnet" },
     { githubKey: "codex.planning-model", normalized: "codexPlanningModel", section: "codex", name: "planning-model" },
     { githubKey: "codex.implementing-model", normalized: "codexImplementingModel", section: "codex", name: "implementing-model" },
 ];

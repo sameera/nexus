@@ -1084,7 +1084,7 @@ describe("planning request and models (epic #1041, story #1043, D2, D3, D10, D11
         expect(r.sessions[0].args).not.toContain("haiku");
     });
 
-    it("runs the implementation stage and fix rounds on a configured implementing model, never analyze (G44, D13)", async () => {
+    it("runs story sessions on a configured implementing model and fix rounds on the planning model, never analyze (1099:G15, 1099:G16, 1099:G18)", async () => {
         const models = { planning: { value: "opus", layer: "built-in" }, implementing: { value: "sonnet", layer: "hub settings" }, unknownKeys: [] };
         const r = await run(world({ models, verdicts: [judged(finding("F1", "high")), judged()] }));
         expect(r.code).toBe(0);
@@ -1092,7 +1092,7 @@ describe("planning request and models (epic #1041, story #1043, D2, D3, D10, D11
         const fix = r.sessions.find((s) => promptOf(s).includes("This is round 1"));
         const analyze = r.sessions.filter((s) => s.args.some((a) => a.startsWith("/nxs.analyze")));
         expect(modelOf(impl)).toBe("sonnet");
-        expect(fix && modelOf(fix)).toBe("sonnet");
+        expect(fix && modelOf(fix)).toBe("opus");
         expect(analyze.length).toBeGreaterThan(0);
         for (const a of analyze) expect(modelOf(a)).toBeNull();
     });
@@ -1110,7 +1110,6 @@ describe("planning request and models (epic #1041, story #1043, D2, D3, D10, D11
     });
 
     it.each<[string, Partial<ImplementInput>]>([
-        ["the planning-model option without the flag", { planningModel: "opus" }],
         ["the implementing-model option with a model in the pass-through arguments", { implementingModel: "sonnet", harnessArgs: ["--model", "haiku"] }],
     ])("refuses %s as a usage error before any agent runs (G34)", async (_name, over) => {
         const r = await run(world(), over);
@@ -1992,5 +1991,150 @@ describe("the command checks each story's commit before the next story starts (e
             expect(r.pushed.slice(0, expected.length)).toEqual(expected);
             expect(r.code).toBe(good(1) && good(2) ? 0 : 1);
         }
+    });
+});
+
+describe("story sessions run on the implementing model, planning and fix rounds on the planning model (epic #1099, story #1104, D5)", () => {
+    const BUILT_INS = { planning: { value: "opus", layer: "built-in" }, implementing: { value: "sonnet", layer: "built-in" }, unknownKeys: [] };
+    const noRecord: Partial<World> = { facts: { record: null, needsDesign: true } };
+    const modelOf = (spec: SessionSpec): string | null => {
+        const i = spec.args.indexOf("--model");
+        return i === -1 ? null : spec.args[i + 1];
+    };
+    const highThenClean = [judged(finding("F1", "high")), judged()];
+
+    it("runs every Claude story session on the implementing model's built-in when nothing is set (1099:G14)", async () => {
+        const r = await run(world({ models: BUILT_INS }));
+        expect(r.code).toBe(0);
+        const stories = r.sessions.filter((s) => kindOf(s).startsWith("story"));
+        expect(stories).toHaveLength(2);
+        for (const s of stories) expect(modelOf(s)).toBe("sonnet");
+    });
+
+    it("runs the planning session, the as-built session and every fix round on the planning model's built-in when nothing is set (1099:G15)", async () => {
+        const r = await run(world({ ...noRecord, models: BUILT_INS, finals: ["the plan"], verdicts: [judged(finding("F1", "high")), judged(finding("F2", "high")), judged()] }), { retroactive: true });
+        expect(r.code).toBe(0);
+        expect(modelOf(sessionOf(r, "plan"))).toBe("opus");
+        expect(modelOf(sessionOf(r, "as-built"))).toBe("opus");
+        const fixes = r.sessions.filter((s) => kindOf(s) === "fix");
+        expect(fixes).toHaveLength(2);
+        for (const f of fixes) expect(modelOf(f)).toBe("opus");
+    });
+
+    it.each<[string, Partial<World>, Partial<ImplementInput>, string, string, RegExp, RegExp]>([
+        ["the run's options", { models: BUILT_INS }, { implementingModel: "haiku", planningModel: "claude-opus-5-5" }, "haiku", "claude-opus-5-5", /story sessions: haiku \(from --implementing-model\)/, /fix rounds: claude-opus-5-5 \(from --planning-model\)/],
+        [
+            "the settings",
+            { models: { planning: { value: "p-model", layer: "hub settings" }, implementing: { value: "i-model", layer: "repository settings" }, unknownKeys: [] } },
+            {},
+            "i-model",
+            "p-model",
+            /story sessions: i-model \(from repository settings\)/,
+            /fix rounds: p-model \(from hub settings\)/,
+        ],
+    ])("runs each session on a model set by %s and reports each stage's model and its layer (1099:G16)", async (_name, w, over, impl, plan, storyLine, fixLine) => {
+        const r = await run(world({ ...w, verdicts: highThenClean }), over);
+        expect(r.code).toBe(0);
+        expect(modelOf(sessionOf(r, "story 1"))).toBe(impl);
+        expect(modelOf(sessionOf(r, "fix"))).toBe(plan);
+        expect(r.err).toMatch(storyLine);
+        expect(r.err).toMatch(fixLine);
+        expect(r.err).toMatch(/model for analyze: none passed by the command/);
+    });
+
+    it("reports the planning and as-built sessions' model on a retroactive run (1099:G16)", async () => {
+        const r = await run(world({ ...noRecord, models: BUILT_INS, finals: ["the plan"] }), { retroactive: true });
+        expect(r.err).toMatch(/model for the planning session: opus \(from built-in\)/);
+        expect(r.err).toMatch(/model for the as-built session: opus \(from built-in\)/);
+        expect(r.err).toMatch(/model for story sessions: sonnet \(from built-in\)/);
+    });
+
+    it("accepts the planning-model option without --retroactive, since it now reaches fix rounds (1099:G16)", async () => {
+        const r = await run(world({ models: BUILT_INS, verdicts: highThenClean }), { planningModel: "claude-opus-5-5" });
+        expect(r.code).toBe(0);
+        expect(modelOf(sessionOf(r, "fix"))).toBe("claude-opus-5-5");
+    });
+
+    it("lets a model in the pass-through arguments win for story sessions and fix rounds, never planning or as-built (1099:G16)", async () => {
+        const r = await run(world({ ...noRecord, models: BUILT_INS, finals: ["the plan"], verdicts: highThenClean }), { retroactive: true, harnessArgs: ["--model", "haiku"] });
+        expect(r.code).toBe(0);
+        for (const kind of ["story 1", "story 2", "fix"]) {
+            const s = sessionOf(r, kind);
+            expect(modelOf(s)).toBe("haiku");
+            expect(s.args.filter((a) => a === "--model")).toHaveLength(1);
+        }
+        expect(modelOf(sessionOf(r, "plan"))).toBe("opus");
+        expect(modelOf(sessionOf(r, "as-built"))).toBe("opus");
+        expect(r.err).toMatch(/story sessions: haiku \(from the arguments after --\)/);
+    });
+
+    it("passes no model to any codex session when the codex section sets none (1099:G17)", async () => {
+        const none = { planning: null, implementing: null, unknownKeys: [] };
+        const r = await run(world({ ...noRecord, models: none, finals: ["the plan"], verdicts: highThenClean }), { retroactive: true, harness: "codex" });
+        expect(r.code).toBe(0);
+        expect(r.sessions.length).toBeGreaterThanOrEqual(5);
+        for (const s of r.sessions) {
+            expect(s.args).not.toContain("--model");
+            expect(s.args).not.toContain("-m");
+        }
+        expect(r.err).toMatch(/story sessions: the harness default \(no model is set\)/);
+    });
+
+    it("runs codex fix rounds on the codex implementing model when the codex section sets no planning model", async () => {
+        const models = { planning: null, implementing: { value: "gpt-y", layer: "repository settings" }, unknownKeys: [] };
+        const r = await run(world({ models, verdicts: highThenClean }), { harness: "codex" });
+        expect(modelOf(sessionOf(r, "fix"))).toBe("gpt-y");
+        expect(modelOf(sessionOf(r, "story 1"))).toBe("gpt-y");
+    });
+
+    it("never passes a model to analyze (1099:G18)", async () => {
+        const r = await run(world({ models: BUILT_INS, verdicts: highThenClean }), { planningModel: "x", implementingModel: "y" });
+        const analyzes = r.sessions.filter((s) => kindOf(s) === "analyze");
+        expect(analyzes.length).toBe(2);
+        for (const a of analyzes) expect(modelOf(a)).toBeNull();
+    });
+
+    it("names no specific model in any stage, prompt or check: only the two catalogue built-ins do (1099:G27)", () => {
+        const MODEL = /\b(opus|sonnet|haiku|gpt-[\w.-]+|claude-(opus|sonnet|haiku)[\w.-]*)\b/i;
+        const ref = { epicPath: EPIC_PATH, record: 9, issuesRepo: "o/r" };
+        for (const prompt of [
+            storyPrompt(7, { story: 1, waitsOn: [], last: true }, 40, "npm test", ref),
+            fixPrompt(7, 1, 3, [], "npm test", 20, ref),
+            planningPrompt(7, { ...ref, record: null }),
+            asBuiltPrompt(7, 5, true, { ...ref, record: null }),
+            UNATTENDED_CLAUSE,
+        ]) {
+            expect(prompt).not.toMatch(MODEL);
+        }
+        // The command's source: no string literal names a model; comments may describe the built-ins.
+        const source = fs.readFileSync(path.join(REPO_ROOT, "libs/portable-tools/src/implement.ts"), "utf8");
+        const literals = source.match(/"[^"\n]*"|`[^`\n]*`/g) ?? [];
+        expect(literals.filter((l) => MODEL.test(l))).toEqual([]);
+        const catalogue = fs.readFileSync(path.join(REPO_ROOT, "libs/delivery-config/src/keys.ts"), "utf8");
+        const builtins = [...catalogue.matchAll(/builtin: "([^"]+)"/g)].map((m) => m[1]).filter((v) => MODEL.test(v));
+        expect(builtins.sort()).toEqual(["opus", "sonnet"]);
+    });
+
+    it("checks every model value before any agent runs and before the branch exists (1099:G22)", async () => {
+        for (const value of ["--yolo", "two words", ""]) {
+            const r = await run(world({ models: { ...BUILT_INS, planning: { value, layer: "hub settings" } } }));
+            expect(r.code).toBe(1);
+            expect(r.err).toMatch(/stopped at preflight: the planning model .* from hub settings/);
+            expect(r.sessions).toHaveLength(0);
+            expect(r.log.some((l) => l.startsWith("branch "))).toBe(false);
+        }
+    });
+
+    it("never lets the codex section reach a claude run or the reverse (1099:G22)", async () => {
+        const h = harness(world());
+        const asked: string[] = [];
+        h.deps.modelSettings = (_root, which) => {
+            asked.push(which);
+            return which === "claude" ? BUILT_INS : { planning: { value: "gpt-x", layer: "repository settings" }, implementing: null, unknownKeys: [] };
+        };
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: () => undefined });
+        expect(code).toBe(0);
+        expect(asked).toEqual(["claude"]);
+        expect(h.sessions.every((s) => !s.args.includes("gpt-x"))).toBe(true);
     });
 });

@@ -37,6 +37,17 @@ behaviour says so.
   the stop message names. Read it with `git log refs/nexus/rejected/epic-<N>/story-<S>`. A re-run
   builds that story again. This is the first time the command moves a local branch pointer; it
   never rewrites the remote branch.
+- **New model defaults for `nexus implement` on Claude Code: story sessions run on Sonnet, fix
+  rounds on Opus.** Story sessions now run on the implementing model, whose built-in is `sonnet`.
+  Fix rounds move from the implementing model to the planning model (built-in `opus`), beside the
+  retroactive planning and as-built sessions. A Claude run with no model set now passes a model to
+  each of these sessions, which it did not before. To keep the old behaviour, set
+  `implementing-model` in the `claude` section of the settings, or pass
+  `--implementing-model` or `--planning-model` for one run. `--planning-model` no longer needs
+  `--retroactive`. A model passed after `--` still wins for story sessions and fix rounds. Codex has
+  no built-in: with nothing set in its section, no model is passed, as before. Analyze still gets no
+  model from the command. Before any session starts, the run prints each stage's model and where it
+  came from.
 
 ## 1.24.0
 

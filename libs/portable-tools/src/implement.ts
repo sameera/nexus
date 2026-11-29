@@ -760,11 +760,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         return 1;
     };
 
-    // G34: usage errors, before anything is read.
-    if (input.planningModel !== null && !input.retroactive) {
-        io.stderr("implement: --planning-model applies only with --retroactive.");
-        return 2;
-    }
+    // G34: usage errors, before anything is read. The planning-model option needs no --retroactive:
+    // it now reaches fix rounds in every run (epic #1099, D5).
     const pass = passThroughModel(harness, input.harnessArgs);
     if (input.implementingModel !== null && pass !== null) {
         io.stderr("implement: --implementing-model and a model in the arguments after -- name the implementing model twice; pass one.");
@@ -885,8 +882,20 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         if (retroactive && !deps.ignored(cwd, planFilePath(epic))) {
             fail("preflight", `git does not ignore ${planFilePath(epic)}, so the plan would show as a change. Add .nexus/tmp/ to .gitignore, then re-run nexus implement.`);
         }
-        // G45: a pass-through model wins for every stage it reaches; otherwise the implementing model writes the code (D13).
+        // Epic #1099, D5: story sessions run on the implementing model; fix rounds, like planning and the
+        // as-built session, on the planning model, falling back to the implementing model as planning does
+        // when the harness resolves no planning model. A pass-through model still wins where it reaches (G45).
+        const fixOn: ModelSetting | null = planningModel ?? implementingModel;
         const codeModel: string | null = pass !== null ? null : (implementingModel?.value ?? null);
+        const fixModel: string | null = pass !== null ? null : (fixOn?.value ?? null);
+        // G16: one line per stage naming the model it runs on and where that value came from.
+        const named = (m: ModelSetting | null, passReaches: boolean): string =>
+            passReaches && pass !== null ? `${pass} (from the arguments after --)` : m === null ? "the harness default (no model is set)" : `${m.value} (from ${m.layer})`;
+        if (retroactive) say(`implement: model for the planning session: ${named(planningModel ?? implementingModel, false)}`);
+        say(`implement: model for story sessions: ${named(implementingModel, true)}`);
+        if (retroactive) say(`implement: model for the as-built session: ${named(planningModel ?? implementingModel, false)}`);
+        say(`implement: model for fix rounds: ${named(fixOn, true)}`);
+        say("implement: model for analyze: none passed by the command; analyze runs on the harness default");
         // D4, G8, G9: the command is fixed here, before any agent runs, and the agent never picks one.
         if (testCommand.trim() === "") testCommand = deps.testCommandSetting(facts.root).trim();
         if (testCommand === "") fail("preflight", `no test command is named with --test-command or declared as ${TEST_COMMAND_KEY} in the settings. Declare one; the implementation agent no longer chooses the suite.`);
@@ -919,7 +928,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (!end.started) fail(stage, `the ${harness} harness could not start: ${end.error ?? "unknown error"}${model === null ? "" : modelNote(model)}`);
             return end;
         };
-        const modelNote = (model: string): string => (implementingModel !== null && model === implementingModel.value ? ` (model ${model}, from ${implementingModel.layer})` : ` (model ${model})`);
+        const modelNote = (model: string): string => {
+            const from = [implementingModel, planningModel].find((m) => m !== null && m.value === model);
+            return from === undefined || from === null ? ` (model ${model})` : ` (model ${model}, from ${from.layer})`;
+        };
 
         // 1b. Planning session (D3, D11): retroactive runs only, never enforced.
         const planSections: string[] = [];
@@ -1258,13 +1270,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 7. Fix round: it sorts every item before it edits anything (D7).
             const fixStage = `fix (round ${round})`;
             const headBefore = deps.headSha(cwd);
-            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), codeModel);
+            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), fixModel);
             const escalations = prefixedLines(fix.finalMessage, ESCALATION_PREFIX);
             if (escalations.length > 0) {
                 const committed = deps.headSha(cwd) !== headBefore ? " The stage committed despite the escalation; nothing was pushed." : "";
                 fail(fixStage, `escalation, for the lead to revise the record: ${escalations.join("; ")}.${committed}`);
             }
-            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}`);
+            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${fixModel === null ? "" : modelNote(fixModel)}`);
             onBranch(fixStage);
             const again = deps.push(cwd, branch);
             if (!again.ok) fail("push", again.message);

@@ -32,3 +32,13 @@
 - **Choice:** On a failed check, a blocked session or a failed session, the command commits any leftover edits onto the local branch, points `refs/nexus/rejected/epic-<N>/story-<S>` at that tip, then resets the local branch to the last checked commit; a later rejection of the same story replaces the ref.
 - **Why:** D7 asks for one named local reference the stop message can report; a ref outside `refs/heads` is never pushed by the run and never collides with the run branch, and committing the leftovers keeps them under the same name and leaves the tree clean for the re-run.
 - **Refuted alternative:** A `git stash` entry for the leftovers beside a ref for the commits; two places to look, and stash indices shift.
+
+## 2026-11-29 — Fix rounds fall back to the implementing model when no planning model resolves
+- **Choice:** A fix round runs on the planning model, or on the implementing model when the harness resolves no planning model (only possible on Codex), the same fallback the planning session already uses.
+- **Why:** D5 moves fix rounds to the planning model, and a Codex team that set only an implementing model would otherwise see its model silently dropped from fix rounds it ran on before.
+- **Refuted alternative:** Pass no model to a Codex fix round with no planning model; it changes a Codex run's arguments without a setting asking for it.
+
+## 2026-11-29 — The model report is printed once, in the preflight, one line per stage
+- **Choice:** After the models are resolved and checked, the run prints one line each for story sessions, fix rounds, analyze and, on a retroactive run, the planning and as-built sessions, with the value and its layer (or the pass-through arguments).
+- **Why:** G16 asks for each stage's model and the layer it came from; printing it before any session starts lets the lead stop a run on the wrong model at once.
+- **Refuted alternative:** Print the model on each stage's `>>>` header; a story-per-session run would repeat the same line once per story.
