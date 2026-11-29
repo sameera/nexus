@@ -82,6 +82,8 @@ export interface Departure {
     fix?: string;
     /** Where it shows, at the analyzed head (epic #923, D3, D10); absent when it has no file or was judged before. */
     location?: ItemLocation;
+    /** The severity before a failing named test raised it to critical, restored when the test passes again (epic #1087, G25); absent otherwise. */
+    beforeFailing?: { severity: "critical" | "high" };
 }
 
 /** One file and line, at the analyzed head, where an item shows. */
@@ -654,6 +656,8 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
     if (answer !== null && !isAnswer(answer)) return "carries an unreadable answer";
     const extra = readFixAndLocation(raw);
     if (typeof extra === "string") return extra;
+    const before = raw["beforeFailing"] ?? null;
+    if (before !== null && !(isRecord(before) && (before["severity"] === "critical" || before["severity"] === "high"))) return "carries a beforeFailing without a severity of critical or high";
     return {
         id: raw["id"] as string,
         kind: "departure",
@@ -669,6 +673,7 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
                 : { decision: (supersedes as Record<string, string>)["decision"], instead: (supersedes as Record<string, string>)["instead"] },
         answer: answer === null ? null : (answer as unknown as ItemAnswer),
         ...extra,
+        ...(before === null ? {} : { beforeFailing: { severity: (before as { severity: "critical" | "high" }).severity } }),
     };
 }
 

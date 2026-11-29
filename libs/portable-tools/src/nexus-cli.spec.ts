@@ -547,24 +547,71 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         expect((JSON.parse(fixed.io.out.join("\n")) as { findings: Array<{ about: string; found: boolean }> }).findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ found: false })]);
     });
 
-    it("marks every guarantee judged and names nexus test-run when the earlier verdict has no check and none is given (1087:G26, 1087:G35)", async () => {
+    const factsFile = (dir: string, head: string): string => {
+        const file = path.join(dir, "facts.json");
+        fs.writeFileSync(file, JSON.stringify({ epic: { ref: "#1", title: "E" }, pr: 7, repo: "acme/widget", issuesRepo: "acme/widget", date: "2026-11-29", head, stories: [{ number: 2, ref: "#2", title: "S" }], record: null, epicLevel: { state: "skip", lines: [] }, concepts: { pages: [], checked: 0, notFound: [] }, nexusVersion: null }));
+        return file;
+    };
+    const noCheckEarlier = () => renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }, { kind: "guarantee", about: "G2", verdict: "held", files: [] }], epicLevel: "skip" });
+    const testCheckOf = (dir: string) => {
+        const parsed = parseJudgmentsBlock(fs.readFileSync(path.join(dir, "block.md"), "utf8"));
+        return parsed.ok ? parsed.judgments?.testCheck : undefined;
+    };
+
+    it("on a moved head with no check and an earlier verdict that has none, marks every guarantee judged and names nexus test-run at the analyzed head (1087:G26, 1087:G35)", async () => {
         const dir = makeTmpDir("cli-verdict-items-nocheck-");
         fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
         fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n- G2. Two.\n");
-        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }, { kind: "guarantee", about: "G2", verdict: "held", files: [] }], epicLevel: "skip" });
         const { code, io } = await runCli(
             dir,
-            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
-            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--facts", factsFile(dir, "a".repeat(40)), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
         );
         expect(io.err.join("\n")).toBe("");
         expect(code).toBe(0);
         const out = JSON.parse(io.out.join("\n")) as { results: Array<{ mark?: string }> };
         expect(out.results.map((r) => r.mark)).toEqual(["judged", "judged"]);
-        const parsed = parseJudgmentsBlock(fs.readFileSync(path.join(dir, "block.md"), "utf8"));
-        const check = parsed.ok ? parsed.judgments?.testCheck : undefined;
-        expect(check?.note).toContain("nexus test-run");
-        expect(check?.head).not.toBe("e".repeat(40));
+        expect(testCheckOf(dir)?.note).toContain("nexus test-run");
+        expect(testCheckOf(dir)?.head).toBe("a".repeat(40));
+    });
+
+    it("on a moved head with no known head, writes no check rather than a made-up head (1087:G26)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-nohead-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
+        fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n");
+        const { code } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)).toBeUndefined();
+    });
+
+    it("on an unchanged head with an earlier verdict that has no check, does not claim no result exists when none is given (1087:G26)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-nocheck-");
+        fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n- G2. Two.\n");
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--facts", factsFile(dir, "a".repeat(40)), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)).toBeUndefined();
+    });
+
+    it("on an unchanged head with an earlier verdict that has no check, records the check it is given (1087:G26)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-given-");
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)?.guarantees[0].passed).toEqual(["a (7:G1)"]);
     });
 
     it("refuses a check made without --since on a moved head, naming the command, and writes nothing (1087:G24, 1087:G27)", async () => {

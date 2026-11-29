@@ -323,7 +323,11 @@ would skip the epic judgment silently.
 a failed claiming read (Phase 0.7) stops this run too, and publishes nothing. Then ask the toolkit
 what this run may carry forward from the newest trusted verdict on the pull request — **never
 decide the mode yourself**. The test check (§2.0) follows the same split: on an unchanged head the
-earlier check is reused as it is. On a moved head — for any reason, a trunk merge included — run
+earlier check is reused as it is. When that earlier verdict carries no test check (it was published
+before the check existed), run `nexus test-check` for the head instead and pass its file as
+`--test-check "<run>/test-check.json"`; this run takes no draft, so no reviewer fit can be given and
+a guarantee with a passing named test is marked judged, a failing one failing. Without a check the
+verdict records none and claims nothing. On a moved head — for any reason, a trunk merge included — run
 `nexus test-check` for the new head, adding `--since <the earlier verdict's head>` and
 `--repo <repoIdentity>`; the file it writes then carries `rejudgeGuarantees`, the guarantees to
 judge again: every one when suite configuration changed, else each guarantee whose named test files

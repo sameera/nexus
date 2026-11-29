@@ -37,7 +37,7 @@ behaviour says so.
   stated is read, as a verdict is). A named test that was skipped, disabled or not run counts as no
   evidence, with its reason; a test file that carries a tag but has none of its tests in the report
   is named as not run, even when another file's test with the same tag ran. A recorded outcome
-  other than passed, failed or skipped counts as skipped. The reviewer decides which changed files
+  other than passed or skipped counts as failed, so it cannot hide a failure. The reviewer decides which changed files
   alter how the suite runs, and a guarantee still fits when one of its passing tests is sound and
   another was weakened. A named test present at the base but missing at the head, and a tag naming a guarantee the
   record does not carry, are each a low finding that never blocks. When the suite passed, a
@@ -56,7 +56,9 @@ behaviour says so.
   verdict has no check and none is given, every guarantee is judged and the verdict names
   `nexus test-run`, also when no result rows are shown. A guarantee that no longer fails clears its
   failing note: a departure the check made is marked not found, and a note merged into another
-  departure is removed. A report file that is not a source path (a describe name, as some runners
+  departure is removed, and the severity returns to what it was before the failing test raised it. On an
+  unchanged head, an earlier verdict that has no check records the check given with `--test-check`,
+  or none. A report file that is not a source path (a describe name, as some runners
   write) counts its tag as run in every file. A guarantee row written as "G3 — text" is marked, and
   read by close, by its leading ID.
 - **`nexus verdict-items` refuses a draft whose `testFit` leaves out a guarantee.** Every guarantee

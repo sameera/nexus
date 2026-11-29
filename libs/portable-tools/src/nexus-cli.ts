@@ -106,7 +106,7 @@ import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from 
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
 import { runTestRun, testRunDeps } from "./test-run.js";
-import { addFailingDepartures, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
+import { addFailingDepartures, applyFit, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -2533,8 +2533,16 @@ function runVerdictItemsScoped(
     // Epic #1087, G35: an unchanged head reuses the check; a moved head uses only a result for the new head.
     const prior = earlier.judgments.testCheck;
     // The head this run analyzed: the facts', else the check's; never the earlier verdict's, which a moved head has left.
-    const analyzedHead = flags.facts?.head ?? flags.mech?.check.head ?? "the analyzed head";
-    if (flags.mech !== undefined) {
+    const analyzedHead = flags.facts?.head ?? flags.mech?.check.head;
+    if (flags.mech !== undefined && scope.scope.mode === "unchanged" && prior === undefined) {
+        // An earlier verdict from before the check: record the check given, with no fit, as this run takes no draft (G26).
+        if (analyzedHead !== undefined && flags.mech.check.head !== analyzedHead) {
+            io.stderr(`verdict-items test-check-stale: the test check was made for ${flags.mech.check.head}, not the analyzed head ${analyzedHead}. Run nexus test-check again at this head.`);
+            return 1;
+        }
+        merged.judgments.testCheck = applyFit(flags.mech.check, []);
+        addCheckFindings(merged.judgments, flags.mech.findings);
+    } else if (flags.mech !== undefined) {
         if (scope.scope.mode === "moved" && flags.mech.rejudgeGuarantees === undefined) {
             io.stderr(
                 `verdict-items test-check-not-since: the head moved since the verdict at ${scope.scope.earlier?.head ?? "the earlier head"}, and this test check was made without --since, so it cannot say which guarantees to judge again. Run nexus test-check --since ${scope.scope.earlier?.head ?? "<earlier head>"} and pass its file; nothing was written.`,
@@ -2553,8 +2561,8 @@ function runVerdictItemsScoped(
         addCheckFindings(merged.judgments, tc.value.findings);
     } else if (prior !== undefined && scope.scope.mode === "unchanged") {
         merged.judgments.testCheck = prior;
-    } else {
-        // A moved head with no check, or an earlier verdict from before the check: every guarantee judged, naming nexus test-run (G26, G35).
+    } else if (scope.scope.mode === "moved" && analyzedHead !== undefined) {
+        // A moved head with no check: every guarantee judged, naming nexus test-run (G26, G35).
         const ids = prior !== undefined ? prior.guarantees.map((g) => g.id) : flags.recordIds;
         if (ids !== undefined) merged.judgments.testCheck = noResultCheck(analyzedHead, ids);
     }

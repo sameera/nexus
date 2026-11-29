@@ -144,8 +144,8 @@ export function parseTestRunResult(body: string): TestRunResult | null {
             tests: (doc["tests"] as Array<Record<string, unknown>>).map((t) => ({
                 name: String(t["name"] ?? ""),
                 file: String(t["file"] ?? ""),
-                // Only the three recorded outcomes are read; any other value counts nothing, like a skipped test.
-                outcome: t["outcome"] === "passed" || t["outcome"] === "failed" ? t["outcome"] : "skipped",
+                // Only passed and skipped are read as such; any other value counts as failed, so it can never hide a failure.
+                outcome: t["outcome"] === "passed" || t["outcome"] === "skipped" ? t["outcome"] : "failed",
             })),
             release: typeof doc["release"] === "string" ? doc["release"] : "",
         };
@@ -164,14 +164,14 @@ export interface ResultComment {
 
 /** Whether a comment is a test-run result from an author the verdict rule accepts (D6): the rule itself, so an unstated association is accepted. */
 export function isTrustedResult(c: ResultComment): boolean {
-    return maintainerAuthored(c) && parseTestRunResult(c.body) !== null;
+    return maintainerAuthored({ authorAssociation: c.authorAssociation ?? null }) && parseTestRunResult(c.body) !== null;
 }
 
 /** The newest trusted test-run result for exactly `head`, or null when there is none (G13). */
 export function newestTrustedResult(comments: readonly ResultComment[], head: string): TestRunResult | null {
     let best: { at: string; result: TestRunResult } | null = null;
     for (const c of comments) {
-        if (!maintainerAuthored(c)) continue;
+        if (!maintainerAuthored({ authorAssociation: c.authorAssociation ?? null })) continue;
         const r = parseTestRunResult(c.body);
         if (r === null || r.head !== head) continue;
         if (best === null || c.createdAt > best.at) best = { at: c.createdAt, result: r };

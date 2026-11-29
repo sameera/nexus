@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assignItemIds } from "@nexus/epic-verdicts/verdict-items";
+import { parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
 import { defaultRunner } from "@nexus/workspace/run";
 import { describe, expect, it } from "vitest";
 import { addFailingDepartures, withFailingDepartures, applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, sourceTags, type SourceTag } from "./test-check.js";
@@ -317,6 +319,32 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
             addFailingDepartures(j);
             addFailingDepartures(j);
             expect(j.items[0]).toMatchObject({ found: true, summary: "the code skips the check" });
+        });
+
+        it("restores the severity the code reading gave when the failing note is removed, through a written and read block (1087:G25)", () => {
+            const j = {
+                items: [{ id: "DV1", kind: "departure", found: true, severity: "high", departsFrom: "G1", summary: "the code skips the check", files: [], stub: null, supersedes: null, answer: null, fix: "x" }],
+                findings: [],
+                deferred: [],
+                testCheck: failing(),
+            } as unknown as Parameters<typeof addFailingDepartures>[0];
+            addFailingDepartures(j);
+            expect(j.items[0].severity).toBe("critical");
+            // The verdict is written, then read by the next run on a moved head.
+            const read = parseJudgmentsBlock(renderJudgmentsBlock(j));
+            const next = (read.ok ? read.judgments : null) as NonNullable<typeof j>;
+            next.testCheck = passing();
+            addFailingDepartures(next);
+            expect(next.items[0]).toMatchObject({ found: true, severity: "high", summary: "the code skips the check" });
+        });
+
+        it("restores the severity of a departure the full run merged the note into (1087:G25)", () => {
+            const drafts = withFailingDepartures([{ departsFrom: "G1", summary: "the code skips the check", breaksGuarantee: false, files: [], stub: null, supersedes: null }], failing());
+            const items = assignItemIds(null, drafts).items;
+            expect(items[0].severity).toBe("critical");
+            const j = { items, findings: [], deferred: [], testCheck: passing() } as Parameters<typeof addFailingDepartures>[0];
+            addFailingDepartures(j);
+            expect(j.items[0]).toMatchObject({ severity: "high", summary: "the code skips the check" });
         });
 
         it("leaves departures as they are when the head has no test result (1087:G25)", () => {

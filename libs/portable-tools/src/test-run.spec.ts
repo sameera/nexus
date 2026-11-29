@@ -118,10 +118,16 @@ describe("the test-run result comment (1087:G10)", () => {
 });
 
 describe("a recorded outcome that is not passed, failed or skipped (1087:G17)", () => {
-    it("does not count as a pass", () => {
+    it("reads a comment with no author association key without throwing, as an unstated author", () => {
+        const body = renderTestRunResult({ head: HEAD, command: "t", exitStatus: 0, report: true, reason: null, tests: [], release: "1.24.0" });
+        const bare = [{ body, createdAt: "1", url: "u" }] as unknown as Parameters<typeof newestTrustedResult>[0];
+        expect(newestTrustedResult(bare, HEAD)?.head).toBe(HEAD);
+    });
+
+    it("counts as a failure, so it can never hide one", () => {
         const base: TestRunResult = { head: HEAD, command: "t", exitStatus: 0, report: true, reason: null, tests: [{ name: "x (1087:G1)", file: "a.spec.ts", outcome: "passed" }], release: "1.24.0" };
         const body = renderTestRunResult({ ...base, tests: [{ ...base.tests[0], outcome: "weird" as unknown as "passed" }] });
-        expect(parseTestRunResult(body)?.tests[0].outcome).toBe("skipped");
+        expect(parseTestRunResult(body)?.tests[0].outcome).toBe("failed");
     });
 });
 

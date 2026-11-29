@@ -341,7 +341,10 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
         if (g.failing.length === 0) continue;
         const at = out.findIndex((d) => departsFromGuarantee(d.departsFrom, g.id));
         if (at === -1) out.push({ departsFrom: g.id, summary: `${g.id} is broken: ${failingCite(g)}.`, breaksGuarantee: true, files: [], stub: null, supersedes: null, fix: "Make the failing named test pass, or answer this departure." });
-        else out[at] = { ...out[at], breaksGuarantee: true, summary: withFailingNote(out[at].summary, g) };
+        else {
+            const before = out[at].beforeFailing ?? (FAILING_NOTE.test(out[at].summary) ? undefined : { breaksGuarantee: out[at].breaksGuarantee });
+            out[at] = { ...out[at], breaksGuarantee: true, summary: withFailingNote(out[at].summary, g), ...(before === undefined ? {} : { beforeFailing: before }) };
+        }
     }
     return out;
 }
@@ -357,15 +360,21 @@ function withoutFailingNote(summary: string): string {
 /**
  * A guarantee whose named tests no longer fail, on a check that ran with a result for its head
  * (G25): a departure this check made is no longer found, and the failing note is taken off any other
- * departure from it. The severity the note raised to critical is kept, as the code reading's own
- * cannot be recovered.
+ * departure from it, and the severity the note raised returns to what it was when the departure
+ * recorded it (a departure with no record of it, from an older verdict, keeps its severity).
  */
 function clearStaleFailing(judgments: Judgments, g: TestCheckGuarantee): void {
     const made = new RegExp(`^${g.id} is broken: named tests? failed at the analyzed head: .*\\.$`, "s");
     for (const d of judgments.items) {
         if (!d.found || !departsFromGuarantee(d.departsFrom, g.id) || !FAILING_NOTE.test(d.summary)) continue;
         if (made.test(d.summary)) d.found = false;
-        else d.summary = withoutFailingNote(d.summary);
+        else {
+            d.summary = withoutFailingNote(d.summary);
+            if (d.beforeFailing !== undefined) {
+                d.severity = d.beforeFailing.severity;
+                delete d.beforeFailing;
+            }
+        }
     }
 }
 
@@ -384,6 +393,7 @@ export function addFailingDepartures(judgments: Judgments): void {
         if (open !== undefined) {
             const noted = withFailingNote(open.summary, g);
             if (noted !== open.summary) {
+                if (open.beforeFailing === undefined && !FAILING_NOTE.test(open.summary)) open.beforeFailing = { severity: open.severity };
                 open.summary = noted;
                 open.severity = "critical";
             }

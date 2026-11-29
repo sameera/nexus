@@ -62,6 +62,8 @@ export interface DepartureDraft {
     fix?: string;
     /** Where it shows, at the analyzed head (epic #923, D10). */
     location?: ItemLocation;
+    /** Set when a failing named test was merged into this draft: whether it broke a guarantee before (epic #1087, G25). */
+    beforeFailing?: { breaksGuarantee: boolean };
 }
 
 /** One finding as analyze judged it, before it has an ID. */
@@ -258,6 +260,7 @@ export function assignItemIds(
                 supersedes: draft.supersedes,
                 answer: match?.answer ?? null,
                 ...fixAndLocation(draft),
+                ...(draft.beforeFailing === undefined ? {} : { beforeFailing: { severity: draft.beforeFailing.breaksGuarantee ? ("critical" as const) : ("high" as const) } }),
             };
         },
     );

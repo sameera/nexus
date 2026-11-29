@@ -82,3 +82,8 @@
 - **Choice:** `guaranteeIdOf` in judgments-block.ts is used by `markResults` and close's `guaranteeEvidence`. In the check, a report test whose file is not a head source-tag file counts its tag as run in every file.
 - **Why:** A row "G3 — text" must match G3 and G30 must not; a runner that puts a describe name in the file field must not make every tagged file "not run".
 - **Refuted alternative:** Keep the exact match; normalise report paths per runner.
+
+## 2026-11-29 — An unrecognised outcome reads as failed; a no-check unchanged head records the given check without fits; severity before a failing note is carried on the departure
+- **Choice:** Supersedes the earlier "reads as skipped" stub: `parseTestRunResult` reads anything but passed or skipped as failed. On an unchanged head with an earlier verdict that has no check, a given `--test-check` is recorded with no fit (that run takes no draft), and with none given no check is written; the no-result check is only for a moved head with a known head. A departure carries `beforeFailing: { severity }` (and drafts `beforeFailing: { breaksGuarantee }`), set when the failing note is merged in and restored when it clears.
+- **Why:** A malformed outcome must not hide a failure; an unchanged head has nothing to claim a missing result about; the severity cannot be recovered from the summary text.
+- **Refuted alternative:** Keep skipped; refuse an unchanged run for missing fits (unactionable, no draft is allowed); reset severity by a guess.
