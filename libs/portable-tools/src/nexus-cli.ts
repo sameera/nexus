@@ -2366,16 +2366,17 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     }
     // Epic #1087, G25: a failing named test is one critical departure from its guarantee, never also a finding.
     const departures = withFailingDepartures(draft.departures, testCheck);
-    const judged0: Judgments = assignItemIds(registry.registry, departures, [...draft.findings, ...checkFindings]);
-    if (testCheck !== undefined) judged0.testCheck = testCheck;
-    const judged: Judgments = markResults(judged0);
+    const judged: Judgments = assignItemIds(registry.registry, departures, [...draft.findings, ...checkFindings]);
+    if (testCheck !== undefined) judged.testCheck = testCheck;
     if (draft.results !== undefined) judged.results = draft.results;
     if (draft.epicLevel !== undefined) judged.epicLevel = draft.epicLevel;
     judged.keyDecisions = { record: record ?? null, stubs: draft.stubs ?? [] };
     if (draft.scopeDrift !== undefined) judged.scopeDrift = draft.scopeDrift;
     if (draft.notes !== undefined) judged.notes = draft.notes;
-    const judgedIds = new Set([...judged.items, ...judged.findings].filter((x) => x.found).map((x) => x.id));
-    return writeJudgments(judged, comments.value.answers, { pr: flags.pr, out: flags.out, registry: registry.source, facts, judgedIds }, io);
+    // Epic #1087, G23, G27: the mark is computed after every field is set; a mark the draft wrote never survives.
+    const marked: Judgments = markResults(judged);
+    const judgedIds = new Set([...marked.items, ...marked.findings].filter((x) => x.found).map((x) => x.id));
+    return writeJudgments(marked, comments.value.answers, { pr: flags.pr, out: flags.out, registry: registry.source, facts, judgedIds }, io);
 }
 
 /** Apply the answers to `judged`, write the judgments block and print what the stage reports. */

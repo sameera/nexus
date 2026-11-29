@@ -387,6 +387,69 @@ describe("nexus verdict-items — the key decisions' record half (epic #829, sto
     });
 });
 
+describe("nexus verdict-items — the evidence mark of a full run (epic #1087)", () => {
+    const GH_STANDIN_DIR: string = path.join(__dirname, "..", "corpus", "bin");
+    const HEAD = "h".repeat(40);
+    const guaranteeRow = (id: string, over: { passed?: string[]; failing?: string[] }) => ({ id, passed: over.passed ?? [], failing: over.failing ?? [], rejected: [], fit: null, files: [] });
+    const mechanical = (rows: ReturnType<typeof guaranteeRow>[]) => ({
+        check: { head: HEAD, result: "passed", report: true, reviewer: "ran", guarantees: rows },
+        findings: [],
+        reviewer: "run",
+        changedFiles: [],
+    });
+    const heldG = (id: string, mark?: string) => ({ kind: "guarantee", about: id, verdict: "held", files: ["a.ts"], evidence: "a.ts:1", ...(mark === undefined ? {} : { mark }) });
+
+    /** Run a full-mode verdict-items under the gh stand-in and return the results the command printed. */
+    async function marks(draft: Record<string, unknown>, mech: unknown): Promise<Record<string, string | undefined>> {
+        const dir: string = makeTmpDir("cli-verdict-items-marks-");
+        const fixture: string = path.join(dir, "gh.json");
+        fs.writeFileSync(
+            fixture,
+            JSON.stringify({ repoView: { status: 0, stdout: "acme/widget\n" }, prView: { "7": { status: 0, stdout: JSON.stringify({ comments: [] }) } } }),
+        );
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], ...draft }));
+        const args = ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--draft", path.join(dir, "draft.json"), "--out", path.join(dir, "block.md")];
+        if (mech !== undefined) {
+            fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mech));
+            args.push("--test-check", path.join(dir, "check.json"));
+        }
+        const prevPath = process.env.PATH;
+        const prevFixture = process.env.NEXUS_PARITY_GH_FIXTURE;
+        process.env.PATH = [GH_STANDIN_DIR, prevPath].join(path.delimiter);
+        process.env.NEXUS_PARITY_GH_FIXTURE = fixture;
+        try {
+            const io: CapturedIo = makeIo(dir);
+            const code = await runNexusCli(args, io);
+            expect(io.err.join("\n")).toBe("");
+            expect(code).toBe(0);
+            const out = JSON.parse(io.out.join("\n")) as { results: Array<{ about: string; mark?: string }> };
+            return Object.fromEntries(out.results.map((r) => [r.about, r.mark]));
+        } finally {
+            process.env.PATH = prevPath;
+            if (prevFixture === undefined) delete process.env.NEXUS_PARITY_GH_FIXTURE;
+            else process.env.NEXUS_PARITY_GH_FIXTURE = prevFixture;
+        }
+    }
+
+    it("marks a guarantee failing from the check, whatever mark the draft wrote (1087:G27, 1087:G25)", async () => {
+        const m = await marks({ results: [heldG("G1", "tested")] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"], failing: ["b (7:G1)"] })]));
+        expect(m["G1"]).toBe("failing");
+    });
+
+    it("marks a guarantee tested when a named test passes and the reviewer found it fits (1087:G23)", async () => {
+        const m = await marks(
+            { results: [heldG("G1")], testFit: [{ id: "G1", fits: true, reason: "asserts the behaviour" }] },
+            mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"] })]),
+        );
+        expect(m["G1"]).toBe("tested");
+    });
+
+    it("marks every guarantee judged when no test check was given, even one the draft called tested (1087:G11)", async () => {
+        const m = await marks({ results: [heldG("G1", "tested"), heldG("G2")] }, undefined);
+        expect(m).toEqual({ G1: "judged", G2: "judged" });
+    });
+});
+
 describe("nexus verdict-scope (epic #829, story #861 — the scoping rules are covered by answer-scope's own specs)", () => {
     const args = ["verdict-scope", "--pr", "7", "--repo", "acme/widget", "--head", "a".repeat(40), "--base", "b".repeat(40), "--stories", "861", "--epic-level", "skip"];
 
