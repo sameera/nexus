@@ -222,7 +222,12 @@ function readDraft(raw: unknown): DepartureDraft | string {
 }
 
 /** The failing-test note a departure's summary carries (epic #1087, G25): written with the head it failed at, or by a verdict that said "the analyzed head". */
-export const FAILING_NOTE = /named tests? failed at (?:the analyzed head|[0-9A-Za-z]{1,40}): /;
+export const FAILING_NOTE = /named tests? failed at (?:the analyzed head|[0-9a-f]{12}): /;
+
+/** Whether a departure's `departsFrom` text names guarantee `id`, as a token with no letter or digit touching it. */
+export function departsFromGuarantee(departsFrom: string, id: string): boolean {
+    return new RegExp(`(?<![A-Za-z0-9])${id}(?!\\d)`).test(departsFrom);
+}
 
 /**
  * Number the drafted departures and findings against `registry`, the judgments of the newest
@@ -416,13 +421,15 @@ export interface AnsweredJudgments {
 
 /**
  * Whether an accepted answer on a departure carrying a failing-test note was given before the
- * test-run result that shows the failure (epic #1087, G25, D9): then it was for a different fact.
- * Without a recorded result time nothing is set aside.
+ * guarantee's named test first failed at this head (epic #1087, G25, D9): then it was for a
+ * different fact. Without a recorded time for the guarantee nothing is set aside.
  */
-function setAside(item: { kind: string; summary?: unknown } | undefined, a: PrAnswer, resultAt: string | undefined): boolean {
-    if (item?.kind !== "departure" || a.verb !== "accepted" || resultAt === undefined) return false;
-    if (typeof item.summary !== "string" || !FAILING_NOTE.test(item.summary)) return false;
-    return Date.parse(a.at) < Date.parse(resultAt);
+function setAside(item: { kind: string; summary?: unknown; departsFrom?: unknown } | undefined, a: PrAnswer, failingSince: Readonly<Record<string, string>> | undefined): boolean {
+    if (item?.kind !== "departure" || a.verb !== "accepted" || failingSince === undefined) return false;
+    if (typeof item.summary !== "string" || !FAILING_NOTE.test(item.summary) || typeof item.departsFrom !== "string") return false;
+    const from = item.departsFrom;
+    const id = Object.keys(failingSince).find((g) => departsFromGuarantee(from, g));
+    return id !== undefined && Date.parse(a.at) < Date.parse(failingSince[id]);
 }
 
 /**
@@ -439,7 +446,7 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
     for (const f of judgments.findings) kinds.set(f.id, f);
     for (const ds of judgments.deferred) kinds.set(ds.id, ds);
 
-    const resultAt = judgments.testCheck?.resultAt;
+    const failingSince = judgments.testCheck?.failingSince;
     const asides = new Map<string, PrAnswer>();
     const newest = new Map<string, PrAnswer>();
     const unapplied: UnappliedAnswer[] = [];
@@ -461,7 +468,7 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
             continue;
         }
         // An acceptance given before the failing test result was for a different fact (G25, D9); one given after it applies.
-        if (setAside(item, a, resultAt)) {
+        if (setAside(item, a, failingSince)) {
             unapplied.push({ id: a.id, verb: a.verb, author: a.author, url: a.url, why: "set-aside" });
             asides.set(a.id, a);
             continue;

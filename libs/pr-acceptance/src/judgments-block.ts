@@ -275,8 +275,8 @@ export interface TestCheck {
     report: boolean;
     reviewer: "ran" | "skipped" | "reused";
     note?: string;
-    /** When the test-run result the check used was posted; an acceptance given before it does not cover a failing test it shows (epic #1087, G25). Absent in a check from before it was carried. */
-    resultAt?: string;
+    /** Per guarantee, when the earliest trusted test-run result for this head showed a failing named test; an acceptance given before it does not cover that failure (epic #1087, G25). Absent in a check from before it was carried. */
+    failingSince?: Record<string, string>;
     guarantees: TestCheckGuarantee[];
 }
 
@@ -754,6 +754,8 @@ function readTestCheck(raw: unknown): TestCheck | null {
     }
     const out: TestCheck = { head: r["head"], result: r["result"] as TestCheck["result"], report: r["report"], reviewer: r["reviewer"] as TestCheck["reviewer"], guarantees };
     if (typeof r["note"] === "string") out.note = r["note"];
-    if (typeof r["resultAt"] === "string") out.resultAt = r["resultAt"];
+    // A block from before failingSince, or a lone resultAt, sets nothing aside.
+    const since = r["failingSince"];
+    if (typeof since === "object" && since !== null && !Array.isArray(since) && Object.values(since).every((v) => typeof v === "string")) out.failingSince = { ...(since as Record<string, string>) };
     return out;
 }

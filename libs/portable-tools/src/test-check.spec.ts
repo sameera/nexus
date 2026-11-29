@@ -5,16 +5,16 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAnswers, assignItemIds } from "@nexus/epic-verdicts/verdict-items";
+import { FAILING_NOTE, applyAnswers, assignItemIds } from "@nexus/epic-verdicts/verdict-items";
 import { type TestCheck } from "@nexus/pr-acceptance/judgments-block";
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { parseJudgmentsBlock, renderJudgmentsBlock, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { defaultRunner } from "@nexus/workspace/run";
 import { describe, expect, it } from "vitest";
 import { addFailingDepartures, withFailingDepartures, applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, sourceTags, type SourceTag } from "./test-check.js";
-import { type TestRunResult } from "./test-run.js";
+import { failingSinceByGuarantee, renderTestRunResult, type TestRunResult } from "./test-run.js";
 
-const HEAD = "h".repeat(40);
+const HEAD = "c".repeat(40);
 const RECORD = "## Guarantees\n\n### A\n\n- G1. One.\n- G2. Two.\n- G3. Three.\n\n### Existing behaviour to preserve\n\n- G4. Four.\n";
 
 const result = (over: Partial<TestRunResult> = {}): TestRunResult => ({
@@ -316,7 +316,7 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         expect(j.items).toHaveLength(1);
         expect(j.items[0].summary).toContain("second (7:G1); third (7:G1)");
         expect(j.items[0].summary).not.toContain("first (7:G1)");
-        expect(j.items[0].summary.match(/failed at h{12}/g)).toHaveLength(1);
+        expect(j.items[0].summary.match(/failed at c{12}/g)).toHaveLength(1);
     });
 
     describe("once the named test passes on a moved head", () => {
@@ -389,7 +389,7 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         const line = (url: string, at: string): PrAnswer => ({ id: "DV1", verb: "accepted", reason: "fine", author: "lead", url, at, trusted: true }) as PrAnswer;
         const before = line("https://x/c/1", "2026-11-01T00:00:00Z");
         const after = line("https://x/c/2", "2026-11-03T00:00:00Z");
-        const failingAt = (): TestCheck => ({ ...failing(), resultAt: RESULT_AT });
+        const failingAt = (): TestCheck => ({ ...failing(), failingSince: { G1: RESULT_AT } });
         const draft = { departsFrom: "G1", summary: "the code skips the check", breaksGuarantee: false, files: [], stub: null, supersedes: null };
         /** The common order: DV1 was open in the last verdict, the lead accepted it, then the failing result appeared. */
         const full = (check: TestCheck): Judgments => {
@@ -420,14 +420,14 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
             const read = parseJudgmentsBlock(renderJudgmentsBlock(once));
             const next = (read.ok ? read.judgments : null) as Judgments;
             addFailingDepartures(next);
-            expect(next.testCheck?.resultAt).toBe(RESULT_AT);
+            expect(next.testCheck?.failingSince).toEqual({ G1: RESULT_AT });
             expect(applyAnswers(next, [before]).judgments.items[0].answer).toBeNull();
             expect(applyAnswers(next, [before, after]).judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
         });
 
         it("applies the earlier acceptance again once the test passes", () => {
             const j = applyAnswers(full(failingAt()), [before]).judgments;
-            j.testCheck = { ...check().check, resultAt: "2026-11-04T00:00:00Z" };
+            j.testCheck = check().check;
             addFailingDepartures(j);
             const r = applyAnswers(j, [before]);
             expect(r.judgments.items[0]).toMatchObject({ severity: "high", answer: { link: "https://x/c/1" } });
@@ -441,9 +441,42 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
             expect(r.unapplied).toEqual([]);
         });
 
-        it("records the result's time in the check", () => {
-            const c = mechanicalTestCheck({ epic: 7, head: HEAD, guarantees: ["G1"], result: result(), resultAt: RESULT_AT, headTags: [], baseTags: [], changedFiles: [] });
-            expect(c.check.resultAt).toBe(RESULT_AT);
+        const comment = (tests: Array<[string, "failed" | "passed"]>, at: string) => ({
+            body: renderTestRunResult({ ...result(), exitStatus: 1, tests: tests.map(([name, outcome]) => ({ name, file: "src/a.spec.ts", outcome })) }),
+            createdAt: at,
+            authorAssociation: "OWNER",
+            url: `u${at}`,
+        });
+
+        it("takes each guarantee's earliest failing result at the head, so a re-run does not move it", () => {
+            const since = failingSinceByGuarantee(
+                [comment([["a (7:G1)", "failed"], ["b (7:G2)", "passed"]], "2026-11-02T00:00:00Z"), comment([["a (7:G1)", "failed"], ["b (7:G2)", "failed"]], "2026-11-05T00:00:00Z")],
+                HEAD,
+                7,
+            );
+            expect(since).toEqual({ G1: "2026-11-02T00:00:00Z", G2: "2026-11-05T00:00:00Z" });
+        });
+
+        it("applies an acceptance posted between two failing results at the same head, and sets one before the first aside", () => {
+            const check: TestCheck = { ...failing(), failingSince: { G1: RESULT_AT } };
+            const between = line("https://x/c/3", "2026-11-03T12:00:00Z");
+            expect(applyAnswers(full(check), [between]).judgments.items[0].answer).toMatchObject({ link: "https://x/c/3" });
+            expect(applyAnswers(full(check), [before]).judgments.items[0].answer).toBeNull();
+        });
+
+        it("uses a different guarantee's own earliest time", () => {
+            const check: TestCheck = { ...failing(), failingSince: { G1: "2026-11-09T00:00:00Z", G2: "2026-11-01T00:00:00Z" } };
+            expect(applyAnswers(full(check), [after]).unapplied.map((u) => u.why)).toEqual(["set-aside"]);
+            const g2: TestCheck = { ...failing(), failingSince: { G2: "2026-11-09T00:00:00Z" } };
+            expect(applyAnswers(full(g2), [before]).judgments.items[0].answer).not.toBeNull();
+        });
+
+        it("reads only the notes the toolkit writes, so a code reading's 'named test failed at startup: ' is no failing note", () => {
+            expect(FAILING_NOTE.test("named test failed at startup: x")).toBe(false);
+            expect(FAILING_NOTE.test("named test failed at the analyzed head: x")).toBe(true);
+            expect(FAILING_NOTE.test(`named tests failed at ${"a1b2c3d4e5f6"}: x`)).toBe(true);
+            const r = applyAnswers({ ...full({ ...failing(), failingSince: { G1: RESULT_AT } }), items: [{ ...full(failing()).items[0], summary: "named test failed at startup: x", answer: null }] }, [before]);
+            expect(r.judgments.items[0].answer).not.toBeNull();
         });
 
         it("names the head the test failed at in the note", () => {

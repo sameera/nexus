@@ -11,10 +11,10 @@
  */
 
 import { type Judgments, type TestCheck, type TestCheckGuarantee } from "@nexus/pr-acceptance/judgments-block";
-import { FAILING_NOTE, type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
+import { FAILING_NOTE, departsFromGuarantee, type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
-import { newestTrustedResultAt, prComments, type Outcome, type TestRunResult } from "./test-run.js";
+import { failingSinceByGuarantee, newestTrustedResult, prComments, type Outcome, type TestRunResult } from "./test-run.js";
 
 /** An epic-qualified tag found in a test file at one commit. */
 export interface SourceTag {
@@ -68,8 +68,8 @@ export interface CheckInput {
     guarantees: readonly string[];
     /** The newest trusted test-run result for exactly the head, or null when none exists. */
     result: TestRunResult | null;
-    /** When that result was posted (G25); absent without one. */
-    resultAt?: string;
+    /** Per guarantee, when the earliest trusted result for the head showed it failing (G25); absent without one. */
+    failingSince?: Record<string, string>;
     headTags: readonly SourceTag[];
     baseTags: readonly SourceTag[];
     changedFiles: readonly string[];
@@ -161,7 +161,7 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         report: result?.report ?? false,
         reviewer: "skipped",
         guarantees: [...rows.values()],
-        ...(result !== null && input.resultAt !== undefined ? { resultAt: input.resultAt } : {}),
+        ...(result !== null && input.failingSince !== undefined && Object.keys(input.failingSince).length > 0 ? { failingSince: input.failingSince } : {}),
     };
     if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
     else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so every guarantee is marked judged.";
@@ -249,13 +249,12 @@ export function runMechanicalCheck(run: Runner, input: CheckRunInput): Outcome<M
     if (!comments.ok) return comments;
     const diff = run("git", ["diff", "--name-only", input.base, head], { cwd: input.cwd });
     if (diff.status !== 0) return { ok: false, message: `git diff ${input.base} ${head} failed: ${diff.stderr.trim()}` };
-    const found = newestTrustedResultAt(comments.value, head);
     const mech = mechanicalTestCheck({
         epic: input.epic,
         head,
         guarantees: recordGuaranteeIds(input.recordBody),
-        result: found?.result ?? null,
-        ...(found === null ? {} : { resultAt: found.at }),
+        result: newestTrustedResult(comments.value, head),
+        failingSince: failingSinceByGuarantee(comments.value, head, input.epic),
         headTags: sourceTags(run, input.cwd, head),
         baseTags: sourceTags(run, input.cwd, input.base),
         changedFiles: diff.stdout.split(/\r?\n/).filter((l) => l.trim() !== ""),
@@ -336,11 +335,6 @@ function withFailingNote(summary: string, g: TestCheckGuarantee, head: string): 
     if (m === null) return `${summary} (${failingCite(g, head)})`;
     const lead = summary.slice(0, m.index);
     return lead.endsWith("(") ? `${lead.slice(0, -1).trimEnd()} (${failingCite(g, head)})` : `${lead}${failingCite(g, head)}.`;
-}
-
-/** Whether a departure's `departsFrom` text names guarantee `id`, as a token with no letter or digit touching it. */
-function departsFromGuarantee(departsFrom: string, id: string): boolean {
-    return new RegExp(`(?<![A-Za-z0-9])${id}(?!\\d)`).test(departsFrom);
 }
 
 /**

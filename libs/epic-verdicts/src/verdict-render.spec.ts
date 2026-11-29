@@ -274,6 +274,12 @@ describe("the verdict shows what blocks first, and how to resolve each item (epi
         expect(needs).toContain("Answer not applied: @guest on DV1 ([comment](https://x/1)): untrusted");
         expect(needs).toContain("Answer not applied: @lead on F9 ([comment](https://x/2)): unknown-id");
     });
+
+    it("says in words that an acceptance was given before the named test failed at this head (1087:G25)", () => {
+        const body = render(judgments(), [{ id: "DV1", verb: "accepted", author: "lead", url: "https://x/3", why: "set-aside" }]);
+        expect(body).toContain("given before the named test failed at this head");
+        expect(body).not.toContain("set-aside");
+    });
 });
 
 describe("supporting detail is collapsed so the issues stay on top (epic #923, story #926)", () => {

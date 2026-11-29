@@ -93,10 +93,10 @@
 - **Why:** Source tags come from grepping file text, so fixture data in a test body made a file that ran look dropped.
 - **Refuted alternative:** Keep matching by test name per file; it falsely rejected files whose tests all ran.
 
-## 2026-11-29 — An acceptance is set aside by time against the test-run result (supersedes "set aside, not deleted")
-- **Choice:** The test check records `resultAt`, the time the test-run result was posted. On a departure carrying a failing-test note, an accepted answer posted before `resultAt` does not apply; `applyAnswers` lists it as unapplied with reason `set-aside` and shows it as `supersededAnswer` (display only, rebuilt each run). An acceptance after it applies. No state is carried: when the note goes, the acceptance applies again. A check without `resultAt` sets nothing aside.
-- **Why:** Whether an earlier verdict happened to record the acceptance is an accident of run order; the comment times are the fact.
-- **Refuted alternative:** Moving the stored answer aside when the note is merged, which missed an acceptance no verdict had recorded yet and wrongly set aside one posted after the failure.
+## 2026-11-29 — The set-aside time is the earliest failing result per guarantee (supersedes "set aside by time against the test-run result")
+- **Choice:** The check records `failingSince[guarantee]`, the time of the earliest trusted test-run result for the head in which that guarantee has a failing named test. An accepted answer on a departure with a failing-test note applies only if posted after it; otherwise it is listed as not applied (`set-aside`, shown in words) and displayed as `supersededAnswer`. A lone `resultAt` from the earlier design is ignored, so such a check sets nothing aside. `FAILING_NOTE` reads only the two forms the toolkit writes.
+- **Why:** A re-run that shows the same failure must not discard an acceptance given after the failure was first shown.
+- **Refuted alternative:** The time of the newest result, which discards a later acceptance on every re-run.
 
 ## 2026-11-29 — A concept-invariant row carries no evidence mark
 - **Choice:** `markResults` removes any mark from a guarantee row whose `about` has no leading G-ID.

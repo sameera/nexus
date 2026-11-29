@@ -61,12 +61,14 @@ behaviour says so.
   or none. A report file that is not a source path (a describe name, as some runners
   write) counts its tag as run in every file. A guarantee row written as "G3 — text" is marked, and
   read by close, by its leading ID. A failing note names the head the test failed at, so a
-  departure carried to a moved head stays true. The test check records when its test-run result was
-  posted. On a departure carrying a failing-test note, an acceptance posted before that time is set
-  aside, because it was given for a different fact: the departure is open and critical, and the
-  verdict lists the answer as not applied (`set-aside`). An acceptance posted after it applies.
-  When the test passes again the note goes and the earlier acceptance applies again. A check
-  recorded without the time sets nothing aside. `nexus test-check --since <head>` (a short SHA works) is refused
+  departure carried to a moved head stays true. The test check records, per guarantee, when the
+  earliest trusted test-run result for the head showed its named test failing. On a departure
+  carrying a failing-test note, an acceptance posted before that time is set aside, because it
+  was given before the failure was shown: the departure is open and critical, and the verdict
+  lists the answer as not applied, in words. An acceptance posted after it applies, and a later
+  re-run that fails the same test does not move the time. When the test passes again the note
+  goes and the earlier acceptance applies again. A check recorded without the time sets nothing
+  aside. Only the notes the toolkit writes count as failing notes. `nexus test-check --since <head>` (a short SHA works) is refused
   (`since-mismatch`) when that head is not the one the newest verdict analyzed, and names the right one. The no-result
   note says to run `/nxs.analyze --pr <N>` as a full run, not `--resolve`. A guarantee row that
   names no guarantee, such as a concept invariant, carries no evidence mark. The reviewer is

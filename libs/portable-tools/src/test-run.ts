@@ -203,11 +203,6 @@ export function isTrustedResult(c: ResultComment): boolean {
 
 /** The newest trusted test-run result for exactly `head`, or null when there is none (G13). */
 export function newestTrustedResult(comments: readonly ResultComment[], head: string): TestRunResult | null {
-    return newestTrustedResultAt(comments, head)?.result ?? null;
-}
-
-/** The newest trusted result for exactly `head` with the time its comment was posted, or null (G13, G25). */
-export function newestTrustedResultAt(comments: readonly ResultComment[], head: string): { result: TestRunResult; at: string } | null {
     let best: { at: string; result: TestRunResult } | null = null;
     for (const c of comments) {
         if (!maintainerAuthored({ authorAssociation: c.authorAssociation ?? null })) continue;
@@ -215,7 +210,27 @@ export function newestTrustedResultAt(comments: readonly ResultComment[], head: 
         if (r === null || r.head !== head) continue;
         if (best === null || c.createdAt > best.at) best = { at: c.createdAt, result: r };
     }
-    return best;
+    return best?.result ?? null;
+}
+
+/**
+ * Per guarantee of epic `epic`, when the earliest trusted result for exactly `head` showed a
+ * failing named test (G25). A later result that fails the same test does not move it.
+ */
+export function failingSinceByGuarantee(comments: readonly ResultComment[], head: string, epic: number): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const c of comments) {
+        if (!maintainerAuthored({ authorAssociation: c.authorAssociation ?? null })) continue;
+        const r = parseTestRunResult(c.body);
+        if (r === null || r.head !== head) continue;
+        for (const t of r.tests) {
+            if (t.outcome !== "failed") continue;
+            for (const tg of tagsIn(t.name).filter((x) => x.epic === epic)) {
+                if (out[tg.id] === undefined || Date.parse(c.createdAt) < Date.parse(out[tg.id])) out[tg.id] = c.createdAt;
+            }
+        }
+    }
+    return out;
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
