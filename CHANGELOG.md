@@ -15,6 +15,8 @@ behaviour says so.
   with the resolver's own diagnostic, as `nexus epic-resolve` prints it. If git does not ignore the
   resolved epic's file, the run refuses before its branch exists; add `.nexus/tmp/` to `.gitignore`.
   The run builds the epic as it stood at preflight: an issue edited during the run is not picked up.
+  No shipped stage or skill names the resolver's skill any more; each place that resolves an epic
+  names the `nexus epic-resolve` command, and a test keeps it that way.
 
 ## 1.24.0
 
