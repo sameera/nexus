@@ -17,6 +17,15 @@ behaviour says so.
   The run builds the epic as it stood at preflight: an issue edited during the run is not picked up.
   No shipped stage or skill names the resolver's skill any more; each place that resolves an epic
   names the `nexus epic-resolve` command, and a test keeps it that way.
+- **`nexus implement` builds each story in its own session.** The command starts one fresh agent
+  session per story that has no commit yet, in blocked_by order, and each session's prompt names
+  only that story and the committed stories it waits on. A story is no longer written by a session
+  that carries every earlier story in its context; it sees them only through the branch. When a
+  session ends, the command reads its outcome: a blocked story stops the run before the next one and
+  says what blocked it. Otherwise the command checks the story's commit and pushes it before the next
+  story starts; the draft pull request opens at the first story. A commit made during a session is
+  no longer pushed while the session runs. A re-run starts sessions only for the stories still
+  missing. Claude and Codex runs go through the same loop. `--turns` now caps each story session.
 
 ## 1.24.0
 

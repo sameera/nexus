@@ -11,7 +11,7 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, implementationPrompt, runImplementEpic, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, runImplementEpic, storyOfPrompt, storyPrompt, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
@@ -79,6 +79,30 @@ const comment = (body: string, createdAt: string, authorAssociation: string | nu
 
 const storyCommit = (n: number, sha: string = `sha${n}`): Commit => ({ sha, message: `story ${n}\n\nCloses #${n}\n` });
 
+/** The prompt a session was given, on either harness. */
+const promptText = (spec: SessionSpec): string => (spec.command === "codex" ? spec.args[spec.args.length - 1] : (spec.args[1] ?? ""));
+
+/** What a session was: a story session, analyze, a fix round, planning or the as-built stage. */
+const kindOf = (spec: SessionSpec): string => {
+    const t = promptText(spec);
+    if (storyOfPrompt(t) !== null) return `story ${storyOfPrompt(t)}`;
+    if (/^(\/nxs\.analyze|\$nxs-analyze) --pr/.test(t)) return "analyze";
+    if (t.includes("This is round")) return "fix";
+    if (t.includes(PLANNING_MARK)) return "plan";
+    if (t.includes("--as-built")) return "as-built";
+    return "other";
+};
+
+/** The first session of a kind, or a failure naming the kinds that ran. */
+const sessionOf = (r: { sessions: SessionSpec[] }, kind: string): SessionSpec => {
+    const found = r.sessions.find((s) => kindOf(s) === kind);
+    if (found === undefined) throw new Error(`no ${kind} session; ran: ${r.sessions.map(kindOf).join(", ")}`);
+    return found;
+};
+
+/** The first story session's prompt with nothing added, as a run on the default world gives it. */
+const firstStory = (): string => storyPrompt(7, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF);
+
 interface World {
     facts: Partial<EpicFacts>;
     clean: boolean;
@@ -95,8 +119,11 @@ interface World {
     fetchFails: boolean;
     /** The commits already on the run branch when a re-run starts; `commits` when absent. */
     existing?: Commit[];
-    /** The run branch's tips the build stage makes, one per watcher wait, with the commits up to each. */
-    buildTips: Array<{ tip: string; commits: Commit[] }>;
+    /**
+     * What the session for a story leaves behind: its new commits (one claiming the story when
+     * absent, none when it ends blocked), uncommitted paths, and whether it rewrote earlier commits.
+     */
+    storyWork?: Record<number, { commits?: Commit[]; leftover?: string[]; rewrite?: boolean }>;
     /** How many pushes fail before one succeeds. */
     pushFailures: number;
     /** How many attempts to open the pull request fail before one succeeds. */
@@ -108,6 +135,7 @@ interface World {
     /** The branch the lead's checkout is on when the run starts. */
     checkout: string;
     auto: boolean;
+    /** The commits on the run branch when a re-run starts and `existing` is absent. */
     commits: Commit[];
     openPr: number | null;
     prRepo: string;
@@ -146,8 +174,6 @@ interface World {
     resultsDuring?: Record<number, number>;
     /** How many open-pull-request lookups fail before one succeeds. */
     openPrFailures?: number;
-    /** The uncommitted paths the working tree holds after an aborted build stage. */
-    leftover?: string[];
 }
 
 function world(over: Partial<World> = {}): World {
@@ -161,7 +187,6 @@ function world(over: Partial<World> = {}): World {
         prBase: "main",
         fetchFails: false,
         rewritten: false,
-        buildTips: [],
         pushFailures: 0,
         checkout: "main",
         auto: true,
@@ -200,8 +225,23 @@ function harness(w: World) {
     let lastPublished: { head: string; judgments: Judgments } | null = null;
     const asBuiltRan = (): boolean => sessions.some((s) => s.args.some((a) => a.includes("--as-built")));
     let checkout = w.checkout;
-    let cursor = 0;
-    let buildDone: (() => void) | null = null;
+    // A small model of the run branch: the commits it held at the start, and those story sessions add.
+    const resumedRun = w.local !== null || w.remote !== null;
+    const start: Commit[] = resumedRun ? (w.existing ?? w.commits) : [];
+    const added: Commit[] = [];
+    let created = false;
+    let localRef: string | null = w.local;
+    let dirty: string[] = [];
+    let rewrittenAt: number | null = null;
+    const all = (): Commit[] => [...start, ...added];
+    const startTip = (): string | null => w.local ?? w.remote;
+    const tipNow = (): string | null => (added.length > 0 ? added[added.length - 1].sha : created ? "base" : localRef);
+    const idx = (sha: string): number => {
+        if (sha === "base" || sha === "fork") return 0;
+        if (sha === startTip()) return start.length;
+        const i = all().findIndex((c) => c.sha === sha);
+        return i === -1 ? -1 : i + 1;
+    };
     let pushFailures = w.pushFailures;
     let createPrFailures = w.createPrFailures ?? 0;
     let openPrFailures = w.openPrFailures ?? 0;
@@ -231,10 +271,19 @@ function harness(w: World) {
             log.push(`fetch ${branch} ${base}`);
             return w.fetchFails ? { ok: false, message: "could not resolve host" } : { ok: true, value: w.remote };
         },
-        localTip: () => (cursor > 0 ? w.buildTips[cursor - 1].tip : w.local),
-        isAncestor: (_c, a, b) => a === b || w.ancestry.includes(`${a}<${b}`) || (b.startsWith("head") && !w.rewritten),
+        localTip: () => tipNow(),
+        isAncestor: (_c, a, b) => {
+            if (a === b || w.ancestry.includes(`${a}<${b}`)) return true;
+            if (b.startsWith("head")) return !w.rewritten;
+            const ia = idx(a);
+            const ib = idx(b);
+            if (ia < 0 || ib < 0) return false;
+            if (rewrittenAt !== null && ia < rewrittenAt && ib >= rewrittenAt) return false;
+            return ia <= ib;
+        },
         setLocalBranch: (_c, branch, sha) => {
             log.push(`set ${branch} ${sha}`);
+            localRef = sha;
             return { ok: true, value: null };
         },
         forkPoint: () => w.fork,
@@ -247,12 +296,17 @@ function harness(w: World) {
         createBranch: (_c, branch, base) => {
             log.push(`branch ${branch} ${base}`);
             checkout = branch;
+            created = true;
             return { ok: true, value: "base" };
         },
         currentBranch: () => checkout,
         headSha: () => `head${head}`,
-        commits: (_c, _base, tip) => (tip !== undefined ? (w.buildTips.find((t) => t.tip === tip)?.commits ?? w.existing ?? w.commits) : w.commits),
-        changes: () => (log.includes("abort") ? (w.leftover ?? []) : []),
+        commits: (_c, from, tip) => {
+            const list = all();
+            const end = tip === undefined || tip.startsWith("nxs/") ? list.length : idx(tip);
+            return list.slice(Math.max(0, idx(from)), end < 0 ? list.length : end);
+        },
+        changes: () => dirty,
         push: (_c, branch, sha) => {
             log.push(`push ${branch}`);
             pushed.push(sha ?? branch);
@@ -325,39 +379,29 @@ function harness(w: World) {
         modelSettings: () => w.models,
         checkoutState: () => (w.planningDirties && sessions.length > 0 ? "M src/a.ts" : "clean"),
         onPath: () => true,
-        wait: async () => {
-            if (cursor < w.buildTips.length) cursor++;
-            else if (buildDone !== null) buildDone();
-        },
-        session: async (spec, _line, signal): Promise<SessionEnd> => {
+        session: async (spec): Promise<SessionEnd> => {
             const index = sessions.length;
             sessions.push(spec);
             log.push(`session ${index}`);
             if (w.planningFails && index === 0 && spec.args.some((a) => a.includes(PLANNING_MARK))) return { started: false, exitCode: null, error: "model not available", finalMessage: null };
             answers = [...answers, ...(w.answersDuring[index] ?? [])];
             for (let k = 0; k < (w.resultsDuring?.[index] ?? 0); k++) results = [...results, `agent${index}-${k}`];
-            if (index === 0 && w.buildTips.length > 0) {
-                const end: SessionEnd = { started: true, exitCode: 0, error: null, finalMessage: w.finals[0] ?? "done" };
-                return new Promise((resolve) => {
-                    buildDone = () => {
-                        log.push("build-end");
-                        resolve(end);
-                    };
-                    signal?.addEventListener("abort", () => {
-                        log.push("abort");
-                        resolve({ ...end, exitCode: null });
-                    });
-                });
-            }
-            const prompt = spec.args.find((a) => a.includes("nxs.analyze --pr") || a.includes("$nxs-analyze --pr")) ?? "";
-            if (prompt.startsWith("/nxs.analyze --pr") || prompt.startsWith("$nxs-analyze --pr")) {
+            const final = w.finals[index] ?? "done";
+            const text = promptText(spec);
+            const story = storyOfPrompt(text);
+            if (story !== null) {
+                const work = w.storyWork?.[story] ?? {};
+                if (work.rewrite === true) rewrittenAt = all().length + 1;
+                added.push(...(work.commits ?? (final.includes(BLOCKED_PREFIX) ? [] : [storyCommit(story)])));
+                dirty = work.leftover ?? [];
+            } else if (/^(\/nxs\.analyze|\$nxs-analyze) --pr/.test(text)) {
                 const j = w.verdicts[Math.min(analyzeRuns, w.verdicts.length - 1)];
                 analyzeRuns++;
                 if (j !== null) lastPublished = { head: `head${head}`, judgments: j };
-            } else if (index > 0) {
+            } else if (text.includes("This is round")) {
                 head++;
             }
-            return { started: true, exitCode: 0, error: null, finalMessage: w.finals[index] ?? "done" };
+            return { started: true, exitCode: 0, error: null, finalMessage: final };
         },
     };
     return { deps, log, sessions, bodies, comments, writes, pushed };
@@ -423,11 +467,11 @@ describe("starting a run (G1, G3, G23)", () => {
     });
 });
 
-describe("implementation stage (G4, G5, G6)", () => {
-    it("a blocked stage pushes nothing, opens no pull request and names what blocked it", async () => {
+describe("story sessions (G4, G5, G6)", () => {
+    it("a blocked first story pushes nothing, opens no pull request and names what blocked it (1099:G6)", async () => {
         const r = await run(world({ finals: [`I tried.\n${BLOCKED_PREFIX} R1 needs a staging account; grant one.`] }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/stopped at implementation: .*R1 needs a staging account/);
+        expect(r.err).toMatch(/stopped at story #1: .*R1 needs a staging account/);
         expect(r.sessions).toHaveLength(1);
         expect(r.log).not.toContain("push nxs/epic-7");
         expect(r.log).not.toContain("create-pr");
@@ -456,24 +500,27 @@ describe("implementation stage (G4, G5, G6)", () => {
 
     it("requires the full suite to pass before each story's commit and forbids weakening a test to get there", async () => {
         const prompt = (await run(world())).sessions[0].args[1];
-        expect(prompt).toMatch(/full test suite passes before (each|every) story's commit/i);
+        expect(prompt).toMatch(/full test suite passes before (each|every|the) story's commit/i);
         expect(prompt).toMatch(/do not weaken, skip or delete a test/i);
     });
 
-    it.each<[string, Commit[], RegExp]>([
-        ["one combined commit", [{ sha: "x", message: "both\n\nCloses #1\nCloses #2" }], /more than one story/],
-        ["a missing story", [storyCommit(1)], /no commit claims #2/],
-        ["a story claimed twice", [storyCommit(1, "a"), storyCommit(1, "b"), storyCommit(2)], /#1 is claimed by more than one commit/],
-        ["the wrong order", [storyCommit(2), storyCommit(1)], /#2 is committed before #1/],
-    ])("pushes nothing for %s", async (_name, commits, reason) => {
-        const r = await run(world({ commits }));
+    it.each<[string, World["storyWork"], string, RegExp]>([
+        ["one combined commit", { 1: { commits: [{ sha: "x", message: "both\n\nCloses #1\nCloses #2" }] } }, "x", /more than one story/],
+        ["a story session that claims nothing", { 2: { commits: [{ sha: "t", message: "tidy" }] } }, "t", /#2/],
+        ["a story claimed twice", { 2: { commits: [storyCommit(1, "b")] } }, "b", /#1 is claimed by more than one commit/],
+        ["the wrong story first", { 1: { commits: [storyCommit(2, "w")] } }, "w", /#2 is committed before #1/],
+    ])("never pushes the commit for %s, and starts no later story (1099:G11)", async (_name, storyWork, sha, reason) => {
+        const r = await run(world({ storyWork }));
         expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check/);
         expect(r.err).toMatch(reason);
-        expect(r.log).not.toContain("push nxs/epic-7");
+        expect(r.pushed).not.toContain(sha);
+        expect(r.sessions.every((s) => kindOf(s).startsWith("story"))).toBe(true);
     });
 
-    it("lets a follow-up commit that claims no story through", async () => {
-        const r = await run(world({ commits: [storyCommit(1), { sha: "f", message: "tidy" }, storyCommit(2)] }));
+    it("lets a follow-up commit that claims no story through the final check", async () => {
+        const all = [storyCommit(1), { sha: "f", message: "tidy" }, storyCommit(2)];
+        const r = await run(world({ local: "tip", existing: all }));
         expect(r.code).toBe(0);
     });
 });
@@ -493,7 +540,7 @@ describe("pull request (G7, G8)", () => {
     it("reuses the branch's open pull request", async () => {
         const r = await run(world({ openPr: 3 }));
         expect(r.log).not.toContain("create-pr");
-        expect(r.bodies[0]).toMatch(/^Closes #2$/m);
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/^Closes #2$/m);
     });
 });
 
@@ -501,10 +548,11 @@ describe("fix loop (G9, G13)", () => {
     it("fixes open Critical and High items from the newest verdict, then finishes", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()] }));
         expect(r.code).toBe(0);
-        const fix = r.sessions[2].args[1];
+        const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 (high");
         expect(fix).toContain("fix F1");
-        expect(r.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(2);
+        // One push per story, one before review, one after the fix round.
+        expect(r.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(4);
     });
 
     it("stops when analyze publishes no verdict", async () => {
@@ -527,7 +575,7 @@ describe("the work list holds only Critical, High and Medium items (story #930: 
     it("gives a fix round the Critical, High and Medium items and never a Low one", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "critical"), finding("F2", "high"), finding("F3", "medium"), finding("F4", "low")), judged(finding("F4", "low"))] }));
         expect(r.code).toBe(0);
-        const fix = r.sessions[2].args[1];
+        const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 (critical");
         expect(fix).toContain("F2 (high");
         expect(fix).toContain("F3 (medium");
@@ -537,12 +585,12 @@ describe("the work list holds only Critical, High and Medium items (story #930: 
     it("finishes with a Low item still open, and never runs a fix round for Low items alone", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "low"))] }));
         expect(r.code).toBe(0);
-        expect(r.sessions).toHaveLength(2);
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze"]);
     });
 
     it("gives a fix round each item's text and tells it not to read the epic or record end to end", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "medium", { location: { file: "src/x.ts", line: 4 } })), judged()] }));
-        const fix = r.sessions[2].args[1];
+        const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 is wrong");
         expect(fix).toContain("src/x.ts:4");
         expect(fix).toMatch(/Do not read the epic or the decision record end to end/);
@@ -553,15 +601,15 @@ describe("the work list holds only Critical, High and Medium items (story #930: 
         const r = await run(world({ verdicts: [judged(dv, finding("F1", "high"))] }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/escalation.*DV1 supersedes D3/);
-        expect(r.sessions).toHaveLength(2);
+        expect(r.sessions.map(kindOf)).not.toContain("fix");
     });
 
     it("stops on an escalation the fix round names, pushing nothing for it", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "high"))], finals: ["done", "done", `sorted\n${ESCALATION_PREFIX} F1 needs G6 reworded`] }));
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"))], finals: ["done", "done", "done", `sorted\n${ESCALATION_PREFIX} F1 needs G6 reworded`] }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/fix \(round 1\): escalation.*F1 needs G6 reworded/);
-        expect(r.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(1);
-        expect(r.sessions[2].args[1]).toMatch(/Sort every item before you edit anything/);
+        expect(r.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(3);
+        expect(promptText(sessionOf(r, "fix"))).toMatch(/Sort every item before you edit anything/);
     });
 
     it("stops when a round leaves the same item IDs open, though the head moved", async () => {
@@ -580,7 +628,7 @@ describe("answers on the pull request (G14, G15, G16)", () => {
     const posted: PrAnswer = { id: "F1", verb: "waived", reason: "fine", author: "lead", url: "https://x/c/1", at: "", trusted: true };
 
     it("stops when an answer line appears during an agent stage, naming the comment", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()], answersDuring: { 2: [posted] } }));
+        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()], answersDuring: { 3: [posted] } }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/fix \(round 1\).*https:\/\/x\/c\/1/);
     });
@@ -592,7 +640,7 @@ describe("answers on the pull request (G14, G15, G16)", () => {
         expect(r.comments[0]).toMatch(/^DV1 — accepted: kept the old format/);
         expect(r.comments[0]).toContain(stub.path);
         expect(r.comments[0]).toContain("unattended nexus implement command");
-        expect(r.sessions[2].args[1]).toContain("--resolve");
+        expect(r.sessions.filter((s) => kindOf(s) === "analyze").map(promptText)[1]).toContain("--resolve");
     });
 
     it("leaves a departure whose stub the run wrote itself for a person", async () => {
@@ -639,7 +687,7 @@ describe("harness and configuration (G20, G21)", () => {
         expect(prompt.startsWith("/goal")).toBe(false);
         expect(prompt).not.toContain("nxs-epic-resolve");
         expect(prompt).toContain(EPIC_PATH);
-        expect(r.sessions[1].args[r.sessions[1].args.length - 1]).toContain("$nxs-analyze --pr 5");
+        expect(promptText(sessionOf(r, "analyze"))).toContain("$nxs-analyze --pr 5");
     });
 
     it("reads the test command from the setting when the invocation names none", async () => {
@@ -686,7 +734,7 @@ describe("finding the HLD comment on the record (epic #971, story #982: G1-G5, G
         const baseline = await run(world({ comments: [] }));
         const r = await run(world({ comments: [comment("LGTM", "2026-11-02T00:00:00Z"), comment(hldBody(), "2026-11-03T00:00:00Z", "NONE")] }));
         expect(r.code).toBe(0);
-        expect(r.sessions[0].args[1]).toBe(implementationPrompt(7, 40, "npm test", REF) + UNATTENDED_CLAUSE);
+        expect(r.sessions[0].args[1]).toBe(firstStory() + UNATTENDED_CLAUSE);
         expect(r.err).toBe(baseline.err);
         expect(r.err).not.toMatch(/HLD|design page/i);
     });
@@ -757,13 +805,13 @@ describe("reading the HLD page, including from a private store (story #983: G10-
         expect(r.log).not.toContain("comments");
         expect(r.log.filter((l) => l.startsWith("page") || l.startsWith("write"))).toHaveLength(0);
         expect(r.err.split("\n").filter((l) => /record-only/.test(l))).toHaveLength(1);
-        expect(r.sessions[0].args[1]).toBe(implementationPrompt(7, 40, "npm test", REF) + UNATTENDED_CLAUSE);
+        expect(r.sessions[0].args[1]).toBe(firstStory() + UNATTENDED_CLAUSE);
     });
 });
 
 describe("ignoring a stale page or a page with violations (story #984: G6-G9, G16)", () => {
     const at = "2026-11-03T00:00:00Z";
-    const today = implementationPrompt(7, 40, "npm test", REF) + UNATTENDED_CLAUSE;
+    const today = firstStory() + UNATTENDED_CLAUSE;
 
     it.each<[string, string]>([
         ["a digest that differs from the record's current digest", hldBody({ digest: "b".repeat(64) })],
@@ -828,7 +876,7 @@ describe("telling the agent to build from a current page (story #985: G18-G22)",
 
     it("adds exactly one paragraph to today's instructions", async () => {
         const prompt = (await run(world({ comments: current }))).sessions[0].args[1];
-        const today = implementationPrompt(7, 40, "npm test", REF);
+        const today = firstStory();
         expect(prompt.startsWith(today)).toBe(true);
         expect(prompt.slice(today.length).replace(UNATTENDED_CLAUSE, "").trim().split("\n\n")).toHaveLength(1);
     });
@@ -837,9 +885,10 @@ describe("telling the agent to build from a current page (story #985: G18-G22)",
         const verdicts = [judged(finding("F1", "high")), judged()];
         const withPage = await run(world({ comments: current, verdicts }));
         const without = await run(world({ verdicts }));
-        expect(withPage.sessions[2].args[1]).toBe(without.sessions[2].args[1]);
-        expect(withPage.sessions[2].args[1]).not.toMatch(/hld-page|design page/);
-        expect(withPage.sessions[2].args[1]).toMatch(/escalation when its fix would contradict a decision or guarantee the record states/);
+        const fixOf = (r: { sessions: SessionSpec[] }): string => promptText(sessionOf(r, "fix"));
+        expect(fixOf(withPage)).toBe(fixOf(without));
+        expect(fixOf(withPage)).not.toMatch(/hld-page|design page/);
+        expect(fixOf(withPage)).toMatch(/escalation when its fix would contradict a decision or guarantee the record states/);
     });
 });
 
@@ -886,9 +935,7 @@ describe("--retroactive on an epic with no decision record (epic #1041, story #1
         expect(r.code).toBe(0);
         expect(r.log).toContain("branch nxs/epic-7 main");
         expect(r.log).toContain("create-pr");
-        const impl = r.sessions.find((s) => s.args.some((a) => a.includes("every story sub-issue of epic #7")));
-        expect(impl).toBeDefined();
-        const prompt = impl?.args.find((a) => a.includes("every story sub-issue")) ?? "";
+        const prompt = promptText(sessionOf(r, "story 1"));
         expect(prompt).toMatch(/no decision record/i);
         expect(prompt).not.toMatch(/The record is binding/);
     });
@@ -915,7 +962,7 @@ describe("--retroactive on an epic with no decision record (epic #1041, story #1
         expect(r.code).toBe(0);
         expect(r.err).toMatch(/--retroactive was not used/);
         expect(r.err.match(/--retroactive was not used/g)).toHaveLength(1);
-        const prompt = r.sessions[0].args.find((a) => a.includes("every story sub-issue")) ?? "";
+        const prompt = promptText(sessionOf(r, "story 1"));
         expect(prompt).toMatch(/The record is binding/);
         expect(r.bodies[0]).not.toMatch(/built without a decision record/);
     });
@@ -946,7 +993,7 @@ describe("planning request and models (epic #1041, story #1043, D2, D3, D10, D11
         expect(modelOf(r.sessions[0])).toBe("opus");
         expect(r.writes[planFilePath(7)]).toContain("Build #1 then #2.");
         const impl = promptOf(r.sessions[1]);
-        expect(impl).toContain("every story sub-issue of epic #7");
+        expect(impl).toContain("story #1 of epic #7");
         expect(impl).toContain(planFilePath(7));
         expect(impl).toMatch(/guidance only/);
         expect(impl).toMatch(/acceptance criteri/);
@@ -1023,10 +1070,10 @@ describe("planning request and models (epic #1041, story #1043, D2, D3, D10, D11
         const models = { planning: { value: "opus", layer: "built-in" }, implementing: { value: "sonnet", layer: "hub settings" }, unknownKeys: [] };
         const r = await run(world({ models, verdicts: [judged(finding("F1", "high")), judged()] }));
         expect(r.code).toBe(0);
-        const impl = r.sessions.find((s) => promptOf(s).includes("every story sub-issue"));
+        const impl = sessionOf(r, "story 1");
         const fix = r.sessions.find((s) => promptOf(s).includes("This is round 1"));
         const analyze = r.sessions.filter((s) => s.args.some((a) => a.startsWith("/nxs.analyze")));
-        expect(impl && modelOf(impl)).toBe("sonnet");
+        expect(modelOf(impl)).toBe("sonnet");
         expect(fix && modelOf(fix)).toBe("sonnet");
         expect(analyze.length).toBeGreaterThan(0);
         for (const a of analyze) expect(modelOf(a)).toBeNull();
@@ -1093,11 +1140,10 @@ describe("as-built decision record (epic #1041, story #1044, D4, D5, D6, D7, D8,
     };
 
     it("files and confirms an approved as-built record after the story commits and before the first review round (G11, G12, G13)", async () => {
-        const r = await run(world({ ...noRecord, finals: ["the plan", "done", "As-built notes:\n- R1 accepted by the run\nCloses #99"] }), { retroactive: true });
+        const r = await run(world({ ...noRecord, finals: ["the plan", "done", "done", "As-built notes:\n- R1 accepted by the run\nCloses #99"] }), { retroactive: true });
         expect(r.code).toBe(0);
-        const order = r.sessions.map((s) => (promptOf(s).includes(PLANNING_MARK) ? "plan" : isAsBuilt(s) ? "as-built" : s.args.some((a) => a.startsWith("/nxs.analyze")) ? "analyze" : "impl"));
-        expect(order.slice(0, 4)).toEqual(["plan", "impl", "as-built", "analyze"]);
-        const prompt = promptOf(r.sessions[2]);
+        expect(r.sessions.map(kindOf).slice(0, 5)).toEqual(["plan", "story 1", "story 2", "as-built", "analyze"]);
+        const prompt = promptOf(sessionOf(r, "as-built"));
         expect(prompt).toContain("/nxs.decision-record 7 --from");
         expect(prompt).toContain("--as-built 5");
         expect(r.log.indexOf("create-pr")).toBeLessThan(r.log.lastIndexOf("resolve"));
@@ -1128,7 +1174,7 @@ describe("as-built decision record (epic #1041, story #1044, D4, D5, D6, D7, D8,
     });
 
     it("files no as-built record when the run stops before every story has its commit (G11)", async () => {
-        const r = await run(world({ ...noRecord, commits: [storyCommit(1)] }), { retroactive: true });
+        const r = await run(world({ ...noRecord, storyWork: { 2: { commits: [{ sha: "t", message: "tidy" }] } } }), { retroactive: true });
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at story-commit-check/);
         expect(r.sessions.some(isAsBuilt)).toBe(false);
@@ -1159,7 +1205,7 @@ describe("as-built decision record (epic #1041, story #1044, D4, D5, D6, D7, D8,
 
     it("stops when an answer line is posted while the record is written (G23)", async () => {
         const answer: PrAnswer = { url: "https://x/c/1", id: "DV1", verb: "accepted", reason: "ok" } as PrAnswer;
-        const r = await run(world({ ...noRecord, answersDuring: { 2: [answer] } }), { retroactive: true });
+        const r = await run(world({ ...noRecord, answersDuring: { 3: [answer] } }), { retroactive: true });
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at as-built/);
         expect(r.err).toMatch(/answer line/);
@@ -1303,31 +1349,30 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         world({ local: "tip", facts: three, existing: [storyCommit(1), storyCommit(2)], commits: [storyCommit(1), storyCommit(2), storyCommit(3)], ...over });
     const buildPrompt = (r: { sessions: SessionSpec[] }): string => r.sessions[0].args[1];
 
-    it("gives the build stage only the stories with no commit, naming the committed blocker", async () => {
+    it("starts sessions only for the stories with no commit, naming the committed blocker (1099:G7)", async () => {
         const r = await run(resumed());
         expect(r.code).toBe(0);
+        expect(r.sessions.map(kindOf).filter((k) => k.startsWith("story"))).toEqual(["story 3"]);
         const prompt = buildPrompt(r);
-        expect(prompt).toMatch(/only these stories[^.]*#3/);
-        expect(prompt).not.toMatch(/only these stories[^.]*#1\b/);
-        expect(prompt).not.toMatch(/only these stories[^.]*#2\b/);
-        expect(prompt).toMatch(/already committed[^.]*#2/);
+        expect(prompt).toMatch(/Build only story #3/);
+        expect(prompt).toMatch(/waits on #2, already committed/);
     });
 
-    it("lists the remaining stories in blocked-by order", async () => {
-        const r = await run(resumed({ facts: { stories: [1, 2, 3], blockedBy: new Map([[2, [3]]]) }, existing: [storyCommit(1)], commits: [storyCommit(1), storyCommit(3), storyCommit(2)] }));
+    it("builds the remaining stories in blocked-by order (1099:G5, 1099:G7)", async () => {
+        const r = await run(resumed({ facts: { stories: [1, 2, 3], blockedBy: new Map([[2, [3]]]) }, existing: [storyCommit(1)] }));
         expect(r.code).toBe(0);
-        expect(buildPrompt(r)).toMatch(/only these stories[^.]*#3, #2/);
+        expect(r.sessions.map(kindOf).filter((k) => k.startsWith("story"))).toEqual(["story 3", "story 2"]);
     });
 
-    it("tells a resumed build that blocked means it made no commit in this stage, and forbids rewriting commits", async () => {
+    it("tells a resumed story session that blocked means it made no commit, and forbids rewriting commits", async () => {
         const prompt = buildPrompt(await run(resumed()));
-        expect(prompt).toMatch(/has made no commit in this stage/);
+        expect(prompt).toMatch(/has made no commit/);
         expect(prompt).toMatch(/amend/);
         expect(prompt).toMatch(/force/);
     });
 
-    it("runs the story commit check over every live story, from this run and the earlier one", async () => {
-        const r = await run(resumed({ commits: [storyCommit(1), storyCommit(2)] }));
+    it("checks the story against the commits of this run and the earlier one", async () => {
+        const r = await run(resumed({ storyWork: { 3: { commits: [] } } }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at story-commit-check: no commit claims #3/);
         expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
@@ -1343,11 +1388,18 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         expect(r.err).toMatch(commit);
     });
 
-    it("stops when a commit that was on the branch at the start was rewritten", async () => {
+    it("stops when a story session rewrote a commit that was on the branch at the start", async () => {
+        const r = await run(resumed({ storyWork: { 3: { rewrite: true } } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/does not descend from the last checked commit tip/);
+        expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
+    });
+
+    it("stops before review when the branch no longer descends from its start tip", async () => {
         const r = await run(resumed({ rewritten: true }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/tip/);
-        expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
+        expect(r.err).toMatch(/no longer descends from its start tip tip/);
+        expect(r.sessions.map(kindOf)).not.toContain("analyze");
     });
 
     it.each<[string, Commit[], RegExp]>([
@@ -1417,124 +1469,185 @@ describe("a re-run continues the analyze and fix rounds on the existing pull req
     });
 });
 
-describe("each story commit reaches the remote as it is made (epic #991, story #995: G12-G17, G21, G22)", () => {
-    const c1 = storyCommit(1, "head-a");
-    const c2 = storyCommit(2, "head-b");
-    const building = (over: Partial<World> = {}): World =>
-        world({ buildTips: [{ tip: "head-a", commits: [c1] }, { tip: "head-b", commits: [c1, c2] }], commits: [c1, c2], ...over });
-    const before = (log: string[], entry: string, marker = "build-end"): boolean => log.indexOf(entry) > -1 && log.indexOf(entry) < log.indexOf(marker);
+describe("each story commit reaches the remote before the next story starts (epic #991, story #995; epic #1099, story #1102)", () => {
+    const c1 = storyCommit(1);
+    const before = (log: string[], entry: string, marker: string): boolean => log.indexOf(entry) > -1 && log.indexOf(entry) < log.indexOf(marker);
 
-    it("pushes the first story commit and opens the draft pull request before the build stage ends", async () => {
-        const r = await run(building());
+    it("pushes the first story's commit and opens the draft pull request before the second story's session (1099:G12)", async () => {
+        const r = await run(world());
         expect(r.code).toBe(0);
-        expect(before(r.log, "push nxs/epic-7")).toBe(true);
-        expect(before(r.log, "create-pr")).toBe(true);
+        expect(before(r.log, "push nxs/epic-7", "session 1")).toBe(true);
+        expect(before(r.log, "create-pr", "session 1")).toBe(true);
         expect(r.bodies[0]).toMatch(/Closes #1/);
         expect(r.bodies[0]).toMatch(/Closes #2/);
     });
 
-    it("pushes each later story commit before the build stage ends", async () => {
-        const r = await run(building());
-        const end = r.log.indexOf("build-end");
-        expect(r.log.slice(0, end).filter((l) => l === "push nxs/epic-7")).toHaveLength(2);
-    });
-
-    it("never pushes a commit that fails the check, ends the build stage and stops with the reason", async () => {
-        const r = await run(building({ buildTips: [{ tip: "head-a", commits: [storyCommit(2, "head-a")] }] }));
-        expect(r.code).toBe(1);
-        expect(r.log).toContain("abort");
-        expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
-        expect(r.err).toMatch(/stopped at story-commit-check: .*#2 is committed before #1/);
+    it("pushes each story's own checked commit, in story order, before review (1099:G12)", async () => {
+        const r = await run(world());
+        const firstAnalyze = r.log.indexOf(`session ${r.sessions.findIndex((s) => kindOf(s) === "analyze")}`);
+        const during = r.log.slice(0, firstAnalyze).filter((l) => l === "push nxs/epic-7").length;
+        expect(r.pushed.slice(0, 2)).toEqual(["sha1", "sha2"]);
+        expect(during).toBeGreaterThanOrEqual(2);
     });
 
     it("names built and pending stories in the status section while stories remain", async () => {
-        const r = await run(building());
+        const r = await run(world());
         expect(r.bodies[0]).toMatch(/built: #1; pending: #2/);
     });
 
-    it("retries a push that failed during the stage at the next commit, and goes on", async () => {
-        const r = await run(building({ pushFailures: 1 }));
-        expect(r.code).toBe(0);
-        expect(r.log.filter((l) => l === "create-pr")).toHaveLength(1);
-    });
-
-    it("stops naming the push stage when the push still fails after the stage", async () => {
-        const r = await run(building({ pushFailures: 99 }));
+    it("stops naming the push stage when a story's push fails, and starts no later story", async () => {
+        const r = await run(world({ pushFailures: 1 }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at push: network is unreachable/);
+        expect(r.sessions).toHaveLength(1);
     });
 
-    it("stops when an answer line appears on the open pull request during the build stage", async () => {
+    it("stops naming the pull-request stage when the draft cannot be opened, and starts no later story", async () => {
+        const r = await run(world({ createPrFailures: 1 }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at pull-request: HTTP 502/);
+        expect(r.sessions).toHaveLength(1);
+    });
+
+    it("stops when an answer line appears on the open pull request during a story session (1099:G23)", async () => {
         const a: PrAnswer = { id: "F1", verb: "waived", reason: "x", author: "bot", url: "https://x/c/1", at: "t", trusted: true };
         const r = await run(world({ local: "tip", existing: [], openPr: 5, answersDuring: { 0: [a] } }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/stopped at implementation: an answer line was posted/);
+        expect(r.err).toMatch(/stopped at story #1: an answer line was posted/);
+        expect(r.sessions).toHaveLength(1);
     });
 
-    it("keeps published stories on a blocked stop and names them as built", async () => {
-        const r = await run(building({ buildTips: [{ tip: "head-a", commits: [c1] }], commits: [c1], finals: ["Implementation blocked: no access"] }));
+    it("keeps published stories on a blocked stop and names them as built (1099:G6)", async () => {
+        const r = await run(world({ finals: ["done", `${BLOCKED_PREFIX} no access to the staging bucket`] }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/stopped at implementation: the stage ended blocked/);
+        expect(r.err).toMatch(/stopped at story #2: the session ended blocked: no access to the staging bucket/);
+        expect(r.pushed).toEqual(["sha1"]);
         expect(r.bodies[r.bodies.length - 1]).toMatch(/built: #1; pending: #2/);
     });
 
-    it("retries opening the pull request after the stage when it failed after a successful push", async () => {
-        const r = await run(building({ buildTips: [{ tip: "head-a", commits: [c1] }], commits: [c1, c2], createPrFailures: 1 }));
-        expect(r.code).toBe(0);
-        expect(r.log).toContain("create-pr");
-        expect(r.bodies[0]).toMatch(/built: #1; pending: #2/);
-    });
-
-    it("names the stories an earlier run built when a resumed build stage stops blocked", async () => {
-        const r = await run(world({ local: "tip", existing: [c1], commits: [c1], openPr: 5, finals: ["Implementation blocked: no access"] }));
+    it("names the stories an earlier run built when a resumed story session stops blocked", async () => {
+        const r = await run(world({ local: "tip", existing: [c1], openPr: 5, finals: [`${BLOCKED_PREFIX} no access`] }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/stopped at implementation: the stage ended blocked/);
+        expect(r.err).toMatch(/stopped at story #2: the session ended blocked/);
         expect(r.bodies[r.bodies.length - 1]).toMatch(/built: #1; pending: #2/);
     });
 
-    it("rewrites the open pull request's status with the earlier run's stories when a resumed build stage ends", async () => {
-        const r = await run(world({ local: "tip", existing: [c1], commits: [c1, c2], openPr: 5 }));
+    it("rewrites the open pull request's status with the earlier run's stories when a resumed run starts building", async () => {
+        const r = await run(world({ local: "tip", existing: [c1], openPr: 5 }));
         expect(r.code).toBe(0);
         expect(r.bodies.some((b) => /built: #1; pending: #2/.test(b))).toBe(true);
     });
 
-    it("pushes the commit it checked, not whatever the branch points at when the push runs", async () => {
-        const r = await run(building());
-        const end = r.log.indexOf("build-end");
-        const during = r.log.slice(0, end).filter((l) => l === "push nxs/epic-7").length;
-        expect(r.pushed.slice(0, during)).toEqual(["head-a", "head-b"]);
-    });
-
-    it("names the leftover uncommitted edits when it ends the build stage on a failed check", async () => {
-        const r = await run(building({ buildTips: [{ tip: "head-a", commits: [storyCommit(2, "head-a")] }], leftover: ["src/a.ts", "src/b.ts"] }));
-        expect(r.code).toBe(1);
-        expect(r.err).toMatch(/src\/a\.ts/);
-        expect(r.err).toMatch(/src\/b\.ts/);
-    });
-
-    it("retries a failed push at the next commit, not on every watcher tick", async () => {
-        const r = await run(building({ pushFailures: 1, buildTips: [{ tip: "head-a", commits: [c1] }, { tip: "head-a", commits: [c1] }, { tip: "head-b", commits: [c1, c2] }] }));
-        expect(r.code).toBe(0);
-        const end = r.log.indexOf("build-end");
-        expect(r.log.slice(0, end).filter((l) => l === "push nxs/epic-7")).toHaveLength(2);
-    });
-
-    it("stops before the build stage when the open pull request cannot be read at its start", async () => {
-        const r = await run(building({ openPrFailures: 1 }));
+    it("stops before the first story session when the open pull request cannot be read", async () => {
+        const r = await run(world({ openPrFailures: 1 }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at pull-request: .*HTTP 502/);
         expect(r.sessions).toHaveLength(0);
     });
 
-    it("tells the build stage each commit is published as soon as it is made", async () => {
+    it("tells each story session that the command checks and publishes its commit when it stops", async () => {
         const r = await run(world());
-        expect(r.sessions[0].args[1]).toMatch(/publishes each commit as soon as you make it/);
+        for (const s of r.sessions.filter((x) => kindOf(x).startsWith("story"))) {
+            expect(promptText(s)).toMatch(/when you stop, the calling command checks your commit and publishes it/);
+            expect(promptText(s)).toMatch(/Do not push and do not open a PR/);
+        }
+    });
+});
+
+describe("one fresh session per story, run in sequence by the command (epic #1099, story #1102, D3)", () => {
+    const three = { stories: [1, 2, 3], blockedBy: new Map([[3, [1, 2]]]) };
+
+    it("starts exactly one session per missing story, in blocked-by order, each naming only its story (1099:G5)", async () => {
+        const r = await run(world({ facts: { stories: [11, 12, 13], blockedBy: new Map([[11, [13]], [12, [11]]]) } }));
+        expect(r.code).toBe(0);
+        const stories = r.sessions.filter((s) => kindOf(s).startsWith("story"));
+        expect(stories.map(kindOf)).toEqual(["story 13", "story 11", "story 12"]);
+        for (const s of stories) {
+            const own = storyOfPrompt(promptText(s));
+            expect(promptText(s)).toMatch(new RegExp(`Build only story #${own}\\.`));
+            expect(promptText(s)).toMatch(new RegExp(`'Closes #${own}'`));
+        }
+    });
+
+    it("names in each prompt only its own story and the committed stories it waits on (1099:G5)", async () => {
+        const r = await run(world({ facts: three }));
+        expect(r.code).toBe(0);
+        const prompts = r.sessions.filter((s) => kindOf(s).startsWith("story")).map(promptText);
+        const mentioned = (p: string): number[] => [...new Set([...p.matchAll(/#(\d+)\b/g)].map((m) => Number(m[1])))].filter((n) => [1, 2, 3].includes(n)).sort();
+        expect(mentioned(prompts[0])).toEqual([1]);
+        expect(mentioned(prompts[1])).toEqual([2]);
+        expect(mentioned(prompts[2])).toEqual([1, 2, 3]);
+        expect(prompts[2]).toMatch(/waits on #1, #2, already committed/);
+    });
+
+    it("property: for any dependency graph, sessions follow a topological order and each story runs once (1099:G5)", async () => {
+        // A seeded generator: the repository has no property-testing library, and the epic adds no dependency.
+        let seed = 1099;
+        const rand = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+        for (let trial = 0; trial < 60; trial++) {
+            const count = 1 + rand(6);
+            const stories = Array.from({ length: count }, (_, i) => 20 + i);
+            const blockedBy = new Map<number, number[]>();
+            for (let i = 1; i < count; i++) {
+                const deps = stories.slice(0, i).filter(() => rand(3) === 0);
+                if (deps.length > 0) blockedBy.set(stories[i], deps);
+            }
+            const r = await run(world({ facts: { stories, blockedBy } }));
+            expect(r.code).toBe(0);
+            const order = r.sessions.filter((s) => kindOf(s).startsWith("story")).map((s) => storyOfPrompt(promptText(s)) ?? -1);
+            expect([...order].sort()).toEqual([...stories].sort());
+            for (const [story, blockers] of blockedBy) for (const b of blockers) expect(order.indexOf(b)).toBeLessThan(order.indexOf(story));
+        }
+    });
+
+    it("tells the last story it builds to cover every guarantee still without a named test", async () => {
+        const r = await run(world());
+        const [first, last] = r.sessions.filter((s) => kindOf(s).startsWith("story")).map(promptText);
+        expect(first).not.toMatch(/This is the last story this run builds/);
+        expect(last).toMatch(/This is the last story this run builds/);
+    });
+
+    it("stops on a failed story session before the next story starts", async () => {
+        const h = harness(world());
+        const session = h.deps.session;
+        h.deps.session = async (spec, line) => ({ ...(await session(spec, line)), exitCode: kindOf(spec) === "story 1" ? 1 : 0 });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at story #1: the session failed: exit 1/);
+        expect(h.sessions).toHaveLength(1);
+    });
+
+    it("starts no story session when every story is already built (1099:G9)", async () => {
+        const r = await run(world({ local: "tip", existing: [storyCommit(1), storyCommit(2)] }));
+        expect(r.code).toBe(0);
+        expect(r.sessions.map(kindOf).some((k) => k.startsWith("story"))).toBe(false);
+    });
+
+    it.each<[string, Partial<World>, RegExp | null]>([
+        ["a clean build", {}, null],
+        ["a blocked second story", { finals: ["done", `${BLOCKED_PREFIX} no access`] }, /stopped at story #2: the session ended blocked: no access/],
+        ["a second story that claims the wrong story", { storyWork: { 2: { commits: [storyCommit(1, "dup")] } } }, /stopped at story-commit-check: .*#1 is claimed by more than one commit/],
+    ])("builds the same stories in the same order and stops on the same outcome on claude and codex, for %s (1099:G8)", async (_name, over, stop) => {
+        const facts = { stories: [1, 2, 3], blockedBy: new Map([[2, [1]], [3, [2]]]) };
+        const claude = await run(world({ facts, ...over }), { harness: "claude" });
+        const codex = await run(world({ facts, ...over }), { harness: "codex" });
+        const stories = (r: { sessions: SessionSpec[] }): string[] => r.sessions.map(kindOf).filter((k) => k.startsWith("story"));
+        expect(stories(codex)).toEqual(stories(claude));
+        expect(codex.code).toBe(claude.code);
+        const stopLine = (e: string): string => e.split("\n").find((l) => l.startsWith("implement stopped at")) ?? "";
+        expect(stopLine(codex.err)).toBe(stopLine(claude.err));
+        if (stop !== null) expect(claude.err).toMatch(stop);
+        expect(codex.sessions.every((s) => s.command === "codex")).toBe(true);
     });
 });
 
 describe("the build stage names a test after every guarantee (epic #1087, story #1088, D1, D2)", () => {
     it("asks for at least one test per guarantee, carrying the epic-qualified ID, including preserved behaviour (1087:G1)", () => {
-        const prompt = implementationPrompt(1087, 40, "npm test", REF);
+        const prompt = storyPrompt(1087, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF);
         expect(prompt).toContain("1087:G<n>");
         expect(prompt).toMatch(/at least one test/);
         expect(prompt).toMatch(/Existing behaviour to preserve/);
@@ -1547,17 +1660,17 @@ describe("the build stage names a test after every guarantee (epic #1087, story 
     });
 
     it("says a bare guarantee ID counts for nothing (1087:G2)", () => {
-        expect(implementationPrompt(1087, 40, "npm test", REF)).toMatch(/bare ID[^.]*counts for nothing/);
+        expect(storyPrompt(1087, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF)).toMatch(/bare ID[^.]*counts for nothing/);
     });
 
     it("asks for a property test for a pure-logic guarantee, with no new dependency (1087:G3, 1087:G4)", () => {
-        const prompt = implementationPrompt(1087, 40, "npm test", REF);
+        const prompt = storyPrompt(1087, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF);
         expect(prompt).toMatch(/pure logic[^.]*property test/);
         expect(prompt).toMatch(/Add no dependency/);
     });
 
     it("exempts a retroactive run, whose guarantee IDs do not exist until after the build", () => {
-        const prompt = implementationPrompt(1087, 40, "npm test", REF, null, null, { plan: null, choices: null });
+        const prompt = storyPrompt(1087, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF, null, { plan: null, choices: null });
         expect(prompt).not.toContain("1087:G<n>");
     });
 });
@@ -1570,10 +1683,11 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
         expect(r.code).toBe(0);
         const runs = r.log.filter((l) => l.startsWith("test-run"));
         expect(runs).toEqual(["test-run 5 make check head0", "test-run 5 make check head1"]);
-        const analyzes = r.log.map((l, i) => [l, i] as const).filter(([l]) => /^session \d+$/.test(l));
-        // build, analyze, fix, analyze: each analyze comes right after a test run.
-        expect(r.log.indexOf("test-run 5 make check head0")).toBeLessThan(r.log.indexOf(analyzes[1][0]));
-        expect(r.log.indexOf("test-run 5 make check head1")).toBeLessThan(r.log.indexOf(analyzes[3][0]));
+        const analyzes = r.sessions.map((sp, i) => [kindOf(sp), `session ${i}`] as const).filter(([k]) => k === "analyze");
+        // story, story, analyze, fix, analyze: each analyze comes right after a test run.
+        expect(analyzes).toHaveLength(2);
+        expect(r.log.indexOf("test-run 5 make check head0")).toBeLessThan(r.log.indexOf(analyzes[0][1]));
+        expect(r.log.indexOf("test-run 5 make check head1")).toBeLessThan(r.log.indexOf(analyzes[1][1]));
     });
 
     it("keeps the command fixed at the preflight, whatever the settings say later (1087:G9)", async () => {
@@ -1612,23 +1726,23 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
     });
 
     it("stops when a test-run result appears on the pull request during an agent stage (1087:G13)", async () => {
-        const r = await run(world({ verdicts: highThenClean, resultsDuring: { 2: 1 } }));
+        const r = await run(world({ verdicts: highThenClean, resultsDuring: { 3: 1 } }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/test-run result .* during the stage/);
         expect(r.log).not.toContain("ready");
     });
 
-    it("stops at the build stage when a test-run result appears on an already open pull request during it (1087:G13)", async () => {
+    it("stops at a story session when a test-run result appears on an already open pull request during it (1087:G13, 1099:G23)", async () => {
         const r = await run(world({ openPr: 3, resultsDuring: { 0: 1 } }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/stopped at implementation/);
+        expect(r.err).toMatch(/stopped at story #1/);
         expect(r.err).toMatch(/test-run result .* during the stage/);
         expect(r.log).not.toContain("ready");
     });
 
     it("leaves the first build alone when no pull request is open during it (1087:G13)", async () => {
         const r = await run(world({ openPr: null, resultsDuring: { 0: 1 } }));
-        expect(r.err).not.toMatch(/stopped at implementation/);
+        expect(r.err).not.toMatch(/stopped at story/);
     });
 
     it("names the test command in the run line instead of leaving it to the build stage (1087:G8)", async () => {
@@ -1706,8 +1820,8 @@ describe("the command resolves the epic before any session and states it as fact
     it("never names the resolver's skill in any prompt it can write (1099:G2, 1099:G4)", () => {
         const none = { ...REF, record: null };
         for (const prompt of [
-            implementationPrompt(7, 40, "npm test", REF),
-            implementationPrompt(7, 40, "npm test", none, null, null, { plan: null, choices: null }),
+            storyPrompt(7, { story: 1, waitsOn: [], last: true }, 40, "npm test", REF),
+            storyPrompt(7, { story: 2, waitsOn: [1], last: false }, 40, "npm test", none, null, { plan: null, choices: null }),
             planningPrompt(7, none),
             asBuiltPrompt(7, 5, true, none),
             fixPrompt(7, 1, 3, [], "npm test", 20, REF),

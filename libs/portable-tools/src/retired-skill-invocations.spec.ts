@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { asBuiltPrompt, fixPrompt, implementationPrompt, planningPrompt } from "./implement.js";
+import { asBuiltPrompt, fixPrompt, planningPrompt, storyPrompt } from "./implement.js";
 import { RESOLVER_SKILL, findSkillMentions, formatSkillMentions, scanSkillMentions } from "./retired-skill-invocations.js";
 import { authoredComponentRoot, listComponentFiles } from "./vendor-components.js";
 
@@ -92,8 +92,8 @@ describe("no nexus implement prompt sends a session to the skill (epic #1099, st
 
     it("writes no mention of the skill into any prompt the command builds (1099:G4)", () => {
         const prompts = [
-            implementationPrompt(7, 40, "npm test", ref),
-            implementationPrompt(7, 40, "npm test", none, null, null, { plan: ".nexus/tmp/epic-7/implement-plan.md", choices: ".nexus/tmp/epic-7/implement-choices.md" }),
+            storyPrompt(7, { story: 1, waitsOn: [], last: false }, 40, "npm test", ref),
+            storyPrompt(7, { story: 2, waitsOn: [1], last: true }, 40, "npm test", none, null, { plan: ".nexus/tmp/epic-7/implement-plan.md", choices: ".nexus/tmp/epic-7/implement-choices.md" }),
             planningPrompt(7, none),
             asBuiltPrompt(7, 5, true, none),
             fixPrompt(7, 1, 3, [], "npm test", 20, ref),
