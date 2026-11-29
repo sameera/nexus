@@ -30,9 +30,9 @@ toolkit — never pinned, never written as a placeholder. `epic-repo` and `story
 independently: an epic and its stories can be filed into different repositories, and a reference
 to a story is qualified against `$STORY_REPO`, not `$ISSUES_REPO`, when the two differ.
 
-A stage that already ran `nexus epic-resolve` has this without a second resolution: its JSON
-output carries `issuesRepo`, read the same way `record` already is
-(`jq -r .issuesRepo`) — the resolver's own read of the epic's repository, never re-derived.
+A stage that already ran `nexus epic-resolve` can reuse its JSON output. Parse it with Node's
+`JSON.parse` and read `issuesRepo` alongside `record`. Use the resolver's repository value as
+returned, treating `null` as an empty value.
 
 ## Section B — The rule: qualify only across a repository boundary
 

@@ -621,8 +621,9 @@ nexus create-story "${RUN_DIR}/initiative" \
 `--keep-manifest` keeps the filer's ledger at `${RUN_DIR}/initiative/.nxs-created.json` after a `✅ Complete` run. That ledger is where the run folder records the initiative's number, and it is why repeating this command never files a second initiative: the ledger already shows the one it filed.
 
 ```bash
-INITIATIVE=$(jq -r '.initiative.number' "${RUN_DIR}/initiative/.nxs-created.json")
-INITIATIVE_URL=$(jq -r '.initiative.url' "${RUN_DIR}/initiative/.nxs-created.json")
+MANIFEST="${RUN_DIR}/initiative/.nxs-created.json"
+INITIATIVE=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).initiative.number' "$MANIFEST")
+INITIATIVE_URL=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).initiative.url' "$MANIFEST")
 ```
 
 If the filer rejects the body as too long, render again with `--headroom <characters>` larger than before (the default is 8192), which moves the context to comments sooner, and repeat the filing.

@@ -5,6 +5,11 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.24.1
+
+- **Epic filing and issue references use Node to read JSON.** These workflows now run without
+  a standalone `jq` installation.
+
 ## 1.24.0
 
 - **`nexus implement` names a test after every guarantee of the approved decision record.** The
