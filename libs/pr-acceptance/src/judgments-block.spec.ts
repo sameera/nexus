@@ -515,7 +515,22 @@ describe("evidence marks computed from recorded data (epic #1087, story #1091, D
             ],
             testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [ok] },
         };
-        expect(markResults(j).results?.map((r) => r.mark)).toEqual(["tested", "judged", "judged"]);
+        expect(markResults(j).results?.map((r) => r.mark)).toEqual(["tested", "judged", undefined]);
+    });
+
+    it("leaves a concept-invariant row with no mark, and a verdict written with such a row reads back (1087:G36)", () => {
+        const j: Judgments = {
+            items: [],
+            findings: [],
+            deferred: [],
+            results: [{ kind: "guarantee", about: "Some concept invariant", verdict: "held", files: [], mark: "tested" }],
+            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [] },
+        };
+        const marked = markResults(j);
+        expect(marked.results?.[0].mark).toBeUndefined();
+        const read = parseJudgmentsBlock(renderJudgmentsBlock(marked));
+        expect(read.ok ? read.judgments?.results?.[0].mark : "unread").toBeUndefined();
+        expect(read.ok).toBe(true);
     });
 
     it("marks every guarantee judged when the verdict carries no check, such as a hand-built pull request with no test run (1087:G26)", () => {

@@ -221,6 +221,9 @@ function readDraft(raw: unknown): DepartureDraft | string {
     };
 }
 
+/** The failing-test note a departure's summary carries (epic #1087, G25): written with the head it failed at, or by a verdict that said "the analyzed head". */
+export const FAILING_NOTE = /named tests? failed at (?:the analyzed head|[0-9A-Za-z]{1,40}): /;
+
 /**
  * Number the drafted departures and findings against `registry`, the judgments of the newest
  * trusted verdict on the same pull request, or null when it has none. Returns the complete
@@ -258,7 +261,8 @@ export function assignItemIds(
                 files: draft.files,
                 stub: draft.stub,
                 supersedes: draft.supersedes,
-                answer: match?.answer ?? null,
+                // An acceptance given before a named test failed was for a different fact: it no longer applies (G25, D9).
+                ...carriedAnswer(draft.summary, match),
                 ...fixAndLocation(draft),
                 ...(draft.beforeFailing === undefined ? {} : { beforeFailing: { severity: draft.beforeFailing.breaksGuarantee ? ("critical" as const) : ("high" as const) } }),
             };
@@ -412,6 +416,18 @@ export interface AnsweredJudgments {
 }
 
 /**
+ * The answer a numbered departure carries, and the one set aside. A failing-test note newly merged
+ * into a departure that was answered sets that answer aside (epic #1087, G25, D9): it was given
+ * before the test failed. Where the registry's item already carried the note, its answer stays.
+ */
+function carriedAnswer(summary: string, match: Departure | null): { answer: ItemAnswer | null; supersededAnswer?: ItemAnswer } {
+    const answer = match?.answer ?? null;
+    const setAside = match?.supersededAnswer;
+    if (answer !== null && FAILING_NOTE.test(summary) && !FAILING_NOTE.test(match?.summary ?? "")) return { answer: null, supersededAnswer: answer };
+    return { answer, ...(setAside === undefined ? {} : { supersededAnswer: setAside }) };
+}
+
+/**
  * Apply the answers read from the pull request's comments to `judgments` (D3; G9–G11, G13). An
  * answer applies only when its author is trusted, its ID names an item, its verb fits the item's
  * kind, it gives a reason where one is required, and — for a waiver — the finding is critical or
@@ -444,6 +460,9 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
             unapplied.push({ id: a.id, verb: a.verb, author: a.author, url: a.url, why });
             continue;
         }
+        // An answer a failing test set aside stays set aside, though its comment is still on the pull request (G25).
+        const aside = item?.kind === "departure" ? (item as Departure).supersededAnswer : undefined;
+        if (aside !== undefined && aside.link === a.url && aside.reason === a.reason && aside.verb === a.verb) continue;
         const held = newest.get(a.id);
         // A later line in the same comment, or a later comment, wins.
         if (held === undefined || a.at.localeCompare(held.at) >= 0) newest.set(a.id, a);
@@ -457,7 +476,10 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
     return {
         judgments: {
             ...judgments,
-            items: judgments.items.map((d) => ({ ...d, answer: answerFor(d.id, d.answer) })),
+            items: judgments.items.map((d) => {
+                const answer = answerFor(d.id, d.answer);
+                return { ...d, answer };
+            }),
             findings: judgments.findings.map((f) => ({ ...f, answer: answerFor(f.id, f.answer) })),
             deferred: judgments.deferred.map((ds) => ({ ...ds, answer: answerFor(ds.id, ds.answer) })),
         },

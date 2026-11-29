@@ -84,6 +84,8 @@ export interface Departure {
     location?: ItemLocation;
     /** The severity before a failing named test raised it to critical, restored when the test passes again (epic #1087, G25); absent otherwise. */
     beforeFailing?: { severity: "critical" | "high" };
+    /** An answer a failing named test set aside, because it was given before the test failed (epic #1087, G25, D9); its comment no longer applies. */
+    supersededAnswer?: ItemAnswer;
 }
 
 /** One file and line, at the analyzed head, where an item shows. */
@@ -235,7 +237,16 @@ export function guaranteeIdOf(about: string): string | null {
 export function markResults(judgments: Judgments): Judgments {
     if (judgments.results === undefined) return judgments;
     const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
-    return { ...judgments, results: judgments.results.map((r) => (r.kind === "guarantee" ? { ...r, mark: evidenceMark(rows.get(guaranteeIdOf(r.about) ?? "")) } : r)) };
+    return { ...judgments, results: judgments.results.map((r) => {
+            if (r.kind !== "guarantee") return r;
+            // A row naming no guarantee (a concept invariant) has no test evidence to mark (G23, G36).
+            const id = guaranteeIdOf(r.about);
+            if (id === null) {
+                const { mark: _none, ...bare } = r;
+                return bare;
+            }
+            return { ...r, mark: evidenceMark(rows.get(id)) };
+        }) };
 }
 
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */
@@ -658,6 +669,8 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
     if (typeof extra === "string") return extra;
     const before = raw["beforeFailing"] ?? null;
     if (before !== null && !(isRecord(before) && (before["severity"] === "critical" || before["severity"] === "high"))) return "carries a beforeFailing without a severity of critical or high";
+    const aside = raw["supersededAnswer"] ?? null;
+    if (aside !== null && !isAnswer(aside)) return "carries an unreadable superseded answer";
     return {
         id: raw["id"] as string,
         kind: "departure",
@@ -674,6 +687,7 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
         answer: answer === null ? null : (answer as unknown as ItemAnswer),
         ...extra,
         ...(before === null ? {} : { beforeFailing: { severity: (before as { severity: "critical" | "high" }).severity } }),
+        ...(aside === null ? {} : { supersededAnswer: aside as unknown as ItemAnswer }),
     };
 }
 

@@ -5,8 +5,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assignItemIds } from "@nexus/epic-verdicts/verdict-items";
-import { parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
+import { applyAnswers, assignItemIds } from "@nexus/epic-verdicts/verdict-items";
+import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
+import { parseJudgmentsBlock, renderJudgmentsBlock, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { defaultRunner } from "@nexus/workspace/run";
 import { describe, expect, it } from "vitest";
 import { addFailingDepartures, withFailingDepartures, applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, sourceTags, type SourceTag } from "./test-check.js";
@@ -161,6 +162,7 @@ describe("the mechanical test check (1087:G17, 1087:G18, 1087:G20, 1087:G34)", (
         expect(c.reviewer).toBe("skip");
         expect(c.check.result).toBe("none");
         expect(c.check.note).toMatch(/nexus test-run/);
+        expect(c.check.note).toMatch(/full run, not --resolve/);
     });
 
     it("gives the reviewer the changed files, so every change to how the suite runs is in front of it (1087:G22)", () => {
@@ -184,6 +186,10 @@ describe("the reviewer's fit, recorded for the same head (1087:G19, 1087:G21)", 
         expect(fitted.reviewer).toBe("ran");
         expect(fitted.guarantees.find((g) => g.id === "G1")?.fit).toEqual({ fits: true, reason: "asserts the one" });
         expect(fitted.guarantees.find((g) => g.id === "G3")?.fit).toBeNull();
+    });
+
+    it("records the reviewer as skipped when the suite passed but no fit was given and none reused (1087:G19)", () => {
+        expect(applyFit(check().check, []).reviewer).toBe("skipped");
     });
 
     it("records no fit when the reviewer did not run (1087:G20)", () => {
@@ -295,7 +301,8 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         addFailingDepartures(j);
         expect(j.items).toHaveLength(1);
         expect(j.items[0].severity).toBe("critical");
-        expect(j.items[0].answer).not.toBeNull();
+        // The acceptance was given before the test failed, so it no longer applies (D9).
+        expect(j.items[0].answer).toBeNull();
         expect(j.items[0].summary.split("holds one (7:G1)")).toHaveLength(2);
     });
 
@@ -309,7 +316,7 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         expect(j.items).toHaveLength(1);
         expect(j.items[0].summary).toContain("second (7:G1); third (7:G1)");
         expect(j.items[0].summary).not.toContain("first (7:G1)");
-        expect(j.items[0].summary.match(/failed at the analyzed head/g)).toHaveLength(1);
+        expect(j.items[0].summary.match(/failed at h{12}/g)).toHaveLength(1);
     });
 
     describe("once the named test passes on a moved head", () => {
@@ -335,7 +342,7 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
                 testCheck: failing(),
             } as unknown as Parameters<typeof addFailingDepartures>[0];
             addFailingDepartures(j);
-            expect(j.items[0].summary).toContain("failed at the analyzed head");
+            expect(j.items[0].summary).toContain(`failed at ${HEAD.slice(0, 12)}`);
             j.testCheck = passing();
             addFailingDepartures(j);
             addFailingDepartures(j);
@@ -374,6 +381,47 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
             j.testCheck = noResultCheck(HEAD, ["G1"]);
             addFailingDepartures(j);
             expect(j.items[0].found).toBe(true);
+        });
+    });
+
+    describe("an acceptance given before the named test failed (1087:G25)", () => {
+        const accepted = { verb: "accepted", author: "lead", link: "https://x/c/1", reason: "fine for now" };
+        const fresh = { verb: "accepted", author: "lead", link: "https://x/c/2", reason: "accepted knowing the test fails" };
+        const line = (url: string, reason: string, at: string): PrAnswer => ({ id: "DV1", verb: "accepted", reason, author: "lead", url, at, trusted: true }) as PrAnswer;
+        const earlierRegistry = (): Judgments =>
+            ({ items: [{ id: "DV1", kind: "departure", found: true, severity: "high", departsFrom: "G1", summary: "the code skips the check", files: [], stub: null, supersedes: null, answer: accepted }], findings: [], deferred: [] }) as unknown as Judgments;
+        const draft = { departsFrom: "G1", summary: "the code skips the check", breaksGuarantee: false, files: [], stub: null, supersedes: null };
+
+        it("on a full run leaves the departure open and critical, and the old comment never applies again; a fresh answer does", () => {
+            const first = assignItemIds(earlierRegistry(), withFailingDepartures([draft], failing()));
+            expect(first.items[0]).toMatchObject({ id: "DV1", severity: "critical", answer: null });
+            const stale = applyAnswers(first, [line("https://x/c/1", "fine for now", "2026-11-01")]);
+            expect(stale.judgments.items[0].answer).toBeNull();
+            const next = applyAnswers(first, [line("https://x/c/1", "fine for now", "2026-11-01"), line("https://x/c/2", fresh.reason, "2026-11-03")]);
+            expect(next.judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+        });
+
+        it("does not loop: once the note is in the carried verdict, the next run keeps the answer the lead gave after it", () => {
+            const first = applyAnswers(assignItemIds(earlierRegistry(), withFailingDepartures([draft], failing())), [line("https://x/c/2", fresh.reason, "2026-11-03")]).judgments;
+            const again = assignItemIds(first, withFailingDepartures([draft], failing()));
+            expect(again.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+            expect(applyAnswers(again, []).judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+        });
+
+        it("on an answer run sets the answer aside once, through a written and read block, and a fresh answer then applies", () => {
+            const j = { ...earlierRegistry(), testCheck: failing() } as NonNullable<Parameters<typeof addFailingDepartures>[0]>;
+            addFailingDepartures(j);
+            addFailingDepartures(j);
+            expect(j.items[0]).toMatchObject({ severity: "critical", answer: null });
+            const read = parseJudgmentsBlock(renderJudgmentsBlock(j));
+            const next = (read.ok ? read.judgments : null) as Judgments;
+            addFailingDepartures(next);
+            expect(applyAnswers(next, [line("https://x/c/1", "fine for now", "2026-11-01")]).judgments.items[0].answer).toBeNull();
+            expect(applyAnswers(next, [line("https://x/c/1", "fine for now", "2026-11-01"), line("https://x/c/2", fresh.reason, "2026-11-03")]).judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+        });
+
+        it("names the head the test failed at in the note", () => {
+            expect(withFailingDepartures([], failing())[0].summary).toContain(`failed at ${HEAD.slice(0, 12)}`);
         });
     });
 

@@ -248,6 +248,7 @@ function openItemLines(item: Departure | Finding, input: VerdictInput, answerabl
     const lines = [`**${item.id}** · ${item.severity} · ${inlineText(subjectOf(item))}`, ""];
     let wrong = `- What is wrong: ${inlineText(item.summary)}`;
     if (item.kind === "departure" && item.stub !== null) wrong += ` Stub \`${inlineText(item.stub.path)}\` says: ${inlineText(item.stub.reason)}`;
+    if (item.kind === "departure" && item.supersededAnswer !== undefined) wrong += ` An earlier ${inlineText(item.supersededAnswer.verb)} by @${inlineText(item.supersededAnswer.author)} was set aside: a named test failed after it was given.`;
     if (item.kind === "departure" && item.supersedes !== null) wrong += ` Supersedes ${inlineText(item.supersedes.decision)}: ${inlineText(item.supersedes.instead)}`;
     lines.push(wrong);
     if (item.location !== undefined) lines.push(`- Location: ${locationLink(facts, item.location)}`);

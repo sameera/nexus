@@ -11,7 +11,7 @@
  */
 
 import { type Judgments, type TestCheck, type TestCheckGuarantee } from "@nexus/pr-acceptance/judgments-block";
-import { type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
+import { FAILING_NOTE, type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
 import { newestTrustedResult, prComments, type Outcome, type TestRunResult } from "./test-run.js";
@@ -160,7 +160,7 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         reviewer: "skipped",
         guarantees: [...rows.values()],
     };
-    if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then analyze again.`;
+    if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
     else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so every guarantee is marked judged.";
     else if (outcome === "failed") check.note = "The suite failed at the head, so the test-fit reviewer did not run.";
     return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles] };
@@ -187,7 +187,7 @@ export function applyFit(check: TestCheck, fits: readonly Fit[], earlier: TestCh
         const f = prior ?? (byId.has(g.id) ? { fits: byId.get(g.id)?.fits === true, reason: byId.get(g.id)?.reason ?? "" } : null);
         return { ...g, fit: f };
     });
-    return { ...check, reviewer: !ran ? "skipped" : reuse.length > 0 && fits.length === 0 ? "reused" : "ran", guarantees };
+    return { ...check, reviewer: !ran ? "skipped" : reuse.length > 0 && fits.length === 0 ? "reused" : fits.length === 0 ? "skipped" : "ran", guarantees };
 }
 
 /**
@@ -314,24 +314,23 @@ export function noResultCheck(head: string, guarantees: readonly string[]): Test
         result: "none",
         report: false,
         reviewer: "skipped",
-        note: `No test-run result exists for ${head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then analyze again.`,
+        note: `No test-run result exists for ${head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`,
         guarantees: guarantees.map((id) => ({ id, passed: [], failing: [], rejected: [], fit: null, files: [] })),
     };
 }
 
-const failingCite = (g: TestCheckGuarantee): string => `named test${g.failing.length === 1 ? "" : "s"} failed at the analyzed head: ${g.failing.join("; ")}`;
-
-const FAILING_NOTE = /named tests? failed at the analyzed head: /;
+/** The note names the head the test failed at, so a departure carried to a moved head with no new result stays true (G25). */
+const failingCite = (g: TestCheckGuarantee, head: string): string => `named test${g.failing.length === 1 ? "" : "s"} failed at ${head.slice(0, 12)}: ${g.failing.join("; ")}`;
 
 /**
  * `summary` with the failing-test note for `g` in place of any earlier one: a note in parentheses
  * after the code reading's text, or the whole text of a departure this check made.
  */
-function withFailingNote(summary: string, g: TestCheckGuarantee): string {
+function withFailingNote(summary: string, g: TestCheckGuarantee, head: string): string {
     const m = FAILING_NOTE.exec(summary);
-    if (m === null) return `${summary} (${failingCite(g)})`;
+    if (m === null) return `${summary} (${failingCite(g, head)})`;
     const lead = summary.slice(0, m.index);
-    return lead.endsWith("(") ? `${lead.slice(0, -1).trimEnd()} (${failingCite(g)})` : `${lead}${failingCite(g)}.`;
+    return lead.endsWith("(") ? `${lead.slice(0, -1).trimEnd()} (${failingCite(g, head)})` : `${lead}${failingCite(g, head)}.`;
 }
 
 /** Whether a departure's `departsFrom` text names guarantee `id`, as a token with no letter or digit touching it. */
@@ -348,10 +347,10 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
     for (const g of check?.guarantees ?? []) {
         if (g.failing.length === 0) continue;
         const at = out.findIndex((d) => departsFromGuarantee(d.departsFrom, g.id));
-        if (at === -1) out.push({ departsFrom: g.id, summary: `${g.id} is broken: ${failingCite(g)}.`, breaksGuarantee: true, files: [], stub: null, supersedes: null, fix: "Make the failing named test pass, or answer this departure." });
+        if (at === -1) out.push({ departsFrom: g.id, summary: `${g.id} is broken: ${failingCite(g, check?.head ?? "")}.`, breaksGuarantee: true, files: [], stub: null, supersedes: null, fix: "Make the failing named test pass, or answer this departure." });
         else {
             const before = out[at].beforeFailing ?? (FAILING_NOTE.test(out[at].summary) ? undefined : { breaksGuarantee: out[at].breaksGuarantee });
-            out[at] = { ...out[at], breaksGuarantee: true, summary: withFailingNote(out[at].summary, g), ...(before === undefined ? {} : { beforeFailing: before }) };
+            out[at] = { ...out[at], breaksGuarantee: true, summary: withFailingNote(out[at].summary, g, check?.head ?? ""), ...(before === undefined ? {} : { beforeFailing: before }) };
         }
     }
     return out;
@@ -372,7 +371,7 @@ function withoutFailingNote(summary: string): string {
  * recorded it (a departure with no record of it, from an older verdict, keeps its severity).
  */
 function clearStaleFailing(judgments: Judgments, g: TestCheckGuarantee): void {
-    const made = new RegExp(`^${g.id} is broken: named tests? failed at the analyzed head: .*\\.$`, "s");
+    const made = new RegExp(`^${g.id} is broken: ${FAILING_NOTE.source}.*\\.$`, "s");
     for (const d of judgments.items) {
         if (!d.found || !departsFromGuarantee(d.departsFrom, g.id) || !FAILING_NOTE.test(d.summary)) continue;
         if (made.test(d.summary)) d.found = false;
@@ -399,8 +398,14 @@ export function addFailingDepartures(judgments: Judgments): void {
         }
         const open = judgments.items.find((d) => d.found && departsFromGuarantee(d.departsFrom, g.id));
         if (open !== undefined) {
-            const noted = withFailingNote(open.summary, g);
+            const head = judgments.testCheck?.head ?? "";
+            const noted = withFailingNote(open.summary, g, head);
             if (noted !== open.summary) {
+                // An acceptance given before the test failed was for a different fact: set it aside (G25, D9).
+                if (open.answer !== null && !FAILING_NOTE.test(open.summary)) {
+                    open.supersededAnswer = open.answer;
+                    open.answer = null;
+                }
                 if (open.beforeFailing === undefined && !FAILING_NOTE.test(open.summary)) open.beforeFailing = { severity: open.severity };
                 open.summary = noted;
                 open.severity = "critical";
@@ -413,7 +418,7 @@ export function addFailingDepartures(judgments: Judgments): void {
             found: true,
             severity: "critical",
             departsFrom: g.id,
-            summary: `${g.id} is broken: ${failingCite(g)}.`,
+            summary: `${g.id} is broken: ${failingCite(g, judgments.testCheck?.head ?? "")}.`,
             files: [],
             stub: null,
             supersedes: null,

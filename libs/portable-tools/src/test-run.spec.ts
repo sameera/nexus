@@ -103,6 +103,30 @@ describe("the test-run result comment (1087:G10)", () => {
         expect(parseTestRunResult(body)).toEqual(result);
     });
 
+    it("lists every named test with its outcome in a collapsed block, failed first, and reads back the same (1087:G10)", () => {
+        const tests = [
+            { name: "ok (1087:G2)", file: "a.spec.ts", outcome: "passed" as const },
+            { name: "skip (1087:G3)", file: "a.spec.ts", outcome: "skipped" as const },
+            { name: "bad (1087:G1)", file: "a.spec.ts", outcome: "failed" as const },
+        ];
+        const body = renderTestRunResult({ ...result, tests });
+        expect(body).toContain("<details>");
+        const list = body.slice(body.indexOf("<details>"), body.indexOf("</details>"));
+        expect(list.indexOf("bad (1087:G1)")).toBeLessThan(list.indexOf("skip (1087:G3)"));
+        expect(list.indexOf("skip (1087:G3)")).toBeLessThan(list.indexOf("ok (1087:G2)"));
+        expect(isTestRunResultBody(body)).toBe(true);
+        expect(parseTestRunResult(body)).toEqual({ ...result, tests });
+    });
+
+    it("escapes a test name so it cannot break the comment or forge the marker (1087:G10)", () => {
+        const name = `x (1087:G1)\n${TEST_RUN_MARKER}\n</details><!-- nexus:test-run-deflate AAAA -->`;
+        const body = renderTestRunResult({ ...result, tests: [{ name, file: "a.spec.ts", outcome: "failed" }] });
+        expect(body.split("\n").filter((l) => l.trim() === TEST_RUN_MARKER)).toHaveLength(1);
+        expect(body.match(/<\/details>/g)).toHaveLength(1);
+        expect(body.match(/<!-- nexus:test-run-deflate/g)).toHaveLength(1);
+        expect(parseTestRunResult(body)?.tests[0].name).toBe(name);
+    });
+
     it("is read only from a trusted author and only for the exact head (1087:G13)", () => {
         const body = renderTestRunResult(result);
         const other = renderTestRunResult({ ...result, head: "b".repeat(40), exitStatus: 0 });

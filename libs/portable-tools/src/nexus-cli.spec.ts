@@ -720,6 +720,22 @@ describe("nexus test-check --since — the guarantees an answer run on a moved h
         expect((await rejudge(dir, first)).list).toEqual(["G2"]);
     });
 
+    it("refuses a --since that is not the head the newest verdict analyzed, naming that head and writing nothing (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "unrelated.txt"), "x\n");
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "second");
+        fs.writeFileSync(path.join(dir, "record.md"), RECORD);
+        const file = path.join(makeTmpDir("cli-test-check-out-"), "check.json");
+        const base = git(dir, "rev-list", "--max-parents=0", "HEAD");
+        const wrong = git(dir, "rev-parse", "HEAD");
+        const { code, io } = await runUnder(dir, ["test-check", "--pr", "7", "--epic", "7", "--record-body", path.join(dir, "record.md"), "--base", base, "--since", wrong, "--out", file], [earlierVerdict(first, undefined)], null);
+        expect(code).toBe(1);
+        expect(io.err.join("\n")).toContain("since-mismatch");
+        expect(io.err.join("\n")).toContain(first);
+        expect(fs.existsSync(file)).toBe(false);
+    });
+
     it("lists every guarantee when the two heads cannot be compared (1087:G35)", async () => {
         const { dir } = repo();
         expect((await rejudge(dir, "f".repeat(40))).list.sort()).toEqual(["G1", "G2"]);

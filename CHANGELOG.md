@@ -60,7 +60,18 @@ behaviour says so.
   unchanged head, an earlier verdict that has no check records the check given with `--test-check`,
   or none. A report file that is not a source path (a describe name, as some runners
   write) counts its tag as run in every file. A guarantee row written as "G3 — text" is marked, and
-  read by close, by its leading ID.
+  read by close, by its leading ID. A failing note names the head the test failed at, so a
+  departure carried to a moved head stays true. An acceptance given before a named test failed is
+  set aside, because it was given for a different fact: the departure is open and critical again,
+  the verdict names the set-aside acceptance, and the old comment never applies again. A fresh
+  answer posted afterwards applies. `nexus test-check --since <head>` is refused (`since-mismatch`)
+  when that head is not the one the newest verdict analyzed, and names the right one. The no-result
+  note says to run `/nxs.analyze --pr <N>` as a full run, not `--resolve`. A guarantee row that
+  names no guarantee, such as a concept invariant, carries no evidence mark. The reviewer is
+  recorded as skipped when no fit was given or kept.
+- **The `nexus test-run` comment lists every named test.** Inside a collapsed block, each named test
+  shows its outcome, failed first, then skipped, then passed, with test names escaped so a name
+  cannot break the comment or forge its marker. The encoded result stays the authority.
 - **`nexus verdict-items` refuses a draft whose `testFit` leaves out a guarantee.** Every guarantee
   with a passing named test needs a fit from the reviewer, or an earlier fit that the run is allowed
   to keep. The command names the missing IDs, exits non-zero and writes nothing, instead of marking

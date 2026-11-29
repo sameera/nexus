@@ -3590,6 +3590,11 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
             io.stderr(`test-check ${read.error.problem}: ${read.error.message}`);
             return 1;
         }
+        // The re-judge set is only true against the head the earlier verdict analyzed, so a different --since is refused (G35).
+        if (read.earlier !== null && read.earlier.head !== f["--since"]) {
+            io.stderr(`test-check since-mismatch: --since ${f["--since"]} is not the head of the newest verdict on PR #${pr}, which analyzed ${read.earlier.head}. Run nexus test-check --since ${read.earlier.head}; nothing was written.`);
+            return 1;
+        }
         earlier = read.earlier?.judgments?.testCheck ?? null;
     }
     const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: f["--since"], earlier }) });

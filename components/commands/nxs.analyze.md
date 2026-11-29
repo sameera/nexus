@@ -366,6 +366,9 @@ and publishes nothing — a failed read is never "no verdict". Follow `mode`:
     changed. `results-unrecorded`, `file-lists-dropped`: the last verdict cannot say which results
     a change affects. `earlier-head-unreadable`: the head it analyzed cannot be read here.
 -   **`unchanged`** — the head, the record and the story set are as the last verdict stamped them.
+    When the earlier check recorded no test-run result and one now exists for the head, do not use
+    `--resolve`: run a full `/nxs.analyze --pr <N>` instead, because an answer run reuses the earlier
+    check as it is.
     **Read no code**: skip Phase 1 and every judgment of Phase 2. Record the answers through the ID
     step with the scope and no draft:
 

@@ -99,6 +99,19 @@ export function parseJunitReport(xml: string): TestCaseOutcome[] | null {
     return out;
 }
 
+/** Text safe inside one line of a markdown list item: no markup, no line break, no way to start the marker. */
+function listText(text: string): string {
+    return text.replace(/[\r\n]+/g, " ").replace(/[`<>&|\\*_\[\]#!~]/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** Every named test with its outcome in a collapsed block, failed first, then skipped, then passed (G10). The encoded payload stays the authority. */
+function testList(result: TestRunResult): string[] {
+    if (result.tests.length === 0) return [];
+    const rank: Record<TestOutcome, number> = { failed: 0, skipped: 1, passed: 2 };
+    const sorted = [...result.tests].sort((a, b) => rank[a.outcome] - rank[b.outcome]);
+    return ["<details>", `<summary>Each named test's outcome (${result.tests.length})</summary>`, "", ...sorted.map((t) => `- ${t.outcome}: ${listText(t.name)}${t.file === "" ? "" : ` (${listText(t.file)})`}`), "", "</details>", ""];
+}
+
 /** The result comment: the marker, a readable summary, and the result encoded for readers. */
 export function renderTestRunResult(result: TestRunResult): string {
     const outcome = result.exitStatus === 0 ? "passed" : result.exitStatus === null ? "did not finish" : `failed (exit ${result.exitStatus})`;
@@ -113,6 +126,7 @@ export function renderTestRunResult(result: TestRunResult): string {
         result.report ? `- Named tests: ${result.tests.length} (${counts("passed")} passed, ${counts("failed")} failed, ${counts("skipped")} skipped)` : `- Named tests: none counted. ${result.reason ?? ""}`.trimEnd(),
         `- Written by Nexus ${result.release}. This result states what the test command did at one head; it judges nothing.`,
         "",
+        ...testList(result),
         `${ENCODED_OPEN}${deflateRawSync(JSON.stringify({ schema: 1, ...result })).toString("base64")} -->`,
         "",
     ];
