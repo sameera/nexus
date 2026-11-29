@@ -91,6 +91,8 @@ export type ParsedDraft =
           scopeDrift?: string[];
           /** The run's notes (epic #923, D3); absent when the draft names none. */
           notes?: string[];
+          /** The test-fit reviewer's judgment per guarantee (epic #1087, D7); absent when it did not run. */
+          testFit?: Array<{ id: string; fits: boolean; reason: string }>;
       }
     | { ok: false; message: string };
 
@@ -149,6 +151,16 @@ export function parseItemDraft(text: string): ParsedDraft {
         const list = doc[key];
         if (!Array.isArray(list) || !list.every(nonEmpty)) return { ok: false, message: `the draft's ${key} is not a list of text` };
         parsed[key] = list;
+    }
+    if (doc["testFit"] !== undefined) {
+        const raw = doc["testFit"];
+        if (!Array.isArray(raw)) return { ok: false, message: "the draft's testFit is not a list" };
+        const fits: Array<{ id: string; fits: boolean; reason: string }> = [];
+        for (const [i, f] of raw.entries()) {
+            if (!isRecord(f) || !nonEmpty(f["id"]) || typeof f["fits"] !== "boolean" || !nonEmpty(f["reason"])) return { ok: false, message: `test fit ${i} lacks its guarantee id, fits (true or false) or one reason` };
+            fits.push({ id: f["id"] as string, fits: f["fits"], reason: f["reason"] as string });
+        }
+        parsed.testFit = fits;
     }
     return parsed;
 }

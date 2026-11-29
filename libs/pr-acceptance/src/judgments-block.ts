@@ -203,6 +203,32 @@ export interface Result {
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */
 export type EpicLevel = "judge" | "not-run" | "skip";
 
+/**
+ * One guarantee's named-test evidence at the analyzed head (epic #1087, D7): the passing, failing
+ * and rejected named tests, read from the test-run result, git and the record, and the test-fit
+ * reviewer's judgment. `fit` is null when the reviewer did not judge it.
+ */
+export interface TestCheckGuarantee {
+    id: string;
+    passed: string[];
+    failing: string[];
+    rejected: Array<{ name: string; reason: string }>;
+    fit: { fits: boolean; reason: string } | null;
+    /** The test files its named tests live in. */
+    files: string[];
+}
+
+/** The test check analyze runs first, bound to the head of the test-run result it used (G21). */
+export interface TestCheck {
+    head: string;
+    /** No result for the head, or the suite's outcome there. */
+    result: "none" | "passed" | "failed";
+    report: boolean;
+    reviewer: "ran" | "skipped" | "reused";
+    note?: string;
+    guarantees: TestCheckGuarantee[];
+}
+
 export interface Judgments {
     /** The departures. */
     items: Departure[];
@@ -221,6 +247,8 @@ export interface Judgments {
     scopeDrift?: string[];
     /** The run's notes, such as stories still open (epic #923, D3); absent in a block written before they were carried. */
     notes?: string[];
+    /** The test check (epic #1087, D7); absent in a block written before it was carried. */
+    testCheck?: TestCheck;
 }
 
 export type ParsedJudgments = { ok: true; judgments: Judgments | null } | { ok: false; message: string };
@@ -242,6 +270,7 @@ export function renderJudgmentsBlock(judgments: {
     keyDecisions?: KeyDecisions;
     scopeDrift?: readonly string[];
     notes?: readonly string[];
+    testCheck?: TestCheck;
 }): string {
     const doc: Record<string, unknown> = { schema: SCHEMA, items: [...judgments.items, ...(judgments.findings ?? []), ...(judgments.deferred ?? [])] };
     if (judgments.keyDecisions !== undefined) doc["keyDecisions"] = judgments.keyDecisions;
@@ -250,6 +279,7 @@ export function renderJudgmentsBlock(judgments: {
     if (judgments.filesDropped === true) doc["filesDropped"] = true;
     if (judgments.scopeDrift !== undefined) doc["scopeDrift"] = judgments.scopeDrift;
     if (judgments.notes !== undefined) doc["notes"] = judgments.notes;
+    if (judgments.testCheck !== undefined) doc["testCheck"] = judgments.testCheck;
     return `${JUDGMENTS_MARKER}\n${ENCODED_OPEN}${deflateRawSync(JSON.stringify(doc)).toString("base64")} -->\n`;
 }
 
@@ -334,6 +364,11 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
         const list = doc[key];
         if (!Array.isArray(list) || !list.every((x) => typeof x === "string")) return fail(`the judgments block's ${key} is not a list of text`);
         judgments[key] = list as string[];
+    }
+    if (doc["testCheck"] !== undefined) {
+        const tc = readTestCheck(doc["testCheck"]);
+        if (tc === null) return fail("the judgments block's testCheck is unreadable");
+        judgments.testCheck = tc;
     }
     return { ok: true, judgments };
 }
@@ -630,4 +665,35 @@ function nonEmpty(v: unknown): v is string {
 
 function fail(message: string): ParsedJudgments {
     return { ok: false, message };
+}
+
+const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === "string");
+
+/** Read a test check, or null when any part of it is unreadable. */
+function readTestCheck(raw: unknown): TestCheck | null {
+    if (typeof raw !== "object" || raw === null) return null;
+    const r = raw as Record<string, unknown>;
+    if (typeof r["head"] !== "string" || !["none", "passed", "failed"].includes(r["result"] as string) || typeof r["report"] !== "boolean") return null;
+    if (!["ran", "skipped", "reused"].includes(r["reviewer"] as string) || !Array.isArray(r["guarantees"])) return null;
+    const guarantees: TestCheckGuarantee[] = [];
+    for (const g of r["guarantees"] as unknown[]) {
+        if (typeof g !== "object" || g === null) return null;
+        const x = g as Record<string, unknown>;
+        if (typeof x["id"] !== "string" || !strings(x["passed"]) || !strings(x["failing"]) || !strings(x["files"]) || !Array.isArray(x["rejected"])) return null;
+        const rejected = (x["rejected"] as unknown[]).map((e) => e as Record<string, unknown>);
+        if (!rejected.every((e) => typeof e?.["name"] === "string" && typeof e?.["reason"] === "string")) return null;
+        const fit = x["fit"];
+        if (fit !== null && (typeof fit !== "object" || typeof (fit as Record<string, unknown>)["fits"] !== "boolean" || typeof (fit as Record<string, unknown>)["reason"] !== "string")) return null;
+        guarantees.push({
+            id: x["id"],
+            passed: x["passed"],
+            failing: x["failing"],
+            rejected: rejected.map((e) => ({ name: e["name"] as string, reason: e["reason"] as string })),
+            fit: fit === null ? null : { fits: (fit as { fits: boolean }).fits, reason: (fit as { reason: string }).reason },
+            files: x["files"],
+        });
+    }
+    const out: TestCheck = { head: r["head"], result: r["result"] as TestCheck["result"], report: r["report"], reviewer: r["reviewer"] as TestCheck["reviewer"], guarantees };
+    if (typeof r["note"] === "string") out.note = r["note"];
+    return out;
 }

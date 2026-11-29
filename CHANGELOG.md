@@ -27,6 +27,16 @@ behaviour says so.
   round, including a run that built nothing. A failing suite stops the run and leaves the pull
   request a draft, and the pull request is marked ready only when a passing result exists for the
   newest verdict's head. A test-run result that appears during an agent stage stops the run.
+- **`analyze` checks each guarantee's named tests before it judges conformance.** On a pull request
+  it first runs the new `nexus test-check`, which reads the newest trusted test-run result for the
+  analyzed head. A named test that was skipped, disabled or not run counts as no evidence, with its
+  reason. A named test present at the base but missing at the head, and a tag naming a guarantee the
+  record does not carry, are each a low finding that never blocks. When the suite passed, a
+  fresh-context reviewer that never sees the build transcript judges whether each guarantee's tests
+  assert, were not weakened, and exercise its text, with one reason per guarantee, and it is shown
+  every change to how the suite runs. When the suite failed, the reviewer does not run. The check is
+  recorded in the verdict for the same head. An answer-recording run on a moved head needs a new
+  test-run result; without one every guarantee is judged.
 
 ## 1.23.0
 

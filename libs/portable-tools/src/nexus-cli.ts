@@ -49,9 +49,9 @@ import { closeRangesDeps, deriveCloseRanges } from "@nexus/epic-verdicts/close-r
 import { readPrVerdict } from "@nexus/epic-verdicts/pr-verdict";
 import { mergePrecheck } from "@nexus/epic-verdicts/merge-precheck";
 import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
-import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions } from "@nexus/epic-verdicts/verdict-items";
+import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
-import { type Judgments, type RecordKeyDecisions, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
+import { type Judgments, type RecordKeyDecisions, type TestCheck, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveVerdictRepos } from "@nexus/epic-verdicts/verdict-repos";
@@ -106,6 +106,7 @@ import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from 
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
 import { runTestRun, testRunDeps } from "./test-run.js";
+import { noResultCheck, parseMechanicalCheck, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -510,6 +511,10 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      An open item judged in this run that lacks a field the verdict shows is refused",
             "      (item-incomplete), naming its ID, its subject and the field; nothing is written then.",
             "      The draft may carry scopeDrift and notes, each a list of text; the block carries both.",
+            "      --test-check is the file nexus test-check --out wrote for the analyzed head; the draft's testFit:",
+            "      [{ id, fits, reason }] is the test-fit reviewer's one reason per guarantee. The block records the",
+            "      check for the same head (refused as test-check-stale for another), and its low findings join the",
+            "      findings. On an answer run a moved head without --test-check records no result: every guarantee judged.",
             "      --record-body and --record-hash (the record issue body and the digest the verdict stamps)",
             "      give the key decisions their record half: every decision by ID (by title in an old-format",
             "      record), tied to the digest, or a record in neither format in full. Omit both only when",
@@ -922,6 +927,21 @@ const REGISTRY: Record<string, VerbEntry> = {
         summary: "Implement an approved epic unattended: stories, draft pull request, analyze and fix rounds.",
         usage: IMPLEMENT_USAGE,
         run: runImplementEpicCli,
+    },
+    "test-check": {
+        summary: "Run the mechanical half of analyze's test check for a pull request's head.",
+        usage: [
+            "  nexus test-check --pr <N> --epic <N> --record-body <path> --base <sha> [--head <sha>] [--out <path>] [--dir <startDir>]",
+            "      Read the newest trusted nexus test-run result for the head (HEAD when --head is omitted), the",
+            "      record's guarantees, and the epic-qualified tags (<epic>:G<n>) in the test files at the base and the",
+            "      head. Sort each guarantee's named tests into passed, failing and rejected (skipped, disabled or not",
+            "      run), and report as low findings a tag the record does not carry and a named test present at the",
+            "      base but missing at the head. Prints { check, findings, reviewer, changedFiles } and writes it to",
+            "      --out. reviewer is run only when the suite passed at the head with a report; with no result for the",
+            "      head the check names nexus test-run. It never runs the suite. Exits 1 when git or the pull",
+            "      request cannot be read.",
+        ].join("\n"),
+        run: (argv, io) => Promise.resolve(runTestCheckCli(argv, io)),
     },
     "test-run": {
         summary: "Run the declared test command at a pull request's head and post the result on it.",
@@ -2227,9 +2247,10 @@ function runVerdictJudgments(argv: string[], io: CliIo): number {
 function runVerdictItems(argv: string[], io: CliIo): number {
     const usage =
         "usage: nexus verdict-items --pr <N> --repo <owner/repo or host/owner/repo> [--scope <path>] --draft <path> --facts <path> --out <path> [--record-body <path> --record-hash <digest>] [--dir <startDir>]";
-    const flags: { pr?: number; repo?: string; draft?: string; scope?: string; out?: string; dir?: string; recordBody?: string; recordHash?: string; facts?: string } = {};
+    const flags: { pr?: number; repo?: string; draft?: string; scope?: string; out?: string; dir?: string; recordBody?: string; recordHash?: string; facts?: string; testCheck?: string } = {};
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === "--pr") flags.pr = Number(argv[++i]);
+        else if (argv[i] === "--test-check") flags.testCheck = argv[++i];
         else if (argv[i] === "--facts") flags.facts = argv[++i];
         else if (argv[i] === "--record-body") flags.recordBody = argv[++i];
         else if (argv[i] === "--record-hash") flags.recordHash = argv[++i];
@@ -2279,7 +2300,24 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         }
         facts = parsedFacts.facts;
     }
-    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts }, usage, io);
+    // Epic #1087, D7: the mechanical test check nexus test-check wrote for the analyzed head.
+    let mech: MechanicalCheck | undefined;
+    if (flags.testCheck !== undefined) {
+        let t: string;
+        try {
+            t = fs.readFileSync(flags.testCheck, "utf8");
+        } catch (e) {
+            io.stderr(`verdict-items test-check-malformed: ${flags.testCheck} could not be read (${e instanceof Error ? e.message : String(e)}).`);
+            return 1;
+        }
+        const parsed = parseMechanicalCheck(t);
+        if (parsed === null) {
+            io.stderr(`verdict-items test-check-malformed: ${flags.testCheck} is not the file nexus test-check --out writes.`);
+            return 1;
+        }
+        mech = parsed;
+    }
+    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech }, usage, io);
     if (flags.draft === undefined || flags.out === undefined) {
         io.stderr(`${usage}\n--draft is the departures analyze judged; --out is where the judgments block is written.`);
         return 2;
@@ -2315,7 +2353,19 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         io.stderr(`verdict-items gh-failed: ${comments.error.message} The answers on the pull request cannot be read, so nothing was written.`);
         return 1;
     }
-    const judged: Judgments = assignItemIds(registry.registry, draft.departures, draft.findings);
+    let testCheck: TestCheck | undefined;
+    let checkFindings: FindingDraft[] = [];
+    if (mech !== undefined) {
+        const merged = verdictTestCheck(mech, draft.testFit ?? [], facts?.head ?? null);
+        if (!merged.ok) {
+            io.stderr(`verdict-items test-check-stale: ${merged.message}`);
+            return 1;
+        }
+        testCheck = merged.value.testCheck;
+        checkFindings = merged.value.findings.map((f) => ({ ...f, fix: "Restore the named test, retag it with a guarantee the record carries, or answer why it no longer applies." }));
+    }
+    const judged: Judgments = assignItemIds(registry.registry, draft.departures, [...draft.findings, ...checkFindings]);
+    if (testCheck !== undefined) judged.testCheck = testCheck;
     if (draft.results !== undefined) judged.results = draft.results;
     if (draft.epicLevel !== undefined) judged.epicLevel = draft.epicLevel;
     judged.keyDecisions = { record: record ?? null, stubs: draft.stubs ?? [] };
@@ -2368,7 +2418,7 @@ function writeJudgments(
  * rest of the newest verdict is carried forward here, so the new verdict is complete (G24).
  */
 function runVerdictItemsScoped(
-    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts },
+    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck },
     usage: string,
     io: CliIo,
 ): number {
@@ -2442,6 +2492,19 @@ function runVerdictItemsScoped(
     const notes = rejudged?.notes ?? earlier.judgments.notes;
     if (scopeDrift !== undefined) merged.judgments.scopeDrift = scopeDrift;
     if (notes !== undefined) merged.judgments.notes = notes;
+    // Epic #1087, G35: an unchanged head reuses the check; a moved head uses only a result for the new head.
+    const prior = earlier.judgments.testCheck;
+    if (flags.mech !== undefined) {
+        const reuse = prior === undefined ? [] : prior.guarantees.map((g) => g.id).filter((id) => !(rejudged?.testFit ?? []).some((f) => f.id === id));
+        const tc = verdictTestCheck(flags.mech, rejudged?.testFit ?? [], flags.facts?.head ?? null, prior ?? null, reuse);
+        if (!tc.ok) {
+            io.stderr(`verdict-items test-check-stale: ${tc.message}`);
+            return 1;
+        }
+        merged.judgments.testCheck = tc.value.testCheck;
+    } else if (prior !== undefined) {
+        merged.judgments.testCheck = scope.scope.mode === "unchanged" ? prior : noResultCheck(flags.facts?.head ?? earlier.head, prior.guarantees.map((g) => g.id));
+    }
     // Only what this run judged again can be refused for a missing field; a carried item is shown as it was (D4).
     const carried = new Set([...earlier.judgments.items, ...earlier.judgments.findings].map((x) => x.id).filter((id) => !scope.scope.rejudge.items.includes(id)));
     const judgedIds =
@@ -3425,6 +3488,43 @@ async function runStageVerb(verb: StageVerb, argv: string[], io: CliIo): Promise
 }
 
 /** `nexus distill` — distill a closed epic with one command (epic #909, decision record #946). */
+/** `nexus test-check` — the mechanical half of analyze's test check (epic #1087, D7, D8). */
+function runTestCheckCli(argv: string[], io: CliIo): number {
+    const usage = "usage: nexus test-check --pr <N> --epic <N> --record-body <path> --base <sha> [--head <sha>] [--out <path>] [--dir <startDir>]";
+    const f: Record<string, string> = {};
+    for (let i = 0; i < argv.length; i++) {
+        const k = argv[i];
+        if (!["--pr", "--epic", "--record-body", "--base", "--head", "--out", "--dir"].includes(k) || argv[i + 1] === undefined) {
+            io.stderr(usage);
+            return 2;
+        }
+        f[k] = argv[++i];
+    }
+    const pr = Number(f["--pr"]);
+    const epic = Number(f["--epic"]);
+    if (!(pr > 0) || !(epic > 0) || f["--record-body"] === undefined || f["--base"] === undefined) {
+        io.stderr(usage);
+        return 2;
+    }
+    let recordBody: string;
+    try {
+        recordBody = fs.readFileSync(f["--record-body"], "utf8");
+    } catch (e) {
+        io.stderr(`test-check record-unreadable: ${f["--record-body"]} could not be read (${e instanceof Error ? e.message : String(e)}).`);
+        return 1;
+    }
+    const cwd = f["--dir"] === undefined ? io.cwd : path.resolve(io.cwd, f["--dir"]);
+    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null });
+    if (!r.ok) {
+        io.stderr(`test-check read-failure: ${r.message}`);
+        return 1;
+    }
+    const text = JSON.stringify(r.value, null, 2);
+    if (f["--out"] !== undefined) fs.writeFileSync(f["--out"], `${text}\n`);
+    io.stdout(text);
+    return 0;
+}
+
 /** `nexus test-run` — parse the invocation and run the suite at the pull request's head (epic #1087, D10). */
 function runTestRunCli(argv: string[], io: CliIo): number {
     const refuse = (message: string): number => {

@@ -1,0 +1,165 @@
+/**
+ * The test check analyze runs first (epic #1087, story #1090, D7, D8).
+ */
+import { describe, expect, it } from "vitest";
+import { applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, type SourceTag } from "./test-check.js";
+import { type TestRunResult } from "./test-run.js";
+
+const HEAD = "h".repeat(40);
+const RECORD = "## Guarantees\n\n### A\n\n- G1. One.\n- G2. Two.\n- G3. Three.\n\n### Existing behaviour to preserve\n\n- G4. Four.\n";
+
+const result = (over: Partial<TestRunResult> = {}): TestRunResult => ({
+    head: HEAD,
+    command: "pnpm test",
+    exitStatus: 0,
+    report: true,
+    reason: null,
+    tests: [
+        { name: "holds one (7:G1)", file: "src/a.spec.ts", outcome: "passed" },
+        { name: "holds two later (7:G2)", file: "src/a.spec.ts", outcome: "skipped" },
+        { name: "stale (7:G9)", file: "src/b.spec.ts", outcome: "passed" },
+        { name: "another epic (8:G3)", file: "src/b.spec.ts", outcome: "passed" },
+    ],
+    release: "1.24.0",
+    ...over,
+});
+
+const tag = (t: string, file: string): SourceTag => ({ tag: t, file });
+
+function check(over: { result?: TestRunResult | null; headTags?: SourceTag[]; baseTags?: SourceTag[] } = {}) {
+    return mechanicalTestCheck({
+        epic: 7,
+        head: HEAD,
+        guarantees: recordGuaranteeIds(RECORD),
+        result: over.result === undefined ? result() : over.result,
+        headTags: over.headTags ?? [tag("7:G1", "src/a.spec.ts"), tag("7:G2", "src/a.spec.ts"), tag("7:G9", "src/b.spec.ts")],
+        baseTags: over.baseTags ?? [],
+        changedFiles: ["src/a.spec.ts", "vitest.config.ts"],
+    });
+}
+
+describe("the record's guarantees", () => {
+    it("are every G<n> the record lists, including preserved behaviour", () => {
+        expect(recordGuaranteeIds(RECORD)).toEqual(["G1", "G2", "G3", "G4"]);
+    });
+});
+
+describe("the mechanical test check (1087:G17, 1087:G18, 1087:G20, 1087:G34)", () => {
+    it("keeps a passed named test as a candidate and gives a skipped one no evidence, naming the reason (1087:G17)", () => {
+        const c = check();
+        const g1 = c.check.guarantees.find((g) => g.id === "G1");
+        const g2 = c.check.guarantees.find((g) => g.id === "G2");
+        expect(g1?.passed).toEqual(["holds one (7:G1)"]);
+        expect(g2?.passed).toEqual([]);
+        expect(g2?.rejected).toEqual([{ name: "holds two later (7:G2)", reason: expect.stringMatching(/skipped or disabled/) }]);
+    });
+
+    it("gives no evidence to a tagged test that is in the source but did not run (1087:G17)", () => {
+        const c = check({ headTags: [tag("7:G1", "src/a.spec.ts"), tag("7:G3", "src/c.spec.ts")] });
+        const g3 = c.check.guarantees.find((g) => g.id === "G3");
+        expect(g3?.passed).toEqual([]);
+        expect(g3?.rejected[0].reason).toMatch(/not run/);
+    });
+
+    it("records a failed named test as failing (1087:G17)", () => {
+        const c = check({ result: result({ exitStatus: 1, tests: [{ name: "holds one (7:G1)", file: "src/a.spec.ts", outcome: "failed" }] }) });
+        expect(c.check.guarantees.find((g) => g.id === "G1")?.failing).toEqual(["holds one (7:G1)"]);
+    });
+
+    it("reports a tag the record does not carry as a low finding that names the tag and counts for nothing (1087:G34)", () => {
+        const c = check();
+        const stale = c.findings.filter((f) => f.summary.includes("7:G9"));
+        expect(stale).toHaveLength(1);
+        expect(stale[0].severity).toBe("low");
+        expect(c.check.guarantees.some((g) => g.passed.includes("stale (7:G9)"))).toBe(false);
+    });
+
+    it("never counts another epic's tag (1087:G2)", () => {
+        expect(check().check.guarantees.find((g) => g.id === "G3")?.passed).toEqual([]);
+    });
+
+    it("reports a named test present at the base and missing at the head as a low finding citing its guarantee (1087:G18)", () => {
+        const c = check({ baseTags: [tag("7:G4", "src/old.spec.ts")] });
+        const gone = c.findings.find((f) => f.about.includes("G4"));
+        expect(gone?.severity).toBe("low");
+        expect(gone?.summary).toMatch(/7:G4/);
+        expect(gone?.files).toEqual(["src/old.spec.ts"]);
+    });
+
+    it("skips the reviewer when the suite failed at the head (1087:G20)", () => {
+        expect(check({ result: result({ exitStatus: 1 }) }).reviewer).toBe("skip");
+        expect(check().reviewer).toBe("run");
+    });
+
+    it("skips the reviewer and names nexus test-run when no result exists for the head (1087:G26)", () => {
+        const c = check({ result: null });
+        expect(c.reviewer).toBe("skip");
+        expect(c.check.result).toBe("none");
+        expect(c.check.note).toMatch(/nexus test-run/);
+    });
+
+    it("gives the reviewer the changed files, so every change to how the suite runs is in front of it (1087:G22)", () => {
+        expect(check().changedFiles).toContain("vitest.config.ts");
+    });
+
+    it("reads test files only, so a tag in a changelog or a doc is never a test", () => {
+        expect(isTestFile("src/a.spec.ts")).toBe(true);
+        expect(isTestFile("tests/test_a.py")).toBe(true);
+        expect(isTestFile("CHANGELOG.md")).toBe(false);
+    });
+});
+
+describe("the reviewer's fit, recorded for the same head (1087:G19, 1087:G21)", () => {
+    it("records one reason per guarantee with named tests, and ignores a fit for a guarantee with none (1087:G19)", () => {
+        const c = check();
+        const fitted = applyFit(c.check, [
+            { id: "G1", fits: true, reason: "asserts the one" },
+            { id: "G3", fits: true, reason: "nothing to judge" },
+        ]);
+        expect(fitted.reviewer).toBe("ran");
+        expect(fitted.guarantees.find((g) => g.id === "G1")?.fit).toEqual({ fits: true, reason: "asserts the one" });
+        expect(fitted.guarantees.find((g) => g.id === "G3")?.fit).toBeNull();
+    });
+
+    it("records no fit when the reviewer did not run (1087:G20)", () => {
+        const c = check({ result: result({ exitStatus: 1 }) });
+        const fitted = applyFit(c.check, [{ id: "G1", fits: true, reason: "x" }]);
+        expect(fitted.reviewer).toBe("skipped");
+        expect(fitted.guarantees.every((g) => g.fit === null)).toBe(true);
+    });
+});
+
+describe("an answer-recording run on a moved head (1087:G35)", () => {
+    it("re-judges only the guarantees whose named test files changed, and all of them when the suite configuration changed", () => {
+        const prev = applyFit(check().check, [{ id: "G1", fits: true, reason: "ok" }]);
+        expect(rejudgeSince(prev, ["src/other.ts"])).toEqual([]);
+        expect(rejudgeSince(prev, ["src/a.spec.ts"])).toEqual(["G1", "G2"]);
+        expect(rejudgeSince(prev, ["package.json"])).toEqual(["G1", "G2", "G3", "G4"]);
+    });
+});
+
+describe("the check a verdict records (1087:G21, 1087:G35)", () => {
+    it("refuses a check made for another head than the analyzed one (1087:G21)", () => {
+        const mech = parseMechanicalCheck(JSON.stringify(check()));
+        expect(mech).not.toBeNull();
+        if (mech === null) return;
+        expect(verdictTestCheck(mech, [], HEAD).ok).toBe(true);
+        const stale = verdictTestCheck(mech, [], "z".repeat(40));
+        expect(stale.ok).toBe(false);
+    });
+
+    it("keeps the earlier fit of a guarantee the answer run does not judge again (1087:G35)", () => {
+        const earlier = applyFit(check().check, [{ id: "G1", fits: false, reason: "asserts nothing" }]);
+        const mech = check();
+        const r = verdictTestCheck(mech, [], HEAD, earlier, ["G1"]);
+        expect(r.ok && r.value.testCheck.guarantees.find((g) => g.id === "G1")?.fit).toEqual({ fits: false, reason: "asserts nothing" });
+        expect(r.ok && r.value.testCheck.reviewer).toBe("reused");
+    });
+
+    it("marks every guarantee without evidence and names nexus test-run when a moved head has no result (1087:G35)", () => {
+        const c = noResultCheck(HEAD, ["G1", "G2"]);
+        expect(c.result).toBe("none");
+        expect(c.note).toMatch(/nexus test-run/);
+        expect(c.guarantees.every((g) => g.passed.length === 0)).toBe(true);
+    });
+});

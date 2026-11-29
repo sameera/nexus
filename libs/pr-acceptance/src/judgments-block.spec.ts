@@ -15,6 +15,7 @@ import {
     JUDGMENTS_MARKER,
     type Judgments,
     type KeyDecisions,
+    type TestCheck,
     type Result,
     deferredScopeStatus,
     isOpen,
@@ -422,5 +423,30 @@ describe("the published judgments are encoded, so a pull request shows none of t
         expect(next?.startsWith("prose\n\n") && next.endsWith("\ntrailer\n")).toBe(true);
         const r = parseJudgmentsBlock(next ?? "");
         expect(r.ok && r.judgments?.findings.length).toBe(1);
+    });
+});
+
+describe("the test check the block carries (epic #1087, story #1090)", () => {
+    const testCheck: TestCheck = {
+        head: "h".repeat(40),
+        result: "passed",
+        report: true,
+        reviewer: "ran",
+        guarantees: [{ id: "G1", passed: ["a (7:G1)"], failing: [], rejected: [{ name: "b (7:G1)", reason: "skipped" }], fit: { fits: true, reason: "asserts it" }, files: ["a.spec.ts"] }],
+    };
+
+    it("reads back the check recorded for its head (1087:G21)", () => {
+        const parsed = parseJudgmentsBlock(renderJudgmentsBlock({ items: [], testCheck }));
+        expect(parsed.ok && parsed.judgments?.testCheck).toEqual(testCheck);
+    });
+
+    it("reads a block written before the check existed exactly as before (1087:G30)", () => {
+        const parsed = parseJudgmentsBlock(renderJudgmentsBlock({ items: [] }));
+        expect(parsed.ok && parsed.judgments).toEqual({ items: [], findings: [], deferred: [] });
+    });
+
+    it("refuses an unreadable check rather than reading it in part", () => {
+        const body = renderJudgmentsBlock({ items: [], testCheck: { ...testCheck, result: "maybe" as never } });
+        expect(parseJudgmentsBlock(body).ok).toBe(false);
     });
 });

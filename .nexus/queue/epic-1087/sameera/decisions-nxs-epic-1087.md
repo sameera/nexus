@@ -12,3 +12,13 @@
 - **Choice:** The ready step compares the newest verdict's head with the head of the passing `nexus test-run` the command itself just ran and posted.
 - **Why:** During an implement run only the command posts a result (G13), so its own run is the result the pull request carries.
 - **Refuted alternative:** Re-read the newest trusted result comment before ready; it adds a read that can only return what the command posted.
+
+## 2026-11-28 — The ID step merges the mechanical check file with the reviewer's fits
+- **Choice:** `nexus test-check --out` writes the mechanical check, and `nexus verdict-items --test-check` reads that file and takes only the reviewer's `testFit` from the model's draft.
+- **Why:** The recorded test data then never passes through the model, so a mark computed from it cannot be written by the model (G27).
+- **Refuted alternative:** Let analyze copy the check into its draft; the model could then alter the passed and failing lists.
+
+## 2026-11-28 — Suite-configuration changes re-judge every guarantee on a moved head
+- **Choice:** On a moved head, a changed runner config, package manifest or CI workflow file re-judges every guarantee; otherwise only guarantees whose named test files changed.
+- **Why:** G35 re-judges guarantees whose suite configuration changed, and a suite-wide file touches all of them.
+- **Refuted alternative:** Ask the reviewer which files count before deciding the re-judge set; that spends a review on every answer run.
