@@ -31,7 +31,8 @@ Read the epic and its stories at `outPath`. The file is ignored by git: never co
 link it from an issue. `record` is the decision-record sub-issue, `closed` meaning approved, or
 `null` when the epic has none.
 
-On failure, one line on stderr: `epic-resolve <problem>: <message>`. Report it verbatim.
+On a resolver failure, one line on stderr: `epic-resolve <problem>: <message>`. A usage error prints the
+usage line, and a workspace that cannot be resolved prints its status. Report any of them verbatim.
 
 ## Exit codes
 

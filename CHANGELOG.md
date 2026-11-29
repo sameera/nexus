@@ -10,7 +10,8 @@ behaviour says so.
 - **`nexus implement` hands every session the resolved epic as facts.** The command already
   resolves the epic before any agent runs. It now writes the resolved epic to
   `.nexus/tmp/epic-<N>/epic.md` and tells the planning, build, as-built and fix sessions where that
-  file is and which issue is the decision record, or that the epic has none. No session runs the
+  file is and which issue is the decision record, or that the epic has none. Each analyze round
+  is told the same facts after its slash command. No session runs the
   epic resolver itself or loads its skill any more. A resolver failure stops the run in preflight
   with the resolver's own diagnostic, as `nexus epic-resolve` prints it. If git does not ignore that
   file, the existing uncommitted-changes refusal names it; add `.nexus/tmp/` to `.gitignore`.
@@ -36,7 +37,8 @@ behaviour says so.
   rejected work, uncommitted edits included, under `refs/nexus/rejected/epic-<N>/story-<S>`, which
   the stop message names. Read it with `git log refs/nexus/rejected/epic-<N>/story-<S>`. A re-run
   builds that story again. This is the first time the command moves a local branch pointer; it
-  never rewrites the remote branch.
+  never rewrites the remote branch. If a story session pushed the run branch itself, the run stops
+  and names the commit to reset the remote branch to.
 - **New model defaults for `nexus implement` on Claude Code: story sessions run on Sonnet, fix
   rounds on Opus.** Story sessions now run on the implementing model, whose built-in is `sonnet`.
   Fix rounds move from the implementing model to the planning model (built-in `opus`), beside the

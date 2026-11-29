@@ -62,3 +62,13 @@
 - **Choice:** Any stop between a story session's end and its passing check (blocked, failed, an answer or result posted during it, a failed check) runs the same rejection: nothing pushed, local branch back to the last checked commit, work kept under the story's rejected ref.
 - **Why:** G7 says a re-run starts sessions for every story with no checked commit; a blocked session that committed anyway would otherwise leave an unchecked claiming commit that the re-run counts as built.
 - **Refuted alternative:** Rewind only on a failed check, as D7 names; a blocked session's stray commit would then survive into the re-run.
+
+## 2026-11-29 — Re-reads of the issue graph during a run leave the preflight's resolved epic alone
+- **Choice:** Only the preflight writes the resolved epic; the as-built stage's re-reads of the issue graph take facts without rewriting the file the sessions read.
+- **Why:** D1's trade-off is that the run builds the epic as it stood at preflight; a rewrite after the as-built record would change what the fix rounds read mid-run.
+- **Refuted alternative:** Rewrite the file on every resolve, as the verb does; it breaks that trade-off for retroactive runs.
+
+## 2026-11-29 — The analyze session is told the resolved facts too
+- **Choice:** Each analyze round's prompt carries the resolved-epic paragraph after its slash command.
+- **Why:** G2 and #1100 AC2 say every session prompt states the resolved epic's location and the record number; D1's list of four session kinds does not exclude analyze.
+- **Refuted alternative:** Leave analyze alone because D1 lists four kinds; it leaves G2 broken for the analyze rounds.

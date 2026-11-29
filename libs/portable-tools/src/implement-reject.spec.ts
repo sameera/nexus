@@ -11,6 +11,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultRunner } from "@nexus/workspace/run";
+// The resolver library keeps its gh fixture unexported (it is not part of the published payload).
+import { makeGhRunner } from "../../epic-resolve/src/gh-fixtures.js";
 import { implementEpicDeps, rejectedRef } from "./implement.js";
 
 let dirs: string[] = [];
@@ -97,5 +99,55 @@ describe("the local suite run of the story check (epic #1099, story #1103)", () 
         expect(deps.runTests(cwd, "exit 3")).toEqual({ ok: true, value: { exitStatus: 3 } });
         expect(deps.runTests(cwd, 'case "$NEXUS_TEST_REPORT" in "$PWD"*) exit 9;; "") exit 8;; *) exit 0;; esac')).toEqual({ ok: true, value: { exitStatus: 0 } });
         expect(sh(cwd, "status", "--porcelain")).toBe("");
+    });
+});
+
+describe("the preflight's real resolve step (epic #1099, story #1100)", () => {
+    /** A single-repo checkout: settings, no workspace manifest. */
+    function singleRepo(): string {
+        const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "implement-resolve-"));
+        dirs.push(cwd);
+        sh(cwd, "init", "-q", "-b", "main");
+        fs.mkdirSync(path.join(cwd, ".nexus", "config"), { recursive: true });
+        fs.writeFileSync(path.join(cwd, ".nexus", "config", "settings.yml"), "github:\n  classification: labels\n");
+        return cwd;
+    }
+    const graph = {
+        epic: { number: 7, title: "Epic", body: "# Epic: Epic\n\n## Description\n\nDo it." },
+        stories: [
+            { number: 8, title: "One", body: "**As a** lead **I want** one.", blockedBy: [] },
+            { number: 9, title: "Two", body: "**As a** lead **I want** two.", blockedBy: [8] },
+        ],
+    };
+
+    it("resolves an epic in a single-repo checkout, naming its issues repository and writing the epic it hands to sessions (1099:G1, 1099:G2)", () => {
+        const cwd = singleRepo();
+        const r = implementEpicDeps(makeGhRunner(graph)).resolveEpic(cwd, 7, true);
+        expect(r.ok, r.ok ? "" : r.message).toBe(true);
+        if (!r.ok) return;
+        expect(r.value.issuesRepo).toBe("acme/app");
+        expect(r.value.stories).toEqual([8, 9]);
+        expect(fs.readFileSync(r.value.epicPath, "utf8")).toContain("### Story #9: Two");
+    });
+
+    it("leaves the preflight's resolved epic as it was when the run reads the issue graph again (1099:G2)", () => {
+        const cwd = singleRepo();
+        const deps = implementEpicDeps(makeGhRunner(graph));
+        const first = deps.resolveEpic(cwd, 7, true);
+        if (!first.ok) throw new Error(first.message);
+        const before = fs.readFileSync(first.value.epicPath, "utf8");
+        const edited = { ...graph, stories: [...graph.stories, { number: 10, title: "Three", body: "**As a** lead **I want** three.", blockedBy: [] }] };
+        const again = implementEpicDeps(makeGhRunner(edited)).resolveEpic(cwd, 7, false);
+        expect(again.ok && again.value.epicPath).toBe(first.value.epicPath);
+        expect(again.ok && again.value.stories).toEqual([8, 9, 10]);
+        expect(fs.readFileSync(first.value.epicPath, "utf8")).toBe(before);
+    });
+
+    it("stops with the resolver's own diagnostic when the epic cannot be resolved (1099:G1)", () => {
+        const cwd = singleRepo();
+        const r = implementEpicDeps(makeGhRunner({ ...graph, failIssueView: new Set([7]) })).resolveEpic(cwd, 7, true);
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.message).toMatch(/^epic-resolve epic-not-found: /);
     });
 });

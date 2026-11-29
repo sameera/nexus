@@ -28,7 +28,7 @@ import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { harnessModels, type HarnessModels, type ModelSetting } from "@nexus/delivery-config/harness-models";
 import { resolveEpic } from "@nexus/epic-resolve/resolve";
 import { renderDiagnostic as renderEpicResolveDiagnostic } from "@nexus/epic-resolve/render";
-import { writeMaterializedEpic } from "@nexus/epic-resolve/write";
+import { defaultOutPath, writeMaterializedEpic } from "@nexus/epic-resolve/write";
 import { readPrVerdict } from "@nexus/epic-verdicts/pr-verdict";
 import { readItemRegistry } from "@nexus/epic-verdicts/verdict-items";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
@@ -147,7 +147,12 @@ export type VerdictRead =
 export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface ImplementDeps {
-    resolveEpic(cwd: string, epic: number): Outcome<EpicFacts>;
+    /**
+     * The epic's facts from the one resolver. With `write`, the resolved epic is also written to the
+     * file every session is told about; a later re-read leaves that file as the preflight wrote it
+     * (epic #1099, D1: the run builds the epic as it stood at preflight).
+     */
+    resolveEpic(cwd: string, epic: number, write?: boolean): Outcome<EpicFacts>;
     /** The test command the settings declare, or "" when none does. */
     testCommandSetting(root: string): string;
     defaultBranch(cwd: string): string | null;
@@ -265,7 +270,7 @@ export interface HldPage {
 export function hldParagraph(page: HldPage): string {
     return (
         `A high-level design page was rendered from the current decision record. Its raw text is at \`${page.copy}\`, ` +
-        `read from ${page.url}. Read it before the first story, and follow its architecture, mechanisms, data and ` +
+        `read from ${page.url}. Read it before you build, and follow its architecture, mechanisms, data and ` +
         "delivery plan. The decision record is binding: wherever the page and the record disagree, follow the record. " +
         "The choices the page lists as left open by the record, and the answers it assumes for its own open questions, " +
         "guide the build but bind nothing. The page's delivery plan never overrides one commit per story in blocked_by " +
@@ -375,8 +380,8 @@ export interface RetroGuidance {
 export function retroactiveParagraph(retro: RetroGuidance): string {
     return (
         "This epic has no decision record: the lead chose to build it without one (`--retroactive`). " +
-        "Build every story to the epic's acceptance criteria, which bind." +
-        (retro.plan === null ? "" : ` A plan of the approach is at \`${retro.plan}\`. Read it before the first story and use it as guidance only: wherever the plan and an acceptance criterion disagree, follow the acceptance criterion.`) +
+        "Build to the epic's acceptance criteria, which bind." +
+        (retro.plan === null ? "" : ` A plan of the approach is at \`${retro.plan}\`. Read it before you build and use it as guidance only: wherever the plan and an acceptance criterion disagree, follow the acceptance criterion.`) +
         (retro.choices === null ? "" : ` As you build, add each non-obvious choice you make, with its reason, to \`${retro.choices}\`; that file is ignored by git, so never commit it.`)
     );
 }
@@ -771,7 +776,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
 
     try {
         // 1. Preflight (D2, D14, D15): nothing below runs a model.
-        const resolved = deps.resolveEpic(cwd, epic);
+        const resolved = deps.resolveEpic(cwd, epic, true);
         if (!resolved.ok) return fail("preflight", `epic #${epic} could not be resolved: ${resolved.message}`);
         const facts = resolved.value;
         // D1: the facts every session is told; the record number changes only when an as-built record is filed.
@@ -896,7 +901,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         say(`implement: model for story sessions: ${named(implementingModel, true)}`);
         if (retroactive) say(`implement: model for the as-built session: ${named(planningModel ?? implementingModel, false)}`);
         say(`implement: model for fix rounds: ${named(fixOn, true)}`);
-        say("implement: model for analyze: none passed by the command; analyze runs on the harness default");
+        say(`implement: model for analyze: ${pass !== null ? `${pass} (from the arguments after --, which reach analyze too)` : "none passed by the command; analyze runs on the harness default"}`);
         // D4, G8, G9: the command is fixed here, before any agent runs, and the agent never picks one.
         if (testCommand.trim() === "") testCommand = deps.testCommandSetting(facts.root).trim();
         if (testCommand === "") fail("preflight", `no test command is named with --test-command or declared as ${TEST_COMMAND_KEY} in the settings. Declare one; the implementation agent no longer chooses the suite.`);
@@ -923,16 +928,14 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         }
         say(`implement: epic #${epic} on ${branch} off ${base} | harness ${harness} | permission mode ${mode} | test command ${testCommand}`);
 
-        const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs): Promise<SessionEnd> => {
+        const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, setting: ModelSetting | null = null): Promise<SessionEnd> => {
             say(`>>> ${stage}`);
             const end = await deps.session(stageSpec(harness, prompt + UNATTENDED_CLAUSE, mode, args, cwd, model), (l) => io.stdout(l));
-            if (!end.started) fail(stage, `the ${harness} harness could not start: ${end.error ?? "unknown error"}${model === null ? "" : modelNote(model)}`);
+            if (!end.started) fail(stage, `the ${harness} harness could not start: ${end.error ?? "unknown error"}${model === null ? "" : modelNote(model, setting)}`);
             return end;
         };
-        const modelNote = (model: string): string => {
-            const from = [implementingModel, planningModel].find((m) => m !== null && m.value === model);
-            return from === undefined || from === null ? ` (model ${model})` : ` (model ${model}, from ${from.layer})`;
-        };
+        // The model and the layer of the setting the session ran on, never a guess from a matching value.
+        const modelNote = (model: string, setting: ModelSetting | null): string => (setting === null || setting.value !== model ? ` (model ${model})` : ` (model ${model}, from ${setting.layer})`);
 
         // 1b. Planning session (D3, D11): retroactive runs only, never enforced.
         const planSections: string[] = [];
@@ -1011,7 +1014,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (fresh[0].merge === true) return no(`commit ${sha} is a merge commit; a run branch holds only commits made on top of the base branch.`);
             const bad = checkStoryCommits(all, facts.stories, facts.blockedBy, facts.issuesRepo, "prefix");
             if (bad !== null) return no(bad);
-            const claims = [...new Set(claimedStories(fresh[0].message, facts.issuesRepo).filter((n) => facts.stories.includes(n)))];
+            const claims = [...new Set(claimedStories(fresh[0].message, facts.issuesRepo))];
             if (claims.length !== 1 || claims[0] !== story) {
                 return no(claims.length === 0 ? `commit ${sha} has no 'Closes #${story}' line.` : `commit ${sha} claims ${claims.map((n) => `#${n}`).join(", ")}, not #${story}.`);
             }
@@ -1043,6 +1046,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (openAtStart.value !== null) pr = openAtStart.value;
             const live = new Set(facts.stories);
             let lastChecked = startTip ?? baseSha;
+            // G13: the remote tip the command last saw or pushed, so a session that pushed by itself is caught.
+            let remoteKnown: string | null = remoteTip;
             let builtSoFar = new Set(committed);
             const progressText = (): string => {
                 const builtList = facts.stories.filter((s) => builtSoFar.has(s));
@@ -1058,7 +1063,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             for (let i = 0; i < remaining.length; i++) {
                 const story = remaining[i];
                 const stage = `story #${story}`;
-                const waitsOn = (facts.blockedBy.get(story) ?? []).filter((b) => live.has(b)).sort((a, b) => a - b);
+                // Only blockers already on the branch; a dependency cycle never makes the prompt call an unbuilt story committed.
+                const waitsOn = (facts.blockedBy.get(story) ?? []).filter((b) => live.has(b) && builtSoFar.has(b)).sort((a, b) => a - b);
                 // G23: an answer line or a test-run result that appears during the session stops the run.
                 const answersBefore = pr === null ? null : readAnswerRows(pr, stage);
                 const resultsBefore = pr === null ? null : readResultRows(pr, stage);
@@ -1066,6 +1072,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                     stage,
                     storyPrompt(epic, { story, waitsOn, last: i === remaining.length - 1 }, input.turns, testCommand, resolvedRef(), page === null ? null : { copy: pageCopyPath(epic), url: page.url }, retro),
                     codeModel,
+                    input.harnessArgs,
+                    implementingModel,
                 );
                 // D7, G13: any stop before this story passes its check leaves the remote run branch at the last checked commit.
                 const rejectAt = lastChecked;
@@ -1086,7 +1094,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 // G6: a blocked outcome stops the run before the next story and says what blocked it.
                 const blocked = prefixedLine(end.finalMessage, BLOCKED_PREFIX);
                 if (blocked !== null) reject(stage, `the session ended blocked: ${blocked}`);
-                if (end.exitCode !== 0 || end.error !== null) reject(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}.`);
+                if (end.exitCode !== 0 || end.error !== null) reject(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel, implementingModel)}.`);
+                // G13: only the command pushes; a session that pushed published unchecked work the command cannot take back.
+                const seen = deps.fetch(cwd, branch, base);
+                if (!seen.ok) reject(stage, `the remote copy of ${branch} could not be read after the session: ${seen.message}`);
+                if (seen.ok && seen.value !== remoteKnown) {
+                    reject(stage, `the session pushed ${branch} itself: the remote copy is at ${seen.value ?? "nothing"}, not ${remoteKnown ?? "absent"} as the command left it, so it holds unchecked work. Reset the remote branch to ${remoteKnown ?? "nothing"} by hand before a re-run.`);
+                }
                 // D4, G10: the command, not the agent, decides whether the story is done.
                 const checked = checkStory(story, lastChecked);
                 if (!checked.ok) reject("story-commit-check", checked.condition);
@@ -1096,6 +1110,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 // G12: the checked commit reaches the pull request before the next story starts.
                 const p = deps.push(cwd, branch, lastChecked);
                 if (!p.ok) fail("push", p.message);
+                remoteKnown = lastChecked;
                 progress = progressText();
                 if (pr === null) {
                     const found = deps.openPr(cwd, branch);
@@ -1145,10 +1160,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         say(`implement: draft PR #${prNum}`);
 
         // An answer line or a test-run result that appears or changes during an agent stage stops the run (G14, 1087:G13).
-        const guarded = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs): Promise<SessionEnd> => {
+        const guarded = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, setting: ModelSetting | null = null): Promise<SessionEnd> => {
             const answersBefore = readAnswerRows(prNum, stage);
             const resultsBefore = readResultRows(prNum, stage);
-            const end = await runStage(stage, prompt, model, args);
+            const end = await runStage(stage, prompt, model, args, setting);
             duringStage(prNum, stage, answersBefore, resultsBefore);
             return end;
         };
@@ -1167,7 +1182,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 3b. As-built record (epic #1041, D4–D8, D12): once, after the story commits and before the first review round.
             if (round === 0 && retroactive && !asBuiltDone) {
                 asBuiltDone = true;
-                const early = deps.resolveEpic(cwd, epic);
+                const early = deps.resolveEpic(cwd, epic, false);
                 if (!early.ok) fail("as-built", `epic #${epic} could not be resolved: ${early.message}`);
                 if (early.ok && early.value.record !== null) fail("as-built", `decision record #${early.value.record.number} appeared during the run; the run files no second record. Continue by hand with /nxs.analyze --pr ${prNum}.`);
                 const onModel = planRan !== null ? (planRan === "the harness default model" ? null : planRan) : (implementingModel?.value ?? null);
@@ -1180,7 +1195,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const hand = `Finish by hand: /nxs.decision-record ${epic}, then /nxs.analyze --pr ${prNum}.`;
                 // G32: a model in the pass-through arguments never reaches the as-built session.
                 const ab = await guarded("as-built", asBuiltPrompt(epic, prNum, hasPlan, resolvedRef()), onModel, withoutModel(harness, input.harnessArgs));
-                const after = deps.resolveEpic(cwd, epic);
+                const after = deps.resolveEpic(cwd, epic, false);
                 if (!after.ok) return fail("as-built", `epic #${epic} could not be resolved after the as-built stage: ${after.message} ${hand}`);
                 const rec = after.value.record;
                 if (rec === null) return fail("as-built", `the as-built stage left epic #${epic} with no decision record${ab.error !== null ? ` (${ab.error})` : ""}. ${hand}`);
@@ -1216,7 +1231,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
 
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
-            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}`);
+            // G2: the analyze session is told the resolved epic and its record too.
+            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}\n\n${resolvedEpicParagraph(epic, resolvedRef())}`);
             resolveNext = false;
             const head = deps.headSha(cwd);
             const v = deps.readVerdict(cwd, prNum, prRepo, facts.issuesRepo);
@@ -1271,13 +1287,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 7. Fix round: it sorts every item before it edits anything (D7).
             const fixStage = `fix (round ${round})`;
             const headBefore = deps.headSha(cwd);
-            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), fixModel);
+            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), fixModel, input.harnessArgs, fixOn);
             const escalations = prefixedLines(fix.finalMessage, ESCALATION_PREFIX);
             if (escalations.length > 0) {
                 const committed = deps.headSha(cwd) !== headBefore ? " The stage committed despite the escalation; nothing was pushed." : "";
                 fail(fixStage, `escalation, for the lead to revise the record: ${escalations.join("; ")}.${committed}`);
             }
-            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${fixModel === null ? "" : modelNote(fixModel)}`);
+            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${fixModel === null ? "" : modelNote(fixModel, fixOn)}`);
             onBranch(fixStage);
             const again = deps.push(cwd, branch);
             if (!again.ok) fail("push", again.message);
@@ -1304,11 +1320,12 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
     const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
     const err = (r: { status: number | null; stderr: string }, what: string): Outcome<never> => ({ ok: false, message: r.stderr.trim() || `${what} exited ${r.status}` });
     return {
-        resolveEpic: (cwd, epic) => {
+        resolveEpic: (cwd, epic, write = false) => {
             const ws = resolveWorkspace(cwd);
             if (!ws.ok) return { ok: false, message: "the workspace could not be resolved" };
             const root = ws.workspace.mode === "workspace" ? ws.workspace.hubRoot : ws.workspace.root;
-            const r = resolveEpic(run, root, epic, { singleRepo: ws.workspace.mode === "single-repo" });
+            // No singleRepo option: it would drop the issues repository, which the run needs for every claim and record read.
+            const r = resolveEpic(run, root, epic);
             // G1: the resolver's own diagnostic, exactly as `nexus epic-resolve` prints it.
             if (!r.ok) return { ok: false, message: renderEpicResolveDiagnostic(r.error) };
             const issuesRepo = r.resolved.issuesRepo;
@@ -1318,7 +1335,7 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             const needsDesignLabel = resolvePublishingKey(root, "needs-design-label");
             let epicPath: string;
             try {
-                epicPath = writeMaterializedEpic(root, epic, r.markdown);
+                epicPath = write ? writeMaterializedEpic(root, epic, r.markdown) : defaultOutPath(root, epic);
             } catch (e) {
                 return { ok: false, message: `the resolved epic could not be written: ${e instanceof Error ? e.message : String(e)}` };
             }

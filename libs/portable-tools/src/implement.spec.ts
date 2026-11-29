@@ -128,6 +128,8 @@ interface World {
     localTestFails?: string[];
     /** Whether moving the local branch back after a failed story check fails. */
     rejectFails?: boolean;
+    /** The stories whose session pushes the run branch itself. */
+    sessionPushes?: number[];
     /** How many pushes fail before one succeeds. */
     pushFailures: number;
     /** How many attempts to open the pull request fail before one succeeds. */
@@ -235,6 +237,8 @@ function harness(w: World) {
     const added: Commit[] = [];
     let created = false;
     let localRef: string | null = w.local;
+    // The remote run branch's tip: where it started, then wherever a push moved it.
+    let remoteNow: string | null = w.remote;
     let dirty: string[] = [];
     let rewrittenAt: number | null = null;
     const all = (): Commit[] => [...start, ...added];
@@ -273,7 +277,7 @@ function harness(w: World) {
         clean: () => w.clean,
         fetch: (_c, branch, base) => {
             log.push(`fetch ${branch} ${base}`);
-            return w.fetchFails ? { ok: false, message: "could not resolve host" } : { ok: true, value: w.remote };
+            return w.fetchFails ? { ok: false, message: "could not resolve host" } : { ok: true, value: remoteNow };
         },
         localTip: () => tipNow(),
         isAncestor: (_c, a, b) => {
@@ -332,6 +336,7 @@ function harness(w: World) {
                 pushFailures--;
                 return { ok: false, value: undefined, message: "network is unreachable" } as never;
             }
+            remoteNow = sha ?? tipNow();
             return { ok: true, value: null };
         },
         prRepo: () => w.prRepo,
@@ -412,6 +417,7 @@ function harness(w: World) {
                 if (work.rewrite === true) rewrittenAt = all().length + 1;
                 added.push(...(work.commits ?? (final.includes(BLOCKED_PREFIX) ? [] : [storyCommit(story)])));
                 dirty = work.leftover ?? [];
+                if ((w.sessionPushes ?? []).includes(story)) remoteNow = tipNow();
             } else if (/^(\/nxs\.analyze|\$nxs-analyze) --pr/.test(text)) {
                 const j = w.verdicts[Math.min(analyzeRuns, w.verdicts.length - 1)];
                 analyzeRuns++;
@@ -1789,8 +1795,9 @@ describe("the command resolves the epic before any session and states it as fact
     it("tells every session where the resolved epic is and which issue is its record, and never asks it to resolve the epic (1099:G2)", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()] }));
         expect(r.code).toBe(0);
-        const agentSessions = r.sessions.filter((s) => !s.args.some((a) => a.startsWith("/nxs.analyze")));
-        expect(agentSessions.length).toBeGreaterThanOrEqual(2);
+        // Every session the command starts, analyze included.
+        const agentSessions = r.sessions;
+        expect(agentSessions.map(kindOf)).toEqual(expect.arrayContaining(["story 1", "story 2", "analyze", "fix"]));
         for (const s of agentSessions) {
             const prompt = promptOf(s);
             expect(prompt).toContain(EPIC_PATH);
@@ -2191,5 +2198,70 @@ describe("a later fix found in a story session", () => {
             { sha: "c".repeat(40), message: "fix: a later fix to story one\n\nCloses #1" },
         ];
         expect(checkStoryCommits(commits, [1, 2], new Map(), "o/r")).toMatch(/story #1 is claimed by more than one commit/);
+    });
+});
+
+describe("the story check's edges (epic #1099, stories #1100, #1102, #1103, #1104)", () => {
+    const modelOf = (spec: SessionSpec): string | null => {
+        const i = spec.args.indexOf("--model");
+        return i === -1 ? null : spec.args[i + 1];
+    };
+
+    it("starts analyze with the slash command first and the resolved facts after it (1099:G2)", async () => {
+        const r = await run(world());
+        const analyze = promptText(sessionOf(r, "analyze"));
+        expect(analyze).toMatch(/^\/nxs\.analyze --pr 5\n\nThe calling command resolved epic #7/);
+        expect(analyze).toContain(EPIC_PATH);
+        expect(analyze).not.toMatch(/epic-resolve/);
+    });
+
+    it("stops when a story session pushed the run branch itself, naming it and the reset to make (1099:G13)", async () => {
+        const r = await run(world({ sessionPushes: [2] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story #2: the session pushed nxs\/epic-7 itself: the remote copy is at sha2, not sha1/);
+        expect(r.err).toMatch(/Reset the remote branch to sha1 by hand/);
+        expect(r.pushed).toEqual(["sha1"]);
+        expect(r.sessions.map(kindOf)).not.toContain("analyze");
+    });
+
+    it("refuses a story commit that also closes an issue that is not a live story (1099:G10)", async () => {
+        const r = await run(world({ storyWork: { 1: { commits: [{ sha: "x1", message: "story 1\n\nCloses #1\nCloses #99\n" }] } } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: commit x1 claims #1, #99, not #1/);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("never tells a story in a dependency cycle that an unbuilt story is committed (1099:G5)", async () => {
+        const r = await run(world({ facts: { stories: [1, 2], blockedBy: new Map([[1, [2]], [2, [1]]]) } }));
+        const [first] = r.sessions.filter((x) => kindOf(x).startsWith("story")).map(promptText);
+        expect(first).toMatch(/Story #1 waits on no other story/);
+        expect(first).not.toMatch(/waits on #2/);
+    });
+
+    it("reports a model passed after -- as reaching analyze too (1099:G16, 1099:G18)", async () => {
+        const r = await run(world(), { harnessArgs: ["--model", "haiku"] });
+        expect(r.err).toMatch(/model for analyze: haiku \(from the arguments after --, which reach analyze too\)/);
+        for (const a of r.sessions.filter((x) => kindOf(x) === "analyze")) expect(modelOf(a)).toBe("haiku");
+    });
+
+    it("names the layer of the setting a failed fix round ran on, even when both models share a value (1099:G16)", async () => {
+        const models = { planning: { value: "same", layer: "hub settings" }, implementing: { value: "same", layer: "repository settings" }, unknownKeys: [] };
+        const h = harness(world({ models, verdicts: [judged(finding("F1", "high")), judged()] }));
+        const session = h.deps.session;
+        h.deps.session = async (spec, line) => ({ ...(await session(spec, line)), exitCode: kindOf(spec) === "fix" ? 1 : 0 });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at fix \(round 1\): the stage failed: exit 1 \(model same, from hub settings\)/);
+    });
+});
+
+describe("a retroactive story session builds one story (epic #1099, story #1102)", () => {
+    it("never tells a retroactive story session to build every story (1099:G5)", async () => {
+        const r = await run(world({ facts: { record: null, needsDesign: true }, finals: ["the plan"] }), { retroactive: true });
+        for (const s of r.sessions.filter((x) => kindOf(x).startsWith("story"))) {
+            expect(promptText(s)).not.toMatch(/every story|before the first story/i);
+            expect(promptText(s)).toMatch(/Build to the epic's acceptance criteria, which bind/);
+        }
     });
 });
