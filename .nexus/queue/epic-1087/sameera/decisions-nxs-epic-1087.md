@@ -62,3 +62,8 @@
 - **Choice:** `nexus test-check --since` reads the earlier verdict's check through the same reader the scoped ID step uses, and names a guarantee when a changed file is in the earlier or the new check's files for it, when its passing tests differ, or when it has a passing test and no non-null earlier fit. The field is `rejudgeGuarantees`. Refines the earlier `--since` stub, which used only the new check's files.
 - **Why:** The prompt says to fit exactly this set and the ID step refuses a missing fit, so the set must cover every guarantee that has nothing to reuse.
 - **Refuted alternative:** Parse the earlier verdict again inside test-check, or let the ID step accept a fit for any guarantee with no earlier fit; the first adds a second parser, the second weakens the refusal.
+
+## 2026-11-29 — An unrecognised recorded outcome reads as skipped; a result comment is read under the verdict rule
+- **Choice:** `parseTestRunResult` reads an outcome that is not exactly passed or failed as skipped (rejected, counts nothing), and `newestTrustedResult` and `isTrustedResult` use `maintainerAuthored` from pr-acceptance (an unstated association is accepted); the local trusted set is gone.
+- **Why:** Other malformed per-test fields are read leniently while the whole result stays readable, and D6 says results are read under the verdict rule.
+- **Refuted alternative:** Refuse the whole result as malformed (drops sound tests for one odd value); keep a stricter local set (departs from D6).

@@ -328,10 +328,16 @@ earlier check is reused as it is. On a moved head — for any reason, a trunk me
 `--repo <repoIdentity>`; the file it writes then carries `rejudgeGuarantees`, the guarantees to
 judge again: every one when suite configuration changed, else each guarantee whose named test files
 changed (in the earlier check or the new one), whose passing tests differ, or that has a passing
-named test and no earlier fit to keep. If it finds no test-run result for that head, pass nothing
-more: every guarantee is marked judged and the verdict names `nexus test-run`. If it finds one,
-run the test-fit reviewer again for exactly the guarantees in `rejudgeGuarantees` (you may add more), put
-only those in `testFit`, and pass `--test-check` to the ID step; the rest keep their earlier fit.
+named test and no earlier fit to keep. That list is the minimum: when the check prints
+`reviewer: "run"`, also give the reviewer every file changed since the earlier verdict's head
+(`git diff --name-only <earlier head> <analyzedHead>`); if it judges that any of them changes how the
+suite runs or reports, re-judge every guarantee with a passing named test. Always pass
+`--test-check "<run>/test-check.json"` with the file `nexus test-check` wrote for the moved head. With
+no test-run result for that head it carries the note naming `nexus test-run` and the low findings
+(a deleted or unknown tag), every guarantee is marked judged, and `testFit` stays empty. Only when
+it prints `reviewer: "run"`, run the test-fit reviewer again for exactly the guarantees to re-judge
+(you may add more) and put only those in `testFit`; the rest keep their earlier fit. When it prints
+`skip` (no result, or a suite that failed), run no reviewer and put nothing in `testFit`.
 The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test:
 
 ```bash
@@ -486,17 +492,19 @@ the test suite yourself** — analyze reads code; the lead or `nexus implement` 
 2. **Test-fit reviewer — only when it printed `reviewer: "run"`.** Never run it when the suite
    failed at the head. Start one fresh-context, read-only subagent. Give it only: each guarantee's
    text with its passing named tests' names and files, those test files at the head, the base
-   version of every changed test file (`git show <base>:<file>`), and the full diff of every
-   changed file that can alter how the suite runs or reports (`changedFiles` lists them all; the
-   repository decides which count, so the reviewer judges). **Never give it this conversation, the
+   version of every changed test file (`git show <base>:<file>`), the full `changedFiles` list, and
+   the base and head of the repository, so it reads any diff it needs itself and decides which
+   changes alter how the suite runs or reports (the repository decides which count, so the reviewer
+   judges; you do not pre-select). **Never give it this conversation, the
    build or fix transcript, or your own reading of the code.** It edits nothing and posts nothing,
    and it runs in the permission mode this session runs in. For every guarantee with a passing named
    test it returns one entry: whether the tests make real assertions, whether they were weakened
    against the base, whether they exercise the guarantee's text, and one reason.
 
 3. **Record it.** Put the reviewer's answer in the draft as `testFit: [{ id, fits, reason }]`, one
-   per guarantee it judged; `fits` is true only when the tests assert, were not weakened, and
-   exercise the guarantee. Add a **low** finding (`about` the guarantee's `G<n>`) for each test the
+   per guarantee it judged; `fits` is true when at least one of its passing named tests makes real
+   assertions, was not weakened, and exercises the guarantee (a guarantee with another sound test
+   still fits). Add a **low** finding (`about` the guarantee's `G<n>`) for each test the
    reviewer found weakened, and a **low** finding (`about: "test check"`) for each change it found
    that weakens how the suite runs. A low finding never blocks. Pass the check to the ID step with
    `--test-check "<run>/test-check.json"` (§2.6): the toolkit records the check in the verdict for

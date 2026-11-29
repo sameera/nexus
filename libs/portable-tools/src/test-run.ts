@@ -11,7 +11,7 @@
  *
  * The result is a marked comment on the pull request (D6). It states the head, the command, the
  * exit status, whether a report was produced, each named test's outcome and the release that wrote
- * it (G10). It judges nothing. Readers take it only from a trusted author and only for the exact
+ * it (G10). It judges nothing. Readers take it only from an author a verdict is read from and only for the exact
  * head (G13).
  */
 
@@ -23,6 +23,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { releaseVersion } from "@nexus/release-identity/release";
 import { git, type Runner } from "@nexus/workspace/run";
+import { maintainerAuthored } from "@nexus/pr-acceptance/receipt-blocks";
 import { tagsIn } from "./guarantee-tags.js";
 
 /** The first line of every test-run result comment. */
@@ -35,9 +36,6 @@ export const REPORT_ENV = "NEXUS_TEST_REPORT";
 export const REPORT_FILE = "nexus-test-report.xml";
 
 const ENCODED_OPEN = "<!-- nexus:test-run-deflate ";
-
-/** What a person or a reader who speaks for the repository can be: the same set verdicts are read under. */
-const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
 export type TestOutcome = "passed" | "failed" | "skipped";
 
@@ -146,7 +144,8 @@ export function parseTestRunResult(body: string): TestRunResult | null {
             tests: (doc["tests"] as Array<Record<string, unknown>>).map((t) => ({
                 name: String(t["name"] ?? ""),
                 file: String(t["file"] ?? ""),
-                outcome: t["outcome"] === "failed" || t["outcome"] === "skipped" ? t["outcome"] : "passed",
+                // Only the three recorded outcomes are read; any other value counts nothing, like a skipped test.
+                outcome: t["outcome"] === "passed" || t["outcome"] === "failed" ? t["outcome"] : "skipped",
             })),
             release: typeof doc["release"] === "string" ? doc["release"] : "",
         };
@@ -163,16 +162,16 @@ export interface ResultComment {
     url: string;
 }
 
-/** Whether a comment is a test-run result from an author who can speak for the repository. */
+/** Whether a comment is a test-run result from an author the verdict rule accepts (D6): the rule itself, so an unstated association is accepted. */
 export function isTrustedResult(c: ResultComment): boolean {
-    return TRUSTED.has((c.authorAssociation ?? "").toUpperCase()) && parseTestRunResult(c.body) !== null;
+    return maintainerAuthored(c) && parseTestRunResult(c.body) !== null;
 }
 
 /** The newest trusted test-run result for exactly `head`, or null when there is none (G13). */
 export function newestTrustedResult(comments: readonly ResultComment[], head: string): TestRunResult | null {
     let best: { at: string; result: TestRunResult } | null = null;
     for (const c of comments) {
-        if (!TRUSTED.has((c.authorAssociation ?? "").toUpperCase())) continue;
+        if (!maintainerAuthored(c)) continue;
         const r = parseTestRunResult(c.body);
         if (r === null || r.head !== head) continue;
         if (best === null || c.createdAt > best.at) best = { at: c.createdAt, result: r };

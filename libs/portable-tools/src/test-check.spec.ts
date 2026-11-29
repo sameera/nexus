@@ -43,6 +43,27 @@ function check(over: { result?: TestRunResult | null; headTags?: SourceTag[]; ba
     });
 }
 
+describe("a tagged test file none of whose tests ran (1087:G17)", () => {
+    it("is named as not run even when another file's test carrying the same tag ran (1087:G17)", () => {
+        const c = check({
+            result: result({ tests: [{ name: "holds three (7:G3)", file: "src/a.spec.ts", outcome: "passed" }] }),
+            headTags: [tag("7:G3", "src/a.spec.ts"), tag("7:G3", "src/b.spec.ts")],
+        });
+        const g3 = c.check.guarantees.find((g) => g.id === "G3");
+        expect(g3?.rejected.map((r) => r.name)).toEqual([expect.stringContaining("src/b.spec.ts")]);
+        expect(g3?.rejected[0].reason).toMatch(/not run/);
+        expect(g3?.passed).toEqual(["holds three (7:G3)"]);
+    });
+
+    it("does not name a file as not run when the report gives its tests no file (1087:G17)", () => {
+        const c = check({
+            result: result({ tests: [{ name: "holds three (7:G3)", file: "", outcome: "passed" }] }),
+            headTags: [tag("7:G3", "src/a.spec.ts"), tag("7:G3", "src/b.spec.ts")],
+        });
+        expect(c.check.guarantees.find((g) => g.id === "G3")?.rejected).toEqual([]);
+    });
+});
+
 describe("the record's guarantees", () => {
     it("are every G<n> the record lists, including preserved behaviour", () => {
         expect(recordGuaranteeIds(RECORD)).toEqual(["G1", "G2", "G3", "G4"]);
@@ -175,6 +196,18 @@ describe("the check a verdict records (1087:G21, 1087:G35)", () => {
         const r = verdictTestCheck(mech, [], HEAD, earlier, ["G1"]);
         expect(r.ok && r.value.testCheck.guarantees.find((g) => g.id === "G1")?.fit).toEqual({ fits: false, reason: "asserts nothing" });
         expect(r.ok && r.value.testCheck.reviewer).toBe("reused");
+    });
+
+    it("accepts a check made without a result and an empty test-fit, and keeps its note and findings (1087:G18, 1087:G34)", () => {
+        const mech = parseMechanicalCheck(JSON.stringify(check({ result: null, baseTags: [tag("7:G1", "src/gone.spec.ts")], headTags: [] })));
+        expect(mech).not.toBeNull();
+        if (mech === null) return;
+        const r = verdictTestCheck(mech, [], HEAD);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.value.testCheck.note).toMatch(/nexus test-run/);
+        expect(r.value.findings).toHaveLength(1);
+        expect(r.value.testCheck.guarantees.every((g) => g.fit === null && g.passed.length === 0)).toBe(true);
     });
 
     it("marks every guarantee without evidence and names nexus test-run when a moved head has no result (1087:G35)", () => {

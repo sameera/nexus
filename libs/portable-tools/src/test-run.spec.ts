@@ -109,9 +109,19 @@ describe("the test-run result comment (1087:G10)", () => {
         const c = (b: string, at: string, who: string | null = "OWNER") => ({ body: b, createdAt: at, authorAssociation: who, url: `u${at}` });
         expect(newestTrustedResult([c(body, "1"), c(other, "2")], HEAD)?.exitStatus).toBe(1);
         expect(newestTrustedResult([c(body, "1", "NONE")], HEAD)).toBeNull();
+        expect(newestTrustedResult([c(body, "1", "CONTRIBUTOR")], HEAD)).toBeNull();
+        expect(newestTrustedResult([c(body, "1", null)], HEAD)?.exitStatus).toBe(1);
         expect(newestTrustedResult([c(`> ${body}`, "1")], HEAD)).toBeNull();
         const newer = renderTestRunResult({ ...result, exitStatus: 0 });
         expect(newestTrustedResult([c(newer, "3"), c(body, "1")], HEAD)?.exitStatus).toBe(0);
+    });
+});
+
+describe("a recorded outcome that is not passed, failed or skipped (1087:G17)", () => {
+    it("does not count as a pass", () => {
+        const base: TestRunResult = { head: HEAD, command: "t", exitStatus: 0, report: true, reason: null, tests: [{ name: "x (1087:G1)", file: "a.spec.ts", outcome: "passed" }], release: "1.24.0" };
+        const body = renderTestRunResult({ ...base, tests: [{ ...base.tests[0], outcome: "weird" as unknown as "passed" }] });
+        expect(parseTestRunResult(body)?.tests[0].outcome).toBe("skipped");
     });
 });
 

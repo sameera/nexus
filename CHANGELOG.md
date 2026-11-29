@@ -32,9 +32,14 @@ behaviour says so.
   instead of pointing at a comment that does not exist. Fix rounds are told the same
   named-test form as the build stage.
 - **`analyze` checks each guarantee's named tests before it judges conformance.** On a pull request
-  it first runs the new `nexus test-check`, which reads the newest trusted test-run result for the
-  analyzed head. A named test that was skipped, disabled or not run counts as no evidence, with its
-  reason. A named test present at the base but missing at the head, and a tag naming a guarantee the
+  it first runs the new `nexus test-check`, which reads the newest test-run result for the
+  analyzed head, from an author a verdict is read from (a result whose author association is not
+  stated is read, as a verdict is). A named test that was skipped, disabled or not run counts as no
+  evidence, with its reason; a test file that carries a tag but has none of its tests in the report
+  is named as not run, even when another file's test with the same tag ran. A recorded outcome
+  other than passed, failed or skipped counts as skipped. The reviewer decides which changed files
+  alter how the suite runs, and a guarantee still fits when one of its passing tests is sound and
+  another was weakened. A named test present at the base but missing at the head, and a tag naming a guarantee the
   record does not carry, are each a low finding that never blocks. When the suite passed, a
   fresh-context reviewer that never sees the build transcript judges whether each guarantee's tests
   assert, were not weakened, and exercise its text, with one reason per guarantee, and it is shown

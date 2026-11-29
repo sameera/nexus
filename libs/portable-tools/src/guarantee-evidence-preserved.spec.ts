@@ -33,6 +33,34 @@ describe("the test-fit reviewer and analyze's limits (epic #1087)", () => {
     });
 });
 
+describe("the test check's prompt keeps the reviewer and the check's findings in step with the toolkit (epic #1087)", () => {
+    const ANSWER_RUN = ANALYZE.slice(ANALYZE.indexOf("## Phase 0.8"), ANALYZE.indexOf("## Phase 0.8") + 4500);
+
+    it("runs the reviewer on an answer run only when the check prints run, and puts nothing in testFit on skip (1087:G20)", () => {
+        expect(ANSWER_RUN).toMatch(/Only when\s+it prints `reviewer: "run"`, run the test-fit reviewer again/);
+        expect(ANSWER_RUN).toMatch(/When it prints\s+`skip`[^.]*run no reviewer and put nothing in `testFit`/);
+    });
+
+    it("always passes the moved head's check, so its note and low findings reach the verdict (1087:G18, 1087:G34)", () => {
+        expect(ANSWER_RUN).toMatch(/Always pass\s+`--test-check "<run>\/test-check.json"`/);
+        expect(ANSWER_RUN).not.toMatch(/pass nothing\s+more/);
+    });
+
+    it("lets the reviewer judge a changed file since the earlier head too, the toolkit's list being the minimum (1087:G35)", () => {
+        expect(ANSWER_RUN).toMatch(/That list is the minimum/);
+        expect(ANSWER_RUN).toMatch(/changes how the\s+suite runs or reports, re-judge every guarantee/);
+    });
+
+    it("gives the reviewer the whole changed-file list and the base and head, never a pre-selected set of diffs (1087:G22)", () => {
+        expect(TEST_CHECK).toMatch(/the full `changedFiles` list, and\s+the base and head of the repository/);
+        expect(TEST_CHECK).toMatch(/you do not pre-select/);
+    });
+
+    it("counts a guarantee as fitting when one passing named test is sound, even if another was weakened (1087:G18)", () => {
+        expect(TEST_CHECK).toMatch(/`fits` is true when at least one of its passing named tests makes real\s+assertions, was not weakened/);
+    });
+});
+
 describe("close keeps its existing behaviour (epic #1087)", () => {
     it("copies a failing mark into the close record and adds no refusal or note of its own (1087:G31)", () => {
         const c = assembleCloseContent({
