@@ -27,6 +27,9 @@ import {
     type InvocationProblem,
     readToolkitSurfaces,
     scanComponentInvocations,
+    scanSkillMentions,
+    formatSkillMentions,
+    type SkillMention,
     type ToolkitSurfaces,
 } from "./component-invocations";
 import { authoredComponentRoot, listComponentFiles } from "./vendor-components";
@@ -337,6 +340,11 @@ describe("component invocations name a declared toolkit verb (story #301)", () =
             expect(["resolving", "undeclared", "unmigrated"]).toContain(site.classification);
             expect(listComponentFiles(authoredComponentRoot(SRC_DIR))).toContain(site.relPath);
         }
+    });
+
+    it("no shipped body names the epic-resolve skill; each names the resolver command (epic #1099, 1099:G4)", () => {
+        const found: SkillMention[] = scanSkillMentions(authoredComponentRoot(SRC_DIR));
+        expect(found.length, found.length > 0 ? formatSkillMentions(found) : undefined).toBe(0);
     });
 
     it("the gate fails, naming the body and the name, when a body names an undeclared verb", () => {

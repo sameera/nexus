@@ -28,17 +28,26 @@ describe("harness model settings", () => {
         expect(resolvePublishingKey(root, "claude.implementing-model")).toBe("sonnet");
     });
 
-    it("plans on Opus by default on Claude Code, and Codex has no built-in planning model", () => {
+    it("plans on Opus and implements on Sonnet by default on Claude Code, and Codex has no built-in model (1099:G14, 1099:G15, 1099:G17)", () => {
         const root = repoWith("github:\n  epic-label: epic\n");
         expect(resolvePublishingKey(root, "claude.planning-model")).toBe("opus");
+        expect(resolvePublishingKey(root, "claude.implementing-model")).toBe("sonnet");
         expect(resolvePublishingKey(root, "codex.planning-model")).toBe("");
-        expect(resolvePublishingKey(root, "claude.implementing-model")).toBe("");
+        expect(resolvePublishingKey(root, "codex.implementing-model")).toBe("");
+        expect(harnessModels(root, "claude").implementing).toEqual({ value: "sonnet", layer: "built-in" });
+        expect(harnessModels(root, "codex")).toEqual({ planning: null, implementing: null, unknownKeys: [] });
+    });
+
+    it("lets the repository's settings replace either built-in, naming the layer (1099:G16)", () => {
+        const root = repoWith("claude:\n  implementing-model: haiku\n  planning-model: claude-opus-5-5\n");
+        expect(harnessModels(root, "claude").implementing).toEqual({ value: "haiku", layer: "repository settings" });
+        expect(harnessModels(root, "claude").planning).toEqual({ value: "claude-opus-5-5", layer: "repository settings" });
     });
 
     it("never lets one harness's section reach the other harness (G42)", () => {
         const root = repoWith("codex:\n  planning-model: gpt-x\n  implementing-model: gpt-y\n");
         expect(harnessModels(root, "claude").planning).toEqual({ value: "opus", layer: "built-in" });
-        expect(harnessModels(root, "claude").implementing).toBeNull();
+        expect(harnessModels(root, "claude").implementing).toEqual({ value: "sonnet", layer: "built-in" });
         expect(harnessModels(root, "codex").planning).toEqual({ value: "gpt-x", layer: "repository settings" });
     });
 

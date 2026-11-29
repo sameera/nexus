@@ -70,7 +70,7 @@
 <rect x="90" y="542" width="26" height="26" rx="8" fill="#172C43" stroke="#42D9BD" stroke-width="1" />
 <text x="103" y="561" fill="#42D9BD" font-family="Inter, DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="750" text-anchor="middle" >1</text>
 <text x="127" y="561" fill="#F0F6FC" font-family="Inter, DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" text-anchor="start" >Resolve the epic</text>
-<text x="90" y="588" fill="#AFC2D5" font-family="Inter, DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="400" text-anchor="start" >Run nxs-epic-resolve N; read the</text>
+<text x="90" y="588" fill="#AFC2D5" font-family="Inter, DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="400" text-anchor="start" >Run nexus epic-resolve N; read the</text>
 <text x="90" y="610" fill="#AFC2D5" font-family="Inter, DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="400" text-anchor="start" >decision-record sub-issue.</text>
 <line x1="90" y1="627" x2="460" y2="627" stroke="#243A52" stroke-width="1" />
 <rect x="90" y="624" width="26" height="26" rx="8" fill="#172C43" stroke="#42D9BD" stroke-width="1" />

@@ -377,6 +377,13 @@ each stage and a `workspace-write` sandbox. Pass additional `codex exec` options
 The command pushes the implementation branch and opens a draft pull request; run it only when
 that publication is intended.
 
+`nexus implement` builds each story in its own fresh session, in blocked_by order. After each
+session the command checks the story's one commit and runs the test command before it pushes and
+starts the next story. Story sessions run on the implementing model and fix rounds on the planning
+model. On Claude Code these default to Sonnet and Opus; set `implementing-model` or `planning-model`
+in the `claude` or `codex` section of `.nexus/config/settings.yml`, or pass `--implementing-model` or
+`--planning-model` for one run. Codex has no default model.
+
 ## Running the test suite at a pull request's head
 
 `nexus implement` needs a declared test command. Name it with `--test-command <cmd>` or declare it

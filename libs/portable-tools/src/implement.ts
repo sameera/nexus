@@ -2,8 +2,10 @@
  * `nexus implement` — implement an approved epic unattended (epic #928, decision record #966).
  *
  * The command replaces the two implement-epic scripts. It checks the epic before any model runs,
- * creates the epic's branch itself, runs one agent stage that implements the stories, checks the
- * story commits, pushes, opens a draft pull request that claims every live story, then runs analyze
+ * creates the epic's branch itself, then builds each story not yet committed in its own fresh
+ * session, in blocked-by order (epic #1099, D3). After each session it checks that story's commit
+ * and pushes it before the next story starts, and the first push opens a draft pull request that
+ * claims every live story. It then runs analyze
  * against the pull request and fix rounds until the newest trusted verdict has no open Critical,
  * High or Medium item. It marks the pull request ready only on such a verdict for its current head.
  *
@@ -25,16 +27,19 @@ import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { harnessModels, type HarnessModels, type ModelSetting } from "@nexus/delivery-config/harness-models";
 import { resolveEpic } from "@nexus/epic-resolve/resolve";
+import { renderDiagnostic as renderEpicResolveDiagnostic } from "@nexus/epic-resolve/render";
+import { MATERIALIZED_DIR, writeMaterializedEpic } from "@nexus/epic-resolve/write";
 import { readPrVerdict } from "@nexus/epic-verdicts/pr-verdict";
 import { readItemRegistry } from "@nexus/epic-verdicts/verdict-items";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveWorkspace } from "@nexus/workspace/resolve";
+import { renderWorkspaceStatus } from "@nexus/workspace/status";
 import { git, type Runner } from "@nexus/workspace/run";
 import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdicts/verdict-repos";
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
-import { isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
+import { REPORT_ENV, isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
 import { onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -61,9 +66,6 @@ export const DEFAULT_ROUNDS = 5;
 
 /** The settings key the test command is read from, through the shared resolver (D14, G21). */
 export const TEST_COMMAND_KEY = "test-command";
-
-/** How often the branch watcher reads the run branch while the build stage runs (epic #991, D4). */
-export const WATCH_MS = 5000;
 
 export interface ImplementInput {
     cwd: string;
@@ -103,6 +105,39 @@ export interface EpicFacts {
     needsDesign: boolean;
     /** The root the settings resolver reads from. */
     root: string;
+    /** The materialized epic.md the resolver wrote in the preflight (epic #1099, D1). */
+    epicPath: string;
+}
+
+/** What the command resolved in its preflight, stated to every session as facts (epic #1099, D1). */
+export interface ResolvedRef {
+    epicPath: string;
+    /** The decision record's issue number, or null when the epic has none. */
+    record: number | null;
+    issuesRepo: string;
+}
+
+/**
+ * The paragraph every session prompt carries (epic #1099, D1, G2, G3): where the resolved epic is
+ * and which issue is its decision record, or that it has none. No prompt asks the agent to resolve
+ * the epic, so no session loads the resolver's skill.
+ */
+export function resolvedEpicParagraph(epic: number, ref: ResolvedRef): string {
+    return `${resolvedEpicFacts(epic, ref)} Do not resolve the epic again.`;
+}
+
+/**
+ * The facts alone, for the analyze session (G2): it is told where the resolved epic is and which
+ * issue is its record, and keeps its own stage's steps, which read the live issue graph through the
+ * `nexus epic-resolve` command, so the conformance gate never judges a stale copy.
+ */
+export function resolvedEpicFacts(epic: number, ref: ResolvedRef): string {
+    return (
+        `The calling command resolved epic #${epic} from its issue graph before this session started: the epic and its stories are in \`${ref.epicPath}\`. ` +
+        (ref.record === null
+            ? "The epic has no decision record."
+            : `Its decision record is issue #${ref.record} in ${ref.issuesRepo}; read it with \`gh issue view ${ref.record} --repo ${ref.issuesRepo}\`.`)
+    );
 }
 
 export interface Commit {
@@ -121,7 +156,13 @@ export type VerdictRead =
 export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface ImplementDeps {
-    resolveEpic(cwd: string, epic: number): Outcome<EpicFacts>;
+    /**
+     * The epic's facts from the one resolver. With `write`, the resolved epic is also written to the
+     * run's own copy every session is told about ({@link runEpicPath}); a re-read without `write`
+     * leaves it as it was. The preflight writes it, and so does the re-read after an as-built record,
+     * so the copy names the record the later prompts name (epic #1099, D1).
+     */
+    resolveEpic(cwd: string, epic: number, write?: boolean): Outcome<EpicFacts>;
     /** The test command the settings declare, or "" when none does. */
     testCommandSetting(root: string): string;
     defaultBranch(cwd: string): string | null;
@@ -140,6 +181,11 @@ export interface ImplementDeps {
     prBase(cwd: string, pr: number): string | null;
     /** Check out the existing local `branch`. */
     switchBranch(cwd: string, branch: string): Outcome<null>;
+    /**
+     * Check out commit `sha` with a detached HEAD, so the suite can run at a commit of the run branch
+     * without moving the branch (epic #1099, D4). The run branch is checked out again afterwards.
+     */
+    detach(cwd: string, sha: string): Outcome<null>;
     /** Create `branch` off `base` and check it out; the base commit it was cut from. */
     createBranch(cwd: string, branch: string, base: string): Outcome<string>;
     currentBranch(cwd: string): string | null;
@@ -150,6 +196,17 @@ export interface ImplementDeps {
     push(cwd: string, branch: string, sha?: string): Outcome<null>;
     /** The paths the working tree holds uncommitted changes to, or null when they cannot be read. */
     changes(cwd: string): string[] | null;
+    /**
+     * Run the declared test command in the checkout, as it stands, and post nothing (epic #1099, D4):
+     * its exit status, or null when it did not finish.
+     */
+    runTests(cwd: string, command: string): Outcome<{ exitStatus: number | null }>;
+    /**
+     * Set the work a rejected story left aside (epic #1099, D7): commit any uncommitted changes onto the
+     * local `branch`, point `ref` at its tip, and move the local `branch` back to `to`. Whether anything
+     * was kept. Remote history is never touched.
+     */
+    rejectWork(cwd: string, branch: string, to: string, ref: string, message: string): Outcome<{ kept: boolean }>;
     /** The `owner/repo` the pull request lives in. */
     prRepo(cwd: string): string | null;
     openPr(cwd: string, branch: string): Outcome<number | null>;
@@ -192,13 +249,25 @@ export interface ImplementDeps {
     onPath(command: string): boolean;
     /** Run one harness session; aborting `signal` ends the session's whole process group. */
     session(spec: SessionSpec, line: (text: string) => void, signal?: AbortSignal): Promise<SessionEnd>;
-    /** Resolve after `ms` milliseconds. */
-    wait(ms: number): Promise<void>;
 }
 
 export interface ImplementIo {
     stdout: (line: string) => void;
     stderr: (line: string) => void;
+}
+
+/**
+ * The run's own copy of the resolved epic (epic #1099, D1): in the run's scratch folder, apart from
+ * the epic.md that `nexus epic-resolve` and analyze write, so analyze's live read never changes what
+ * the story and fix sessions read.
+ */
+export function runEpicPath(root: string, epic: number): string {
+    return path.join(root, MATERIALIZED_DIR, `epic-${epic}`, "implement-epic.md");
+}
+
+/** The local reference a story's rejected work is kept under (epic #1099, D7); never pushed. */
+export function rejectedRef(epic: number, story: number): string {
+    return `refs/nexus/rejected/epic-${epic}/story-${story}`;
 }
 
 /** The branch a run creates and the only branch it may push (D2). */
@@ -225,7 +294,7 @@ export interface HldPage {
 export function hldParagraph(page: HldPage): string {
     return (
         `A high-level design page was rendered from the current decision record. Its raw text is at \`${page.copy}\`, ` +
-        `read from ${page.url}. Read it before the first story, and follow its architecture, mechanisms, data and ` +
+        `read from ${page.url}. Read it before you build, and follow its architecture, mechanisms, data and ` +
         "delivery plan. The decision record is binding: wherever the page and the record disagree, follow the record. " +
         "The choices the page lists as left open by the record, and the answers it assumes for its own open questions, " +
         "guide the build but bind nothing. The page's delivery plan never overrides one commit per story in blocked_by " +
@@ -234,25 +303,15 @@ export function hldParagraph(page: HldPage): string {
 }
 
 /**
- * How the implementation stage builds each story: test-first, not TDD. The tests for a story come
- * before its code, without a red-green-refactor cycle, and the full suite gates every story's commit.
+ * How a story session builds its story: test-first, not TDD. The tests for the story come before its
+ * code, without a red-green-refactor cycle, and the full suite gates the story's commit.
  */
 export const TEST_FIRST_RULE =
-    "Build every story test-first. For each story, first write the tests that pin its acceptance criteria " +
+    "Build the story test-first: first write the tests that pin its acceptance criteria " +
     "before the code that satisfies them, then write that code. This is test-first, not test-driven development: " +
     "write the story's tests up front, then its code, with no red-green-refactor cycle per small step. " +
-    "Make sure the full test suite passes before each story's commit. Never make a failure disappear: " +
+    "Make sure the full test suite passes before the story's commit. Never make a failure disappear: " +
     "do not weaken, skip or delete a test.";
-
-/**
- * The implementation stage's goal: met by the stories done, or by the blocked outcome (D3). A
- * current HLD page adds one paragraph to it (G4, G7, G14).
- */
-/** What a re-run gives its build stage (epic #991, D3): the stories left, and the committed blockers they wait on. */
-export interface ResumeScope {
-    remaining: number[];
-    committedBlockers: number[];
-}
 
 /**
  * How the build names its tests after the record's guarantees (epic #1087, D1, D2). It applies to a
@@ -270,42 +329,62 @@ export function namedTestRule(epic: number): string {
     );
 }
 
-export function implementationPrompt(epic: number, turns: number, testCommand: string, page: HldPage | null = null, resume: ResumeScope | null = null, retro: RetroGuidance | null = null): string {
+/** One story session's place in the epic (epic #1099, D3). */
+export interface StoryScope {
+    /** The one story this session builds. */
+    story: number;
+    /** The stories it waits on, all already committed on the branch, by ascending number. */
+    waitsOn: number[];
+    /** Whether no story after it remains to build in this run. */
+    last: boolean;
+}
+
+/** The opening of every story session's goal, by which a reader can tell the session and its story apart. */
+export function storyMark(epic: number, story: number): string {
+    return `/goal Either (a) story #${story} of epic #${epic} is built`;
+}
+
+/** The story a story session's prompt names, or null when the prompt is not a story session's. */
+export function storyOfPrompt(prompt: string): number | null {
+    const m = /^(?:\/goal )?Either \(a\) story #(\d+) of epic #\d+ is built/.exec(prompt);
+    return m === null ? null : Number(m[1]);
+}
+
+/**
+ * A story session's goal (epic #1099, D3, G5): build exactly one story in one commit, or stop
+ * blocked. It names that story and the committed stories it waits on, and no other. A current HLD
+ * page adds one paragraph to it (epic #971).
+ */
+export function storyPrompt(epic: number, scope: StoryScope, turns: number, testCommand: string, ref: ResolvedRef, page: HldPage | null = null, retro: RetroGuidance | null = null): string {
+    const s = scope.story;
     const refs = (ns: readonly number[]): string => ns.map((n) => `#${n}`).join(", ");
-    const scope =
-        resume === null
-            ? ""
-            : `This branch already holds story commits from an earlier run. Build only these stories, in this order: ${refs(resume.remaining)}. ` +
-              (resume.committedBlockers.length === 0
-                  ? "None of them waits on a story that is already committed. "
-                  : `Stories they wait on that are already committed on this branch: ${refs(resume.committedBlockers)}. `) +
-              "Leave the earlier commits as they are. If a 'Before implementation' item is already done, confirm it rather than doing it again. ";
-    const suite = `The full test suite is \`${testCommand}\`.`;
+    const waits =
+        scope.waitsOn.length === 0
+            ? `Story #${s} waits on no other story. `
+            : `Story #${s} waits on ${refs(scope.waitsOn)}, already committed on this branch; read their commits to see what they built, and leave them as they are. `;
+    const tests = scope.last
+        ? "In this session, write named tests for the guarantees the decisions this story delivers carry. This is the last story this run builds, so also write one for every guarantee that still has no named test on this branch. "
+        : "In this session, write named tests for the guarantees the decisions this story delivers carry; leave a guarantee another story delivers to that story's session. ";
     return (
-        `/goal Either (a) every ${resume === null ? "story sub-issue" : "remaining story"} of epic #${epic} is implemented on this branch — ` +
-        "one commit per story, in blocked_by order, each commit body ending with a line " +
-        "reading exactly 'Closes #<that story's issue number>' — and the full test suite " +
-        "passes, or (b) the run has stopped on something it cannot do from this checkout, " +
-        `has made no commit${resume === null ? "" : " in this stage"}, and its final message ends with one line beginning exactly ` +
-        `'${BLOCKED_PREFIX}' that names what blocked it and what would unblock it. ` +
-        "Outcome (b) is the only way to stop short; once you have written that line, the " +
-        "goal holds and you stop — do not wait for a reply. Prove (a): git log shows one " +
-        "commit per story, each with its Closes line, test command exits 0. Start by " +
-        `running /nxs-epic-resolve ${epic}` +
-        (retro !== null ? `. ${retroactiveParagraph(retro)} ` : ", then read the " +
-        "decision-record sub-issue it names with gh issue view. The record is binding: " +
-        "every guarantee (G<n>) under Guarantees must hold, including those under " +
-        "'Existing behaviour to preserve'. Each decision (D<n>) under 'Design rationale " +
-        "and mechanism' → 'Decisions and reasons' is built in the commit of the story " +
-        "its 'Delivered by' line names, the way Mechanism describes; a decision " +
-        "delivered by an issue outside this epic is not yours to build. Do the Approval " +
-        "brief's 'Before implementation' items before the first story; if one cannot be " +
-        "done from this checkout, end with outcome (b). Leave 'Delivered by another " +
-        "epic' and 'Committed follow-up' items and Concept-store changes alone — other " +
-        `issues and /nxs.distill deliver them. ${namedTestRule(epic)} `) +
-        "Before starting each story, re-read its epic.md section and the decisions it " +
-        `delivers. ${TEST_FIRST_RULE} ${scope}Stay on the current branch. The calling command publishes each commit as soon as you make it, so never amend, rebase or reset a commit, and never use a force operation. A change you make after a story's commit — a fix you find later, even one for an earlier story — goes in a follow-up commit with no 'Closes', 'Fixes' or 'Resolves' line: each story is claimed by exactly one commit, and a second claim stops the run. Do not push and do not open a PR — the calling command does both. ` +
-        `${suite} Stop after ${turns} turns.` +
+        `${storyMark(epic, s)} on this branch in exactly one new commit whose message ends with a line reading exactly 'Closes #${s}', ` +
+        "and the full test suite passes, or (b) the session has stopped on something it cannot do from this checkout, has made no commit, " +
+        `and its final message ends with one line beginning exactly '${BLOCKED_PREFIX}' that names what blocked it and what would unblock it. ` +
+        "Outcome (b) is the only way to stop short; once you have written that line, the goal holds and you stop — do not wait for a reply. " +
+        `Prove (a): git log shows the one new commit with its Closes line, and the test command exits 0. ${resolvedEpicParagraph(epic, ref)} ` +
+        `Build only story #${s}. The calling command starts a separate session for every other story of the epic, so build, start and commit no other story's work here. ${waits}` +
+        (retro !== null
+            ? `${retroactiveParagraph(retro)} `
+            : "The record is binding: every guarantee (G<n>) under Guarantees must hold, including those under 'Existing behaviour to preserve'. " +
+              `Build in this commit each decision (D<n>) under 'Design rationale and mechanism' → 'Decisions and reasons' whose 'Delivered by' line names #${s}, the way Mechanism describes; ` +
+              "a decision delivered by another story or by an issue outside this epic is not yours to build. " +
+              "If the Approval brief lists 'Before implementation' items, make sure each is done before you build; if one is not done and cannot be done from this checkout, end with outcome (b). " +
+              "Leave 'Delivered by another epic' and 'Committed follow-up' items and Concept-store changes alone — other issues and /nxs.distill deliver them. " +
+              `${namedTestRule(epic)} ${tests}`) +
+        `Before you start, read the story's section of the epic and the decisions it delivers. ${TEST_FIRST_RULE} ` +
+        "Stay on the current branch. Never amend, rebase or reset a commit that was on the branch when this session started, and never use a force operation. " +
+        `A fix you find to an earlier story goes in this story's one commit, which carries no other 'Closes', 'Fixes' or 'Resolves' line than 'Closes #${s}': the calling command accepts exactly one new commit, claiming only #${s}. ` +
+        "Do not push and do not open a PR: when you stop, the calling command checks your commit and publishes it. " +
+        `The full test suite is \`${testCommand}\`. Stop after ${turns} turns.` +
         (page === null ? "" : `\n\n${hldParagraph(page)}`)
     );
 }
@@ -325,8 +404,8 @@ export interface RetroGuidance {
 export function retroactiveParagraph(retro: RetroGuidance): string {
     return (
         "This epic has no decision record: the lead chose to build it without one (`--retroactive`). " +
-        "Build every story to the epic's acceptance criteria, which bind." +
-        (retro.plan === null ? "" : ` A plan of the approach is at \`${retro.plan}\`. Read it before the first story and use it as guidance only: wherever the plan and an acceptance criterion disagree, follow the acceptance criterion.`) +
+        "Build to the epic's acceptance criteria, which bind." +
+        (retro.plan === null ? "" : ` A plan of the approach is at \`${retro.plan}\`. Read it before you build and use it as guidance only: wherever the plan and an acceptance criterion disagree, follow the acceptance criterion.`) +
         (retro.choices === null ? "" : ` As you build, add each non-obvious choice you make, with its reason, to \`${retro.choices}\`; that file is ignored by git, so never commit it.`)
     );
 }
@@ -345,10 +424,10 @@ export function choicesFilePath(epic: number): string {
 }
 
 /** The planning session's prompt (D3): read only, and the plan is the final message. */
-export function planningPrompt(epic: number): string {
+export function planningPrompt(epic: number, ref: ResolvedRef): string {
     return (
-        `${PLANNING_MARK} #${epic} before anyone builds it. Run /nxs-epic-resolve ${epic} and read the epic and its stories, ` +
-        "then read the parts of this checkout the stories touch. The epic has no decision record, so its acceptance criteria are the only binding text. " +
+        `${PLANNING_MARK} #${epic} before anyone builds it. ${resolvedEpicParagraph(epic, ref)} Read the epic and its stories there, ` +
+        "then read the parts of this checkout the stories touch. With no decision record, the epic's acceptance criteria are the only binding text. " +
         "Do not change, create or delete any file, do not commit, and do not switch branches: this session only reads. " +
         "End with the plan as your final message, and nothing else in it: the approach for each story in blocked_by order, " +
         "the modules and interfaces it touches, the tests that pin its acceptance criteria, and each non-obvious choice with its reason."
@@ -381,13 +460,15 @@ export function asBuiltDocPath(epic: number): string {
 export const AS_BUILT_NOTES_PREFIX = "As-built notes:";
 
 /** The as-built stage's goal (D5, D6, D7). */
-export function asBuiltPrompt(epic: number, pr: number, hasPlan: boolean): string {
+export function asBuiltPrompt(epic: number, pr: number, hasPlan: boolean, ref: ResolvedRef): string {
     return [
         `/goal Epic #${epic} has an approved as-built decision record filed by /nxs.decision-record, or the stage has stopped without filing one and said why. The stories are built and committed on this branch, and pull request #${pr} is open; this epic has no decision record yet.`,
         "",
-        `First write an as-built design document to \`${asBuiltDocPath(epic)}\` (it is ignored by git; never commit it). Describe the design exactly as it was built, from the epic (run /nxs-epic-resolve ${epic}), ` +
+        `First write an as-built design document to \`${asBuiltDocPath(epic)}\` (it is ignored by git; never commit it). Describe the design exactly as it was built, from the epic at \`${ref.epicPath}\`, ` +
             (hasPlan ? `the plan at \`${planFilePath(epic)}\`, ` : "") +
             `the choices log at \`${choicesFilePath(epic)}\` if it exists, and the commits on this branch. Give each non-obvious choice the reason the run recorded; where the run left no reason, write that the reason was not recorded.`,
+        "",
+        resolvedEpicParagraph(epic, ref),
         "",
         `Then run /nxs.decision-record ${epic} --from ${asBuiltDocPath(epic)} --as-built ${pr}. Change no code and make no commit.`,
         "",
@@ -468,8 +549,7 @@ export function stageSpec(harness: Harness, prompt: string, mode: string, harnes
             .replace(/^\/goal /, "")
             .replace(/\/nxs\.analyze/g, "$nxs-analyze")
             .replace(/\/nxs\.distill/g, "$nxs-distill")
-            .replace(/\/nxs\.decision-record/g, "$nxs-decision-record")
-            .replace(/\/nxs-epic-resolve/g, "$nxs-epic-resolve");
+            .replace(/\/nxs\.decision-record/g, "$nxs-decision-record");
         return { command: "codex", args: ["exec", "--sandbox", mode, "--json", ...modelArgs, ...harnessArgs, "--", text], cwd };
     }
     return { command: "claude", args: ["-p", prompt, "--permission-mode", mode, "--output-format", "stream-json", "--verbose", ...modelArgs, ...harnessArgs], cwd };
@@ -533,6 +613,21 @@ export function checkStoryCommits(commits: readonly Commit[], stories: readonly 
         }
     }
     return null;
+}
+
+/**
+ * Every closing reference in `message` other than the one `Closes #<story>` line, wherever it sits
+ * and whatever repository it names, as GitHub reads closing keywords anywhere in a commit message.
+ */
+export function otherClosingReferences(message: string, story: number, issuesRepo: string): string[] {
+    const out: string[] = [];
+    for (const m of message.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+((?:[\w.-]+\/[\w.-]+)?#\d+|GH-\d+|https?:\/\/\S+\/issues\/\d+)/gi)) {
+        const ref = m[1];
+        const own = /^(?:([\w.-]+\/[\w.-]+))?#(\d+)$/.exec(ref);
+        if (own !== null && Number(own[2]) === story && (own[1] === undefined || sameRepo(own[1], issuesRepo))) continue;
+        out.push(ref);
+    }
+    return [...new Set(out)];
 }
 
 /** The live stories a commit claims, each once. */
@@ -623,7 +718,7 @@ function describeItem(i: Item): string {
 }
 
 /** A fix round's goal: the listed items only, and the text each one cites. */
-export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number): string {
+export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number, ref: ResolvedRef): string {
     const suite = `\`${testCommand}\``;
     return [
         `/goal Every item listed below is fixed in the code on this branch, the fixes are committed, and ${suite} passes. This is round ${round} of ${rounds} on epic #${epic}.`,
@@ -631,6 +726,8 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
         "The list is the whole work list, taken from the newest analyze verdict on the pull request:",
         "",
         ...items.map(describeItem),
+        "",
+        resolvedEpicParagraph(epic, ref),
         "",
         "Read only what an item cites: the acceptance criterion, the record guarantee (G<n>) or decision (D<n>), and the files it points at. Do not read the epic or the decision record end to end, and do not run /nxs.analyze — the calling command runs it the moment you stop.",
         "",
@@ -672,8 +769,6 @@ export function inferredAnswers(judgments: Judgments | null, preRunStub: (path: 
     return out;
 }
 
-const noop = (): void => undefined;
-
 class RunStop extends Error {
     constructor(
         readonly stage: string,
@@ -710,11 +805,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         return 1;
     };
 
-    // G34: usage errors, before anything is read.
-    if (input.planningModel !== null && !input.retroactive) {
-        io.stderr("implement: --planning-model applies only with --retroactive.");
-        return 2;
-    }
+    // G34: usage errors, before anything is read. The planning-model option needs no --retroactive:
+    // it now reaches fix rounds in every run (epic #1099, D5).
     const pass = passThroughModel(harness, input.harnessArgs);
     if (input.implementingModel !== null && pass !== null) {
         io.stderr("implement: --implementing-model and a model in the arguments after -- name the implementing model twice; pass one.");
@@ -723,9 +815,12 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
 
     try {
         // 1. Preflight (D2, D14, D15): nothing below runs a model.
-        const resolved = deps.resolveEpic(cwd, epic);
+        const resolved = deps.resolveEpic(cwd, epic, true);
         if (!resolved.ok) return fail("preflight", `epic #${epic} could not be resolved: ${resolved.message}`);
         const facts = resolved.value;
+        // D1: the facts every session is told; the record number changes only when an as-built record is filed.
+        let recordNumber: number | null = facts.record?.number ?? null;
+        const resolvedRef = (): ResolvedRef => ({ epicPath: facts.epicPath, record: recordNumber, issuesRepo: facts.issuesRepo });
         // D1: the flag removes this one refusal, and only when the epic has no record at all.
         const retroactive = input.retroactive && facts.record === null;
         if (facts.record === null && facts.needsDesign && !retroactive) fail("preflight", `epic #${epic} needs design and has no decision record. Run /nxs.decision-record ${epic} first.`);
@@ -832,12 +927,29 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         if (retroactive && !deps.ignored(cwd, planFilePath(epic))) {
             fail("preflight", `git does not ignore ${planFilePath(epic)}, so the plan would show as a change. Add .nexus/tmp/ to .gitignore, then re-run nexus implement.`);
         }
-        // G45: a pass-through model wins for every stage it reaches; otherwise the implementing model writes the code (D13).
+        // Epic #1099, D5: story sessions run on the implementing model; fix rounds, like planning and the
+        // as-built session, on the planning model, falling back to the implementing model as planning does
+        // when the harness resolves no planning model. A pass-through model still wins where it reaches (G45).
+        const fixOn: ModelSetting | null = planningModel ?? implementingModel;
         const codeModel: string | null = pass !== null ? null : (implementingModel?.value ?? null);
+        const fixModel: string | null = pass !== null ? null : (fixOn?.value ?? null);
+        // G16: one line per stage naming the model it runs on and where that value came from.
+        const named = (m: ModelSetting | null, passReaches: boolean): string =>
+            passReaches && pass !== null ? `${pass} (from the arguments after --)` : m === null ? "the harness default (no model is set)" : `${m.value} (from ${m.layer})`;
+        if (retroactive) say(`implement: model for the planning session: ${named(planningModel ?? implementingModel, false)}`);
+        say(`implement: model for story sessions: ${named(implementingModel, true)}`);
+        if (retroactive) say(`implement: model for the as-built session: ${named(planningModel ?? implementingModel, false)}`);
+        say(`implement: model for fix rounds: ${named(fixOn, true)}`);
+        say(`implement: model for analyze: ${pass !== null ? `${pass} (from the arguments after --, which reach analyze too)` : "none passed by the command; analyze runs on the harness default"}`);
         // D4, G8, G9: the command is fixed here, before any agent runs, and the agent never picks one.
         if (testCommand.trim() === "") testCommand = deps.testCommandSetting(facts.root).trim();
         if (testCommand === "") fail("preflight", `no test command is named with --test-command or declared as ${TEST_COMMAND_KEY} in the settings. Declare one; the implementation agent no longer chooses the suite.`);
-        if (!deps.clean(cwd)) fail("preflight", "the working tree has uncommitted changes. Commit or stash them first.");
+        if (!deps.clean(cwd)) {
+            // D1: the resolved epic is written in the preflight, so name it when git would show it as a change.
+            const epicInCheckout = path.relative(cwd, path.resolve(cwd, facts.epicPath));
+            const shown = !epicInCheckout.startsWith("..") && !path.isAbsolute(epicInCheckout) && !deps.ignored(cwd, epicInCheckout);
+            fail("preflight", `the working tree has uncommitted changes. Commit or stash them first.${shown ? ` One of them is the resolved epic ${epicInCheckout}, which git does not ignore: add .nexus/tmp/ to .gitignore.` : ""}`);
+        }
         // The copy is gitignored, so writing it before the branch exists leaves the checkout clean and a failed write refuses nothing on re-run (G13).
         if (page !== null) {
             const wrote = deps.writeFile(cwd, pageCopyPath(epic), page.text);
@@ -855,13 +967,72 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         }
         say(`implement: epic #${epic} on ${branch} off ${base} | harness ${harness} | permission mode ${mode} | test command ${testCommand}`);
 
-        const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, signal?: AbortSignal): Promise<SessionEnd> => {
+        // 1c. Resume check (epic #1099, D4, D7): a commit only the local copy holds was never published after
+        // a passing story check, as a run stopped during its suite leaves one. It counts as built only once it
+        // passes the story check here, before any agent runs; a failure sets the work aside as D7 does.
+        const unpublishedAtStart = startTip !== null && startTip !== remoteTip;
+        if (startTip !== null && unpublishedAtStart) {
+            const published = remoteTip ?? baseSha;
+            const unpublished = deps.commits(cwd, published, startTip);
+            if (unpublished === null) return fail("preflight", `the commits on ${branch} that the remote does not hold could not be read.`);
+            if (unpublished.length > 0) say(`implement: checking ${unpublished.length} commit${unpublished.length === 1 ? "" : "s"} on ${branch} that the remote does not hold before building on them.`);
+            const backToBranch = (why: string): void => {
+                const back = deps.switchBranch(cwd, branch);
+                if (!back.ok) fail("preflight", `${why} The checkout could not be switched back to ${branch}: ${back.message} Nothing was pushed.`);
+            };
+            let good = published;
+            let walked = false;
+            for (const c of unpublished) {
+                const sha = c.sha.slice(0, 12);
+                // A commit that claims no story is a follow-up (checkStoryCommits); it gets the suite run, and no story to rebuild.
+                const story = claimedStories(c.message, facts.issuesRepo).find((n) => facts.stories.includes(n)) ?? null;
+                let condition: string | null = null;
+                const others = story === null ? [] : otherClosingReferences(c.message, story, facts.issuesRepo);
+                if (others.length > 0) condition = `commit ${sha} also closes ${others.join(", ")}; a story's commit closes only its story.`;
+                if (condition === null) {
+                    walked = true;
+                    const at = deps.detach(cwd, c.sha);
+                    if (!at.ok) condition = `the checkout could not be moved to commit ${sha} to run the test command: ${at.message}`;
+                    else {
+                        const t = deps.runTests(cwd, testCommand);
+                        if (!t.ok) condition = `the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`;
+                        else if (t.value.exitStatus !== 0) condition = `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`;
+                        else {
+                            // The next story session must start on a clean tree, as the story check requires.
+                            const left = deps.changes(cwd);
+                            if (left === null) condition = `the working tree could not be read after the test command ran at commit ${sha}.`;
+                            else if (left.length > 0) condition = `the test command \`${testCommand}\` left changes in the checkout at commit ${sha} (${left.join(", ")}).`;
+                        }
+                    }
+                }
+                if (condition !== null) {
+                    if (walked) backToBranch(condition);
+                    if (story === null) {
+                        return fail(
+                            "preflight",
+                            `follow-up commit ${sha}, which claims no story and which the remote does not hold, fails the story check: ${condition} Nothing was pushed, and ${branch} was left as it was. Fix or remove that commit by hand before a re-run.`,
+                        );
+                    }
+                    const ref = rejectedRef(epic, story);
+                    const r = deps.rejectWork(cwd, branch, good, ref, `nexus implement: unpublished work from story #${story} on, rejected by the resume check`);
+                    const where = !r.ok
+                        ? ` ${branch} could not be moved back to the last published commit ${good}: ${r.message} Move it back by hand before a re-run.`
+                        : ` ${branch} was moved back to the last published commit ${good}, and the work from story #${story} on is kept at ${ref}. A re-run builds story #${story} again.`;
+                    return fail("preflight", `story #${story}'s commit, which the remote does not hold, fails the story check: ${condition} Nothing was pushed.${where}`);
+                }
+                good = c.sha;
+            }
+            if (walked) backToBranch("The unpublished commits passed the story check.");
+        }
+
+        const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, setting: ModelSetting | null = null): Promise<SessionEnd> => {
             say(`>>> ${stage}`);
-            const end = await deps.session(stageSpec(harness, prompt + UNATTENDED_CLAUSE, mode, args, cwd, model), (l) => io.stdout(l), signal);
-            if (!end.started) fail(stage, `the ${harness} harness could not start: ${end.error ?? "unknown error"}${model === null ? "" : modelNote(model)}`);
+            const end = await deps.session(stageSpec(harness, prompt + UNATTENDED_CLAUSE, mode, args, cwd, model), (l) => io.stdout(l));
+            if (!end.started) fail(stage, `the ${harness} harness could not start: ${end.error ?? "unknown error"}${model === null ? "" : modelNote(model, setting)}`);
             return end;
         };
-        const modelNote = (model: string): string => (implementingModel !== null && model === implementingModel.value ? ` (model ${model}, from ${implementingModel.layer})` : ` (model ${model})`);
+        // The model and the layer of the setting the session ran on, never a guess from a matching value.
+        const modelNote = (model: string, setting: ModelSetting | null): string => (setting === null || setting.value !== model ? ` (model ${model})` : ` (model ${model}, from ${setting.layer})`);
 
         // 1b. Planning session (D3, D11): retroactive runs only, never enforced.
         const planSections: string[] = [];
@@ -875,7 +1046,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (planningModel === null) say(`implement: ${planNote}`);
             say(">>> planning");
             const before = deps.checkoutState(cwd);
-            const end = await deps.session(stageSpec(harness, planningPrompt(epic) + UNATTENDED_CLAUSE, mode, withoutModel(harness, input.harnessArgs), cwd, planOn?.value ?? null), (l) => io.stdout(l));
+            const end = await deps.session(stageSpec(harness, planningPrompt(epic, resolvedRef()) + UNATTENDED_CLAUSE, mode, withoutModel(harness, input.harnessArgs), cwd, planOn?.value ?? null), (l) => io.stdout(l));
             if (end.started) planRan = planOn?.value ?? "the harness default model";
             if (deps.checkoutState(cwd) !== before) fail("planning", "the planning session changed the checkout (a file, a commit or the branch); planning must only read.");
             const plan = (end.finalMessage ?? "").trim();
@@ -896,171 +1067,171 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         }
         const hasPlan = planSections.length > 0 && !planSections[0].startsWith("**No plan");
         const extra: string[] = retroactive ? [RETROACTIVE_NOTICE, ...planSections] : [];
+        // G23: answer lines and test-run results on the pull request, one row each, so a new or edited one is caught.
+        const readAnswerRows = (prNum: number, stage: string): Set<string> => {
+            const r = deps.answers(cwd, prNum, prRepo);
+            if (!r.ok) return fail(stage, `the answer lines on PR #${prNum} could not be read: ${r.message}`);
+            return answerRows(r.value);
+        };
+        const readResultRows = (prNum: number, stage: string): Set<string> => {
+            const r = deps.testRunResults(cwd, prNum);
+            if (!r.ok) return fail(stage, `the test-run results on PR #${prNum} could not be read: ${r.message}`);
+            return new Set(r.value);
+        };
+        const changedDuring = (prNum: number, stage: string, answersBefore: Set<string>, resultsBefore: Set<string>): string | null => {
+            const posted = [...readAnswerRows(prNum, stage)].filter((row) => !answersBefore.has(row)).map((row) => row.split("\t")[0]);
+            if (posted.length > 0) return `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(posted)].join(", ")}`;
+            // 1087:G13: during an implement run only the command posts a test-run result.
+            const appeared = [...readResultRows(prNum, stage)].filter((row) => !resultsBefore.has(row));
+            if (appeared.length > 0) return `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`;
+            return null;
+        };
+        const duringStage = (prNum: number, stage: string, answersBefore: Set<string>, resultsBefore: Set<string>): void => {
+            const why = changedDuring(prNum, stage, answersBefore, resultsBefore);
+            if (why !== null) fail(stage, why);
+        };
+        /**
+         * The story check (epic #1099, D4, G10): the story is done only with exactly one new commit since
+         * the last checked one, claiming this story alone, passing the story commit check, with nothing
+         * left uncommitted, and with the declared test command exiting 0 at that commit. The suite runs
+         * locally and posts nothing, so the ready rule and the run before analyze are unchanged.
+         */
+        const checkStory = (story: number, since: string): { ok: true; tip: string; all: Commit[] } | { ok: false; condition: string } => {
+            const no = (condition: string): { ok: false; condition: string } => ({ ok: false, condition });
+            const on = deps.currentBranch(cwd);
+            if (on !== branch) return no(`the session left the checkout on ${on ?? "an unreadable branch"}, not ${branch}; the command pushes only that branch.`);
+            const tip = deps.localTip(cwd, branch);
+            if (tip === null || !deps.isAncestor(cwd, since, tip)) return no(`${branch} moved to ${tip ?? "nothing"}, which does not descend from the last checked commit ${since}; a checked commit was rewritten.`);
+            const fresh = deps.commits(cwd, since, tip);
+            const all = deps.commits(cwd, baseSha, tip);
+            if (fresh === null || all === null) return no(`the commits on ${branch} could not be read.`);
+            if (fresh.length === 0) return no(`no new commit claims #${story}: the session made no commit.`);
+            if (fresh.length > 1) return no(`the session made ${fresh.length} new commits (${fresh.map((c) => c.sha.slice(0, 12)).join(", ")}); a story needs exactly one.`);
+            const sha = fresh[0].sha.slice(0, 12);
+            if (fresh[0].merge === true) return no(`commit ${sha} is a merge commit; a run branch holds only commits made on top of the base branch.`);
+            const bad = checkStoryCommits(all, facts.stories, facts.blockedBy, facts.issuesRepo, "prefix");
+            if (bad !== null) return no(bad);
+            const claims = [...new Set(claimedStories(fresh[0].message, facts.issuesRepo))];
+            if (claims.length !== 1 || claims[0] !== story) {
+                return no(claims.length === 0 ? `commit ${sha} has no 'Closes #${story}' line.` : `commit ${sha} claims ${claims.map((n) => `#${n}`).join(", ")}, not #${story}.`);
+            }
+            const others = otherClosingReferences(fresh[0].message, story, facts.issuesRepo);
+            if (others.length > 0) return no(`commit ${sha} also closes ${others.join(", ")}; a story's commit closes only its story.`);
+            const left = deps.changes(cwd);
+            if (left === null) return no("the working tree could not be read for uncommitted changes.");
+            if (left.length > 0) return no(`the session left uncommitted changes (${left.join(", ")}); the story's one commit must hold all of its work.`);
+            const t = deps.runTests(cwd, testCommand);
+            if (!t.ok) return no(`the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`);
+            if (t.value.exitStatus !== 0) return no(`the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`);
+            return { ok: true, tip, all };
+        };
         const onBranch = (stage: string): void => {
             if (deps.currentBranch(cwd) !== branch) fail(stage, `the stage left the checkout off ${branch}; the command pushes only that branch.`);
         };
 
-        // 2. Implementation stage (D3), given only the stories with no commit (epic #991, D3, D9).
+        // 2. Story loop (epic #1099, D3): one fresh session per story with no commit, in blocked-by order.
         const retro: RetroGuidance | null = retroactive ? { plan: hasPlan ? planFilePath(epic) : null, choices: choicesFilePath(epic) } : null;
         const remaining = blockedByOrder(
             facts.stories.filter((s) => !committed.has(s)),
             facts.blockedBy,
         );
-        const built = remaining.length > 0;
-        if (built) {
-            const resume: ResumeScope | null =
-                forkPoint === null
-                    ? null
-                    : { remaining, committedBlockers: [...new Set(remaining.flatMap((s) => facts.blockedBy.get(s) ?? []))].filter((b) => committed.has(b)).sort((a, b) => a - b) };
-            // D4: one stage, while the branch watcher checks, pushes and publishes each new commit.
+        if (remaining.length > 0) {
             const repoNow = deps.prRepo(cwd);
             if (repoNow === null) return fail("pull-request", "the pull request's repository could not be read.");
             prRepo = repoNow;
-            const answerRowsNow = (): Set<string> => {
-                if (pr === null) return new Set();
-                const r = deps.answers(cwd, pr, prRepo);
-                if (!r.ok) return fail("implementation", `the answer lines on PR #${pr} could not be read: ${r.message}`);
-                return answerRows(r.value);
-            };
-            // D7: without the open pull request read at the start, every answer already on it would later look newly posted.
+            // D7 (#991): without the open pull request read at the start, every answer already on it would later look newly posted.
             const openAtStart = deps.openPr(cwd, branch);
             if (!openAtStart.ok) return fail("pull-request", `the open pull request for ${branch} could not be read: ${openAtStart.message}`);
             if (openAtStart.value !== null) pr = openAtStart.value;
-            const answersBefore = answerRowsNow();
-            // G13: the command posts its first result only after the build, so any result during the build is foreign.
-            const resultRowsNow = (): Set<string> => {
-                if (pr === null) return new Set();
-                const r = deps.testRunResults(cwd, pr);
-                if (!r.ok) return fail("implementation", `the test-run results on PR #${pr} could not be read: ${r.message}`);
-                return new Set(r.value);
-            };
-            const resultsBefore = resultRowsNow();
+            const live = new Set(facts.stories);
             let lastChecked = startTip ?? baseSha;
-            let pushedTip: string | null = startTip;
+            // G13: the remote tip the command last saw or pushed, so a session that pushed by itself is caught.
+            let remoteKnown: string | null = remoteTip;
             let builtSoFar = new Set(committed);
-            let violation: string | null = null;
-            let publishError: { stage: string; reason: string } | null = null;
-            // G17: the checked tip a push or pull-request call last failed at; the call waits for the next commit, or the after-stage tick.
-            let failedAt: string | null = null;
             const progressText = (): string => {
                 const builtList = facts.stories.filter((s) => builtSoFar.has(s));
                 const pendingList = facts.stories.filter((s) => !builtSoFar.has(s));
                 const refs = (ns: number[]): string => (ns.length === 0 ? "none" : ns.map((n) => issueRef(n, facts.issuesRepo, prRepo)).join(", "));
                 return `Stories built: ${refs(builtList)}; pending: ${refs(pendingList)}.`;
             };
-            // G16, G22: the stories an earlier run built are named from the start, and the open PR's status is rewritten with them.
-            let prPending = false;
-            if (builtSoFar.size > 0) {
+            // G12: a checked commit reaches the pull request, opened as a draft at the first one, before the next story starts.
+            const publish = (sha: string): void => {
+                const p = deps.push(cwd, branch, sha);
+                if (!p.ok) fail("push", p.message);
+                remoteKnown = sha;
                 progress = progressText();
-                prPending = pr !== null;
-            }
-            const ac = new AbortController();
-            const tick = (final = false): void => {
-                if (violation !== null) return;
-                const tip = deps.localTip(cwd, branch);
-                if (tip !== null && tip !== lastChecked) {
-                    if (!deps.isAncestor(cwd, lastChecked, tip)) {
-                        violation = `${branch} moved to ${tip}, which does not descend from the last checked commit ${lastChecked}; a checked commit was rewritten.`;
-                    } else {
-                        const all = deps.commits(cwd, baseSha, tip);
-                        const bad = all === null ? `the commits on ${branch} could not be read.` : checkStoryCommits(all, facts.stories, facts.blockedBy, facts.issuesRepo, "prefix");
-                        if (bad !== null) violation = bad;
-                        else {
-                            lastChecked = tip;
-                            builtSoFar = committedStories(all ?? [], facts.stories, facts.issuesRepo);
-                        }
-                    }
-                    if (violation !== null) {
-                        ac.abort();
-                        return;
-                    }
-                }
-                if (publishError !== null && !final && lastChecked === failedAt) return;
-                const failed = (stage: string, reason: string): void => {
-                    publishError = { stage, reason };
-                    failedAt = lastChecked;
-                };
-                if (lastChecked !== pushedTip && lastChecked !== baseSha) {
-                    // G14: push the commit that passed the check, never a later one the agent made since.
-                    const p = deps.push(cwd, branch, lastChecked);
-                    if (!p.ok) {
-                        failed("push", p.message);
-                        return;
-                    }
-                    pushedTip = lastChecked;
-                    publishError = null;
-                    if (builtSoFar.size > 0) {
-                        progress = progressText();
-                        prPending = true;
-                    }
-                }
-                // G17: a pull-request call that failed after its push is retried at the next commit and after the stage.
-                if (!prPending || progress === null) return;
                 if (pr === null) {
                     const found = deps.openPr(cwd, branch);
-                    if (found.ok && found.value !== null) pr = found.value;
-                    else if (found.ok) {
+                    if (!found.ok) return fail("pull-request", found.message);
+                    if (found.value === null) {
                         const opened = deps.createPr(cwd, { base, branch, title: `epic #${epic}: ${facts.title}`, body: prBody(epic, facts.stories, facts.issuesRepo, prRepo, progress, extra) });
-                        if (!opened.ok) {
-                            failed("pull-request", opened.message);
-                            return;
-                        }
+                        if (!opened.ok) return fail("pull-request", opened.message);
                         pr = opened.value;
-                        prPending = false;
-                        publishError = null;
                         say(`implement: draft PR #${pr}`);
                         return;
-                    } else {
-                        failed("pull-request", found.message);
-                        return;
                     }
+                    pr = found.value;
                 }
-                if (!setStatus(progress)) {
-                    failed("pull-request", `the status section of PR #${pr} could not be rewritten.`);
-                    return;
-                }
-                prPending = false;
-                publishError = null;
+                if (!setStatus(progress)) fail("pull-request", `the status section of PR #${pr} could not be rewritten.`);
             };
-            let ended = false;
-            const session = runStage(
-                "implementation",
-                implementationPrompt(epic, input.turns, testCommand, page === null ? null : { copy: pageCopyPath(epic), url: page.url }, resume, retro),
-                codeModel,
-                input.harnessArgs,
-                ac.signal,
-            ).finally(() => {
-                ended = true;
-            });
-            while (!ended) {
-                await Promise.race([session.then(noop, noop), deps.wait(WATCH_MS)]);
-                if (!ended) tick();
+            // D4 (epic #1099): the commits the resume check just passed are published before any story session starts.
+            if (unpublishedAtStart && startTip !== null) publish(startTip);
+            // G16, G22 (#991): the stories an earlier run built are named from the start, and the open PR's status is rewritten with them.
+            else if (builtSoFar.size > 0) {
+                progress = progressText();
+                if (pr !== null && !setStatus(progress)) fail("pull-request", `the status section of PR #${pr} could not be rewritten.`);
             }
-            const impl = await session;
-            tick(true);
-            if (violation !== null) {
-                // R2: the ended stage may leave uncommitted edits; the dirty-tree refusal stops the next run until the lead cleans them up.
-                const left = deps.changes(cwd);
-                const leftover =
-                    left === null ? " The working tree could not be read for leftover edits." : left.length === 0 ? "" : ` Uncommitted edits left in the working tree: ${left.join(", ")}. Clean them up before the next run.`;
-                fail("story-commit-check", `${violation} The commit was not pushed and the build stage was ended.${leftover}`);
+            for (let i = 0; i < remaining.length; i++) {
+                const story = remaining[i];
+                const stage = `story #${story}`;
+                // Only blockers already on the branch; a dependency cycle never makes the prompt call an unbuilt story committed.
+                const waitsOn = (facts.blockedBy.get(story) ?? []).filter((b) => live.has(b) && builtSoFar.has(b)).sort((a, b) => a - b);
+                // G23: an answer line or a test-run result that appears during the session stops the run.
+                const answersBefore = pr === null ? null : readAnswerRows(pr, stage);
+                const resultsBefore = pr === null ? null : readResultRows(pr, stage);
+                const end = await runStage(
+                    stage,
+                    storyPrompt(epic, { story, waitsOn, last: i === remaining.length - 1 }, input.turns, testCommand, resolvedRef(), page === null ? null : { copy: pageCopyPath(epic), url: page.url }, retro),
+                    codeModel,
+                    input.harnessArgs,
+                    implementingModel,
+                );
+                // D7, G13: any stop before this story passes its check leaves the remote run branch at the last checked commit.
+                const rejectAt = lastChecked;
+                const reject = (stopStage: string, condition: string): never => {
+                    const ref = rejectedRef(epic, story);
+                    const r = deps.rejectWork(cwd, branch, rejectAt, ref, `nexus implement: work the session for story #${story} left, rejected by the story check`);
+                    const where = !r.ok
+                        ? ` ${branch} could not be moved back to the last checked commit ${rejectAt}: ${r.message} Move it back by hand before a re-run.`
+                        : r.value.kept
+                          ? ` ${branch} was moved back to the last checked commit ${rejectAt}, and the rejected work is kept at ${ref}.`
+                          : "";
+                    return fail(stopStage, `${condition} Nothing of story #${story} was pushed.${where}`);
+                };
+                // G13: only the command pushes. A session that pushed published unchecked work the command cannot
+                // take back, so this is read first, before any other outcome of the session can stop the run.
+                const seen = deps.fetch(cwd, branch, base);
+                if (!seen.ok) reject(stage, `the remote copy of ${branch} could not be read after the session: ${seen.message}`);
+                if (seen.ok && seen.value !== remoteKnown) {
+                    reject(stage, `the session pushed ${branch} itself: the remote copy is at ${seen.value ?? "nothing"}, not ${remoteKnown ?? "absent"} as the command left it, so it holds unchecked work. Reset the remote branch to ${remoteKnown ?? "nothing"} by hand before a re-run.`);
+                }
+                if (pr !== null && answersBefore !== null && resultsBefore !== null) {
+                    const why = changedDuring(pr, stage, answersBefore, resultsBefore);
+                    if (why !== null) reject(stage, why);
+                }
+                // G6: a blocked outcome stops the run before the next story and says what blocked it.
+                const blocked = prefixedLine(end.finalMessage, BLOCKED_PREFIX);
+                if (blocked !== null) reject(stage, `the session ended blocked: ${blocked}`);
+                if (end.exitCode !== 0 || end.error !== null) reject(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel, implementingModel)}.`);
+                // D4, G10: the command, not the agent, decides whether the story is done.
+                const checked = checkStory(story, lastChecked);
+                if (!checked.ok) reject("story-commit-check", checked.condition);
+                const tip = checked.ok ? checked.tip : lastChecked;
+                lastChecked = tip;
+                builtSoFar = committedStories(checked.ok ? checked.all : [], facts.stories, facts.issuesRepo);
+                // G12: the checked commit reaches the pull request before the next story starts.
+                publish(lastChecked);
             }
-            const err = publishError as { stage: string; reason: string } | null;
-            if (err !== null) fail(err.stage, err.reason);
-            // D7: an answer line that appears or changes during the build stage stops the run.
-            if (pr !== null) {
-                const after = answerRowsNow();
-                const postedNow = [...after].filter((row) => !answersBefore.has(row)).map((row) => row.split("\t")[0]);
-                if (postedNow.length > 0) fail("implementation", `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(postedNow)].join(", ")}`);
-            }
-            if (pr !== null) {
-                const appeared = [...resultRowsNow()].filter((row) => !resultsBefore.has(row));
-                if (appeared.length > 0) fail("implementation", `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`);
-            }
-            const blocked = prefixedLine(impl.finalMessage, BLOCKED_PREFIX);
-            if (blocked !== null) fail("implementation", `the stage ended blocked: ${blocked}`);
-            if (impl.exitCode !== 0 || impl.error !== null) fail("implementation", `the stage failed: ${impl.error ?? `exit ${impl.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}`);
-            onBranch("implementation");
         }
         // D5: every commit on the branch when the run started is still there, unchanged.
         if (startTip !== null) {
@@ -1094,27 +1265,12 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         const prNum: number = pr;
         say(`implement: draft PR #${prNum}`);
 
-        const readResults = (stage: string): Set<string> => {
-            const r = deps.testRunResults(cwd, prNum);
-            if (!r.ok) return fail(stage, `the test-run results on PR #${prNum} could not be read: ${r.message}`);
-            return new Set(r.value);
-        };
-        const readAnswers = (stage: string): Set<string> => {
-            const r = deps.answers(cwd, prNum, prRepo);
-            if (!r.ok) return fail(stage, `the answer lines on PR #${prNum} could not be read: ${r.message}`);
-            return answerRows(r.value);
-        };
-        // An answer line that appears or changes during an agent stage stops the run (G14).
-        const guarded = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs): Promise<SessionEnd> => {
-            const before = readAnswers(stage);
-            const resultsBefore = readResults(stage);
-            const end = await runStage(stage, prompt, model, args);
-            const after = readAnswers(stage);
-            const posted = [...after].filter((row) => !before.has(row)).map((row) => row.split("\t")[0]);
-            if (posted.length > 0) fail(stage, `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(posted)].join(", ")}`);
-            // G13: during an implement run only the command posts a test-run result.
-            const appeared = [...readResults(stage)].filter((row) => !resultsBefore.has(row));
-            if (appeared.length > 0) fail(stage, `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`);
+        // An answer line or a test-run result that appears or changes during an agent stage stops the run (G14, 1087:G13).
+        const guarded = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, setting: ModelSetting | null = null): Promise<SessionEnd> => {
+            const answersBefore = readAnswerRows(prNum, stage);
+            const resultsBefore = readResultRows(prNum, stage);
+            const end = await runStage(stage, prompt, model, args, setting);
+            duringStage(prNum, stage, answersBefore, resultsBefore);
             return end;
         };
 
@@ -1132,7 +1288,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 3b. As-built record (epic #1041, D4–D8, D12): once, after the story commits and before the first review round.
             if (round === 0 && retroactive && !asBuiltDone) {
                 asBuiltDone = true;
-                const early = deps.resolveEpic(cwd, epic);
+                const early = deps.resolveEpic(cwd, epic, false);
                 if (!early.ok) fail("as-built", `epic #${epic} could not be resolved: ${early.message}`);
                 if (early.ok && early.value.record !== null) fail("as-built", `decision record #${early.value.record.number} appeared during the run; the run files no second record. Continue by hand with /nxs.analyze --pr ${prNum}.`);
                 const onModel = planRan !== null ? (planRan === "the harness default model" ? null : planRan) : (implementingModel?.value ?? null);
@@ -1144,8 +1300,9 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 }
                 const hand = `Finish by hand: /nxs.decision-record ${epic}, then /nxs.analyze --pr ${prNum}.`;
                 // G32: a model in the pass-through arguments never reaches the as-built session.
-                const ab = await guarded("as-built", asBuiltPrompt(epic, prNum, hasPlan), onModel, withoutModel(harness, input.harnessArgs));
-                const after = deps.resolveEpic(cwd, epic);
+                const ab = await guarded("as-built", asBuiltPrompt(epic, prNum, hasPlan, resolvedRef()), onModel, withoutModel(harness, input.harnessArgs));
+                // The file the later sessions read must state the as-built record their prompts name.
+                const after = deps.resolveEpic(cwd, epic, true);
                 if (!after.ok) return fail("as-built", `epic #${epic} could not be resolved after the as-built stage: ${after.message} ${hand}`);
                 const rec = after.value.record;
                 if (rec === null) return fail("as-built", `the as-built stage left epic #${epic} with no decision record${ab.error !== null ? ` (${ab.error})` : ""}. ${hand}`);
@@ -1154,6 +1311,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 if (st.value.state.toUpperCase() !== "CLOSED" || (st.value.stateReason ?? "").toUpperCase() !== "COMPLETED") {
                     fail("as-built", `decision record #${rec.number} is ${st.value.state.toLowerCase()}${st.value.stateReason ? ` (${st.value.stateReason.toLowerCase()})` : ""}, not closed as completed. Review it and close it as completed to approve it, or ${hand.charAt(0).toLowerCase()}${hand.slice(1)}`);
                 }
+                recordNumber = rec.number;
                 if (!opensWithAsBuilt(st.value.body)) fail("as-built", `decision record #${rec.number} does not open with the as-built statement, so it would read as approved by the lead. Finish by hand: /nxs.decision-record ${epic} --revise, then /nxs.analyze --pr ${prNum}.`);
                 const msg = ab.finalMessage ?? "";
                 const at = msg.lastIndexOf(AS_BUILT_NOTES_PREFIX);
@@ -1180,7 +1338,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
 
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
-            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}`);
+            // G2: the analyze session is told the resolved epic and its record too, and keeps its stage's live read.
+            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}\n\n${resolvedEpicFacts(epic, resolvedRef())}`);
             resolveNext = false;
             const head = deps.headSha(cwd);
             const v = deps.readVerdict(cwd, prNum, prRepo, facts.issuesRepo);
@@ -1235,13 +1394,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 7. Fix round: it sorts every item before it edits anything (D7).
             const fixStage = `fix (round ${round})`;
             const headBefore = deps.headSha(cwd);
-            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns), codeModel);
+            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), fixModel, input.harnessArgs, fixOn);
             const escalations = prefixedLines(fix.finalMessage, ESCALATION_PREFIX);
             if (escalations.length > 0) {
                 const committed = deps.headSha(cwd) !== headBefore ? " The stage committed despite the escalation; nothing was pushed." : "";
                 fail(fixStage, `escalation, for the lead to revise the record: ${escalations.join("; ")}.${committed}`);
             }
-            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}`);
+            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${fixModel === null ? "" : modelNote(fixModel, fixOn)}`);
             onBranch(fixStage);
             const again = deps.push(cwd, branch);
             if (!again.ok) fail("push", again.message);
@@ -1268,18 +1427,31 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
     const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
     const err = (r: { status: number | null; stderr: string }, what: string): Outcome<never> => ({ ok: false, message: r.stderr.trim() || `${what} exited ${r.status}` });
     return {
-        resolveEpic: (cwd, epic) => {
+        resolveEpic: (cwd, epic, write = false) => {
             const ws = resolveWorkspace(cwd);
-            if (!ws.ok) return { ok: false, message: "the workspace could not be resolved" };
+            // G1: the same status block `nexus epic-resolve` prints when the workspace cannot be resolved.
+            if (!ws.ok) return { ok: false, message: renderWorkspaceStatus(ws) };
             const root = ws.workspace.mode === "workspace" ? ws.workspace.hubRoot : ws.workspace.root;
+            // No singleRepo option: it would drop the issues repository, which the run needs for every claim and record read.
             const r = resolveEpic(run, root, epic);
-            if (!r.ok) return { ok: false, message: `${r.error.problem}: ${r.error.message}` };
+            // G1: the resolver's own diagnostic, exactly as `nexus epic-resolve` prints it.
+            if (!r.ok) return { ok: false, message: renderEpicResolveDiagnostic(r.error) };
             const issuesRepo = r.resolved.issuesRepo;
             if (issuesRepo === null) return { ok: false, message: "the epic's issues repository could not be read" };
             const labels = run("gh", ["issue", "view", String(epic), "--repo", issuesRepo, "--json", "labels", "--jq", ".labels[].name"], { cwd: root });
             if (labels.status !== 0) return err(labels, "gh");
             const needsDesignLabel = resolvePublishingKey(root, "needs-design-label");
+            let epicPath: string;
+            try {
+                // The run's own copy, beside its plan and choices log: analyze's live resolve rewrites epic.md,
+                // never this file, so story and fix sessions read the epic as the run resolved it (D1).
+                const runCopy = runEpicPath(root, epic);
+                epicPath = write ? writeMaterializedEpic(root, epic, r.markdown, runCopy) : runCopy;
+            } catch (e) {
+                return { ok: false, message: `the resolved epic could not be written: ${e instanceof Error ? e.message : String(e)}` };
+            }
             return ok({
+                epicPath,
                 title: r.resolved.title,
                 stories: r.resolved.stories.map((s) => s.number),
                 blockedBy: r.resolved.blockedBy,
@@ -1339,6 +1511,10 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             const r = run("git", ["switch", branch], { cwd });
             return r.status === 0 ? ok(null) : err(r, "git switch");
         },
+        detach: (cwd, sha) => {
+            const r = run("git", ["switch", "-q", "--detach", sha], { cwd });
+            return r.status === 0 ? ok(null) : err(r, "git switch --detach");
+        },
         createBranch: (cwd, branch, base) => {
             const r = run("git", ["switch", "-c", branch, `refs/remotes/origin/${base}`, "--no-track"], { cwd });
             if (r.status !== 0) return err(r, "git switch");
@@ -1358,6 +1534,40 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
                     const [sha, parents, message] = rec.split("\x1f");
                     return { sha: sha.trim(), message: message ?? "", merge: (parents ?? "").trim().split(/\s+/).length > 1 };
                 });
+        },
+        runTests: (cwd, command) => {
+            const t = testRunDeps(run);
+            let dir: string;
+            try {
+                dir = t.reportLocation();
+            } catch (e) {
+                return { ok: false, message: e instanceof Error ? e.message : String(e) };
+            }
+            try {
+                return ok({ exitStatus: t.runCommand(cwd, command, { [REPORT_ENV]: path.join(dir, "report.xml") }) });
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        },
+        rejectWork: (cwd, branch, to, ref, message) => {
+            const on = git(run, cwd, "rev-parse", "--abbrev-ref", "HEAD") === branch;
+            if (on) {
+                const status = run("git", ["status", "--porcelain"], { cwd });
+                if (status.status !== 0) return err(status, "git status");
+                if (status.stdout.trim() !== "") {
+                    const add = run("git", ["add", "-A"], { cwd });
+                    if (add.status !== 0) return err(add, "git add");
+                    const commit = run("git", ["-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message], { cwd });
+                    if (commit.status !== 0) return err(commit, "git commit");
+                }
+            }
+            const tip = git(run, cwd, "rev-parse", `refs/heads/${branch}`);
+            if (tip === null) return { ok: false, message: `${branch} could not be read` };
+            if (tip === to) return ok({ kept: false });
+            const keep = run("git", ["update-ref", ref, tip], { cwd });
+            if (keep.status !== 0) return err(keep, "git update-ref");
+            const back = on ? run("git", ["reset", "--hard", "-q", to], { cwd }) : run("git", ["update-ref", `refs/heads/${branch}`, to], { cwd });
+            return back.status === 0 ? ok({ kept: true }) : err(back, "git");
         },
         changes: (cwd) => {
             const r = run("git", ["status", "--porcelain"], { cwd });
@@ -1471,6 +1681,5 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
         },
         onPath: (command) => onPath(command),
         session: spawnSession,
-        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     };
 }

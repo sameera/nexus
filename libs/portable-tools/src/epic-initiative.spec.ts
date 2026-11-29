@@ -219,10 +219,12 @@ describe("every stub in a coherent decomposition hangs under its initiative (sto
         expect(ENTRY).toMatch(/`is-an-initiative` \(the number is an initiative/);
     });
 
-    it("documents the refusal where the resolver's contract is stated", () => {
-        const skill: string = read("skills/nxs-epic-resolve/SKILL.md").replace(/\s+/g, " ");
-        expect(skill).toMatch(/## Initiatives/);
-        expect(skill).toMatch(/`is-an-initiative`/);
-        expect(skill).toMatch(/adds no failure for an issue that is not an initiative/);
+    it("documents the refusal where the resolver's rationale is kept, and names it in the usage note", () => {
+        // Epic #1099, D6: the rationale moved from the skill to the resolver's maintainer page.
+        const doc: string = fs.readFileSync(path.join(REPO_ROOT, "docs/features/issue-sourced-planning/epic-resolver.md"), "utf8").replace(/\s+/g, " ");
+        expect(doc).toMatch(/## Initiatives/);
+        expect(doc).toMatch(/`is-an-initiative`/);
+        expect(doc).toMatch(/adds no failure for an issue that is not an initiative/);
+        expect(read("skills/nxs-epic-resolve/SKILL.md")).toContain("`is-an-initiative`");
     });
 });

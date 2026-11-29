@@ -5,6 +5,64 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.25.0
+
+- **`nexus implement` hands every session the resolved epic as facts.** The command already
+  resolves the epic before any agent runs. It now writes the resolved epic to
+  `.nexus/tmp/epic-<N>/implement-epic.md`, its own copy that analyze never rewrites, and tells the planning, build, as-built and fix sessions where that
+  file is and which issue is the decision record, or that the epic has none. Each analyze round
+  is told the same facts after its slash command and still resolves the epic itself, live. No session runs the
+  epic resolver itself or loads its skill any more. A resolver failure stops the run in preflight
+  with the resolver's own diagnostic, as `nexus epic-resolve` prints it. If git does not ignore that
+  file, the existing uncommitted-changes refusal names it; add `.nexus/tmp/` to `.gitignore`.
+  The build builds the epic as it stood at preflight: an issue edited during the run is not picked
+  up by a story or fix session. Analyze still reads the live issue graph, as it always has.
+  No shipped stage or skill names the resolver's skill any more; each place that resolves an epic
+  names the `nexus epic-resolve` command, and a test keeps it that way.
+- **`nexus implement` builds each story in its own session.** The command starts one fresh agent
+  session per story that has no commit yet, in blocked_by order, and each session's prompt names
+  only that story and the committed stories it waits on. A story is no longer written by a session
+  that carries every earlier story in its context; it sees them only through the branch. When a
+  session ends, the command reads its outcome: a blocked story stops the run before the next one and
+  says what blocked it. Otherwise the command checks the story's commit and pushes it before the next
+  story starts; the draft pull request opens at the first story. A commit made during a session is
+  no longer pushed while the session runs. A re-run starts sessions only for the stories still
+  missing. Claude and Codex runs go through the same loop. `--turns` now caps each story session.
+- **`nexus implement` checks each story's commit itself before the next story starts.** A story
+  counts as done only when its session made exactly one new commit, that commit's Closes line names
+  that story and no other, the story commit rules still pass, nothing is left uncommitted, and the
+  declared test command exits 0 in the checkout at that commit. Only then is the commit pushed. This
+  suite run is local and posts no test-run comment, so each story adds one full suite run to the
+  run's time. When a check fails, or a session ends blocked or fails, nothing of that story is
+  pushed: the command moves the local run branch back to the last checked commit and keeps the
+  rejected work, uncommitted edits included, under `refs/nexus/rejected/epic-<N>/story-<S>`, which
+  the stop message names. Read it with `git log refs/nexus/rejected/epic-<N>/story-<S>`. A re-run
+  builds that story again. This is the first time the command moves a local branch pointer; it
+  never rewrites the remote branch. If a story session pushed the run branch itself, the run stops
+  and names the commit to reset the remote branch to.
+  A re-run applies the same check to every commit the local run branch holds and the remote does
+  not, as a run stopped during a story's suite leaves one, before any agent runs: the declared test
+  command runs at each of those commits, and they are pushed, and the draft pull request opened,
+  before the first story session. A story commit that fails is set aside the same way, under its
+  story's `refs/nexus/rejected/...` reference, and the run stops; a re-run builds that story again.
+  A follow-up commit that claims no story and fails stops the run without moving the branch.
+- **New model defaults for `nexus implement` on Claude Code: story sessions run on Sonnet, fix
+  rounds on Opus.** Story sessions now run on the implementing model, whose built-in is `sonnet`.
+  Fix rounds move from the implementing model to the planning model (built-in `opus`), beside the
+  retroactive planning and as-built sessions. A Claude run with no model set now passes a model to
+  each of these sessions, which it did not before. To choose other models, set
+  `implementing-model` or `planning-model` in the `claude` section of the settings, or pass
+  `--implementing-model` or `--planning-model` for one run; fix rounds now always follow the
+  planning model. `--planning-model` no longer needs
+  `--retroactive`. A model passed after `--` still wins for story sessions and fix rounds. Codex has
+  no built-in: with nothing set in its section, no model is passed, as before. Analyze still gets no
+  model from the command. Before any session starts, the run prints each stage's model and where it
+  came from.
+- **The `nxs-epic-resolve` skill is now a short usage note.** It holds only how to call
+  `nexus epic-resolve`: its flags, its JSON output and its exit codes. A session that still loads it
+  pays for a few lines instead of the resolver's whole design rationale, which moved to the Nexus
+  repository's documentation. What the resolver does is unchanged.
+
 ## 1.24.2
 
 - **The `--pr` flow's built-in worktree base is per user.** With no `github.worktree-path`
