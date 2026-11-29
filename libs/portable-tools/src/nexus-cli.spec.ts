@@ -453,7 +453,7 @@ describe("nexus verdict-items — the evidence mark of a full run (epic #1087)",
 describe("nexus verdict-items — a test fit that covers every guarantee with a passing named test (epic #1087)", () => {
     const GH_STANDIN_DIR: string = path.join(__dirname, "..", "corpus", "bin");
     const HEAD = "h".repeat(40);
-    const row = (id: string, over: { passed?: string[]; files?: string[]; fit?: unknown }) => ({ id, passed: over.passed ?? [], failing: [], rejected: [], fit: over.fit ?? null, files: over.files ?? [] });
+    const row = (id: string, over: { passed?: string[]; files?: string[]; fit?: { fits: boolean; reason: string } }) => ({ id, passed: over.passed ?? [], failing: [], rejected: [], fit: over.fit ?? null, files: over.files ?? [] });
     const mechanical = (rows: Array<ReturnType<typeof row>>, findings: unknown[] = [], extra: Record<string, unknown> = {}) => ({
         check: { head: HEAD, result: "passed", report: true, reviewer: "ran", guarantees: rows },
         findings,
@@ -502,8 +502,8 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         fs.writeFileSync(file, JSON.stringify({ mode: "unchanged", reason: null, earlier: { head: "e".repeat(40), at: "2026-11-01T00:00:00Z" }, changedFiles: [], rejudge: { items: [], results: [] }, unlisted: [], lines: [], ...over }));
         return file;
     };
-    const priorCheck = (rows: Array<ReturnType<typeof row>>) => ({ head: "e".repeat(40), result: "passed", report: true, reviewer: "ran", guarantees: rows });
-    const finding = (id: string, about: string, summary: string) => ({ id, kind: "finding", found: true, severity: "low", about, summary, files: [], answer: null, fix: "x" });
+    const priorCheck = (rows: Array<ReturnType<typeof row>>) => ({ head: "e".repeat(40), result: "passed" as const, report: true, reviewer: "ran" as const, guarantees: rows });
+    const finding = (id: string, about: string, summary: string) => ({ id, kind: "finding" as const, found: true, severity: "low" as const, about, summary, files: [] as string[], answer: null, fix: "x" });
 
     it("records a low finding for a check finding on an answer run once, however many runs follow (1087:G18)", async () => {
         const dir = makeTmpDir("cli-verdict-items-checkfinding-");
