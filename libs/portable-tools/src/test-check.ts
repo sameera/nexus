@@ -14,7 +14,7 @@ import { type Judgments, type TestCheck, type TestCheckGuarantee } from "@nexus/
 import { FAILING_NOTE, type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
-import { newestTrustedResult, prComments, type Outcome, type TestRunResult } from "./test-run.js";
+import { newestTrustedResultAt, prComments, type Outcome, type TestRunResult } from "./test-run.js";
 
 /** An epic-qualified tag found in a test file at one commit. */
 export interface SourceTag {
@@ -68,6 +68,8 @@ export interface CheckInput {
     guarantees: readonly string[];
     /** The newest trusted test-run result for exactly the head, or null when none exists. */
     result: TestRunResult | null;
+    /** When that result was posted (G25); absent without one. */
+    resultAt?: string;
     headTags: readonly SourceTag[];
     baseTags: readonly SourceTag[];
     changedFiles: readonly string[];
@@ -159,6 +161,7 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         report: result?.report ?? false,
         reviewer: "skipped",
         guarantees: [...rows.values()],
+        ...(result !== null && input.resultAt !== undefined ? { resultAt: input.resultAt } : {}),
     };
     if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
     else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so every guarantee is marked judged.";
@@ -246,11 +249,13 @@ export function runMechanicalCheck(run: Runner, input: CheckRunInput): Outcome<M
     if (!comments.ok) return comments;
     const diff = run("git", ["diff", "--name-only", input.base, head], { cwd: input.cwd });
     if (diff.status !== 0) return { ok: false, message: `git diff ${input.base} ${head} failed: ${diff.stderr.trim()}` };
+    const found = newestTrustedResultAt(comments.value, head);
     const mech = mechanicalTestCheck({
         epic: input.epic,
         head,
         guarantees: recordGuaranteeIds(input.recordBody),
-        result: newestTrustedResult(comments.value, head),
+        result: found?.result ?? null,
+        ...(found === null ? {} : { resultAt: found.at }),
         headTags: sourceTags(run, input.cwd, head),
         baseTags: sourceTags(run, input.cwd, input.base),
         changedFiles: diff.stdout.split(/\r?\n/).filter((l) => l.trim() !== ""),
@@ -401,11 +406,6 @@ export function addFailingDepartures(judgments: Judgments): void {
             const head = judgments.testCheck?.head ?? "";
             const noted = withFailingNote(open.summary, g, head);
             if (noted !== open.summary) {
-                // An acceptance given before the test failed was for a different fact: set it aside (G25, D9).
-                if (open.answer !== null && !FAILING_NOTE.test(open.summary)) {
-                    open.supersededAnswer = open.answer;
-                    open.answer = null;
-                }
                 if (open.beforeFailing === undefined && !FAILING_NOTE.test(open.summary)) open.beforeFailing = { severity: open.severity };
                 open.summary = noted;
                 open.severity = "critical";

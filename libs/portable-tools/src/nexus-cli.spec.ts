@@ -736,6 +736,15 @@ describe("nexus test-check --since — the guarantees an answer run on a moved h
         expect(fs.existsSync(file)).toBe(false);
     });
 
+    it("accepts a short name for the head the newest verdict analyzed (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "unrelated.txt"), "x\n");
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "second");
+        const { list } = await rejudge(dir, first.slice(0, 9), { earlier: earlierVerdict(first, undefined) });
+        expect(list).toEqual([]);
+    });
+
     it("lists every guarantee when the two heads cannot be compared (1087:G35)", async () => {
         const { dir } = repo();
         expect((await rejudge(dir, "f".repeat(40))).list.sort()).toEqual(["G1", "G2"]);

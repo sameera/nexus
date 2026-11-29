@@ -101,21 +101,41 @@ export function parseJunitReport(xml: string): TestCaseOutcome[] | null {
 
 /** Text safe inside one line of a markdown list item: no markup, no line break, no way to start the marker. */
 function listText(text: string): string {
-    return text.replace(/[\r\n]+/g, " ").replace(/[`<>&|\\*_\[\]#!~]/g, (c) => `&#${c.charCodeAt(0)};`);
+    return text.replace(/[\r\n]+/g, " ").replace(/[`<>&|\\*_\[\]#!~@]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 /** Every named test with its outcome in a collapsed block, failed first, then skipped, then passed (G10). The encoded payload stays the authority. */
-function testList(result: TestRunResult): string[] {
+function testList(result: TestRunResult, budget: number): string[] {
     if (result.tests.length === 0) return [];
     const rank: Record<TestOutcome, number> = { failed: 0, skipped: 1, passed: 2 };
     const sorted = [...result.tests].sort((a, b) => rank[a.outcome] - rank[b.outcome]);
-    return ["<details>", `<summary>Each named test's outcome (${result.tests.length})</summary>`, "", ...sorted.map((t) => `- ${t.outcome}: ${listText(t.name)}${t.file === "" ? "" : ` (${listText(t.file)})`}`), "", "</details>", ""];
+    const entry = (t: TestCaseOutcome): string => `- ${t.outcome}: ${listText(t.name)}${t.file === "" ? "" : ` (${listText(t.file)})`}`;
+    // The list is a convenience: it stops when the comment would near the platform's size limit, and even failed tests stop at a cap. The encoded payload stays complete.
+    const shown: string[] = [];
+    let used = 0;
+    let failedShown = 0;
+    for (const t of sorted) {
+        const line = entry(t);
+        if (used + line.length + 1 > budget || (t.outcome === "failed" && failedShown >= MAX_FAILED_LISTED)) break;
+        shown.push(line);
+        used += line.length + 1;
+        if (t.outcome === "failed") failedShown++;
+    }
+    const more = sorted.length - shown.length;
+    return ["<details>", `<summary>Each named test's outcome (${result.tests.length})</summary>`, "", ...shown, ...(more > 0 ? [`- ...and ${more} more, all in the encoded result below`] : []), "", "</details>", ""];
 }
+
+/** The most failed tests the readable list names. */
+const MAX_FAILED_LISTED = 200;
+
+/** The comment size the readable text stays under, below the platform's 65,536-character limit. */
+const COMMENT_BUDGET = 60000;
 
 /** The result comment: the marker, a readable summary, and the result encoded for readers. */
 export function renderTestRunResult(result: TestRunResult): string {
     const outcome = result.exitStatus === 0 ? "passed" : result.exitStatus === null ? "did not finish" : `failed (exit ${result.exitStatus})`;
     const counts = (o: TestOutcome): number => result.tests.filter((t) => t.outcome === o).length;
+    const encoded = `${ENCODED_OPEN}${deflateRawSync(JSON.stringify({ schema: 1, ...result })).toString("base64")} -->`;
     const lines = [
         TEST_RUN_MARKER,
         `**Test run (\`nexus test-run\`):** the test command ${outcome} at \`${result.head}\`.`,
@@ -126,8 +146,8 @@ export function renderTestRunResult(result: TestRunResult): string {
         result.report ? `- Named tests: ${result.tests.length} (${counts("passed")} passed, ${counts("failed")} failed, ${counts("skipped")} skipped)` : `- Named tests: none counted. ${result.reason ?? ""}`.trimEnd(),
         `- Written by Nexus ${result.release}. This result states what the test command did at one head; it judges nothing.`,
         "",
-        ...testList(result),
-        `${ENCODED_OPEN}${deflateRawSync(JSON.stringify({ schema: 1, ...result })).toString("base64")} -->`,
+        ...testList(result, COMMENT_BUDGET - encoded.length - 2000 - result.command.length),
+        encoded,
         "",
     ];
     return lines.join("\n");
@@ -183,6 +203,11 @@ export function isTrustedResult(c: ResultComment): boolean {
 
 /** The newest trusted test-run result for exactly `head`, or null when there is none (G13). */
 export function newestTrustedResult(comments: readonly ResultComment[], head: string): TestRunResult | null {
+    return newestTrustedResultAt(comments, head)?.result ?? null;
+}
+
+/** The newest trusted result for exactly `head` with the time its comment was posted, or null (G13, G25). */
+export function newestTrustedResultAt(comments: readonly ResultComment[], head: string): { result: TestRunResult; at: string } | null {
     let best: { at: string; result: TestRunResult } | null = null;
     for (const c of comments) {
         if (!maintainerAuthored({ authorAssociation: c.authorAssociation ?? null })) continue;
@@ -190,7 +215,7 @@ export function newestTrustedResult(comments: readonly ResultComment[], head: st
         if (r === null || r.head !== head) continue;
         if (best === null || c.createdAt > best.at) best = { at: c.createdAt, result: r };
     }
-    return best?.result ?? null;
+    return best;
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };

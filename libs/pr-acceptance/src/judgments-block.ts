@@ -84,7 +84,7 @@ export interface Departure {
     location?: ItemLocation;
     /** The severity before a failing named test raised it to critical, restored when the test passes again (epic #1087, G25); absent otherwise. */
     beforeFailing?: { severity: "critical" | "high" };
-    /** An answer a failing named test set aside, because it was given before the test failed (epic #1087, G25, D9); its comment no longer applies. */
+    /** For display only, set on every run: the acceptance a failing named test set aside because it was given before the test result (epic #1087, G25, D9). */
     supersededAnswer?: ItemAnswer;
 }
 
@@ -275,6 +275,8 @@ export interface TestCheck {
     report: boolean;
     reviewer: "ran" | "skipped" | "reused";
     note?: string;
+    /** When the test-run result the check used was posted; an acceptance given before it does not cover a failing test it shows (epic #1087, G25). Absent in a check from before it was carried. */
+    resultAt?: string;
     guarantees: TestCheckGuarantee[];
 }
 
@@ -752,5 +754,6 @@ function readTestCheck(raw: unknown): TestCheck | null {
     }
     const out: TestCheck = { head: r["head"], result: r["result"] as TestCheck["result"], report: r["report"], reviewer: r["reviewer"] as TestCheck["reviewer"], guarantees };
     if (typeof r["note"] === "string") out.note = r["note"];
+    if (typeof r["resultAt"] === "string") out.resultAt = r["resultAt"];
     return out;
 }

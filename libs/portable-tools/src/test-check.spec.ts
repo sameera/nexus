@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyAnswers, assignItemIds } from "@nexus/epic-verdicts/verdict-items";
+import { type TestCheck } from "@nexus/pr-acceptance/judgments-block";
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { parseJudgmentsBlock, renderJudgmentsBlock, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { defaultRunner } from "@nexus/workspace/run";
@@ -301,8 +302,7 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         addFailingDepartures(j);
         expect(j.items).toHaveLength(1);
         expect(j.items[0].severity).toBe("critical");
-        // The acceptance was given before the test failed, so it no longer applies (D9).
-        expect(j.items[0].answer).toBeNull();
+        expect(j.items[0].answer).not.toBeNull();
         expect(j.items[0].summary.split("holds one (7:G1)")).toHaveLength(2);
     });
 
@@ -384,40 +384,66 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         });
     });
 
-    describe("an acceptance given before the named test failed (1087:G25)", () => {
-        const accepted = { verb: "accepted", author: "lead", link: "https://x/c/1", reason: "fine for now" };
-        const fresh = { verb: "accepted", author: "lead", link: "https://x/c/2", reason: "accepted knowing the test fails" };
-        const line = (url: string, reason: string, at: string): PrAnswer => ({ id: "DV1", verb: "accepted", reason, author: "lead", url, at, trusted: true }) as PrAnswer;
-        const earlierRegistry = (): Judgments =>
-            ({ items: [{ id: "DV1", kind: "departure", found: true, severity: "high", departsFrom: "G1", summary: "the code skips the check", files: [], stub: null, supersedes: null, answer: accepted }], findings: [], deferred: [] }) as unknown as Judgments;
+    describe("an acceptance given before the failing test result (1087:G25)", () => {
+        const RESULT_AT = "2026-11-02T00:00:00Z";
+        const line = (url: string, at: string): PrAnswer => ({ id: "DV1", verb: "accepted", reason: "fine", author: "lead", url, at, trusted: true }) as PrAnswer;
+        const before = line("https://x/c/1", "2026-11-01T00:00:00Z");
+        const after = line("https://x/c/2", "2026-11-03T00:00:00Z");
+        const failingAt = (): TestCheck => ({ ...failing(), resultAt: RESULT_AT });
         const draft = { departsFrom: "G1", summary: "the code skips the check", breaksGuarantee: false, files: [], stub: null, supersedes: null };
+        /** The common order: DV1 was open in the last verdict, the lead accepted it, then the failing result appeared. */
+        const full = (check: TestCheck): Judgments => {
+            const earlier = assignItemIds(null, [draft]);
+            const j = assignItemIds(earlier, withFailingDepartures([draft], check));
+            j.testCheck = check;
+            return j;
+        };
 
-        it("on a full run leaves the departure open and critical, and the old comment never applies again; a fresh answer does", () => {
-            const first = assignItemIds(earlierRegistry(), withFailingDepartures([draft], failing()));
-            expect(first.items[0]).toMatchObject({ id: "DV1", severity: "critical", answer: null });
-            const stale = applyAnswers(first, [line("https://x/c/1", "fine for now", "2026-11-01")]);
-            expect(stale.judgments.items[0].answer).toBeNull();
-            const next = applyAnswers(first, [line("https://x/c/1", "fine for now", "2026-11-01"), line("https://x/c/2", fresh.reason, "2026-11-03")]);
-            expect(next.judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+        it("blocks on a full run, and names the set-aside acceptance", () => {
+            const r = applyAnswers(full(failingAt()), [before]);
+            expect(r.judgments.items[0]).toMatchObject({ severity: "critical", answer: null });
+            expect(r.judgments.items[0].supersededAnswer).toMatchObject({ link: "https://x/c/1" });
+            expect(r.unapplied).toEqual([{ id: "DV1", verb: "accepted", author: "lead", url: "https://x/c/1", why: "set-aside" }]);
         });
 
-        it("does not loop: once the note is in the carried verdict, the next run keeps the answer the lead gave after it", () => {
-            const first = applyAnswers(assignItemIds(earlierRegistry(), withFailingDepartures([draft], failing())), [line("https://x/c/2", fresh.reason, "2026-11-03")]).judgments;
-            const again = assignItemIds(first, withFailingDepartures([draft], failing()));
-            expect(again.items[0].answer).toMatchObject({ link: "https://x/c/2" });
-            expect(applyAnswers(again, []).judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+        it("applies an acceptance posted after the result, and still names the earlier one", () => {
+            const r = applyAnswers(full(failingAt()), [before, after]);
+            expect(r.judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+            expect(r.unapplied.map((u) => [u.url, u.why])).toEqual([["https://x/c/1", "set-aside"]]);
         });
 
-        it("on an answer run sets the answer aside once, through a written and read block, and a fresh answer then applies", () => {
-            const j = { ...earlierRegistry(), testCheck: failing() } as NonNullable<Parameters<typeof addFailingDepartures>[0]>;
+        it("sets a carried acceptance aside on an answer run, through a written and read block, again and again", () => {
+            const j = { items: [{ id: "DV1", kind: "departure", found: true, severity: "high", departsFrom: "G1", summary: "the code skips the check", files: [], stub: null, supersedes: null, answer: { verb: "accepted", author: "lead", link: "https://x/c/1", reason: "fine" }, fix: "x" }], findings: [], deferred: [], testCheck: failingAt() } as unknown as Judgments;
             addFailingDepartures(j);
-            addFailingDepartures(j);
-            expect(j.items[0]).toMatchObject({ severity: "critical", answer: null });
-            const read = parseJudgmentsBlock(renderJudgmentsBlock(j));
+            const once = applyAnswers(j, [before]).judgments;
+            expect(once.items[0].answer).toBeNull();
+            const read = parseJudgmentsBlock(renderJudgmentsBlock(once));
             const next = (read.ok ? read.judgments : null) as Judgments;
             addFailingDepartures(next);
-            expect(applyAnswers(next, [line("https://x/c/1", "fine for now", "2026-11-01")]).judgments.items[0].answer).toBeNull();
-            expect(applyAnswers(next, [line("https://x/c/1", "fine for now", "2026-11-01"), line("https://x/c/2", fresh.reason, "2026-11-03")]).judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+            expect(next.testCheck?.resultAt).toBe(RESULT_AT);
+            expect(applyAnswers(next, [before]).judgments.items[0].answer).toBeNull();
+            expect(applyAnswers(next, [before, after]).judgments.items[0].answer).toMatchObject({ link: "https://x/c/2" });
+        });
+
+        it("applies the earlier acceptance again once the test passes", () => {
+            const j = applyAnswers(full(failingAt()), [before]).judgments;
+            j.testCheck = { ...check().check, resultAt: "2026-11-04T00:00:00Z" };
+            addFailingDepartures(j);
+            const r = applyAnswers(j, [before]);
+            expect(r.judgments.items[0]).toMatchObject({ severity: "high", answer: { link: "https://x/c/1" } });
+            expect(r.judgments.items[0].supersededAnswer).toBeUndefined();
+            expect(r.unapplied).toEqual([]);
+        });
+
+        it("sets nothing aside when the check records no result time", () => {
+            const r = applyAnswers(full(failing()), [before]);
+            expect(r.judgments.items[0].answer).toMatchObject({ link: "https://x/c/1" });
+            expect(r.unapplied).toEqual([]);
+        });
+
+        it("records the result's time in the check", () => {
+            const c = mechanicalTestCheck({ epic: 7, head: HEAD, guarantees: ["G1"], result: result(), resultAt: RESULT_AT, headTags: [], baseTags: [], changedFiles: [] });
+            expect(c.check.resultAt).toBe(RESULT_AT);
         });
 
         it("names the head the test failed at in the note", () => {

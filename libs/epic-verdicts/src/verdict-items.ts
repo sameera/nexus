@@ -261,8 +261,7 @@ export function assignItemIds(
                 files: draft.files,
                 stub: draft.stub,
                 supersedes: draft.supersedes,
-                // An acceptance given before a named test failed was for a different fact: it no longer applies (G25, D9).
-                ...carriedAnswer(draft.summary, match),
+                answer: match?.answer ?? null,
                 ...fixAndLocation(draft),
                 ...(draft.beforeFailing === undefined ? {} : { beforeFailing: { severity: draft.beforeFailing.breaksGuarantee ? ("critical" as const) : ("high" as const) } }),
             };
@@ -389,7 +388,7 @@ function bestMatch<T extends { id: string; files: string[] }>(
 const VERB_FOR: Readonly<Record<string, AnswerVerb>> = { departure: "accepted", finding: "waived", "deferred-scope": "approved" };
 
 /** Why an answer line on the pull request applied nothing. The verdict names each one (G10, G11, G13). */
-export type UnappliedWhy = "untrusted" | "unknown-id" | "wrong-verb" | "no-reason" | "not-waivable";
+export type UnappliedWhy = "untrusted" | "unknown-id" | "wrong-verb" | "no-reason" | "not-waivable" | "set-aside";
 
 export interface UnappliedAnswer {
     id: string;
@@ -416,15 +415,14 @@ export interface AnsweredJudgments {
 }
 
 /**
- * The answer a numbered departure carries, and the one set aside. A failing-test note newly merged
- * into a departure that was answered sets that answer aside (epic #1087, G25, D9): it was given
- * before the test failed. Where the registry's item already carried the note, its answer stays.
+ * Whether an accepted answer on a departure carrying a failing-test note was given before the
+ * test-run result that shows the failure (epic #1087, G25, D9): then it was for a different fact.
+ * Without a recorded result time nothing is set aside.
  */
-function carriedAnswer(summary: string, match: Departure | null): { answer: ItemAnswer | null; supersededAnswer?: ItemAnswer } {
-    const answer = match?.answer ?? null;
-    const setAside = match?.supersededAnswer;
-    if (answer !== null && FAILING_NOTE.test(summary) && !FAILING_NOTE.test(match?.summary ?? "")) return { answer: null, supersededAnswer: answer };
-    return { answer, ...(setAside === undefined ? {} : { supersededAnswer: setAside }) };
+function setAside(item: { kind: string; summary?: unknown } | undefined, a: PrAnswer, resultAt: string | undefined): boolean {
+    if (item?.kind !== "departure" || a.verb !== "accepted" || resultAt === undefined) return false;
+    if (typeof item.summary !== "string" || !FAILING_NOTE.test(item.summary)) return false;
+    return Date.parse(a.at) < Date.parse(resultAt);
 }
 
 /**
@@ -441,6 +439,8 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
     for (const f of judgments.findings) kinds.set(f.id, f);
     for (const ds of judgments.deferred) kinds.set(ds.id, ds);
 
+    const resultAt = judgments.testCheck?.resultAt;
+    const asides = new Map<string, PrAnswer>();
     const newest = new Map<string, PrAnswer>();
     const unapplied: UnappliedAnswer[] = [];
     for (const a of answers) {
@@ -460,9 +460,12 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
             unapplied.push({ id: a.id, verb: a.verb, author: a.author, url: a.url, why });
             continue;
         }
-        // An answer a failing test set aside stays set aside, though its comment is still on the pull request (G25).
-        const aside = item?.kind === "departure" ? (item as Departure).supersededAnswer : undefined;
-        if (aside !== undefined && aside.link === a.url && aside.reason === a.reason && aside.verb === a.verb) continue;
+        // An acceptance given before the failing test result was for a different fact (G25, D9); one given after it applies.
+        if (setAside(item, a, resultAt)) {
+            unapplied.push({ id: a.id, verb: a.verb, author: a.author, url: a.url, why: "set-aside" });
+            asides.set(a.id, a);
+            continue;
+        }
         const held = newest.get(a.id);
         // A later line in the same comment, or a later comment, wins.
         if (held === undefined || a.at.localeCompare(held.at) >= 0) newest.set(a.id, a);
@@ -470,6 +473,8 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
 
     const answerFor = (id: string, kept: ItemAnswer | null): ItemAnswer | null => {
         const a = newest.get(id);
+        // A carried acceptance whose comment was set aside is set aside too.
+        if (a === undefined && kept !== null && asides.get(id)?.url === kept.link) return null;
         return a === undefined ? kept : { verb: a.verb, author: a.author, link: a.url, reason: a.reason };
     };
     const applied = [...newest.values()].map((a) => ({ id: a.id, verb: a.verb, author: a.author, url: a.url, reason: a.reason }));
@@ -478,7 +483,9 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
             ...judgments,
             items: judgments.items.map((d) => {
                 const answer = answerFor(d.id, d.answer);
-                return { ...d, answer };
+                const { supersededAnswer: _stale, ...rest } = d;
+                const aside = asides.get(d.id);
+                return answer === null && aside !== undefined ? { ...rest, answer, supersededAnswer: { verb: aside.verb, author: aside.author, link: aside.url, reason: aside.reason } } : { ...rest, answer };
             }),
             findings: judgments.findings.map((f) => ({ ...f, answer: answerFor(f.id, f.answer) })),
             deferred: judgments.deferred.map((ds) => ({ ...ds, answer: answerFor(ds.id, ds.answer) })),

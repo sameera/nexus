@@ -127,6 +127,20 @@ describe("the test-run result comment (1087:G10)", () => {
         expect(parseTestRunResult(body)?.tests[0].name).toBe(name);
     });
 
+    it("escapes @ in a listed test name so it cannot mention a user (1087:G10)", () => {
+        const body = renderTestRunResult({ ...result, tests: [{ name: "x (1087:G1) @octocat", file: "a.spec.ts", outcome: "failed" }] });
+        expect(body.slice(0, body.indexOf("<!-- nexus:test-run-deflate"))).not.toContain("@octocat");
+    });
+
+    it("keeps the comment under the platform's size limit with thousands of long names, and the result complete (1087:G10)", () => {
+        const tests = Array.from({ length: 2000 }, (_v, i) => ({ name: `${"long name ".repeat(20)}${i} (1087:G1)`, file: "a.spec.ts", outcome: i < 5 ? ("failed" as const) : ("passed" as const) }));
+        const body = renderTestRunResult({ ...result, tests });
+        expect(body.length).toBeLessThan(65000);
+        expect(body).toMatch(/and \d+ more/);
+        expect(body).toContain("failed: long name");
+        expect(parseTestRunResult(body)?.tests).toHaveLength(2000);
+    });
+
     it("is read only from a trusted author and only for the exact head (1087:G13)", () => {
         const body = renderTestRunResult(result);
         const other = renderTestRunResult({ ...result, head: "b".repeat(40), exitStatus: 0 });

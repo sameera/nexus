@@ -3578,6 +3578,7 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
     }
     const cwd = f["--dir"] === undefined ? io.cwd : path.resolve(io.cwd, f["--dir"]);
     let earlier: TestCheck | null = null;
+    let sinceHead = f["--since"];
     if (f["--since"] !== undefined) {
         // The check the earlier verdict recorded, read as the answer run's own ID step reads it, so the re-judge set and the refusal agree (G35).
         const repos = resolveVerdictRepos(closeMigrationRunner, cwd);
@@ -3591,13 +3592,16 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
             return 1;
         }
         // The re-judge set is only true against the head the earlier verdict analyzed, so a different --since is refused (G35).
-        if (read.earlier !== null && read.earlier.head !== f["--since"]) {
+        // A short or symbolic name for the right commit is accepted: it is resolved in the checkout first.
+        const sinceFull = git(closeMigrationRunner, cwd, "rev-parse", "--verify", `${f["--since"]}^{commit}`) ?? f["--since"];
+        sinceHead = sinceFull;
+        if (read.earlier !== null && read.earlier.head !== sinceFull) {
             io.stderr(`test-check since-mismatch: --since ${f["--since"]} is not the head of the newest verdict on PR #${pr}, which analyzed ${read.earlier.head}. Run nexus test-check --since ${read.earlier.head}; nothing was written.`);
             return 1;
         }
         earlier = read.earlier?.judgments?.testCheck ?? null;
     }
-    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: f["--since"], earlier }) });
+    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: sinceHead, earlier }) });
     if (!r.ok) {
         io.stderr(`test-check read-failure: ${r.message}`);
         return 1;
