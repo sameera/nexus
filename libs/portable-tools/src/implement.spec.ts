@@ -14,7 +14,7 @@ import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, comme
 import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, implementationPrompt, runImplementEpic, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
-import { AS_BUILT_OPENING, asBuiltStatement, claimedStories, planFilePath, PLANNING_MARK, quoteForBody } from "./implement.js";
+import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
 
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -52,6 +52,8 @@ const judged = (...items: Array<Departure | Finding>): Judgments => ({
 });
 
 const DIGEST = "a".repeat(64);
+const EPIC_PATH = ".nexus/tmp/epic-7/epic.md";
+const REF = { epicPath: EPIC_PATH, record: 9, issuesRepo: "o/r" };
 const STORE_SHA = "c".repeat(40);
 const PAGE_URL = `https://github.com/o/store/blob/${STORE_SHA}/features/epic-7/hld.md`;
 const PAGE_TEXT = "# HLD: Epic\n\n```mermaid\nflowchart LR\n  a --> b\n```\n";
@@ -215,7 +217,7 @@ function harness(w: World) {
         },
         testRunResults: () => ({ ok: true, value: results }),
         resolveEpic: () => {
-            const value: EpicFacts = { title: "Epic", stories: [1, 2], blockedBy: new Map([[2, [1]]]), record: { number: 9, state: "closed" }, issuesRepo: "o/r", needsDesign: false, root: "/r", ...w.facts };
+            const value: EpicFacts = { title: "Epic", stories: [1, 2], blockedBy: new Map([[2, [1]]]), record: { number: 9, state: "closed" }, issuesRepo: "o/r", needsDesign: false, root: "/r", epicPath: EPIC_PATH, ...w.facts };
             if (value.record === null && asBuiltRan() && w.asBuilt !== null) value.record = { number: 12, state: w.asBuilt.state === "CLOSED" ? "closed" : "open" };
             else if (value.record === null && w.recordAppearsEarly && sessions.length >= 2) value.record = { number: 12, state: "open" };
             log.push("resolve");
@@ -635,7 +637,8 @@ describe("harness and configuration (G20, G21)", () => {
         expect(r.sessions[0].args).toEqual(expect.arrayContaining(["--sandbox", "workspace-write"]));
         const prompt = r.sessions[0].args[r.sessions[0].args.length - 1];
         expect(prompt.startsWith("/goal")).toBe(false);
-        expect(prompt).toContain("$nxs-epic-resolve 7");
+        expect(prompt).not.toContain("nxs-epic-resolve");
+        expect(prompt).toContain(EPIC_PATH);
         expect(r.sessions[1].args[r.sessions[1].args.length - 1]).toContain("$nxs-analyze --pr 5");
     });
 
@@ -683,7 +686,7 @@ describe("finding the HLD comment on the record (epic #971, story #982: G1-G5, G
         const baseline = await run(world({ comments: [] }));
         const r = await run(world({ comments: [comment("LGTM", "2026-11-02T00:00:00Z"), comment(hldBody(), "2026-11-03T00:00:00Z", "NONE")] }));
         expect(r.code).toBe(0);
-        expect(r.sessions[0].args[1]).toBe(implementationPrompt(7, 40, "npm test") + UNATTENDED_CLAUSE);
+        expect(r.sessions[0].args[1]).toBe(implementationPrompt(7, 40, "npm test", REF) + UNATTENDED_CLAUSE);
         expect(r.err).toBe(baseline.err);
         expect(r.err).not.toMatch(/HLD|design page/i);
     });
@@ -754,13 +757,13 @@ describe("reading the HLD page, including from a private store (story #983: G10-
         expect(r.log).not.toContain("comments");
         expect(r.log.filter((l) => l.startsWith("page") || l.startsWith("write"))).toHaveLength(0);
         expect(r.err.split("\n").filter((l) => /record-only/.test(l))).toHaveLength(1);
-        expect(r.sessions[0].args[1]).toBe(implementationPrompt(7, 40, "npm test") + UNATTENDED_CLAUSE);
+        expect(r.sessions[0].args[1]).toBe(implementationPrompt(7, 40, "npm test", REF) + UNATTENDED_CLAUSE);
     });
 });
 
 describe("ignoring a stale page or a page with violations (story #984: G6-G9, G16)", () => {
     const at = "2026-11-03T00:00:00Z";
-    const today = implementationPrompt(7, 40, "npm test") + UNATTENDED_CLAUSE;
+    const today = implementationPrompt(7, 40, "npm test", REF) + UNATTENDED_CLAUSE;
 
     it.each<[string, string]>([
         ["a digest that differs from the record's current digest", hldBody({ digest: "b".repeat(64) })],
@@ -825,7 +828,7 @@ describe("telling the agent to build from a current page (story #985: G18-G22)",
 
     it("adds exactly one paragraph to today's instructions", async () => {
         const prompt = (await run(world({ comments: current }))).sessions[0].args[1];
-        const today = implementationPrompt(7, 40, "npm test");
+        const today = implementationPrompt(7, 40, "npm test", REF);
         expect(prompt.startsWith(today)).toBe(true);
         expect(prompt.slice(today.length).replace(UNATTENDED_CLAUSE, "").trim().split("\n\n")).toHaveLength(1);
     });
@@ -1531,30 +1534,30 @@ describe("each story commit reaches the remote as it is made (epic #991, story #
 
 describe("the build stage names a test after every guarantee (epic #1087, story #1088, D1, D2)", () => {
     it("asks for at least one test per guarantee, carrying the epic-qualified ID, including preserved behaviour (1087:G1)", () => {
-        const prompt = implementationPrompt(1087, 40, "npm test");
+        const prompt = implementationPrompt(1087, 40, "npm test", REF);
         expect(prompt).toContain("1087:G<n>");
         expect(prompt).toMatch(/at least one test/);
         expect(prompt).toMatch(/Existing behaviour to preserve/);
     });
 
     it("tells a fix round the named-test form too (1087:G1, 1087:G2)", () => {
-        const prompt = fixPrompt(1087, 1, 3, [], "npm test", 20);
+        const prompt = fixPrompt(1087, 1, 3, [], "npm test", 20, REF);
         expect(prompt).toContain("1087:G<n>");
         expect(prompt).toMatch(/bare ID[^.]*counts for nothing/);
     });
 
     it("says a bare guarantee ID counts for nothing (1087:G2)", () => {
-        expect(implementationPrompt(1087, 40, "npm test")).toMatch(/bare ID[^.]*counts for nothing/);
+        expect(implementationPrompt(1087, 40, "npm test", REF)).toMatch(/bare ID[^.]*counts for nothing/);
     });
 
     it("asks for a property test for a pure-logic guarantee, with no new dependency (1087:G3, 1087:G4)", () => {
-        const prompt = implementationPrompt(1087, 40, "npm test");
+        const prompt = implementationPrompt(1087, 40, "npm test", REF);
         expect(prompt).toMatch(/pure logic[^.]*property test/);
         expect(prompt).toMatch(/Add no dependency/);
     });
 
     it("exempts a retroactive run, whose guarantee IDs do not exist until after the build", () => {
-        const prompt = implementationPrompt(1087, 40, "npm test", null, null, { plan: null, choices: null });
+        const prompt = implementationPrompt(1087, 40, "npm test", REF, null, null, { plan: null, choices: null });
         expect(prompt).not.toContain("1087:G<n>");
     });
 });
@@ -1632,5 +1635,85 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
         const r = await run(world());
         expect(r.err).toMatch(/test command npm test/);
         expect(r.sessions[0].args[1]).not.toMatch(/Find the repository's full test suite/);
+    });
+});
+
+describe("the command resolves the epic before any session and states it as facts (epic #1099, story #1100, D1)", () => {
+    const promptOf = (spec: SessionSpec): string => spec.args.find((a) => a.length > 80) ?? "";
+    const noRecord: Partial<World> = { facts: { record: null, needsDesign: true } };
+
+    it("stops in preflight with the resolver's own diagnostic, before any session starts (1099:G1)", async () => {
+        const h = harness(world());
+        const diagnostic = "epic-resolve epic-not-planned: #7 carries needs-refinement; plan it with /nxs.epic 7";
+        h.deps.resolveEpic = () => ({ ok: false, message: diagnostic });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at preflight/);
+        expect(err.join("\n")).toContain(diagnostic);
+        expect(h.sessions).toHaveLength(0);
+        expect(h.log.some((l) => l.startsWith("branch "))).toBe(false);
+    });
+
+    it("tells every session where the resolved epic is and which issue is its record, and never asks it to resolve the epic (1099:G2)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()] }));
+        expect(r.code).toBe(0);
+        const agentSessions = r.sessions.filter((s) => !s.args.some((a) => a.startsWith("/nxs.analyze")));
+        expect(agentSessions.length).toBeGreaterThanOrEqual(2);
+        for (const s of agentSessions) {
+            const prompt = promptOf(s);
+            expect(prompt).toContain(EPIC_PATH);
+            expect(prompt).toMatch(/decision record is issue #9 in o\/r/);
+            expect(prompt).not.toMatch(/epic-resolve/);
+            expect(prompt).toMatch(/Do not resolve the epic again/);
+        }
+    });
+
+    it("states the same facts on the codex harness, with no skill to call (1099:G2)", async () => {
+        const r = await run(world(), { harness: "codex" });
+        const prompt = r.sessions[0].args[r.sessions[0].args.length - 1];
+        expect(prompt).toContain(EPIC_PATH);
+        expect(prompt).not.toMatch(/epic-resolve/);
+    });
+
+    it("tells a retroactive planning session where the resolved epic is and that it has no record (1099:G3)", async () => {
+        const r = await run(world({ ...noRecord, finals: ["the plan"] }), { retroactive: true });
+        const plan = promptOf(r.sessions[0]);
+        expect(plan).toContain(PLANNING_MARK);
+        expect(plan).toContain(EPIC_PATH);
+        expect(plan).toMatch(/has no decision record/);
+        expect(plan).not.toMatch(/epic-resolve/);
+    });
+
+    it("tells fix rounds after an as-built record the number of that record (1099:G2)", async () => {
+        const r = await run(world({ ...noRecord, finals: ["the plan"], verdicts: [judged(finding("F1", "high")), judged()] }), { retroactive: true });
+        expect(r.code).toBe(0);
+        const fix = r.sessions.find((s) => promptOf(s).includes("This is round 1"));
+        expect(fix && promptOf(fix)).toMatch(/decision record is issue #12 in o\/r/);
+    });
+
+    it("refuses before the branch exists when git would show the resolved epic as a change (1099:G1)", async () => {
+        const h = harness(world());
+        h.deps.ignored = (_c, file) => file !== EPIC_PATH;
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/does not ignore .nexus\/tmp\/epic-7\/epic.md/);
+        expect(h.sessions).toHaveLength(0);
+        expect(h.log.some((l) => l.startsWith("branch "))).toBe(false);
+    });
+
+    it("never names the resolver's skill in any prompt it can write (1099:G2, 1099:G4)", () => {
+        const none = { ...REF, record: null };
+        for (const prompt of [
+            implementationPrompt(7, 40, "npm test", REF),
+            implementationPrompt(7, 40, "npm test", none, null, null, { plan: null, choices: null }),
+            planningPrompt(7, none),
+            asBuiltPrompt(7, 5, true, none),
+            fixPrompt(7, 1, 3, [], "npm test", 20, REF),
+        ]) {
+            expect(prompt).not.toMatch(/epic-resolve/);
+            expect(prompt).toContain(EPIC_PATH);
+        }
     });
 });

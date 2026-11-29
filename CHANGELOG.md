@@ -5,6 +5,17 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.25.0
+
+- **`nexus implement` hands every session the resolved epic as facts.** The command already
+  resolves the epic before any agent runs. It now writes the resolved epic to
+  `.nexus/tmp/epic-<N>/epic.md` and tells the planning, build, as-built and fix sessions where that
+  file is and which issue is the decision record, or that the epic has none. No session runs the
+  epic resolver itself or loads its skill any more. A resolver failure stops the run in preflight
+  with the resolver's own diagnostic, as `nexus epic-resolve` prints it. If git does not ignore the
+  resolved epic's file, the run refuses before its branch exists; add `.nexus/tmp/` to `.gitignore`.
+  The run builds the epic as it stood at preflight: an issue edited during the run is not picked up.
+
 ## 1.24.0
 
 - **`nexus implement` names a test after every guarantee of the approved decision record.** The
