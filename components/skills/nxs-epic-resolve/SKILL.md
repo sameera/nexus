@@ -28,8 +28,8 @@ On success, one JSON object on stdout:
 ```
 
 Read the epic and its stories at `outPath`. The file is ignored by git: never commit it and never
-link it from an issue. `record` is the decision-record sub-issue, `closed` meaning approved, or
-`null` when the epic has none.
+link it from an issue. `issuesRepo` is `null` in a single-repo checkout. `record` is the
+decision-record sub-issue, `closed` meaning approved, or `null` when the epic has none.
 
 On a resolver failure, one line on stderr: `epic-resolve <problem>: <message>`. A usage error prints the
 usage line, and a workspace that cannot be resolved prints its status. Report any of them verbatim.
@@ -37,6 +37,6 @@ usage line, and a workspace that cannot be resolved prints its status. Report an
 ## Exit codes
 
 - `0`: resolved.
-- `1`: a named diagnostic, such as `epic-not-planned`, `is-an-initiative`, `is-a-feature`,
+- `1`: a workspace that cannot be resolved, or a named diagnostic, such as `epic-not-planned`, `is-an-initiative`, `is-a-feature`,
   `not-an-epic`, `epic-not-found` or `multiple-record-subissues`.
 - `2`: a usage error.

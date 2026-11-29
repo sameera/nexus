@@ -130,7 +130,7 @@ describe("the preflight's real resolve step (epic #1099, story #1100)", () => {
         expect(fs.readFileSync(r.value.epicPath, "utf8")).toContain("### Story #9: Two");
     });
 
-    it("leaves the preflight's resolved epic as it was when the run reads the issue graph again (1099:G2)", () => {
+    it("leaves the preflight's resolved epic as it was on a re-read that does not write (1099:G2)", () => {
         const cwd = singleRepo();
         const deps = implementEpicDeps(makeGhRunner(graph));
         const first = deps.resolveEpic(cwd, 7, true);

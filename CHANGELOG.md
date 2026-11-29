@@ -11,11 +11,12 @@ behaviour says so.
   resolves the epic before any agent runs. It now writes the resolved epic to
   `.nexus/tmp/epic-<N>/epic.md` and tells the planning, build, as-built and fix sessions where that
   file is and which issue is the decision record, or that the epic has none. Each analyze round
-  is told the same facts after its slash command. No session runs the
+  is told the same facts after its slash command and still resolves the epic itself, live. No session runs the
   epic resolver itself or loads its skill any more. A resolver failure stops the run in preflight
   with the resolver's own diagnostic, as `nexus epic-resolve` prints it. If git does not ignore that
   file, the existing uncommitted-changes refusal names it; add `.nexus/tmp/` to `.gitignore`.
-  The run builds the epic as it stood at preflight: an issue edited during the run is not picked up.
+  The build builds the epic as it stood at preflight: an issue edited during the run is not picked
+  up by a story or fix session. Analyze still reads the live issue graph, as it always has.
   No shipped stage or skill names the resolver's skill any more; each place that resolves an epic
   names the `nexus epic-resolve` command, and a test keeps it that way.
 - **`nexus implement` builds each story in its own session.** The command starts one fresh agent

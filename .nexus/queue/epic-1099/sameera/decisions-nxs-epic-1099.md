@@ -72,3 +72,13 @@
 - **Choice:** Each analyze round's prompt carries the resolved-epic paragraph after its slash command.
 - **Why:** G2 and #1100 AC2 say every session prompt states the resolved epic's location and the record number; D1's list of four session kinds does not exclude analyze.
 - **Refuted alternative:** Leave analyze alone because D1 lists four kinds; it leaves G2 broken for the analyze rounds.
+
+## 2026-11-29 — Analyze gets the facts but keeps its live resolve; the as-built re-read writes the file
+- **Choice:** The analyze prompt states the resolved epic's location and record number without "do not resolve again", so analyze still runs its own `nexus epic-resolve` step; the re-read after the as-built record writes the resolved epic again, the early re-read does not.
+- **Why:** Telling analyze not to resolve would make the conformance gate judge a stale copy, and after an as-built record a frozen file would say "no record" while every prompt names one; D1's trade-off is about story and fix sessions not re-resolving, not about the file disagreeing with the prompts.
+- **Refuted alternative:** Freeze the file and forbid analyze to resolve (the earlier stubs' choice); it put a fact conflict inside one run.
+
+## 2026-11-29 — The self-push check runs first, and any other closing reference fails the story check
+- **Choice:** The remote tip is read right after a story session, before its blocked, failed or answer outcome is read; and a story commit that closes anything besides its own story, anywhere in its message and in any repository, fails the check.
+- **Why:** A session that pushed and then ended blocked would otherwise leave unchecked work on the remote that a re-run counts as built (G7, G13); GitHub reads closing keywords anywhere in a commit message, so only one reference may close anything.
+- **Refuted alternative:** Read the remote only after the other outcomes, and match only whole `Closes` lines in the issues repository (the first fix round); both left the gaps the review found.

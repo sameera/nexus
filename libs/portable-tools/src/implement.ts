@@ -122,12 +122,20 @@ export interface ResolvedRef {
  * the epic, so no session loads the resolver's skill.
  */
 export function resolvedEpicParagraph(epic: number, ref: ResolvedRef): string {
+    return `${resolvedEpicFacts(epic, ref)} Do not resolve the epic again.`;
+}
+
+/**
+ * The facts alone, for the analyze session (G2): it is told where the resolved epic is and which
+ * issue is its record, and keeps its own stage's steps, which read the live issue graph through the
+ * `nexus epic-resolve` command, so the conformance gate never judges a stale copy.
+ */
+export function resolvedEpicFacts(epic: number, ref: ResolvedRef): string {
     return (
         `The calling command resolved epic #${epic} from its issue graph before this session started: the epic and its stories are in \`${ref.epicPath}\`. ` +
         (ref.record === null
-            ? "The epic has no decision record. "
-            : `Its decision record is issue #${ref.record} in ${ref.issuesRepo}; read it with \`gh issue view ${ref.record} --repo ${ref.issuesRepo}\`. `) +
-        "Do not resolve the epic again."
+            ? "The epic has no decision record."
+            : `Its decision record is issue #${ref.record} in ${ref.issuesRepo}; read it with \`gh issue view ${ref.record} --repo ${ref.issuesRepo}\`.`)
     );
 }
 
@@ -591,6 +599,21 @@ export function checkStoryCommits(commits: readonly Commit[], stories: readonly 
     return null;
 }
 
+/**
+ * Every closing reference in `message` other than the one `Closes #<story>` line, wherever it sits
+ * and whatever repository it names, as GitHub reads closing keywords anywhere in a commit message.
+ */
+export function otherClosingReferences(message: string, story: number, issuesRepo: string): string[] {
+    const out: string[] = [];
+    for (const m of message.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+((?:[\w.-]+\/[\w.-]+)?#\d+|GH-\d+|https?:\/\/\S+\/issues\/\d+)/gi)) {
+        const ref = m[1];
+        const own = /^(?:([\w.-]+\/[\w.-]+))?#(\d+)$/.exec(ref);
+        if (own !== null && Number(own[2]) === story && (own[1] === undefined || sameRepo(own[1], issuesRepo))) continue;
+        out.push(ref);
+    }
+    return [...new Set(out)];
+}
+
 /** The live stories a commit claims, each once. */
 export function committedStories(commits: readonly Commit[], stories: readonly number[], issuesRepo: string): Set<number> {
     const live = new Set(stories);
@@ -1018,6 +1041,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (claims.length !== 1 || claims[0] !== story) {
                 return no(claims.length === 0 ? `commit ${sha} has no 'Closes #${story}' line.` : `commit ${sha} claims ${claims.map((n) => `#${n}`).join(", ")}, not #${story}.`);
             }
+            const others = otherClosingReferences(fresh[0].message, story, facts.issuesRepo);
+            if (others.length > 0) return no(`commit ${sha} also closes ${others.join(", ")}; a story's commit closes only its story.`);
             const left = deps.changes(cwd);
             if (left === null) return no("the working tree could not be read for uncommitted changes.");
             if (left.length > 0) return no(`the session left uncommitted changes (${left.join(", ")}); the story's one commit must hold all of its work.`);
@@ -1087,6 +1112,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                           : "";
                     return fail(stopStage, `${condition} Nothing of story #${story} was pushed.${where}`);
                 };
+                // G13: only the command pushes. A session that pushed published unchecked work the command cannot
+                // take back, so this is read first, before any other outcome of the session can stop the run.
+                const seen = deps.fetch(cwd, branch, base);
+                if (!seen.ok) reject(stage, `the remote copy of ${branch} could not be read after the session: ${seen.message}`);
+                if (seen.ok && seen.value !== remoteKnown) {
+                    reject(stage, `the session pushed ${branch} itself: the remote copy is at ${seen.value ?? "nothing"}, not ${remoteKnown ?? "absent"} as the command left it, so it holds unchecked work. Reset the remote branch to ${remoteKnown ?? "nothing"} by hand before a re-run.`);
+                }
                 if (pr !== null && answersBefore !== null && resultsBefore !== null) {
                     const why = changedDuring(pr, stage, answersBefore, resultsBefore);
                     if (why !== null) reject(stage, why);
@@ -1095,12 +1127,6 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const blocked = prefixedLine(end.finalMessage, BLOCKED_PREFIX);
                 if (blocked !== null) reject(stage, `the session ended blocked: ${blocked}`);
                 if (end.exitCode !== 0 || end.error !== null) reject(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel, implementingModel)}.`);
-                // G13: only the command pushes; a session that pushed published unchecked work the command cannot take back.
-                const seen = deps.fetch(cwd, branch, base);
-                if (!seen.ok) reject(stage, `the remote copy of ${branch} could not be read after the session: ${seen.message}`);
-                if (seen.ok && seen.value !== remoteKnown) {
-                    reject(stage, `the session pushed ${branch} itself: the remote copy is at ${seen.value ?? "nothing"}, not ${remoteKnown ?? "absent"} as the command left it, so it holds unchecked work. Reset the remote branch to ${remoteKnown ?? "nothing"} by hand before a re-run.`);
-                }
                 // D4, G10: the command, not the agent, decides whether the story is done.
                 const checked = checkStory(story, lastChecked);
                 if (!checked.ok) reject("story-commit-check", checked.condition);
@@ -1195,7 +1221,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const hand = `Finish by hand: /nxs.decision-record ${epic}, then /nxs.analyze --pr ${prNum}.`;
                 // G32: a model in the pass-through arguments never reaches the as-built session.
                 const ab = await guarded("as-built", asBuiltPrompt(epic, prNum, hasPlan, resolvedRef()), onModel, withoutModel(harness, input.harnessArgs));
-                const after = deps.resolveEpic(cwd, epic, false);
+                // The file the later sessions read must state the as-built record their prompts name.
+                const after = deps.resolveEpic(cwd, epic, true);
                 if (!after.ok) return fail("as-built", `epic #${epic} could not be resolved after the as-built stage: ${after.message} ${hand}`);
                 const rec = after.value.record;
                 if (rec === null) return fail("as-built", `the as-built stage left epic #${epic} with no decision record${ab.error !== null ? ` (${ab.error})` : ""}. ${hand}`);
@@ -1231,8 +1258,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
 
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
-            // G2: the analyze session is told the resolved epic and its record too.
-            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}\n\n${resolvedEpicParagraph(epic, resolvedRef())}`);
+            // G2: the analyze session is told the resolved epic and its record too, and keeps its stage's live read.
+            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}\n\n${resolvedEpicFacts(epic, resolvedRef())}`);
             resolveNext = false;
             const head = deps.headSha(cwd);
             const v = deps.readVerdict(cwd, prNum, prRepo, facts.issuesRepo);

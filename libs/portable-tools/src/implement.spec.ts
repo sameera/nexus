@@ -264,7 +264,8 @@ function harness(w: World) {
             return { ok: true, value: { head: `head${head}`, passed: !(w.testFails ?? []).includes(at), exitStatus: (w.testFails ?? []).includes(at) ? 1 : 0 } };
         },
         testRunResults: () => ({ ok: true, value: results }),
-        resolveEpic: () => {
+        resolveEpic: (_c, _e, write) => {
+            log.push(`resolve-write ${write === true}`);
             const value: EpicFacts = { title: "Epic", stories: [1, 2], blockedBy: new Map([[2, [1]]]), record: { number: 9, state: "closed" }, issuesRepo: "o/r", needsDesign: false, root: "/r", epicPath: EPIC_PATH, ...w.facts };
             if (value.record === null && asBuiltRan() && w.asBuilt !== null) value.record = { number: 12, state: w.asBuilt.state === "CLOSED" ? "closed" : "open" };
             else if (value.record === null && w.recordAppearsEarly && sessions.length >= 2) value.record = { number: 12, state: "open" };
@@ -1803,7 +1804,8 @@ describe("the command resolves the epic before any session and states it as fact
             expect(prompt).toContain(EPIC_PATH);
             expect(prompt).toMatch(/decision record is issue #9 in o\/r/);
             expect(prompt).not.toMatch(/epic-resolve/);
-            expect(prompt).toMatch(/Do not resolve the epic again/);
+            // Analyze keeps its own stage's live read of the issue graph; every other session is told not to resolve again.
+            if (kindOf(s) !== "analyze") expect(prompt).toMatch(/Do not resolve the epic again/);
         }
     });
 
@@ -2212,7 +2214,8 @@ describe("the story check's edges (epic #1099, stories #1100, #1102, #1103, #110
         const analyze = promptText(sessionOf(r, "analyze"));
         expect(analyze).toMatch(/^\/nxs\.analyze --pr 5\n\nThe calling command resolved epic #7/);
         expect(analyze).toContain(EPIC_PATH);
-        expect(analyze).not.toMatch(/epic-resolve/);
+        expect(analyze).toMatch(/decision record is issue #9 in o\/r/);
+        expect(analyze).not.toMatch(/epic-resolve|Do not resolve/);
     });
 
     it("stops when a story session pushed the run branch itself, naming it and the reset to make (1099:G13)", async () => {
@@ -2263,5 +2266,35 @@ describe("a retroactive story session builds one story (epic #1099, story #1102)
             expect(promptText(s)).not.toMatch(/every story|before the first story/i);
             expect(promptText(s)).toMatch(/Build to the epic's acceptance criteria, which bind/);
         }
+    });
+});
+
+describe("the second fix round's edges (epic #1099, stories #1100, #1103)", () => {
+    it("catches a session's own push even when the session also ended blocked (1099:G13)", async () => {
+        const r = await run(world({ sessionPushes: [2], finals: ["done", `${BLOCKED_PREFIX} no access`], storyWork: { 2: { commits: [storyCommit(2, "half")] } } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story #2: the session pushed nxs\/epic-7 itself: the remote copy is at half, not sha1/);
+    });
+
+    it.each<[string, string, RegExp]>([
+        ["a closing keyword in running text", "story 1\n\nThis also fixes #99 on the way.\n\nCloses #1\n", /also closes #99/],
+        ["a closing line for another repository", "story 1\n\nCloses #1\nCloses other/repo#5\n", /also closes other\/repo#5/],
+        ["an issue URL", "story 1\n\nResolves https://github.com/o/r/issues/42\n\nCloses #1\n", /also closes https:\/\/github\.com\/o\/r\/issues\/42/],
+    ])("refuses a story commit that also closes something else through %s (1099:G10)", async (_name, message, reason) => {
+        const r = await run(world({ storyWork: { 1: { commits: [{ sha: "c1", message }] } } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(reason);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("accepts the story's own closing line in either form (1099:G10)", async () => {
+        const r = await run(world({ storyWork: { 1: { commits: [{ sha: "q1", message: "story 1\n\nCloses o/r#1\n" }] } } }));
+        expect(r.code).toBe(0);
+    });
+
+    it("writes the resolved epic in the preflight and again once the as-built record exists, never on the early re-read (1099:G2, 1099:G3)", async () => {
+        const r = await run(world({ facts: { record: null, needsDesign: true }, finals: ["the plan"] }), { retroactive: true });
+        expect(r.code).toBe(0);
+        expect(r.log.filter((l) => l.startsWith("resolve-write"))).toEqual(["resolve-write true", "resolve-write false", "resolve-write true"]);
     });
 });
