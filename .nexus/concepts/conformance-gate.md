@@ -1,8 +1,8 @@
 ---
 title: "Conformance Gate"
 aliases: ["analyze receipt", "conformance receipt", "analyze-close gate", "the receipt"]
-touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout"]
-last_updated_by: "#923"
+touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence"]
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -28,8 +28,9 @@ that as a literal value no reader can mistake for a waiver.
 
 ## Key Invariants
 
-1. Analyze publishes its verdict only on a pull request; no other report artifact exists, and a run
-   without a pull request writes nothing.
+1. Analyze publishes its verdict only on a pull request, and a run without a pull request writes
+   nothing. The only other artifact is the test result on the pull request, which states what the
+   test command did at one head and judges nothing.
 2. When an unapproved decision record blocks analyze, the run publishes nothing, so a missing
    receipt means exactly one thing to close: there is no analysis to read.
 3. A departure from the decision record is accepted only by a trusted comment that names its ID, or
@@ -67,6 +68,7 @@ that as a literal value no reader can mistake for a waiver.
 - [story-evidence-report](story-evidence-report.md) — the close report that reads the story fingerprints this gate records in its pull-request receipt.
 - [reading-list](reading-list.md) — supplies the pages whose invariants the gate checks, read as they stood before the change.
 - [epic-completion-judgment](epic-completion-judgment.md) — where the epic-level judgment happens; split from this page.
+- [guarantee-evidence](guarantee-evidence.md) — the evidence mark this gate's verdict gives each guarantee, computed from the test-run result and the test check.
 
 ## Decision Log
 
@@ -176,3 +178,7 @@ The rule for how a published verdict is laid out grew past this page's cap. The 
 ### 2026-10-18 — #923 — Reciprocal link from verdict-layout
 
 The verdict-layout page holds the rule that sets the review this gate publishes, so this page mirrors it.
+
+### 2026-11-29 — #1087 — The test-run result is the one other artifact on the pull request
+
+Invariant 1 said: "Analyze publishes its verdict only on a pull request; no other report artifact exists, and a run without a pull request writes nothing." A test-run result now sits on the pull request beside the verdict, as a marked comment. The pull request is the one surface the implement checkout, the analyze worktree, later answer-recording runs and hand-built pull requests all share. The result states what the test command did at one head and judges nothing, so the verdict is still the only judgment. This entry also records the new link to guarantee-evidence. Refuted alternative: a commit status or a check run on the head, which the platform binds to the commit. A commit status holds too little text for per-test outcomes, and a check run needs app credentials the command-line tool does not have.
