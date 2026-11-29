@@ -304,7 +304,7 @@ export function implementationPrompt(epic: number, turns: number, testCommand: s
         "epic' and 'Committed follow-up' items and Concept-store changes alone — other " +
         `issues and /nxs.distill deliver them. ${namedTestRule(epic)} `) +
         "Before starting each story, re-read its epic.md section and the decisions it " +
-        `delivers. ${TEST_FIRST_RULE} ${scope}Stay on the current branch. The calling command publishes each commit as soon as you make it, so never amend, rebase or reset a commit, and never use a force operation. Do not push and do not open a PR — the calling command does both. ` +
+        `delivers. ${TEST_FIRST_RULE} ${scope}Stay on the current branch. The calling command publishes each commit as soon as you make it, so never amend, rebase or reset a commit, and never use a force operation. A change you make after a story's commit — a fix you find later, even one for an earlier story — goes in a follow-up commit with no 'Closes', 'Fixes' or 'Resolves' line: each story is claimed by exactly one commit, and a second claim stops the run. Do not push and do not open a PR — the calling command does both. ` +
         `${suite} Stop after ${turns} turns.` +
         (page === null ? "" : `\n\n${hldParagraph(page)}`)
     );

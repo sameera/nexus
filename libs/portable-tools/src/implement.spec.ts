@@ -11,7 +11,7 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, implementationPrompt, runImplementEpic, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, implementationPrompt, runImplementEpic, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltStatement, claimedStories, planFilePath, PLANNING_MARK, quoteForBody } from "./implement.js";
@@ -1632,5 +1632,32 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
         const r = await run(world());
         expect(r.err).toMatch(/test command npm test/);
         expect(r.sessions[0].args[1]).not.toMatch(/Find the repository's full test suite/);
+    });
+});
+
+describe("a later fix in the build stage", () => {
+    it("tells the build stage to commit a later fix as a follow-up that claims no story", () => {
+        const prompt: string = implementationPrompt(7, 40, "npm test");
+        expect(prompt).toMatch(/follow-up commit/i);
+        expect(prompt).toMatch(/no 'Closes'/i);
+        expect(prompt).toMatch(/exactly one commit/i);
+    });
+
+    it("passes a follow-up commit with no Closes line after the story commits", () => {
+        const commits: Commit[] = [
+            { sha: "a".repeat(40), message: "feat: one\n\nCloses #1" },
+            { sha: "b".repeat(40), message: "feat: two\n\nCloses #2" },
+            { sha: "c".repeat(40), message: "fix: a later fix to story one" },
+        ];
+        expect(checkStoryCommits(commits, [1, 2], new Map(), "o/r")).toBeNull();
+    });
+
+    it("stops on a later fix that claims a story already committed", () => {
+        const commits: Commit[] = [
+            { sha: "a".repeat(40), message: "feat: one\n\nCloses #1" },
+            { sha: "b".repeat(40), message: "feat: two\n\nCloses #2" },
+            { sha: "c".repeat(40), message: "fix: a later fix to story one\n\nCloses #1" },
+        ];
+        expect(checkStoryCommits(commits, [1, 2], new Map(), "o/r")).toMatch(/story #1 is claimed by more than one commit/);
     });
 });
