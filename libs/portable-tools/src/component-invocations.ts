@@ -174,6 +174,9 @@ function dispatchName(tokens: string[], limit: number): string | undefined {
     return parts.length === 0 ? undefined : parts.join(" ");
 }
 
+/** The runtime flags that take an inline script, never a file. */
+const INLINE_SCRIPT_FLAGS: ReadonlySet<string> = new Set(["-e", "--eval", "-p", "--print"]);
+
 /** Classify one command-position segment, or return undefined when it invokes no toolkit. */
 function readSegment(segment: string): { form: AddressingForm; name?: string; text: string } | undefined {
     const tokens: string[] = segment.trim().split(/\s+/).filter(Boolean);
@@ -190,8 +193,10 @@ function readSegment(segment: string): { form: AddressingForm; name?: string; te
     }
     const rest: string[] = tokens.slice(1);
     if (leader.nameTokens === 0) {
-        // A runtime named with nothing to run is prose about the runtime, not an invocation.
-        return rest.length === 0 ? undefined : { form: leader.form, text: tokens.join(" ") };
+        // A runtime named with nothing to run is prose about the runtime, not an invocation; one given
+        // an inline script to evaluate or print runs no repository file, so it addresses no bundle.
+        if (rest.length === 0 || INLINE_SCRIPT_FLAGS.has(rest[0])) return undefined;
+        return { form: leader.form, text: tokens.join(" ") };
     }
     const name: string | undefined = dispatchName(rest, leader.nameTokens);
     return name === undefined ? undefined : { form: leader.form, name, text: tokens.join(" ") };

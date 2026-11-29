@@ -103,6 +103,12 @@ describe("findInvocations — what counts as an invocation", () => {
         expect(found).toEqual([expect.objectContaining({ form: "unrecognised" })]);
     });
 
+    it("does not fire on a runtime given an inline script, which runs no repository file", () => {
+        expect(findInvocations(fence(`N=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).n' "$F")`))).toEqual([]);
+        expect(findInvocations(fence("node -e 'console.log(1)'"))).toEqual([]);
+        expect(findInvocations(fence("node .nexus/tools/generate-atlas.mjs"))).toEqual([expect.objectContaining({ form: "bundle-runtime" })]);
+    });
+
     it("does not fire on a bare toolkit or runtime name with nothing to dispatch", () => {
         expect(findInvocations("Install `nexus` and run it with `node`.\n")).toEqual([]);
     });
