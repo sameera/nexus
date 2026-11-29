@@ -73,6 +73,27 @@ describe("a tagged test file none of whose tests ran (1087:G17)", () => {
         expect(c.check.guarantees.find((g) => g.id === "G3")?.rejected).toHaveLength(1);
     });
 
+    it("does not name a file as not run when other tests from it ran and the tag is only text in its body (1087:G17)", () => {
+        const c = check({
+            result: result({
+                tests: [
+                    { name: "holds one (7:G1)", file: "src/a.spec.ts", outcome: "passed" },
+                    { name: "checks fixture data", file: "src/c.spec.ts", outcome: "passed" },
+                ],
+            }),
+            headTags: [tag("7:G1", "src/a.spec.ts"), tag("7:G1", "src/c.spec.ts")],
+        });
+        expect(c.check.guarantees.find((g) => g.id === "G1")?.rejected).toEqual([]);
+    });
+
+    it("still names a tag as not run when no test carrying it ran anywhere, though its file ran other tests (1087:G17)", () => {
+        const c = check({
+            result: result({ tests: [{ name: "checks fixture data", file: "src/c.spec.ts", outcome: "passed" }] }),
+            headTags: [tag("7:G1", "src/c.spec.ts")],
+        });
+        expect(c.check.guarantees.find((g) => g.id === "G1")?.rejected[0]?.reason).toMatch(/not run/);
+    });
+
     it("does not name a file as not run when the report gives its tests no file (1087:G17)", () => {
         const c = check({
             result: result({ tests: [{ name: "holds three (7:G3)", file: "", outcome: "passed" }] }),

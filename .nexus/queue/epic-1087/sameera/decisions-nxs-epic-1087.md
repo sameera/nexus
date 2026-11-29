@@ -87,3 +87,8 @@
 - **Choice:** Supersedes the earlier "reads as skipped" stub: `parseTestRunResult` reads anything but passed or skipped as failed. On an unchanged head with an earlier verdict that has no check, a given `--test-check` is recorded with no fit (that run takes no draft), and with none given no check is written; the no-result check is only for a moved head with a known head. A departure carries `beforeFailing: { severity }` (and drafts `beforeFailing: { breaksGuarantee }`), set when the failing note is merged in and restored when it clears.
 - **Why:** A malformed outcome must not hide a failure; an unchanged head has nothing to claim a missing result about; the severity cannot be recovered from the summary text.
 - **Refuted alternative:** Keep skipped; refuse an unchanged run for missing fits (unactionable, no draft is allowed); reset severity by a guess.
+
+## 2026-11-29 — A tag in a test body is not a dropped file; "not run" per file needs the file absent from the report
+- **Choice:** A (tag, file) is named not run only when the tag ran nowhere, or when the report names source paths and no test from that file is in the report at all. Refines the per-file rule in the 8b stub above.
+- **Why:** Source tags come from grepping file text, so fixture data in a test body made a file that ran look dropped.
+- **Refuted alternative:** Keep matching by test name per file; it falsely rejected files whose tests all ran.

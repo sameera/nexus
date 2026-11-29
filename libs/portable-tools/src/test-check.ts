@@ -96,13 +96,19 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
     // A test ran in (tag, file); a report test with no file stands for the tag in every file, so no false "not run" (G17).
     const ran = new Set<string>();
     const ranAnywhere = new Set<string>();
+    const ranInSource = new Set<string>();
+    const filesInReport = new Set<string>();
     // Only a report file that is a head source-tag file is read per file: a runner may put a describe name there (G17).
     const sourceFiles = new Set(input.headTags.map((s) => s.file));
     if (result !== null && result.report) {
         for (const t of result.tests) {
+            if (t.file !== "") filesInReport.add(t.file);
             for (const tg of tagsIn(t.name).filter((x) => x.epic === epic)) {
                 if (t.file === "" || !sourceFiles.has(t.file)) ranAnywhere.add(tg.tag);
-                else ran.add(`${tg.tag}\u0000${t.file}`);
+                else {
+                    ran.add(`${tg.tag}\u0000${t.file}`);
+                    ranInSource.add(tg.tag);
+                }
                 const g = rows.get(tg.id);
                 if (g === undefined) {
                     unknown(tg.tag, t.file === "" ? [] : [t.file]);
@@ -125,7 +131,9 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
             continue;
         }
         addFile(g, s.file);
-        if (result !== null && result.report && !ranAnywhere.has(s.tag) && !ran.has(`${s.tag}\u0000${s.file}`) && !g.rejected.some((r) => r.name.endsWith(`in ${s.file}`) && r.name.startsWith(s.tag))) {
+        // A tag in a file that ran other tests is fixture text, not a dropped file; only a tag that ran nowhere, or a file absent from the report, is not run (G17).
+        const dropped = !ranInSource.has(s.tag) || !filesInReport.has(s.file);
+        if (result !== null && result.report && dropped && !ranAnywhere.has(s.tag) && !ran.has(`${s.tag}\u0000${s.file}`) && !g.rejected.some((r) => r.name.endsWith(`in ${s.file}`) && r.name.startsWith(s.tag))) {
             g.rejected.push({ name: `${s.tag} in ${s.file}`, reason: "not run: the tag is in this test file at the head, but no test carrying it is in the test-run report" });
         }
     }
