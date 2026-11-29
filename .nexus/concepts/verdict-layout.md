@@ -1,8 +1,8 @@
 ---
 title: "Pull-Request Verdict Layout"
 aliases: ["verdict layout", "verdict headline", "blocked headline", "clear to merge", "verdict sections", "collapsed detail", "verdict body"]
-touches: ["conformance-gate", "pr-verdict-answers"]
-last_updated_by: "#1018"
+touches: ["conformance-gate", "pr-verdict-answers", "guarantee-evidence"]
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -32,6 +32,7 @@ The verdict ends with two machine blocks, the receipt and then the judgments blo
 
 - [conformance-gate](conformance-gate.md) — the gate that publishes this layout, and whose blocked state the headline states.
 - [pr-verdict-answers](pr-verdict-answers.md) — supplies the items, IDs and answer lines that each section shows.
+- [guarantee-evidence](guarantee-evidence.md) — the evidence mark each guarantee row shows, apart from the code verdict.
 
 ## Decision Log
 
@@ -42,3 +43,7 @@ The rule for how a published verdict is laid out grew past the gate page's cap, 
 ### 2026-11-10 — #1018 — The verdict no longer ends with an epic-level table
 
 On the pull request that completes an epic, the epic-level table repeated every guarantee already in the evidence section and every "epic-level check not run" finding already under needs action. The verdict ran long and split the review thread. The table is gone. Each success metric now sits in the collapsed evidence section as a row named "Success metric", with its result and evidence. A metric not moved, a broken cross-story guarantee and an epic-level check not run still appear above as items that block.
+
+### 2026-11-29 — #1087 — Reciprocal link from guarantee-evidence
+
+Mechanical reciprocity fan-out. The new guarantee-evidence page touches this page, so this page mirrors the edge.

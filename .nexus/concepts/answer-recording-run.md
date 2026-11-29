@@ -1,8 +1,8 @@
 ---
 title: "Answer-Recording Run"
 aliases: ["answer-recording run", "judge in full"]
-touches: ["pr-verdict-answers"]
-last_updated_by: "#896"
+touches: ["pr-verdict-answers", "guarantee-evidence"]
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -25,8 +25,13 @@ The answer-recording run reads no code when the head, the record and the story s
 ## Integration Points
 
 - [pr-verdict-answers](pr-verdict-answers.md) — the item IDs and answer lines this run reads and records.
+- [guarantee-evidence](guarantee-evidence.md) — on a moved head, the marks use only a test-run result for the new head; without one, every mark is judged.
 
 ## Decision Log
 
 ### 2026-10-09 — #896 — Split from pr-verdict-answers
 The verdict-answers page passed its own-content cap when a concept invariant became a way to identify a departure. How a later run records answers is separate from how items are numbered and answered, so each half loads on its own. The text moved without change, and the numbering and answer rules stay on the original. Refuted alternative: drop the unattended-run rule to fit, which would lose the rule that a fix round never answers its own departure.
+
+### 2026-11-29 — #1087 — Reciprocal link from guarantee-evidence
+
+Mechanical reciprocity fan-out. The new guarantee-evidence page touches this page, so this page mirrors the edge.

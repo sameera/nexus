@@ -1,8 +1,8 @@
 ---
 title: "Implement Fix Loop"
 aliases: ["implement-epic fix loop", "implement fix loop", "analyze and fix rounds", "fix round", "implement ready rule"]
-touches: ["unattended-epic-implementation", "pr-verdict-answers", "published-verdict-selection", "retroactive-implementation", "harness-model-selection"]
-last_updated_by: "#1041"
+touches: ["unattended-epic-implementation", "pr-verdict-answers", "published-verdict-selection", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -13,15 +13,15 @@ After the unattended implement command opens its draft pull request, it repeats 
 
 ## How It Works
 
-Each round runs analyze against the pull request and publishes a verdict. The command reads the open items from the newest trusted verdict. A fix agent then works only the Critical, High and Medium items. The command posts an answer only when a person's earlier text implies it. The fix agent's instructions do not change when the implementation agent built from a high-level design page. A configured implementing model runs every fix round; analyze gets no model from the command. A fix that would contradict a record decision or guarantee still stops the run. A re-run reuses the open pull request. Its first round is always a full analyze on the head it just pushed. An item that already has a trusted answer line on the pull request counts as answered, whoever wrote it, and gets no posted answer. The round cap and the progress tracking start fresh on each run.
+Before each round's analyze, the command runs the declared test suite at the head through the test-run command. A failing suite stops the run and leaves the pull request a draft. Each round runs analyze against the pull request and publishes a verdict. The command reads the open items from the newest trusted verdict. A fix agent then works only the Critical, High and Medium items. The command posts an answer only when a person's earlier text implies it. The fix agent's instructions do not change when the implementation agent built from a high-level design page. A configured implementing model runs every fix round; analyze gets no model from the command. A fix that would contradict a record decision or guarantee still stops the run. A re-run reuses the open pull request. Its first round is always a full analyze on the head it just pushed. An item that already has a trusted answer line on the pull request counts as answered, whoever wrote it, and gets no posted answer. The round cap and the progress tracking start fresh on each run.
 
 ## Key Invariants
 
 1. A fix round sorts every item before it edits. If any item would contradict a record decision or guarantee, or is architectural, the round changes nothing and the run stops with each reason.
 2. Low items are never fixed.
 3. Progress is a change in the set of open Critical, High and Medium item IDs. A round that leaves the set unchanged, the round cap, or an analyze run with no verdict stops the run.
-4. Only the command posts answers, only from text written before the run, and each names its source. An answer line that appears during an agent stage, the build stage included, stops the run.
-5. The pull request is marked ready only on a trusted verdict for its current head with nothing open.
+4. Only the command posts answers, only from text written before the run, and each names its source. An answer line or a test-run result that appears during an agent stage, the build stage included, stops the run.
+5. The pull request is marked ready only on a trusted verdict for its current head with nothing open, and a passing test-run result for that same head.
 
 ## Integration Points
 
@@ -30,6 +30,7 @@ Each round runs analyze against the pull request and publishes a verdict. The co
 - [published-verdict-selection](published-verdict-selection.md) — picks the newest trusted verdict every round reads.
 - [retroactive-implementation](retroactive-implementation.md) — files and approves an as-built record before the first round, so every round checks against an approved record.
 - [harness-model-selection](harness-model-selection.md) — supplies the implementing model each fix round runs on.
+- [guarantee-evidence](guarantee-evidence.md) — the test-run result each round needs for its head, and the passing run the ready rule requires.
 
 ## Decision Log
 
@@ -44,3 +45,7 @@ A re-run of the implement command reuses the open draft pull request and starts 
 ### 2026-11-22 — #1041 — Fix rounds run on the configured implementing model
 
 A resolved implementing model now runs each fix round as well as the build, because a team that sets one expects it on every stage that writes code. Analyze is a review stage and gets no model from the command. A retroactive run files its as-built record before the first round, so the rounds run unchanged against an approved record. This entry also records the reciprocal links from retroactive-implementation and harness-model-selection. Refuted alternative: apply the implementing model only in retroactive runs. It leaves ordinary runs untouched. It lost because a configured model would then be silently ignored in ordinary runs.
+
+### 2026-11-29 — #1087 — The ready rule needs a passing test run for the verdict's head
+
+Every fix round moves the head, so the command now runs the suite before each round's analyze, and the pull request is marked ready only when a passing result exists for the newest verdict's head. The command compares that head with the head of the passing run it just posted itself, because only the command posts a result during a run. A test-run result that appears during an agent stage stops the run, as an answer line already does, so an agent cannot post its own pass. This entry also records the new link to guarantee-evidence. Refuted alternative: read the newest trusted result comment again before the ready step. That adds a read that can only return what the command itself posted.
