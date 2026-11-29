@@ -47,3 +47,8 @@
 - **Choice:** Supersedes "Close writes evidence lines only when some verdict carries a mark". Close writes one line per guarantee of a new-format record, `judged` when no marked verdict covered it, and no section for an old-format record, a body in neither format, or no record.
 - **Why:** D11 states it, and its trade-off already accepts that "no marked verdict" reads as judged.
 - **Refuted alternative:** omit the section when no verdict carries a mark.
+
+## 2026-11-29 — Base settings resolved through the one publishing resolver
+- **Choice:** Supersedes "Base-branch settings read from the committed file, repository layer only". `baseTestCommand` writes both base settings files into a temp dir and resolves `test-command` through `resolvePublishingKey`; the hub layer is empty there and repoSpecific filtering keeps G29. A failed fetch or invalid settings is a refusal.
+- **Why:** the publishing-config-resolution page's invariant 1: one resolver decides keys.
+- **Refuted alternative:** reading the file directly with `readDeliveryConfig` (repeats the file order and layer choice by hand).

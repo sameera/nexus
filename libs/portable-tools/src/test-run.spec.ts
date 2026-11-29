@@ -2,8 +2,13 @@
  * `nexus test-run` — Nexus runs the declared test command itself at a pull request's head
  * (epic #1087, story #1089, D5, D6, D10).
  */
-import { describe, expect, it } from "vitest";
-import { REPORT_ENV, TEST_RUN_MARKER, newestTrustedResult, parseJunitReport, parseTestRunResult, renderTestRunResult, runTestRun, type TestRunDeps, type TestRunResult } from "./test-run.js";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { defaultRunner } from "@nexus/workspace/run";
+import { afterEach, describe, expect, it } from "vitest";
+import { REPORT_ENV, TEST_RUN_MARKER, baseTestCommand, newestTrustedResult, parseJunitReport, parseTestRunResult, renderTestRunResult, runTestRun, type TestRunDeps, type TestRunResult } from "./test-run.js";
 
 const HEAD = "a".repeat(40);
 
@@ -24,6 +29,7 @@ interface FakeWorld {
     prHead?: string;
     clean?: boolean;
     baseSetting?: string;
+    baseFails?: string;
     exit?: number | null;
     report?: string | null;
     postFails?: boolean;
@@ -37,7 +43,7 @@ function fake(w: FakeWorld = {}) {
         prState: () => ({ ok: true, value: { head: w.prHead ?? HEAD, base: "main" } }),
         clean: () => w.clean ?? true,
         headSha: () => w.head ?? HEAD,
-        baseSetting: (_cwd, base) => (base === "main" ? (w.baseSetting ?? "pnpm test") : ""),
+        baseSetting: (_cwd, base) => (w.baseFails !== undefined ? { ok: false, message: w.baseFails } : { ok: true, value: base === "main" ? (w.baseSetting ?? "pnpm test") : "" }),
         reportLocation: () => "/tmp/nexus-report-1",
         runCommand: (_cwd, command, env) => {
             ran.push({ command, env });
@@ -165,5 +171,85 @@ describe("nexus test-run (1087:G5, 1087:G10, 1087:G11, 1087:G12, 1087:G15)", () 
         const r = go({ exit: 0, postFails: true });
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/could not be posted/);
+    });
+});
+
+describe("a base setting that cannot be read (1087:G15)", () => {
+    it("refuses with the cause, runs no command and posts nothing", () => {
+        const r = go({ baseFails: "could not fetch base branch main" });
+        expect(r.code).not.toBe(0);
+        expect(r.err).toContain("could not fetch base branch main");
+        expect(r.ran).toEqual([]);
+        expect(r.posted).toEqual([]);
+    });
+
+    it("is not asked when --command names one", () => {
+        const r = go({ baseFails: "could not fetch base branch main" }, "npm t");
+        expect(r.code).toBe(0);
+        expect(r.ran.map((x) => x.command)).toEqual(["npm t"]);
+    });
+});
+
+describe("the base branch's test command (1087:G15, 1087:G29)", () => {
+    const dirs: string[] = [];
+    afterEach(() => {
+        for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+    });
+    const sh = (cwd: string, ...args: string[]): void => {
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "ignore" });
+    };
+    /** A bare origin whose main holds `files` under .nexus/config, and a clone of it. */
+    function world(files: Record<string, string>, withOrigin = true): string {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-base-spec-"));
+        dirs.push(root);
+        const seed = path.join(root, "seed");
+        fs.mkdirSync(path.join(seed, ".nexus", "config"), { recursive: true });
+        fs.writeFileSync(path.join(seed, "README.md"), "x");
+        for (const [n, c] of Object.entries(files)) fs.writeFileSync(path.join(seed, ".nexus", "config", n), c);
+        sh(seed, "init", "-b", "main");
+        sh(seed, "add", "-A");
+        sh(seed, "commit", "-m", "base");
+        if (!withOrigin) return seed;
+        const bare = path.join(root, "origin.git");
+        sh(root, "clone", "--bare", seed, bare);
+        const clone = path.join(root, "clone");
+        sh(root, "clone", bare, clone);
+        return clone;
+    }
+    const yml = (cmd: string): string => `github:\n  test-command: ${cmd}\n`;
+
+    it("reads the base's settings, not the checkout's own (1087:G15)", () => {
+        const clone = world({ "settings.yml": yml("base-cmd") });
+        fs.writeFileSync(path.join(clone, ".nexus", "config", "settings.yml"), yml("head-cmd"));
+        expect(baseTestCommand(defaultRunner, clone, "main")).toEqual({ ok: true, value: "base-cmd" });
+    });
+
+    it("reads a base that has only the legacy config.yml", () => {
+        const clone = world({ "config.yml": yml("legacy-cmd") });
+        expect(baseTestCommand(defaultRunner, clone, "main")).toEqual({ ok: true, value: "legacy-cmd" });
+    });
+
+    it("prefers settings.yml when the base has both files", () => {
+        const clone = world({ "config.yml": yml("legacy-cmd"), "settings.yml": yml("new-cmd") });
+        expect(baseTestCommand(defaultRunner, clone, "main")).toEqual({ ok: true, value: "new-cmd" });
+    });
+
+    it("gives an empty command when the base declares none", () => {
+        const clone = world({});
+        expect(baseTestCommand(defaultRunner, clone, "main")).toEqual({ ok: true, value: "" });
+    });
+
+    it("is not-ok, naming the base, when the fetch fails", () => {
+        const lone = world({ "settings.yml": yml("x") }, false);
+        const r = baseTestCommand(defaultRunner, lone, "main");
+        expect(r.ok).toBe(false);
+        expect(r.ok ? "" : r.message).toContain("main");
+    });
+
+    it("is not-ok, naming the cause, when the base's settings are invalid", () => {
+        const clone = world({ "settings.yml": "github:\n  bogus-key: 1\n  test-command: x\n" });
+        const r = baseTestCommand(defaultRunner, clone, "main");
+        expect(r.ok).toBe(false);
+        expect(r.ok ? "" : r.message).toContain("bogus-key");
     });
 });

@@ -20,7 +20,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
-import { readDeliveryConfig } from "@nexus/delivery-config/settings";
+import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { releaseVersion } from "@nexus/release-identity/release";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
@@ -182,8 +182,8 @@ export interface TestRunDeps {
     prState(cwd: string, pr: number): Outcome<{ head: string; base: string }>;
     clean(cwd: string): boolean;
     headSha(cwd: string): string | null;
-    /** The test command the base branch's settings declare, or "" when none does (G15). */
-    baseSetting(cwd: string, base: string): string;
+    /** The test command the base branch's settings declare, or "" when none does (G15); not-ok when they cannot be read. */
+    baseSetting(cwd: string, base: string): Outcome<string>;
     /** A fresh, empty folder outside the checkout, made for this run (D5). */
     reportLocation(): string;
     /** Run `command` unchanged through the shell with `env` added; its exit status, or null. */
@@ -219,7 +219,13 @@ export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo
     if (!deps.clean(input.cwd)) return refuse("the checkout is not clean. Commit or stash its changes first.");
     const head = deps.headSha(input.cwd);
     if (head === null || head !== state.value.head) return refuse(`the checkout is at ${head ?? "an unreadable commit"}, not the head of pull request #${input.pr} (${state.value.head}). Check out that head first.`);
-    const command = (input.command ?? deps.baseSetting(input.cwd, state.value.base)).trim();
+    let declared = input.command;
+    if (declared === null) {
+        const base = deps.baseSetting(input.cwd, state.value.base);
+        if (!base.ok) return refuse(`the test command of base branch ${state.value.base} could not be read: ${base.message}`);
+        declared = base.value;
+    }
+    const command = declared.trim();
     if (command === "") return refuse(`no test command is named with --command or declared as test-command in the settings of base branch ${state.value.base}.`);
     const location = deps.reportLocation();
     const reportPath = `${location.replace(/\/+$/, "")}/${REPORT_FILE}`;
@@ -233,6 +239,7 @@ export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo
         exitStatus,
         report: cases !== null,
         reason: cases === null ? NO_REPORT_REASON : null,
+        // The result records every tagged test, whatever epic its tag names; readers filter by epic.
         tests: (cases ?? []).filter((t) => tagsIn(t.name).length > 0),
         release: deps.release,
     };
@@ -266,24 +273,30 @@ export function prComments(run: Runner, cwd: string, pr: number): Outcome<PrComm
 
 /**
  * The test command the base branch's own settings declare (G15): read from the remote base's
- * committed settings file, never from the checkout, which is the pull request's head. Only the
- * repository layer is read; the hub layer never carries the test command (G29).
+ * committed settings files, never from the checkout, which is the pull request's head. Both files
+ * are written into a scratch folder under their own names and resolved through the one publishing
+ * resolver, which decides their order. The hub layer is empty there, and the key is
+ * repository-specific, so it never comes from a hub (G29). Not-ok when the base cannot be fetched
+ * or its settings are invalid.
  */
-export function baseTestCommand(run: Runner, cwd: string, base: string): string {
-    run("git", ["fetch", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`], { cwd });
-    for (const name of ["settings.yml", "config.yml"]) {
-        const shown = run("git", ["show", `refs/remotes/origin/${base}:.nexus/config/${name}`], { cwd });
-        if (shown.status !== 0) continue;
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-base-settings-"));
-        try {
-            fs.mkdirSync(path.join(dir, ".nexus", "config"), { recursive: true });
-            fs.writeFileSync(path.join(dir, ".nexus", "config", "settings.yml"), shown.stdout);
-            return (readDeliveryConfig(dir)["testCommand"] ?? "").trim();
-        } finally {
-            fs.rmSync(dir, { recursive: true, force: true });
+export function baseTestCommand(run: Runner, cwd: string, base: string): Outcome<string> {
+    const fetched = run("git", ["fetch", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`], { cwd });
+    if (fetched.status !== 0) return { ok: false, message: `base branch ${base} could not be fetched: ${fetched.stderr.trim() || `git fetch exited ${fetched.status}`}` };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-base-settings-"));
+    try {
+        // Always present, so the resolver's config-root search stops here.
+        const configDir = path.join(dir, ".nexus", "config");
+        fs.mkdirSync(configDir, { recursive: true });
+        for (const name of ["settings.yml", "config.yml"]) {
+            const shown = run("git", ["show", `refs/remotes/origin/${base}:.nexus/config/${name}`], { cwd });
+            if (shown.status === 0) fs.writeFileSync(path.join(configDir, name), shown.stdout);
         }
+        return { ok: true, value: resolvePublishingKey(dir, "test-command").trim() };
+    } catch (e) {
+        return { ok: false, message: `the settings of base branch ${base} could not be read: ${e instanceof Error ? e.message : String(e)}` };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
     }
-    return "";
 }
 
 /** The platform-backed deps, against the real git, gh and shell. */

@@ -22,7 +22,7 @@ behaviour says so.
   test command at the pull request's head on a clean checkout and posts the result on the pull
   request as a marked comment: the head, the command, the exit status, whether a report was produced
   and the outcome of each test named after a guarantee. It reads the command from the base branch's
-  settings unless `--command` names one. Point your runner's JUnit-style reporter at the path in
+  settings unless `--command` names one. It refuses, running and posting nothing, when the base branch cannot be fetched or its settings are invalid. Point your runner's JUnit-style reporter at the path in
   `NEXUS_TEST_REPORT` to get per-test outcomes. `nexus implement` calls it before every analyze
   round, including a run that built nothing. A failing suite stops the run and leaves the pull
   request a draft, and the pull request is marked ready only when a passing result exists for the
