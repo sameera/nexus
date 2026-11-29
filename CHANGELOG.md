@@ -41,8 +41,11 @@ behaviour says so.
   every change to how the suite runs. When the suite failed, the reviewer does not run. The check is
   recorded in the verdict for the same head. An answer-recording run on a moved head needs a new
   test-run result; without one every guarantee is judged. That run passes `--since <earlier head>`
-  to `nexus test-check`, which names the guarantees to judge again: every one when a suite
-  configuration file changed between the two heads, else those whose named test files changed. The
+  to `nexus test-check`, which names the guarantees to judge again in `rejudgeGuarantees`: every one
+  when a suite configuration file changed between the two heads, else those whose named test files
+  changed (in the earlier verdict's check or the new one), whose passing tests differ, or that have a
+  passing named test and no earlier fit to keep. A check finding an earlier verdict marked not found
+  is found again when it recurs, and is marked not found when the check stops reporting it. The
   check's low findings are recorded in the verdict on that run too, once each.
 - **`nexus verdict-items` refuses a draft whose `testFit` leaves out a guarantee.** Every guarantee
   with a passing named test needs a fit from the reviewer, or an earlier fit that the run is allowed

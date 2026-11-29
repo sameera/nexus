@@ -324,11 +324,13 @@ a failed claiming read (Phase 0.7) stops this run too, and publishes nothing. Th
 what this run may carry forward from the newest trusted verdict on the pull request — **never
 decide the mode yourself**. The test check (§2.0) follows the same split: on an unchanged head the
 earlier check is reused as it is. On a moved head — for any reason, a trunk merge included — run
-`nexus test-check` for the new head, adding `--since <the earlier verdict's head>`; the file it
-writes then carries `rejudge`, the guarantees to judge again (every one when suite configuration
-changed). If it finds no test-run result for that head, pass nothing
+`nexus test-check` for the new head, adding `--since <the earlier verdict's head>` and
+`--repo <repoIdentity>`; the file it writes then carries `rejudgeGuarantees`, the guarantees to
+judge again: every one when suite configuration changed, else each guarantee whose named test files
+changed (in the earlier check or the new one), whose passing tests differ, or that has a passing
+named test and no earlier fit to keep. If it finds no test-run result for that head, pass nothing
 more: every guarantee is marked judged and the verdict names `nexus test-run`. If it finds one,
-run the test-fit reviewer again for exactly the guarantees in `rejudge` (you may add more), put
+run the test-fit reviewer again for exactly the guarantees in `rejudgeGuarantees` (you may add more), put
 only those in `testFit`, and pass `--test-check` to the ID step; the rest keep their earlier fit.
 The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test:
 

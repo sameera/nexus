@@ -57,3 +57,8 @@
 - **Choice:** The build stage compares test-run result rows before and after the stage (only when a PR is already known), failing at stage `implementation`; the build keeps its own watcher and abort path.
 - **Why:** `guarded` needs `prNum`, which is set only after the build, and a PR can already be open during it.
 - **Refuted alternative:** Route the build through `guarded`, which would drop the tick watcher.
+
+## 2026-11-29 — The re-judge set is every guarantee without a reusable fit, plus changed files from both checks
+- **Choice:** `nexus test-check --since` reads the earlier verdict's check through the same reader the scoped ID step uses, and names a guarantee when a changed file is in the earlier or the new check's files for it, when its passing tests differ, or when it has a passing test and no non-null earlier fit. The field is `rejudgeGuarantees`. Refines the earlier `--since` stub, which used only the new check's files.
+- **Why:** The prompt says to fit exactly this set and the ID step refuses a missing fit, so the set must cover every guarantee that has nothing to reuse.
+- **Refuted alternative:** Parse the earlier verdict again inside test-check, or let the ID step accept a fit for any guarantee with no earlier fit; the first adds a second parser, the second weakens the refusal.

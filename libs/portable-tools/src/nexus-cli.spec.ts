@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { JUDGMENTS_MARKER, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
 import { buildBundle } from "./bundle";
+import { renderTestRunResult } from "./test-run.js";
 import { DISPATCH_NAMES, epicVerdictsPayload, runNexusCli, VERB_NAMES, type CliIo } from "./nexus-cli";
 import { copyComponentTree, COMPONENT_PAYLOAD_DIRNAME } from "./vendor-components";
 
@@ -522,10 +523,34 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         const two = JSON.parse(second.io.out.join("\n")) as { findings: Array<{ about: string }> };
         expect(two.findings.filter((f) => f.about === "G2")).toHaveLength(1);
     });
+    const CHECK_FIX = "Restore the named test, retag it with a guarantee the record carries, or answer why it no longer applies.";
+    const GONE_SUMMARY = "a named test tagged 7:G2 at the base is missing at the head, so it no longer counts as evidence for G2.";
+
+    it("reopens a check finding an earlier verdict marked unfound instead of adding a duplicate, and marks it unfound again once the check stops reporting it (1087:G18)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-checkfinding-reopen-");
+        const gone = { about: "G2", severity: "low", summary: GONE_SUMMARY, files: ["a.spec.ts"] };
+        const args = (out: string, scope: string, check: string) => ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scope, "--test-check", check, "--out", out];
+        const unfound = { ...finding("F5", "G2", GONE_SUMMARY), found: false, fix: CHECK_FIX };
+        const earlier = renderJudgmentsBlock({ items: [], findings: [unfound], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", {})]) });
+        fs.writeFileSync(path.join(dir, "recurs.json"), JSON.stringify(mechanical([row("G1", {})], [gone])));
+        fs.writeFileSync(path.join(dir, "restored.json"), JSON.stringify(mechanical([row("G1", {})], [])));
+        const one = await runCli(dir, args(path.join(dir, "one.md"), scopeFile(dir), path.join(dir, "recurs.json")), [verdictComment(earlier, "2026-11-01T00:00:00Z")]);
+        expect(one.io.err.join("\n")).toBe("");
+        const reopened = (JSON.parse(one.io.out.join("\n")) as { findings: Array<{ id: string; about: string; found: boolean }> }).findings.filter((f) => f.about === "G2");
+        expect(reopened).toEqual([expect.objectContaining({ id: "F5", found: true })]);
+        // The same run again gives the same findings.
+        const again = await runCli(dir, args(path.join(dir, "two.md"), scopeFile(dir, { earlier: { head: "e".repeat(40), at: "2026-11-02T00:00:00Z" } }), path.join(dir, "recurs.json")), [verdictComment(fs.readFileSync(path.join(dir, "one.md"), "utf8"), "2026-11-02T00:00:00Z")]);
+        expect((JSON.parse(again.io.out.join("\n")) as { findings: Array<{ about: string; found: boolean }> }).findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ found: true })]);
+        // The test is restored: the check no longer reports it, so the finding is no longer found.
+        const fixed = await runCli(dir, args(path.join(dir, "three.md"), scopeFile(dir, { earlier: { head: "e".repeat(40), at: "2026-11-03T00:00:00Z" } }), path.join(dir, "restored.json")), [verdictComment(fs.readFileSync(path.join(dir, "two.md"), "utf8"), "2026-11-03T00:00:00Z")]);
+        expect(fixed.io.err.join("\n")).toBe("");
+        expect((JSON.parse(fixed.io.out.join("\n")) as { findings: Array<{ about: string; found: boolean }> }).findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ found: false })]);
+    });
+
     it("refuses an answer run that carries an earlier fit onto a guarantee the check says to judge again (1087:G35, 1087:G27)", async () => {
         const dir = makeTmpDir("cli-verdict-items-rejudge-");
         const fit = { fits: true, reason: "asserted" };
-        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] }), row("G2", { passed: ["b (7:G2)"] })], [], { rejudge: ["G1"] })));
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] }), row("G2", { passed: ["b (7:G2)"] })], [], { rejudgeGuarantees: ["G1"] })));
         const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"], fit }), row("G2", { passed: ["b (7:G2)"], fit })]) });
         const { code, io } = await runCli(
             dir,
@@ -541,6 +566,8 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
 describe("nexus test-check --since — the guarantees an answer run on a moved head judges again (epic #1087)", () => {
     const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
     const RECORD = "- G1. One.\n- G2. Two.\n";
+    const row = (id: string, over: { passed?: string[]; files?: string[]; fit?: { fits: boolean; reason: string } | null }) => ({ id, passed: over.passed ?? [], failing: [], rejected: [], fit: over.fit ?? null, files: over.files ?? [] });
+    const FIT = { fits: true, reason: "asserted" };
 
     /** A repo with one named test file per guarantee and a suite configuration, committed once. */
     function repo(): { dir: string; first: string } {
@@ -555,43 +582,109 @@ describe("nexus test-check --since — the guarantees an answer run on a moved h
         return { dir, first: git(dir, "rev-parse", "HEAD") };
     }
 
-    /** Run `nexus test-check --since` under a `gh` that reports no comments, and return the check file. */
-    async function rejudge(dir: string, since: string): Promise<string[]> {
+    /** A `gh` that answers the repository, the pull request's comments and the test-run results from files in `dir`. */
+    function ghStandIn(dir: string): string {
         const bin = makeTmpDir("cli-test-check-bin-");
-        fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-        fs.writeFileSync(path.join(dir, "record.md"), RECORD);
-        const out = path.join(makeTmpDir("cli-test-check-out-"), "check.json");
+        fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$1" in\n  repo) echo acme/widget;;\n  pr) cat "${dir}/gh-pr.json";;\n  api) cat "${dir}/gh-api.jsonl";;\nesac\n`, { mode: 0o755 });
+        return bin;
+    }
+
+    /** The newest verdict on the pull request: a receipt at `head` with a judgments block, or none. */
+    function earlierVerdict(head: string, testCheck: unknown): unknown {
+        const block = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", ...(testCheck === undefined ? {} : { testCheck }) } as Parameters<typeof renderJudgmentsBlock>[0]);
+        return { body: `<!-- nexus:analyze-receipt -->\n\`\`\`yaml\nhead: ${head}\npr: 7\nstories: [1]\nrecord_hash: ${"d".repeat(64)}\n\`\`\`\n${block.slice(block.indexOf(JUDGMENTS_MARKER))}`, createdAt: "2026-11-01T00:00:00Z", authorAssociation: "OWNER" };
+    }
+
+    /** Run a command under the stand-in gh, with the given earlier verdict and test-run result for the head. */
+    async function runUnder(dir: string, args: string[], verdicts: unknown[], tests: Array<{ name: string; file: string }> | null): Promise<{ code: number; io: CapturedIo }> {
+        const head = git(dir, "rev-parse", "HEAD");
+        fs.writeFileSync(path.join(dir, "gh-pr.json"), JSON.stringify({ comments: verdicts, reviews: [], headRefOid: head }));
+        const result = tests === null ? [] : [{ body: renderTestRunResult({ head, command: "pnpm test", exitStatus: 0, report: true, reason: null, tests: tests.map((t) => ({ ...t, outcome: "passed" as const })), release: "1.24.0" }), createdAt: "2026-11-02T00:00:00Z", authorAssociation: "OWNER" }];
+        fs.writeFileSync(path.join(dir, "gh-api.jsonl"), result.map((r) => JSON.stringify(r)).join("\n"));
         const prevPath = process.env.PATH;
-        process.env.PATH = [bin, prevPath].join(path.delimiter);
+        process.env.PATH = [ghStandIn(dir), prevPath].join(path.delimiter);
         try {
             const io: CapturedIo = makeIo(dir);
-            const base = git(dir, "rev-list", "--max-parents=0", "HEAD");
-            const code = await runNexusCli(["test-check", "--pr", "7", "--epic", "7", "--record-body", path.join(dir, "record.md"), "--base", base, "--since", since, "--out", out], io);
-            expect(io.err.join("\n")).toBe("");
-            expect(code).toBe(0);
-            return (JSON.parse(fs.readFileSync(out, "utf8")) as { rejudge: string[] }).rejudge;
+            return { code: await runNexusCli(args, io), io };
         } finally {
             process.env.PATH = prevPath;
         }
+    }
+
+    /** Run `nexus test-check --since` and return the guarantees it names, and the file it wrote. */
+    async function rejudge(dir: string, since: string, over: { earlier?: unknown; tests?: Array<{ name: string; file: string }> | null } = {}): Promise<{ list: string[]; file: string }> {
+        fs.writeFileSync(path.join(dir, "record.md"), RECORD);
+        const file = path.join(makeTmpDir("cli-test-check-out-"), "check.json");
+        const base = git(dir, "rev-list", "--max-parents=0", "HEAD");
+        const { code, io } = await runUnder(dir, ["test-check", "--pr", "7", "--epic", "7", "--record-body", path.join(dir, "record.md"), "--base", base, "--since", since, "--out", file], over.earlier === undefined ? [] : [over.earlier], over.tests ?? null);
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        return { list: (JSON.parse(fs.readFileSync(file, "utf8")) as { rejudgeGuarantees: string[] }).rejudgeGuarantees, file };
     }
 
     it("lists every guarantee when a suite configuration file changed between the heads (1087:G35)", async () => {
         const { dir, first } = repo();
         fs.writeFileSync(path.join(dir, "vitest.config.ts"), "export default { test: {} };\n");
         git(dir, "commit", "-q", "-am", "config");
-        expect((await rejudge(dir, first)).sort()).toEqual(["G1", "G2"]);
+        expect((await rejudge(dir, first)).list.sort()).toEqual(["G1", "G2"]);
     });
 
     it("lists only the guarantee whose named test file changed between the heads (1087:G35)", async () => {
         const { dir, first } = repo();
         fs.writeFileSync(path.join(dir, "src", "b.spec.ts"), 'it("holds two again (7:G2)", () => {});\n');
         git(dir, "commit", "-q", "-am", "test");
-        expect(await rejudge(dir, first)).toEqual(["G2"]);
+        expect((await rejudge(dir, first)).list).toEqual(["G2"]);
     });
 
     it("lists every guarantee when the two heads cannot be compared (1087:G35)", async () => {
         const { dir } = repo();
-        expect((await rejudge(dir, "f".repeat(40))).sort()).toEqual(["G1", "G2"]);
+        expect((await rejudge(dir, "f".repeat(40))).list.sort()).toEqual(["G1", "G2"]);
+    });
+
+    const TESTS = [
+        { name: "holds one (7:G1)", file: "src/a.spec.ts" },
+        { name: "holds two (7:G2)", file: "src/b.spec.ts" },
+    ];
+    for (const [label, earlierCheck] of [
+        ["whose fits are all empty", (first: string) => ({ head: first, result: "failed", report: true, reviewer: "skipped", guarantees: [row("G1", { files: ["src/a.spec.ts"] }), row("G2", { files: ["src/b.spec.ts"] })] })],
+        ["that has no test check at all", () => undefined],
+    ] as const) {
+        it(`lists every guarantee with a passing named test when the earlier verdict ${label}, and a verdict that fits exactly those succeeds (1087:G35, 1087:G19)`, async () => {
+            const { dir, first } = repo();
+            fs.writeFileSync(path.join(dir, "unrelated.txt"), "x\n");
+            git(dir, "add", ".");
+            git(dir, "commit", "-q", "-m", "unrelated");
+            const { list, file } = await rejudge(dir, first, { earlier: earlierVerdict(first, earlierCheck(first)), tests: TESTS });
+            expect([...list].sort()).toEqual(["G1", "G2"]);
+            fs.writeFileSync(path.join(dir, "scope.json"), JSON.stringify({ mode: "moved", reason: null, earlier: { head: first, at: "2026-11-01T00:00:00Z" }, changedFiles: ["unrelated.txt"], rejudge: { items: [], results: [] }, unlisted: [], lines: [] }));
+            fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], testFit: list.map((id) => ({ id, fits: true, reason: "asserted" })) }));
+            const { code, io } = await runUnder(
+                dir,
+                ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", path.join(dir, "scope.json"), "--draft", path.join(dir, "draft.json"), "--test-check", file, "--out", path.join(dir, "block.md")],
+                [earlierVerdict(first, earlierCheck(first))],
+                TESTS,
+            );
+            expect(io.err.join("\n")).toBe("");
+            expect(code).toBe(0);
+        });
+    }
+
+    it("lists a guarantee whose earlier named test file no longer carries its tag, though another file still passes (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "src", "a.spec.ts"), 'it("holds nothing", () => {});\n');
+        fs.writeFileSync(path.join(dir, "src", "c.spec.ts"), 'it("holds one too (7:G1)", () => {});\n');
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "retag");
+        const earlierCheck = {
+            head: first,
+            result: "passed",
+            report: true,
+            reviewer: "ran",
+            guarantees: [row("G1", { passed: ["holds one (7:G1)"], files: ["src/a.spec.ts"], fit: FIT }), row("G2", { passed: ["holds two (7:G2)"], files: ["src/b.spec.ts"], fit: FIT })],
+        };
+        // The old file's tag is gone and a new file passes: the new check's files do not name the old file.
+        const { list } = await rejudge(dir, first, { earlier: earlierVerdict(first, earlierCheck), tests: [{ name: "holds one too (7:G1)", file: "src/c.spec.ts" }, TESTS[1]] });
+        expect(list).toEqual(["G1"]);
     });
 });
 

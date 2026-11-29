@@ -38,7 +38,7 @@ export interface MechanicalCheck {
     /** Every file the pull request changes, so the reviewer sees every change to how the suite runs (G22). */
     changedFiles: string[];
     /** With `--since`: the guarantees an answer run on a moved head judges again (G35). Absent without it. */
-    rejudge?: string[];
+    rejudgeGuarantees?: string[];
 }
 
 /** Every guarantee ID the record lists, in order, including those under "Existing behaviour to preserve". */
@@ -178,14 +178,25 @@ export function applyFit(check: TestCheck, fits: readonly Fit[], earlier: TestCh
 }
 
 /**
- * The guarantees an answer-recording run on a moved head judges again (G35): those whose named test
- * files changed since the earlier verdict, or every one when a file that can change how the suite
- * runs changed.
+ * The guarantees an answer-recording run on a moved head judges again (G35). Every one when a file
+ * that can change how the suite runs changed. Otherwise a guarantee is judged again when a changed
+ * file is one of the test files the earlier check or the new check names for it, when its passing
+ * named tests differ from the earlier check's, or when it has a passing named test now and no
+ * earlier fit to keep (the earlier check had none, or none for it).
  */
-export function rejudgeSince(earlier: TestCheck, changedSince: readonly string[]): string[] {
-    if (changedSince.some(isSuiteConfig)) return earlier.guarantees.map((g) => g.id);
+export function rejudgeSince(earlier: TestCheck | null, current: TestCheck, changedSince: readonly string[]): string[] {
+    if (changedSince.some(isSuiteConfig)) return current.guarantees.map((g) => g.id);
     const changed = new Set(changedSince);
-    return earlier.guarantees.filter((g) => g.files.some((f) => changed.has(f))).map((g) => g.id);
+    const before = new Map((earlier?.guarantees ?? []).map((g) => [g.id, g]));
+    return current.guarantees
+        .filter((g) => {
+            const prior = before.get(g.id);
+            if ([...g.files, ...(prior?.files ?? [])].some((f) => changed.has(f))) return true;
+            if (g.passed.length === 0) return false;
+            if (prior?.fit == null) return true;
+            return g.passed.length !== prior.passed.length || g.passed.some((n) => !prior.passed.includes(n));
+        })
+        .map((g) => g.id);
 }
 
 /** The epic-qualified tags in the test files at `sha`. */
@@ -210,6 +221,8 @@ export interface CheckRunInput {
     head: string | null;
     /** The earlier verdict's head: the check then names the guarantees to judge again (G35). */
     since?: string;
+    /** With `since`: the check the earlier verdict recorded, or null when it recorded none (G35). */
+    earlier?: TestCheck | null;
 }
 
 /** Read what the check needs from git and the pull request, and run its mechanical half. */
@@ -232,7 +245,7 @@ export function runMechanicalCheck(run: Runner, input: CheckRunInput): Outcome<M
     if (input.since !== undefined) {
         // The plain diff between the two heads, so a trunk merge counts (G35); a diff that fails judges everything again.
         const since = run("git", ["diff", "--name-only", input.since, head], { cwd: input.cwd });
-        mech.rejudge = since.status === 0 ? rejudgeSince(mech.check, since.stdout.split(/\r?\n/).filter((l) => l.trim() !== "")) : mech.check.guarantees.map((g) => g.id);
+        mech.rejudgeGuarantees = since.status === 0 ? rejudgeSince(input.earlier ?? null, mech.check, since.stdout.split(/\r?\n/).filter((l) => l.trim() !== "")) : mech.check.guarantees.map((g) => g.id);
     }
     return { ok: true, value: mech };
 }
@@ -245,7 +258,7 @@ export function parseMechanicalCheck(text: string): MechanicalCheck | null {
         const check = doc["check"] as TestCheck | undefined;
         if (typeof check !== "object" || check === null || typeof check.head !== "string" || !Array.isArray(check.guarantees)) return null;
         if (!Array.isArray(doc["findings"]) || (doc["reviewer"] !== "run" && doc["reviewer"] !== "skip")) return null;
-        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], ...(Array.isArray(doc["rejudge"]) ? { rejudge: doc["rejudge"] as string[] } : {}) };
+        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], ...(Array.isArray(doc["rejudgeGuarantees"]) ? { rejudgeGuarantees: doc["rejudgeGuarantees"] as string[] } : {}) };
     } catch {
         return null;
     }
@@ -295,6 +308,19 @@ export function noResultCheck(head: string, guarantees: readonly string[]): Test
 
 const failingCite = (g: TestCheckGuarantee): string => `named test${g.failing.length === 1 ? "" : "s"} failed at the analyzed head: ${g.failing.join("; ")}`;
 
+const FAILING_NOTE = /named tests? failed at the analyzed head: /;
+
+/**
+ * `summary` with the failing-test note for `g` in place of any earlier one: a note in parentheses
+ * after the code reading's text, or the whole text of a departure this check made.
+ */
+function withFailingNote(summary: string, g: TestCheckGuarantee): string {
+    const m = FAILING_NOTE.exec(summary);
+    if (m === null) return `${summary} (${failingCite(g)})`;
+    const lead = summary.slice(0, m.index);
+    return lead.endsWith("(") ? `${lead.slice(0, -1).trimEnd()} (${failingCite(g)})` : `${lead}${failingCite(g)}.`;
+}
+
 /** Whether a departure's `departsFrom` text names guarantee `id`, as a token with no letter or digit touching it. */
 function departsFromGuarantee(departsFrom: string, id: string): boolean {
     return new RegExp(`(?<![A-Za-z0-9])${id}(?!\\d)`).test(departsFrom);
@@ -310,7 +336,7 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
         if (g.failing.length === 0) continue;
         const at = out.findIndex((d) => departsFromGuarantee(d.departsFrom, g.id));
         if (at === -1) out.push({ departsFrom: g.id, summary: `${g.id} is broken: ${failingCite(g)}.`, breaksGuarantee: true, files: [], stub: null, supersedes: null, fix: "Make the failing named test pass, or answer this departure." });
-        else out[at] = { ...out[at], breaksGuarantee: true, summary: `${out[at].summary} (${failingCite(g)})` };
+        else out[at] = { ...out[at], breaksGuarantee: true, summary: withFailingNote(out[at].summary, g) };
     }
     return out;
 }
@@ -325,8 +351,9 @@ export function addFailingDepartures(judgments: Judgments): void {
         if (g.failing.length === 0) continue;
         const open = judgments.items.find((d) => d.found && departsFromGuarantee(d.departsFrom, g.id));
         if (open !== undefined) {
-            if (!open.summary.includes(failingCite(g))) {
-                open.summary = `${open.summary} (${failingCite(g)})`;
+            const noted = withFailingNote(open.summary, g);
+            if (noted !== open.summary) {
+                open.summary = noted;
                 open.severity = "critical";
             }
             continue;

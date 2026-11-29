@@ -931,16 +931,19 @@ const REGISTRY: Record<string, VerbEntry> = {
     "test-check": {
         summary: "Run the mechanical half of analyze's test check for a pull request's head.",
         usage: [
-            "  nexus test-check --pr <N> --epic <N> --record-body <path> --base <sha> [--head <sha>] [--since <earlier-head>] [--out <path>] [--dir <startDir>]",
+            "  nexus test-check --pr <N> --epic <N> --record-body <path> --base <sha> [--head <sha>] [--since <earlier-head>] [--repo <owner/repo>] [--out <path>] [--dir <startDir>]",
             "      Read the newest trusted nexus test-run result for the head (HEAD when --head is omitted), the",
             "      record's guarantees, and the epic-qualified tags (<epic>:G<n>) in the test files at the base and the",
             "      head. Sort each guarantee's named tests into passed, failing and rejected (skipped, disabled or not",
             "      run), and report as low findings a tag the record does not carry and a named test present at the",
             "      base but missing at the head. Prints { check, findings, reviewer, changedFiles } and writes it to",
             "      --out. reviewer is run only when the suite passed at the head with a report; with no result for the",
-            "      head the check names nexus test-run. With --since (an answer run on a moved head) it adds rejudge:",
-            "      the guarantees to judge again, every one when a suite configuration file changed between the two",
-            "      heads or the heads cannot be compared, else those whose named test files changed. It never runs the",
+            "      head the check names nexus test-run. With --since (an answer run on a moved head) it adds",
+            "      rejudgeGuarantees: the guarantees to judge again, every one when a suite configuration file changed",
+            "      between the two heads or the heads cannot be compared, else those whose named test files (now or in",
+            "      the earlier verdict's check) changed, whose passing tests differ from the earlier check's, or that have",
+            "      a passing named test and no earlier fit. --since reads the newest verdict on the pull request for",
+            "      that (--repo names the repository, else the checkout's). It never runs the",
             "      suite. Exits 1 when git or the pull",
             "      request cannot be read.",
         ].join("\n"),
@@ -2428,12 +2431,24 @@ const CHECK_FINDING_FIX = "Restore the named test, retag it with a guarantee the
 
 /**
  * Add each finding the test check reports to an answer run's judgments (G18), unless a finding with
- * the same subject and summary is already there. A new one takes the next F number never issued.
+ * the same subject and summary is still found there. An earlier check finding the earlier verdict
+ * marked unfound is found again, with its ID; one the check no longer reports is marked unfound.
+ * Only findings this function added are touched. A new one takes the next F number never issued.
  */
 function addCheckFindings(judgments: Judgments, found: readonly { about: string; severity: "low"; summary: string; files: string[] }[]): void {
     let next = 1 + Math.max(0, ...judgments.findings.map((f) => splitItemId(f.id)?.n ?? 0));
+    const same = (x: { about: string; summary: string }, f: { about: string; summary: string }): boolean => x.about === f.about && x.summary === f.summary;
+    for (const x of judgments.findings) {
+        if (x.fix === CHECK_FINDING_FIX && x.found && !found.some((f) => same(x, f))) x.found = false;
+    }
     for (const f of found) {
-        if (judgments.findings.some((x) => x.about === f.about && x.summary === f.summary)) continue;
+        const matches = judgments.findings.filter((x) => same(x, f));
+        if (matches.some((x) => x.found)) continue;
+        const earlier = matches.find((x) => x.fix === CHECK_FINDING_FIX);
+        if (earlier !== undefined) {
+            earlier.found = true;
+            continue;
+        }
         judgments.findings.push({ id: `F${next++}`, kind: "finding", found: true, severity: f.severity, about: f.about, summary: f.summary, files: f.files, answer: null, fix: CHECK_FINDING_FIX });
     }
 }
@@ -2517,7 +2532,7 @@ function runVerdictItemsScoped(
     const prior = earlier.judgments.testCheck;
     if (flags.mech !== undefined) {
         // The check names the guarantees to judge again when it was made with --since (G35); the draft's fits join them.
-        const again = new Set([...(flags.mech.rejudge ?? []), ...(rejudged?.testFit ?? []).map((f) => f.id)]);
+        const again = new Set([...(flags.mech.rejudgeGuarantees ?? []), ...(rejudged?.testFit ?? []).map((f) => f.id)]);
         const reuse = prior === undefined ? [] : prior.guarantees.map((g) => g.id).filter((id) => !again.has(id));
         const tc = verdictTestCheck(flags.mech, rejudged?.testFit ?? [], flags.facts?.head ?? null, prior ?? null, reuse);
         if (!tc.ok) {
@@ -3516,11 +3531,11 @@ async function runStageVerb(verb: StageVerb, argv: string[], io: CliIo): Promise
 /** `nexus distill` — distill a closed epic with one command (epic #909, decision record #946). */
 /** `nexus test-check` — the mechanical half of analyze's test check (epic #1087, D7, D8). */
 function runTestCheckCli(argv: string[], io: CliIo): number {
-    const usage = "usage: nexus test-check --pr <N> --epic <N> --record-body <path> --base <sha> [--head <sha>] [--since <earlier-head>] [--out <path>] [--dir <startDir>]";
+    const usage = "usage: nexus test-check --pr <N> --epic <N> --record-body <path> --base <sha> [--head <sha>] [--since <earlier-head>] [--repo <owner/repo>] [--out <path>] [--dir <startDir>]";
     const f: Record<string, string> = {};
     for (let i = 0; i < argv.length; i++) {
         const k = argv[i];
-        if (!["--pr", "--epic", "--record-body", "--base", "--head", "--since", "--out", "--dir"].includes(k) || argv[i + 1] === undefined) {
+        if (!["--pr", "--epic", "--record-body", "--base", "--head", "--since", "--repo", "--out", "--dir"].includes(k) || argv[i + 1] === undefined) {
             io.stderr(usage);
             return 2;
         }
@@ -3540,7 +3555,22 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
         return 1;
     }
     const cwd = f["--dir"] === undefined ? io.cwd : path.resolve(io.cwd, f["--dir"]);
-    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: f["--since"] }) });
+    let earlier: TestCheck | null = null;
+    if (f["--since"] !== undefined) {
+        // The check the earlier verdict recorded, read as the answer run's own ID step reads it, so the re-judge set and the refusal agree (G35).
+        const repos = resolveVerdictRepos(closeMigrationRunner, cwd);
+        if (!repos.ok) {
+            io.stderr(`test-check ${repos.error.problem}: ${repos.error.message}`);
+            return 1;
+        }
+        const read = readEarlierVerdict(closeMigrationRunner, cwd, pr, f["--repo"]?.trim() || repos.repos.repo, repos.repos.issuesRepo);
+        if (!read.ok) {
+            io.stderr(`test-check ${read.error.problem}: ${read.error.message}`);
+            return 1;
+        }
+        earlier = read.earlier?.judgments?.testCheck ?? null;
+    }
+    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: f["--since"], earlier }) });
     if (!r.ok) {
         io.stderr(`test-check read-failure: ${r.message}`);
         return 1;

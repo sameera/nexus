@@ -136,10 +136,26 @@ describe("the reviewer's fit, recorded for the same head (1087:G19, 1087:G21)", 
 
 describe("an answer-recording run on a moved head (1087:G35)", () => {
     it("re-judges only the guarantees whose named test files changed, and all of them when the suite configuration changed", () => {
+        const now = check().check;
+        const prev = applyFit(now, [{ id: "G1", fits: true, reason: "ok" }]);
+        expect(rejudgeSince(prev, now, ["src/other.ts"])).toEqual([]);
+        expect(rejudgeSince(prev, now, ["src/a.spec.ts"])).toEqual(["G1", "G2"]);
+        expect(rejudgeSince(prev, now, ["package.json"])).toEqual(["G1", "G2", "G3", "G4"]);
+    });
+
+    it("re-judges a guarantee whose earlier named test file changed, though the new check no longer names it (1087:G35)", () => {
+        const now = check({ headTags: [tag("7:G1", "src/c.spec.ts")], result: result({ tests: [{ name: "holds one too (7:G1)", file: "src/c.spec.ts", outcome: "passed" }] }) }).check;
         const prev = applyFit(check().check, [{ id: "G1", fits: true, reason: "ok" }]);
-        expect(rejudgeSince(prev, ["src/other.ts"])).toEqual([]);
-        expect(rejudgeSince(prev, ["src/a.spec.ts"])).toEqual(["G1", "G2"]);
-        expect(rejudgeSince(prev, ["package.json"])).toEqual(["G1", "G2", "G3", "G4"]);
+        expect(rejudgeSince(prev, now, ["src/a.spec.ts"])).toEqual(["G1", "G2"]);
+    });
+
+    it("re-judges a guarantee whose passing tests differ from the earlier check's, and one with a passing test but no earlier fit (1087:G35)", () => {
+        const now = check().check;
+        const prev = applyFit(now, [{ id: "G1", fits: true, reason: "ok" }]);
+        expect(rejudgeSince(null, now, ["src/other.ts"])).toEqual(["G1"]);
+        const renamed = { ...prev, guarantees: prev.guarantees.map((g) => (g.id === "G1" ? { ...g, passed: ["an older name (7:G1)"] } : g)) };
+        expect(rejudgeSince(renamed, now, ["src/other.ts"])).toEqual(["G1"]);
+        expect(rejudgeSince(prev, now, ["src/other.ts"])).toEqual([]);
     });
 });
 
@@ -209,6 +225,19 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         expect(j.items[0].severity).toBe("critical");
         expect(j.items[0].answer).not.toBeNull();
         expect(j.items[0].summary.split("holds one (7:G1)")).toHaveLength(2);
+    });
+
+    it("on an answer run, keeps one failing-test note, the current one, when the failing set changes (1087:G25)", () => {
+        const row = (failing: string[]) => ({ id: "G1", passed: [], failing, rejected: [], fit: null, files: [] });
+        const j = { items: [], findings: [], deferred: [], testCheck: { ...failing(), guarantees: [row(["first (7:G1)"])] } } as Parameters<typeof addFailingDepartures>[0];
+        addFailingDepartures(j);
+        j.testCheck = { ...failing(), guarantees: [row(["second (7:G1)", "third (7:G1)"])] };
+        addFailingDepartures(j);
+        addFailingDepartures(j);
+        expect(j.items).toHaveLength(1);
+        expect(j.items[0].summary).toContain("second (7:G1); third (7:G1)");
+        expect(j.items[0].summary).not.toContain("first (7:G1)");
+        expect(j.items[0].summary.match(/failed at the analyzed head/g)).toHaveLength(1);
     });
 
     it("on an answer run, adds the departure with the next unused ID, and never twice", () => {
