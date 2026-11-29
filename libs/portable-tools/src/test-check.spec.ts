@@ -1,8 +1,13 @@
 /**
  * The test check analyze runs first (epic #1087, story #1090, D7, D8).
  */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultRunner } from "@nexus/workspace/run";
 import { describe, expect, it } from "vitest";
-import { addFailingDepartures, withFailingDepartures, applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, type SourceTag } from "./test-check.js";
+import { addFailingDepartures, withFailingDepartures, applyFit, mechanicalTestCheck, noResultCheck, parseMechanicalCheck, verdictTestCheck, recordGuaranteeIds, rejudgeSince, isTestFile, sourceTags, type SourceTag } from "./test-check.js";
 import { type TestRunResult } from "./test-run.js";
 
 const HEAD = "h".repeat(40);
@@ -180,10 +185,59 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         expect(d[0].summary).toMatch(/the code skips the check .*holds one \(7:G1\)/);
     });
 
+    it("treats a departure written as 'G1 — text' as the one departure from G1 (1087:G25)", () => {
+        const d = withFailingDepartures([{ departsFrom: "G1 — skips the check", summary: "the code skips the check", breaksGuarantee: true, files: ["a.ts"], stub: null, supersedes: null }], failing());
+        expect(d).toHaveLength(1);
+        expect(d[0].summary).toContain("holds one (7:G1)");
+    });
+
+    it("does not read a departure from G10 as a departure from G1 (1087:G25)", () => {
+        const d = withFailingDepartures([{ departsFrom: "G10", summary: "other", breaksGuarantee: true, files: [], stub: null, supersedes: null }], failing());
+        expect(d.map((x) => x.departsFrom)).toEqual(["G10", "G1"]);
+    });
+
+    it("on an answer run, cites the failing test on the open departure from the guarantee, once (1087:G25)", () => {
+        const j = {
+            items: [{ id: "DV1", kind: "departure", found: true, severity: "high", departsFrom: "G1", summary: "the code skips the check", files: [], stub: null, supersedes: null, answer: { kind: "accepted" }, fix: "x" }],
+            findings: [],
+            deferred: [],
+            testCheck: failing(),
+        } as unknown as Parameters<typeof addFailingDepartures>[0];
+        addFailingDepartures(j);
+        addFailingDepartures(j);
+        expect(j.items).toHaveLength(1);
+        expect(j.items[0].severity).toBe("critical");
+        expect(j.items[0].answer).not.toBeNull();
+        expect(j.items[0].summary.split("holds one (7:G1)")).toHaveLength(2);
+    });
+
     it("on an answer run, adds the departure with the next unused ID, and never twice", () => {
         const j = { items: [], findings: [], deferred: [], testCheck: failing() } as Parameters<typeof addFailingDepartures>[0];
         addFailingDepartures(j);
         addFailingDepartures(j);
         expect(j.items.map((d) => [d.id, d.severity, d.departsFrom])).toEqual([["DV1", "critical", "G1"]]);
+    });
+});
+
+describe("source tags need clean edges in the file text (1087:G2)", () => {
+    function repo(text: string): { cwd: string; sha: string } {
+        const cwd = mkdtempSync(join(tmpdir(), "tc-src-"));
+        const git = (...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+        git("init", "-q");
+        mkdirSync(join(cwd, "src"));
+        writeFileSync(join(cwd, "src/a.spec.ts"), text);
+        git("add", ".");
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+        return { cwd, sha: git("rev-parse", "HEAD") };
+    }
+
+    it("ignores a tag with a letter before it or a letter after it", () => {
+        const { cwd, sha } = repo('it("a (a1087:G3)"); it("b (1087:G3x)");\n');
+        expect(sourceTags(defaultRunner, cwd, sha)).toEqual([]);
+    });
+
+    it("counts a real tag, even when the line holds colons and several tags", () => {
+        const { cwd, sha } = repo('it("a: b (1087:G3) and (a1087:G4) and (1087:G5)");\n');
+        expect(sourceTags(defaultRunner, cwd, sha).map((t) => [t.file, t.tag])).toEqual([["src/a.spec.ts", "1087:G3"], ["src/a.spec.ts", "1087:G5"]]);
     });
 });

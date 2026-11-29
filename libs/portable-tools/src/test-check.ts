@@ -188,11 +188,13 @@ export function rejudgeSince(earlier: TestCheck, changedSince: readonly string[]
 
 /** The epic-qualified tags in the test files at `sha`. */
 export function sourceTags(run: Runner, cwd: string, sha: string): SourceTag[] {
-    const r = run("git", ["grep", "-I", "-o", "-E", "[0-9]+:G[0-9]+", sha, "--"], { cwd });
+    // Whole lines, not the bare match, so the shared matcher sees the characters around each tag.
+    const r = run("git", ["grep", "-I", "-E", "[0-9]+:G[0-9]+", sha, "--"], { cwd });
     const out: SourceTag[] = [];
     for (const line of r.stdout.split(/\r?\n/)) {
-        const m = /^[^:]+:(.+):([0-9]+:G[0-9]+)$/.exec(line.trim());
-        if (m !== null && isTestFile(m[1])) out.push({ file: m[1], tag: m[2] });
+        const m = /^[^:]+:([^:]+):(.*)$/.exec(line);
+        if (m === null || !isTestFile(m[1])) continue;
+        for (const t of tagsIn(m[2])) out.push({ file: m[1], tag: t.tag });
     }
     return out;
 }
@@ -266,6 +268,11 @@ export function noResultCheck(head: string, guarantees: readonly string[]): Test
 
 const failingCite = (g: TestCheckGuarantee): string => `named test${g.failing.length === 1 ? "" : "s"} failed at the analyzed head: ${g.failing.join("; ")}`;
 
+/** Whether a departure's `departsFrom` text names guarantee `id`, as a token with no letter or digit touching it. */
+function departsFromGuarantee(departsFrom: string, id: string): boolean {
+    return new RegExp(`(?<![A-Za-z0-9])${id}(?!\\d)`).test(departsFrom);
+}
+
 /**
  * The draft's departures with each failing guarantee reported broken once (G25): a departure from
  * that guarantee cites the failing test, and one is added when the code reading found none.
@@ -274,7 +281,7 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
     const out = [...departures];
     for (const g of check?.guarantees ?? []) {
         if (g.failing.length === 0) continue;
-        const at = out.findIndex((d) => d.departsFrom.trim() === g.id);
+        const at = out.findIndex((d) => departsFromGuarantee(d.departsFrom, g.id));
         if (at === -1) out.push({ departsFrom: g.id, summary: `${g.id} is broken: ${failingCite(g)}.`, breaksGuarantee: true, files: [], stub: null, supersedes: null, fix: "Make the failing named test pass, or answer this departure." });
         else out[at] = { ...out[at], breaksGuarantee: true, summary: `${out[at].summary} (${failingCite(g)})` };
     }
@@ -288,7 +295,15 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
 export function addFailingDepartures(judgments: Judgments): void {
     let next = 1 + Math.max(0, ...judgments.items.map((d) => Number(/\d+$/.exec(d.id)?.[0] ?? 0)));
     for (const g of judgments.testCheck?.guarantees ?? []) {
-        if (g.failing.length === 0 || judgments.items.some((d) => d.found && d.departsFrom.trim() === g.id)) continue;
+        if (g.failing.length === 0) continue;
+        const open = judgments.items.find((d) => d.found && departsFromGuarantee(d.departsFrom, g.id));
+        if (open !== undefined) {
+            if (!open.summary.includes(failingCite(g))) {
+                open.summary = `${open.summary} (${failingCite(g)})`;
+                open.severity = "critical";
+            }
+            continue;
+        }
         judgments.items.push({
             id: `DV${next++}`,
             kind: "departure",

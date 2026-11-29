@@ -27,3 +27,13 @@
 - **Choice:** Close adds the Guarantee Evidence section when at least one of the epic's verdicts carries a mark; otherwise the close record is unchanged.
 - **Why:** An epic analyzed before this release has no marks at all, and a list of all-`judged` lines would claim a test check that never ran.
 - **Refuted alternative:** Always write one line per guarantee; it changes every older epic's record and its distill input.
+
+## 2026-11-29 — Departure-to-guarantee match is an edge-bounded ID token
+- **Choice:** one helper matches the guarantee ID inside `departsFrom` with no letter or digit touching it (and no digit after), used on both the full-run and answer-run paths; an open departure on the answer path gains the failing-test citation once and goes critical.
+- **Why:** a departure written as "G5 — text" must stay the one departure for G5 (G25), and G1 must not match G10.
+- **Refuted alternative:** exact match on the trimmed text (missed any departure with a suffix).
+
+## 2026-11-29 — Source tags read from whole grep lines
+- **Choice:** `sourceTags` drops `git grep -o` and runs the shared tag matcher over each line's content.
+- **Why:** with `-o` the edge check saw only the bare token, so `a1087:G3` counted.
+- **Refuted alternative:** keep `-o` and widen the grep pattern with edge characters (duplicates the shared matcher's rule).
