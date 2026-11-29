@@ -22,3 +22,13 @@
 - **Choice:** After a story passes its check, a failed push or a failed attempt to open the draft pull request stops the run at once, naming the push or pull-request stage.
 - **Why:** The retry-at-the-next-commit rule existed only because the branch watcher pushed while the session kept working; with the push between sessions there is no next commit to retry at before the next story starts, and G12 needs the commit published first.
 - **Refuted alternative:** Retry the call a fixed number of times; it adds a timing policy the record does not ask for, and a re-run already resumes from the checked commit.
+
+## 2026-11-29 — The story check also requires a clean working tree
+- **Choice:** A story fails its check when the session left uncommitted changes, before the suite runs.
+- **Why:** G10 needs the declared test command to exit 0 "at that commit"; a suite run over uncommitted edits tests code the pushed commit does not hold.
+- **Refuted alternative:** Stash the edits, run the suite, restore them; the story's commit would still be missing work the session meant to include, and the next session would start on a dirty tree.
+
+## 2026-11-29 — Rejected work, uncommitted edits included, goes under one ref per story
+- **Choice:** On a failed check, a blocked session or a failed session, the command commits any leftover edits onto the local branch, points `refs/nexus/rejected/epic-<N>/story-<S>` at that tip, then resets the local branch to the last checked commit; a later rejection of the same story replaces the ref.
+- **Why:** D7 asks for one named local reference the stop message can report; a ref outside `refs/heads` is never pushed by the run and never collides with the run branch, and committing the leftovers keeps them under the same name and leaves the tree clean for the re-run.
+- **Refuted alternative:** A `git stash` entry for the leftovers beside a ref for the commits; two places to look, and stash indices shift.

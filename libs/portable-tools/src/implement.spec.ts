@@ -11,7 +11,7 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, runImplementEpic, storyOfPrompt, storyPrompt, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
@@ -124,6 +124,10 @@ interface World {
      * absent, none when it ends blocked), uncommitted paths, and whether it rewrote earlier commits.
      */
     storyWork?: Record<number, { commits?: Commit[]; leftover?: string[]; rewrite?: boolean }>;
+    /** The commits at which the command's own local suite run fails. */
+    localTestFails?: string[];
+    /** Whether moving the local branch back after a failed story check fails. */
+    rejectFails?: boolean;
     /** How many pushes fail before one succeeds. */
     pushFailures: number;
     /** How many attempts to open the pull request fail before one succeeds. */
@@ -307,6 +311,20 @@ function harness(w: World) {
             return list.slice(Math.max(0, idx(from)), end < 0 ? list.length : end);
         },
         changes: () => dirty,
+        runTests: (_c, command) => {
+            const tip = tipNow() ?? "none";
+            log.push(`local-test ${command} ${tip}`);
+            return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0 } };
+        },
+        rejectWork: (_c, branch, to, ref) => {
+            log.push(`reject ${branch} ${to} ${ref}`);
+            if (w.rejectFails === true) return { ok: false, message: "cannot lock ref" };
+            const keep = all().length - Math.max(0, idx(to));
+            const kept = keep > 0 || dirty.length > 0;
+            if (keep > 0) added.splice(added.length - keep, keep);
+            dirty = [];
+            return { ok: true, value: { kept } };
+        },
         push: (_c, branch, sha) => {
             log.push(`push ${branch}`);
             pushed.push(sha ?? branch);
@@ -1374,7 +1392,7 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
     it("checks the story against the commits of this run and the earlier one", async () => {
         const r = await run(resumed({ storyWork: { 3: { commits: [] } } }));
         expect(r.code).toBe(1);
-        expect(r.err).toMatch(/stopped at story-commit-check: no commit claims #3/);
+        expect(r.err).toMatch(/stopped at story-commit-check: no new commit claims #3/);
         expect(r.log.filter((l) => l.startsWith("push"))).toHaveLength(0);
     });
 
@@ -1828,6 +1846,151 @@ describe("the command resolves the epic before any session and states it as fact
         ]) {
             expect(prompt).not.toMatch(/epic-resolve/);
             expect(prompt).toContain(EPIC_PATH);
+        }
+    });
+});
+
+describe("the command checks each story's commit before the next story starts (epic #1099, story #1103, D4, D7)", () => {
+    const tidy = (sha: string): Commit => ({ sha, message: "tidy the module" });
+
+    it("counts a story done only with one new commit claiming it and a passing local suite at that commit (1099:G10)", async () => {
+        const r = await run(world());
+        expect(r.code).toBe(0);
+        expect(r.log).toContain("local-test npm test sha1");
+        expect(r.log).toContain("local-test npm test sha2");
+        // Each story's suite run comes before that story's push and before the next story's session.
+        expect(r.log.indexOf("local-test npm test sha1")).toBeLessThan(r.log.indexOf("push nxs/epic-7"));
+        expect(r.log.indexOf("local-test npm test sha1")).toBeLessThan(r.log.indexOf("session 1"));
+    });
+
+    it("runs the per-story suite locally and posts no test-run result for it (1099:G10, 1099:G24)", async () => {
+        const r = await run(world());
+        const posted = r.log.filter((l) => l.startsWith("test-run"));
+        expect(posted).toEqual(["test-run 5 npm test head0"]);
+    });
+
+    it.each<[string, World["storyWork"], RegExp]>([
+        ["no new commit", { 1: { commits: [] } }, /no new commit claims #1: the session made no commit/],
+        ["two new commits", { 1: { commits: [storyCommit(1, "a1"), tidy("a2")] } }, /made 2 new commits \(a1, a2\); a story needs exactly one/],
+        ["a commit with no Closes line", { 1: { commits: [tidy("t1")] } }, /commit t1 has no 'Closes #1' line/],
+        ["a merge commit", { 1: { commits: [{ sha: "m1", message: "Merge main\n\nCloses #1\n", merge: true }] } }, /m1 is a merge commit/],
+        ["uncommitted work left behind", { 1: { leftover: ["src/a.ts", "src/b.ts"] } }, /left uncommitted changes \(src\/a\.ts, src\/b\.ts\)/],
+    ])("stops on %s, names the failed condition and starts no later story (1099:G10, 1099:G11)", async (_name, storyWork, reason) => {
+        const r = await run(world({ storyWork }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check/);
+        expect(r.err).toMatch(reason);
+        const storySessions = r.sessions.filter((s) => kindOf(s).startsWith("story"));
+        expect(kindOf(storySessions[storySessions.length - 1])).toBe(`story ${Object.keys(storyWork ?? {})[0]}`);
+        expect(r.sessions.map(kindOf)).not.toContain("analyze");
+    });
+
+    it("stops on a commit that closes another story than the session's, naming both (1099:G10, 1099:G11)", async () => {
+        const r = await run(world({ facts: { stories: [1, 2, 3], blockedBy: new Map() }, storyWork: { 1: { commits: [storyCommit(3, "c3")] } } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: commit c3 claims #3, not #1/);
+        expect(r.sessions).toHaveLength(1);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("stops when the suite fails at the story's commit, naming the command, its exit and the commit (1099:G11)", async () => {
+        const r = await run(world({ localTestFails: ["sha1"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: the test command `npm test` exited 1 at commit sha1/);
+        expect(r.sessions).toHaveLength(1);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("has pushed the passing commit to the pull request before the next story's session starts (1099:G12)", async () => {
+        const r = await run(world());
+        const second = r.log.indexOf("session 1");
+        expect(r.log.slice(0, second)).toContain("push nxs/epic-7");
+        expect(r.log.slice(0, second)).toContain("create-pr");
+        expect(r.pushed[0]).toBe("sha1");
+    });
+
+    it("pushes a story's commit only after it passes its check (1099:G12)", async () => {
+        const r = await run(world({ localTestFails: ["sha2"] }));
+        expect(r.code).toBe(1);
+        expect(r.pushed).toEqual(["sha1"]);
+    });
+
+    it("moves the local branch back to the last checked commit and names where the rejected work is kept (1099:G13)", async () => {
+        const r = await run(world({ localTestFails: ["sha2"] }));
+        expect(r.log).toContain(`reject nxs/epic-7 sha1 ${rejectedRef(7, 2)}`);
+        expect(r.err).toContain(rejectedRef(7, 2));
+        expect(r.err).toMatch(/moved back to the last checked commit sha1/);
+        expect(r.err).toMatch(/Nothing of story #2 was pushed/);
+    });
+
+    it("leaves the remote run branch holding no unchecked commit after any failed check (1099:G13)", async () => {
+        for (const over of [{ localTestFails: ["sha2"] }, { storyWork: { 2: { commits: [tidy("t2")] } } }, { storyWork: { 2: { leftover: ["x.ts"] } } }] as Array<Partial<World>>) {
+            const r = await run(world(over));
+            expect(r.code).toBe(1);
+            expect(r.pushed.every((sha) => sha === "sha1")).toBe(true);
+            expect(r.log.some((l) => l.startsWith("reject nxs/epic-7 sha1"))).toBe(true);
+        }
+    });
+
+    it("sets aside the work of a blocked or failed session too, so a re-run builds the story again (1099:G7, 1099:G13)", async () => {
+        const blocked = await run(world({ finals: ["done", `${BLOCKED_PREFIX} no access`], storyWork: { 2: { commits: [storyCommit(2, "half")] } } }));
+        expect(blocked.err).toMatch(/stopped at story #2: the session ended blocked: no access/);
+        expect(blocked.err).toContain(rejectedRef(7, 2));
+        expect(blocked.pushed).toEqual(["sha1"]);
+    });
+
+    it("says nothing was kept when a blocked session left nothing behind", async () => {
+        const r = await run(world({ finals: [`${BLOCKED_PREFIX} no access`] }));
+        expect(r.err).not.toContain(rejectedRef(7, 1));
+        expect(r.err).toMatch(/Nothing of story #1 was pushed\.$/m);
+    });
+
+    it("tells the lead to move the branch back by hand when it cannot, and still pushes nothing (1099:G13)", async () => {
+        const r = await run(world({ localTestFails: ["sha1"], rejectFails: true }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/could not be moved back to the last checked commit base: cannot lock ref Move it back by hand/);
+        expect(r.pushed).toEqual([]);
+    });
+
+    it("sets the session's work aside when an answer line appears during it (1099:G23)", async () => {
+        const a: PrAnswer = { id: "F1", verb: "waived", reason: "x", author: "bot", url: "https://x/c/1", at: "t", trusted: true };
+        const r = await run(world({ answersDuring: { 1: [a] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story #2: an answer line was posted/);
+        expect(r.pushed).toEqual(["sha1"]);
+        expect(r.err).toContain(rejectedRef(7, 2));
+    });
+
+    it("property: whatever a story session commits, only a single commit claiming exactly that story with a passing suite is pushed (1099:G10, 1099:G12)", async () => {
+        let seed = 1103;
+        const rand = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+        const pick = (story: number, k: number): Commit => {
+            const kind = rand(4);
+            if (kind === 0) return storyCommit(story, `g${story}-${k}`);
+            if (kind === 1) return storyCommit(story === 1 ? 2 : 1, `w${story}-${k}`);
+            if (kind === 2) return tidy(`t${story}-${k}`);
+            return { sha: `b${story}-${k}`, message: `x\n\nCloses #1\nCloses #2\n` };
+        };
+        for (let trial = 0; trial < 80; trial++) {
+            const storyWork: World["storyWork"] = {};
+            const fails: string[] = [];
+            for (const story of [1, 2]) {
+                const n = rand(3);
+                const commits = Array.from({ length: n }, (_, k) => pick(story, k));
+                storyWork[story] = { commits };
+                if (rand(4) === 0 && n > 0) fails.push(commits[n - 1].sha);
+            }
+            const r = await run(world({ storyWork, localTestFails: fails }));
+            const good = (story: number): boolean => {
+                const c = storyWork[story]?.commits ?? [];
+                return c.length === 1 && c[0].sha.startsWith("g") && !fails.includes(c[0].sha);
+            };
+            const expected = good(1) ? (good(2) ? [storyWork[1]?.commits?.[0].sha, storyWork[2]?.commits?.[0].sha] : [storyWork[1]?.commits?.[0].sha]) : [];
+            expect(r.pushed.slice(0, expected.length)).toEqual(expected);
+            expect(r.code).toBe(good(1) && good(2) ? 0 : 1);
         }
     });
 });

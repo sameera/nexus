@@ -38,7 +38,7 @@ import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdict
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
-import { isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
+import { REPORT_ENV, isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
 import { onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -176,6 +176,17 @@ export interface ImplementDeps {
     push(cwd: string, branch: string, sha?: string): Outcome<null>;
     /** The paths the working tree holds uncommitted changes to, or null when they cannot be read. */
     changes(cwd: string): string[] | null;
+    /**
+     * Run the declared test command in the checkout, as it stands, and post nothing (epic #1099, D4):
+     * its exit status, or null when it did not finish.
+     */
+    runTests(cwd: string, command: string): Outcome<{ exitStatus: number | null }>;
+    /**
+     * Set the work a rejected story left aside (epic #1099, D7): commit any uncommitted changes onto the
+     * local `branch`, point `ref` at its tip, and move the local `branch` back to `to`. Whether anything
+     * was kept. Remote history is never touched.
+     */
+    rejectWork(cwd: string, branch: string, to: string, ref: string, message: string): Outcome<{ kept: boolean }>;
     /** The `owner/repo` the pull request lives in. */
     prRepo(cwd: string): string | null;
     openPr(cwd: string, branch: string): Outcome<number | null>;
@@ -223,6 +234,11 @@ export interface ImplementDeps {
 export interface ImplementIo {
     stdout: (line: string) => void;
     stderr: (line: string) => void;
+}
+
+/** The local reference a story's rejected work is kept under (epic #1099, D7); never pushed. */
+export function rejectedRef(epic: number, story: number): string {
+    return `refs/nexus/rejected/epic-${epic}/story-${story}`;
 }
 
 /** The branch a run creates and the only branch it may push (D2). */
@@ -949,12 +965,50 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (!r.ok) return fail(stage, `the test-run results on PR #${prNum} could not be read: ${r.message}`);
             return new Set(r.value);
         };
-        const duringStage = (prNum: number, stage: string, answersBefore: Set<string>, resultsBefore: Set<string>): void => {
+        const changedDuring = (prNum: number, stage: string, answersBefore: Set<string>, resultsBefore: Set<string>): string | null => {
             const posted = [...readAnswerRows(prNum, stage)].filter((row) => !answersBefore.has(row)).map((row) => row.split("\t")[0]);
-            if (posted.length > 0) fail(stage, `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(posted)].join(", ")}`);
+            if (posted.length > 0) return `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(posted)].join(", ")}`;
             // 1087:G13: during an implement run only the command posts a test-run result.
             const appeared = [...readResultRows(prNum, stage)].filter((row) => !resultsBefore.has(row));
-            if (appeared.length > 0) fail(stage, `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`);
+            if (appeared.length > 0) return `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`;
+            return null;
+        };
+        const duringStage = (prNum: number, stage: string, answersBefore: Set<string>, resultsBefore: Set<string>): void => {
+            const why = changedDuring(prNum, stage, answersBefore, resultsBefore);
+            if (why !== null) fail(stage, why);
+        };
+        /**
+         * The story check (epic #1099, D4, G10): the story is done only with exactly one new commit since
+         * the last checked one, claiming this story alone, passing the story commit check, with nothing
+         * left uncommitted, and with the declared test command exiting 0 at that commit. The suite runs
+         * locally and posts nothing, so the ready rule and the run before analyze are unchanged.
+         */
+        const checkStory = (story: number, since: string): { ok: true; tip: string; all: Commit[] } | { ok: false; condition: string } => {
+            const no = (condition: string): { ok: false; condition: string } => ({ ok: false, condition });
+            const on = deps.currentBranch(cwd);
+            if (on !== branch) return no(`the session left the checkout on ${on ?? "an unreadable branch"}, not ${branch}; the command pushes only that branch.`);
+            const tip = deps.localTip(cwd, branch);
+            if (tip === null || !deps.isAncestor(cwd, since, tip)) return no(`${branch} moved to ${tip ?? "nothing"}, which does not descend from the last checked commit ${since}; a checked commit was rewritten.`);
+            const fresh = deps.commits(cwd, since, tip);
+            const all = deps.commits(cwd, baseSha, tip);
+            if (fresh === null || all === null) return no(`the commits on ${branch} could not be read.`);
+            if (fresh.length === 0) return no(`no new commit claims #${story}: the session made no commit.`);
+            if (fresh.length > 1) return no(`the session made ${fresh.length} new commits (${fresh.map((c) => c.sha.slice(0, 12)).join(", ")}); a story needs exactly one.`);
+            const sha = fresh[0].sha.slice(0, 12);
+            if (fresh[0].merge === true) return no(`commit ${sha} is a merge commit; a run branch holds only commits made on top of the base branch.`);
+            const bad = checkStoryCommits(all, facts.stories, facts.blockedBy, facts.issuesRepo, "prefix");
+            if (bad !== null) return no(bad);
+            const claims = [...new Set(claimedStories(fresh[0].message, facts.issuesRepo).filter((n) => facts.stories.includes(n)))];
+            if (claims.length !== 1 || claims[0] !== story) {
+                return no(claims.length === 0 ? `commit ${sha} has no 'Closes #${story}' line.` : `commit ${sha} claims ${claims.map((n) => `#${n}`).join(", ")}, not #${story}.`);
+            }
+            const left = deps.changes(cwd);
+            if (left === null) return no("the working tree could not be read for uncommitted changes.");
+            if (left.length > 0) return no(`the session left uncommitted changes (${left.join(", ")}); the story's one commit must hold all of its work.`);
+            const t = deps.runTests(cwd, testCommand);
+            if (!t.ok) return no(`the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`);
+            if (t.value.exitStatus !== 0) return no(`the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`);
+            return { ok: true, tip, all };
         };
         const onBranch = (stage: string): void => {
             if (deps.currentBranch(cwd) !== branch) fail(stage, `the stage left the checkout off ${branch}; the command pushes only that branch.`);
@@ -1000,23 +1054,32 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                     storyPrompt(epic, { story, waitsOn, last: i === remaining.length - 1 }, input.turns, testCommand, resolvedRef(), page === null ? null : { copy: pageCopyPath(epic), url: page.url }, retro),
                     codeModel,
                 );
-                if (pr !== null && answersBefore !== null && resultsBefore !== null) duringStage(pr, stage, answersBefore, resultsBefore);
+                // D7, G13: any stop before this story passes its check leaves the remote run branch at the last checked commit.
+                const rejectAt = lastChecked;
+                const reject = (stopStage: string, condition: string): never => {
+                    const ref = rejectedRef(epic, story);
+                    const r = deps.rejectWork(cwd, branch, rejectAt, ref, `nexus implement: work the session for story #${story} left, rejected by the story check`);
+                    const where = !r.ok
+                        ? ` ${branch} could not be moved back to the last checked commit ${rejectAt}: ${r.message} Move it back by hand before a re-run.`
+                        : r.value.kept
+                          ? ` ${branch} was moved back to the last checked commit ${rejectAt}, and the rejected work is kept at ${ref}.`
+                          : "";
+                    return fail(stopStage, `${condition} Nothing of story #${story} was pushed.${where}`);
+                };
+                if (pr !== null && answersBefore !== null && resultsBefore !== null) {
+                    const why = changedDuring(pr, stage, answersBefore, resultsBefore);
+                    if (why !== null) reject(stage, why);
+                }
                 // G6: a blocked outcome stops the run before the next story and says what blocked it.
                 const blocked = prefixedLine(end.finalMessage, BLOCKED_PREFIX);
-                if (blocked !== null) fail(stage, `the session ended blocked: ${blocked}`);
-                if (end.exitCode !== 0 || end.error !== null) fail(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}`);
-                onBranch(stage);
-                const tip = deps.localTip(cwd, branch);
-                if (tip === null || !deps.isAncestor(cwd, lastChecked, tip)) {
-                    fail("story-commit-check", `${branch} moved to ${tip ?? "nothing"}, which does not descend from the last checked commit ${lastChecked}; a checked commit was rewritten.`);
-                }
-                const all = deps.commits(cwd, baseSha, tip ?? undefined);
-                if (all === null) return fail("story-commit-check", `the commits on ${branch} could not be read.`);
-                const bad = checkStoryCommits(all, facts.stories, facts.blockedBy, facts.issuesRepo, "prefix");
-                if (bad !== null) fail("story-commit-check", bad);
-                if (!committedStories(all, facts.stories, facts.issuesRepo).has(story)) fail("story-commit-check", `no commit claims #${story} with a 'Closes #${story}' line.`);
-                lastChecked = tip ?? lastChecked;
-                builtSoFar = committedStories(all, facts.stories, facts.issuesRepo);
+                if (blocked !== null) reject(stage, `the session ended blocked: ${blocked}`);
+                if (end.exitCode !== 0 || end.error !== null) reject(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}.`);
+                // D4, G10: the command, not the agent, decides whether the story is done.
+                const checked = checkStory(story, lastChecked);
+                if (!checked.ok) reject("story-commit-check", checked.condition);
+                const tip = checked.ok ? checked.tip : lastChecked;
+                lastChecked = tip;
+                builtSoFar = committedStories(checked.ok ? checked.all : [], facts.stories, facts.issuesRepo);
                 // G12: the checked commit reaches the pull request before the next story starts.
                 const p = deps.push(cwd, branch, lastChecked);
                 if (!p.ok) fail("push", p.message);
@@ -1326,6 +1389,40 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
                     const [sha, parents, message] = rec.split("\x1f");
                     return { sha: sha.trim(), message: message ?? "", merge: (parents ?? "").trim().split(/\s+/).length > 1 };
                 });
+        },
+        runTests: (cwd, command) => {
+            const t = testRunDeps(run);
+            let dir: string;
+            try {
+                dir = t.reportLocation();
+            } catch (e) {
+                return { ok: false, message: e instanceof Error ? e.message : String(e) };
+            }
+            try {
+                return ok({ exitStatus: t.runCommand(cwd, command, { [REPORT_ENV]: path.join(dir, "report.xml") }) });
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        },
+        rejectWork: (cwd, branch, to, ref, message) => {
+            const on = git(run, cwd, "rev-parse", "--abbrev-ref", "HEAD") === branch;
+            if (on) {
+                const status = run("git", ["status", "--porcelain"], { cwd });
+                if (status.status !== 0) return err(status, "git status");
+                if (status.stdout.trim() !== "") {
+                    const add = run("git", ["add", "-A"], { cwd });
+                    if (add.status !== 0) return err(add, "git add");
+                    const commit = run("git", ["-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message], { cwd });
+                    if (commit.status !== 0) return err(commit, "git commit");
+                }
+            }
+            const tip = git(run, cwd, "rev-parse", `refs/heads/${branch}`);
+            if (tip === null) return { ok: false, message: `${branch} could not be read` };
+            if (tip === to) return ok({ kept: false });
+            const keep = run("git", ["update-ref", ref, tip], { cwd });
+            if (keep.status !== 0) return err(keep, "git update-ref");
+            const back = on ? run("git", ["reset", "--hard", "-q", to], { cwd }) : run("git", ["update-ref", `refs/heads/${branch}`, to], { cwd });
+            return back.status === 0 ? ok({ kept: true }) : err(back, "git");
         },
         changes: (cwd) => {
             const r = run("git", ["status", "--porcelain"], { cwd });

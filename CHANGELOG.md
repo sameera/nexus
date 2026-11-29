@@ -26,6 +26,17 @@ behaviour says so.
   story starts; the draft pull request opens at the first story. A commit made during a session is
   no longer pushed while the session runs. A re-run starts sessions only for the stories still
   missing. Claude and Codex runs go through the same loop. `--turns` now caps each story session.
+- **`nexus implement` checks each story's commit itself before the next story starts.** A story
+  counts as done only when its session made exactly one new commit, that commit's Closes line names
+  that story and no other, the story commit rules still pass, nothing is left uncommitted, and the
+  declared test command exits 0 in the checkout at that commit. Only then is the commit pushed. This
+  suite run is local and posts no test-run comment, so each story adds one full suite run to the
+  run's time. When a check fails, or a session ends blocked or fails, nothing of that story is
+  pushed: the command moves the local run branch back to the last checked commit and keeps the
+  rejected work, uncommitted edits included, under `refs/nexus/rejected/epic-<N>/story-<S>`, which
+  the stop message names. Read it with `git log refs/nexus/rejected/epic-<N>/story-<S>`. A re-run
+  builds that story again. This is the first time the command moves a local branch pointer; it
+  never rewrites the remote branch.
 
 ## 1.24.0
 
