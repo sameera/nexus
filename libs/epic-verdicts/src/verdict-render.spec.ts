@@ -304,6 +304,29 @@ describe("supporting detail is collapsed so the issues stay on top (epic #923, s
         expect(render(j)).toContain("nexus test-run");
     });
 
+    it("shows at most three passing test names per guarantee, every failing and rejected name, and keeps all names in the judgments block (1087:G21)", () => {
+        const j = judgments();
+        const passed = Array.from({ length: 50 }, (_, i) => `a long passing test name number ${i} that asserts the behaviour (1087:G2)`);
+        j.testCheck = {
+            head: "h".repeat(40),
+            result: "failed",
+            report: true,
+            reviewer: "ran",
+            guarantees: [{ id: "G2", passed, failing: ["the failing one (1087:G2)"], rejected: [{ name: "the rejected one (1087:G2)", reason: "skipped" }], fit: { fits: true, reason: "asserts it" }, files: [] }],
+        };
+        const body = render(j);
+        const line = body.split("\n").find((l) => l.startsWith("- G2:")) ?? "";
+        expect(line).toContain("passed 50");
+        expect(line).toContain("the failing one");
+        expect(line).toContain("the rejected one");
+        expect(line).toContain("skipped");
+        expect(line).toContain("accepted");
+        expect(line).toContain("…and 47 more");
+        expect((line.match(/a long passing test name number/g) ?? []).length).toBe(3);
+        const parsed = parseJudgmentsBlock(body);
+        expect(parsed.ok && parsed.judgments?.testCheck?.guarantees[0]?.passed).toEqual(passed);
+    });
+
     it("shows each success metric in the collapsed evidence section, named as a success metric, and no separate table of guarantees", () => {
         const j = judgments();
         j.results = [...j.results!, { kind: "metric", about: "verdicts lead with blockers", verdict: "met", files: [], evidence: "src/render.ts:12" }];

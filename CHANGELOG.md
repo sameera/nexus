@@ -91,6 +91,10 @@ behaviour says so.
   pull request built by hand gets the same rule; with no test run for its head, every guarantee is
   `judged` and the verdict names `nexus test-run`. A verdict written before this release reads as
   before.
+  The verdict's collapsed Evidence section shows, per guarantee, the test counts, the fit, every
+  failing and rejected test, and at most three passing test names ("…and N more"); the verdict's
+  recorded block keeps every name. A verdict still over the platform's size limit drops those
+  sampled names, then says so in a note, before it is refused.
 - **`nexus close` writes one evidence line per guarantee into the close record and the close
   comment.** Each guarantee takes its mark from the newest verdict that covered it, and reads
   `judged` when none did, so the epic's `judged` list reaches `distill`. Close refuses nothing

@@ -355,6 +355,11 @@ function storyCounts(story: number, results: readonly Result[]): Record<"met" | 
     return c;
 }
 
+/** How many passing test names a guarantee's visible line shows; the judgments block holds all of them. */
+const PASSING_SAMPLE = 3;
+/** Starts the passing-name sample at the end of a guarantee's test-check line, so the size budget can cut it off. */
+export const PASSING_MARK = "Passing tests:";
+
 /** A section GitHub shows folded until the reader opens it. */
 function collapsed(summary: string, content: string[]): string {
     return ["<details>", `<summary>${summary}</summary>`, "", ...content, "", "</details>"].join("\n");
@@ -382,13 +387,19 @@ function evidenceSection(judgments: Judgments): string | null {
         if (table.length > 0) table.push("");
         table.push(`Test check at \`${inlineText(tc.head)}\`: test run ${tc.result === "none" ? "none for this head" : tc.result}, reviewer ${tc.reviewer}.${tc.note === undefined ? "" : ` ${inlineText(tc.note)}`}`);
         for (const g of tc.guarantees) {
+            // Counts, the fit, every failing and rejected name, and a short sample of passing names; the
+            // judgments block carries the full lists, so the visible line stays small however many tests ran.
+            const counts = [`passed ${g.passed.length}`, `failing ${g.failing.length}`, `rejected ${g.rejected.length}`].join(", ");
             const parts = [
-                ...(g.passed.length > 0 ? [`passed: ${g.passed.join("; ")}`] : []),
+                counts,
+                ...(g.fit === null ? [] : [`fit: ${g.fit.fits ? "accepted" : "rejected"} — ${g.fit.reason}`]),
                 ...(g.failing.length > 0 ? [`failed: ${g.failing.join("; ")}`] : []),
                 ...g.rejected.map((x) => `no evidence: ${x.name} (${x.reason})`),
-                ...(g.fit === null ? [] : [`fit: ${g.fit.fits ? "accepted" : "rejected"} — ${g.fit.reason}`]),
             ];
-            if (parts.length > 0) table.push(`- ${g.id}: ${inlineText(parts.join(". "))}`);
+            const sample = g.passed.slice(0, PASSING_SAMPLE);
+            const more = g.passed.length - sample.length;
+            const passing = sample.length === 0 ? "" : ` ${PASSING_MARK} ${inlineText(sample.join("; "))}${more > 0 ? `; …and ${more} more` : ""}`;
+            if (g.passed.length + g.failing.length + g.rejected.length > 0 || g.fit !== null) table.push(`- ${g.id}: ${inlineText(parts.join(". "))}.${passing}`);
         }
     }
     return collapsed("Evidence", table);
