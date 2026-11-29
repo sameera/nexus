@@ -42,12 +42,36 @@ function fail(problem: PrWorktreeDiagnostic["problem"], message: string): Worktr
 const WORKTREE_PATH_KEY = "worktree-path";
 
 /**
+ * The account segment of the built-in base: the numeric uid where the platform has one, else the
+ * user name (Windows has no `process.getuid`).
+ */
+function userSegment(): string {
+    const uid: number | undefined = process.getuid?.();
+    return uid === undefined ? os.userInfo().username : String(uid);
+}
+
+/**
  * The built-in worktree base — the system-temp-derived parent, unchanged by epic #178.
  *
  * It stays here rather than in the resolver so "today's location" has exactly one definition: the
  * resolver reports a declared value or nothing, and nothing means this.
+ *
+ * It is scoped to the account running the flow. A shared temp directory is created and owned by
+ * whoever gets there first, so one base for every account on a host makes every later account fail
+ * with EACCES. The per-user suffix gives each account a directory of its own under the same temp
+ * root.
  */
 export function builtinWorktreeBase(): string {
+    return path.join(os.tmpdir(), `nexus-pr-worktrees-${userSegment()}`);
+}
+
+/**
+ * The built-in base as it was before it was scoped per user: `<tmpdir>/nexus-pr-worktrees`.
+ *
+ * Nothing is created here any more, but worktrees opened before the upgrade are still registered
+ * under it, so the cleanup paths have to keep recognizing the location.
+ */
+export function legacyBuiltinWorktreeBase(): string {
     return path.join(os.tmpdir(), "nexus-pr-worktrees");
 }
 

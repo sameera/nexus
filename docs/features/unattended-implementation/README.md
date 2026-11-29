@@ -15,3 +15,4 @@ Implement a planned epic unattended, from stories to a reviewed pull request, wi
 - **nexus converge runs the review rounds and stops when they stop converging** — [#1022](https://github.com/sameera/nexus/issues/1022)
 - **nexus implement --retroactive builds an epic that has no decision record** — [#1041](https://github.com/sameera/nexus/issues/1041)
 - **A re-run of nexus implement keeps a retroactive run's pull request sections** — [#1062](https://github.com/sameera/nexus/issues/1062)
+- **nexus implement builds one story per session from a deterministically resolved epic** — [#1099](https://github.com/sameera/nexus/issues/1099)

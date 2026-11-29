@@ -53,6 +53,20 @@ behaviour says so.
   pays for a few lines instead of the resolver's whole design rationale, which moved to the Nexus
   repository's documentation. What the resolver does is unchanged.
 
+## 1.24.2
+
+- **The `--pr` flow's built-in worktree base is per user.** With no `github.worktree-path`
+  declared, worktrees now live under `<tmpdir>/nexus-pr-worktrees-<uid>` (the user name where the
+  platform has no uid, as on Windows) instead of a single `<tmpdir>/nexus-pr-worktrees` shared by
+  every account on the host. The first account to run the flow no longer owns the base and locks
+  every other account out with `EACCES`. A declared `worktree-path` is unchanged, and cleanup still
+  finds worktrees left under the old shared base.
+
+## 1.24.1
+
+- **Epic filing and issue references use Node to read JSON.** These workflows now run without
+  a standalone `jq` installation.
+
 ## 1.24.0
 
 - **`nexus implement` names a test after every guarantee of the approved decision record.** The
@@ -148,6 +162,10 @@ behaviour says so.
   `judged` when none did, so the epic's `judged` list reaches `distill`. Close refuses nothing
   because of a mark. An epic whose verdicts carry no marks gets all-`judged` lines; a record with no
   guarantees (old format or none) gets no evidence section.
+- **`implement` commits a later fix as a follow-up that claims no story.** The build stage puts a
+  change made after a story's commit, even a fix to an earlier story, in its own commit with no
+  `Closes`, `Fixes` or `Resolves` line. Each story keeps exactly one claiming commit; a second claim
+  still stops the run.
 
 ## 1.23.0
 

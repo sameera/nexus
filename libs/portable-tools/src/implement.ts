@@ -353,6 +353,7 @@ export function storyPrompt(epic: number, scope: StoryScope, turns: number, test
               `${namedTestRule(epic)} ${tests}`) +
         `Before you start, read the story's section of the epic and the decisions it delivers. ${TEST_FIRST_RULE} ` +
         "Stay on the current branch. Never amend, rebase or reset a commit that was on the branch when this session started, and never use a force operation. " +
+        `A fix you find to an earlier story goes in this story's one commit, which carries no other 'Closes', 'Fixes' or 'Resolves' line than 'Closes #${s}': the calling command accepts exactly one new commit, claiming only #${s}. ` +
         "Do not push and do not open a PR: when you stop, the calling command checks your commit and publishes it. " +
         `The full test suite is \`${testCommand}\`. Stop after ${turns} turns.` +
         (page === null ? "" : `\n\n${hldParagraph(page)}`)

@@ -1,8 +1,8 @@
 ---
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
-touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection"]
-last_updated_by: "#1041"
+touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ An optional command implements an approved epic with no one watching. It builds 
 
 ## How It Works
 
-Before any agent runs, the command resolves the epic and refuses unless the decision record is approved, or the lead passed the retroactive option and the epic has no record at all, and unless the working tree is clean. It then takes up the run branch. When the record's newest trusted HLD comment is current, the command refuses unless the page it links can be read, unless the lead chose to build from the record alone. One implementation agent builds the remaining stories in blocked-by order. While it works, the command checks each new story commit, pushes it, and opens the draft pull request at the first one. The status section lists built and pending stories. When no story remains, no agent builds, and the pull request says this run did not run the test suite.
+Before any agent runs, the command resolves the epic and refuses unless the decision record is approved, or the lead passed the retroactive option and the epic has no record at all, unless the working tree is clean, and unless a test command is named on the invocation or declared in the settings; the implementation agent never chooses one. It then takes up the run branch. When the record's newest trusted HLD comment is current, the command refuses unless the page it links can be read, unless the lead chose to build from the record alone. One implementation agent builds the remaining stories in blocked-by order. While it works, the command checks each new story commit, pushes it, and opens the draft pull request at the first one. The status section lists built and pending stories. When no story remains, no agent builds. Before every analyze round the command runs the test-run command for the pull request with the declared test command at the head commit, stops when it fails, and marks the pull request ready only when a passing run exists for the newest verdict's head.
 
 ## Key Invariants
 
@@ -30,6 +30,7 @@ Before any agent runs, the command resolves the epic and refuses unless the deci
 - [implement-run-branch](implement-run-branch.md) — the branch named for the epic: created, resumed or brought up to date, and each story commit checked before its push.
 - [retroactive-implementation](retroactive-implementation.md) — the option that builds an epic with no decision record and files an as-built record before review.
 - [harness-model-selection](harness-model-selection.md) — the planning and implementing models the preflight resolves and checks before any agent runs.
+- [guarantee-evidence](guarantee-evidence.md) — the named test the build writes for each guarantee, and the suite run before every analyze round.
 
 ## Decision Log
 
@@ -56,3 +57,7 @@ The command no longer refuses when the run branch exists. A re-run continues on 
 ### 2026-11-22 — #1041 — Build without a record when the lead passes the retroactive option
 
 The preflight's record refusal now holds wherever a record exists and whenever the retroactive option is absent. With the option and no record at all, the run builds without one, plans first, and files an as-built record before review. The command also resolves a planning and an implementing model for its harness and refuses an unsafe value before any agent runs. The record refusal was narrowed, not removed, so a run without the option starts, refuses and builds as before. Refuted alternative: let the option override an open record too. A lead stuck on an unapproved record would find that convenient. It lost because it turns approving the record into ignoring it. The change took the page's own content over its word cap, so the run branch moved to implement-run-branch: how the branch is created, resumed and brought up to date, which stories count as built, and the push rules. A task that changes the preflight or the agent's instructions does not need the branch rules, and a task that changes resuming or pushing does not need the preflight.
+
+### 2026-11-29 — #1087 — Nexus runs the suite itself, and a test command is required
+
+The command trusted the agent's report that the tests passed, and when every story was already built it said it had not run the suite. Now Nexus runs the declared test command itself at the head before every analyze round, including in a run that built nothing, because every fix round moves the head and analyze needs a result for the head it judges. A failing suite stops the run and leaves the pull request a draft. The agent no longer finds and names a test command: a command the agent chooses is the agent's report in another form. With none declared, the preflight refuses before any agent runs, and the command is fixed there for the whole run. This entry also records the new link to guarantee-evidence. Refuted alternative: run the suite once, before marking the pull request ready. It costs one run instead of one per round, but every earlier verdict would be judged with no result for its head.

@@ -2,7 +2,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { teardown } from "./teardown.js";
+import { builtinWorktreeBase, legacyBuiltinWorktreeBase } from "@nexus/pr-worktree/worktree";
+import { harnessTempRoots, teardown } from "./teardown.js";
 import { MARKER_PATH, MARKER_SIGNATURE, SCRATCH_REPO_NAME } from "./names.js";
 import { type Route, callsMatching, fakeRunner, initRepo, makeTempDir, sh, writeCommit } from "./harness-fixtures.js";
 import { defaultRunner } from "./run.js";
@@ -29,7 +30,7 @@ const OWN_MARKER: Route = {
 const NO_MARKER: Route = { match: "gh api repos/", result: { status: 1, stderr: "Not Found" } };
 
 /** A host checkout plus a clone that carries a worktree, under the harness's temp root. */
-function world(opts: { hostWorktree?: boolean; hostBranch?: boolean; cloneWorktree?: boolean } = {}) {
+function world(opts: { hostWorktree?: boolean; hostBranch?: boolean; cloneWorktree?: boolean; hostWorktreeRoot?: string } = {}) {
     const host = path.join(makeTempDir(tracked), "nexus");
     initRepo(host);
     writeCommit(host, "a.txt", "a\n", "C0");
@@ -45,7 +46,7 @@ function world(opts: { hostWorktree?: boolean; hostBranch?: boolean; cloneWorktr
         sh(clone, "git", "worktree", "add", "--detach", path.join(harnessRoot, "wt"), "HEAD");
     }
     if (opts.hostWorktree) {
-        sh(host, "git", "worktree", "add", "--detach", path.join(harnessRoot, "host-wt"), "HEAD");
+        sh(host, "git", "worktree", "add", "--detach", path.join(opts.hostWorktreeRoot ?? harnessRoot, "host-wt"), "HEAD");
     }
     if (opts.hostBranch) {
         sh(host, "git", "branch", "acceptance/leftover");
@@ -56,6 +57,15 @@ function world(opts: { hostWorktree?: boolean; hostBranch?: boolean; cloneWorktr
 function runner(routes: Route[]) {
     return fakeRunner(routes, defaultRunner);
 }
+
+describe("the harness's temp roots", () => {
+    it("cover the per-user pr-worktree base and the pre-upgrade shared one", () => {
+        const roots = harnessTempRoots();
+        expect(roots).toContain(path.join(os.tmpdir(), "nexus-pr-acceptance"));
+        expect(roots).toContain(builtinWorktreeBase());
+        expect(roots).toContain(legacyBuiltinWorktreeBase());
+    });
+});
 
 describe("teardown", () => {
     it("deletes the scratch repo and leaves zero local residue", () => {
@@ -73,6 +83,34 @@ describe("teardown", () => {
 
     it("removes a worktree the flow left registered in the host checkout", () => {
         const w = world({ hostWorktree: true });
+        const run = runner([LOGIN, SCOPES, EXISTS, OWN_MARKER, { match: "gh repo delete" }]);
+        const r = teardown(run, { sourceRepoRoot: w.host, cloneDir: w.clone, keepAlive: false });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.value.removedLocal.some((p) => p.includes("host-wt"))).toBe(true);
+        expect(r.value.residue.hostWorktrees).toEqual([]);
+    });
+
+    it("removes a worktree opened under the pre-upgrade shared base", () => {
+        // A worktree made before the base was scoped per user is still registered under the old
+        // path; teardown has to find it there or it is left behind.
+        const legacyRoot = path.join(legacyBuiltinWorktreeBase(), `spec-${process.pid}-${Math.random().toString(16).slice(2)}`);
+        fs.mkdirSync(legacyRoot, { recursive: true });
+        tracked.push(legacyRoot);
+        const w = world({ hostWorktree: true, hostWorktreeRoot: legacyRoot });
+        const run = runner([LOGIN, SCOPES, EXISTS, OWN_MARKER, { match: "gh repo delete" }]);
+        const r = teardown(run, { sourceRepoRoot: w.host, cloneDir: w.clone, keepAlive: false });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.value.removedLocal.some((p) => p.includes("host-wt"))).toBe(true);
+        expect(r.value.residue.hostWorktrees).toEqual([]);
+    });
+
+    it("removes a worktree opened under the per-user base", () => {
+        const userRoot = path.join(builtinWorktreeBase(), `spec-${process.pid}-${Math.random().toString(16).slice(2)}`);
+        fs.mkdirSync(userRoot, { recursive: true });
+        tracked.push(userRoot);
+        const w = world({ hostWorktree: true, hostWorktreeRoot: userRoot });
         const run = runner([LOGIN, SCOPES, EXISTS, OWN_MARKER, { match: "gh repo delete" }]);
         const r = teardown(run, { sourceRepoRoot: w.host, cloneDir: w.clone, keepAlive: false });
         expect(r.ok).toBe(true);

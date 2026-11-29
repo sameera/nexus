@@ -1,8 +1,8 @@
 ---
 title: "Durable Close Record"
 aliases: ["close comment", "durable close rationale", "close machine block", "closing rationale"]
-touches: ["ephemeral-handoff-entry", "committed-queue", "distiller", "conformance-gate", "record-digest", "backlog-stub", "writer-stamp", "pipeline-store-exclusion", "multi-pr-close", "shipped-ledger"]
-last_updated_by: "#1028"
+touches: ["ephemeral-handoff-entry", "committed-queue", "distiller", "conformance-gate", "record-digest", "backlog-stub", "writer-stamp", "pipeline-store-exclusion", "multi-pr-close", "shipped-ledger", "guarantee-evidence"]
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -37,6 +37,7 @@ The close stage always posted its rationale onto the epic issue; that side effec
 - [pipeline-store-exclusion](pipeline-store-exclusion.md) — close derives its deviation rationale from a diff withholding every member.
 - [multi-pr-close](multi-pr-close.md) — supplies the list-shaped range and every waived story this comment carries onto the epic issue.
 - [shipped-ledger](shipped-ledger.md) — the records the stamped range originates in, one per merged pull request.
+- [guarantee-evidence](guarantee-evidence.md) — the per-guarantee evidence lines close copies into the close record and this comment.
 
 ## Decision Log
 
@@ -79,3 +80,7 @@ durably, so a reader arriving at either page learns that the two carry the same 
 ### 2026-11-14 — #1028 — Reciprocal link removed: template-seeding retired
 
 Mechanical reciprocity fan-out. Template seeding was retired, so its edge is removed. The close record's shape already lives in code rather than in a seeded template, so this stage reads no template and gains no replacement edge.
+
+### 2026-11-29 — #1087 — Reciprocal link from guarantee-evidence
+
+Mechanical reciprocity fan-out. The new guarantee-evidence page touches this page, so this page mirrors the edge.

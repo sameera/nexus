@@ -2,7 +2,7 @@
 title: "Nexus Pipeline"
 aliases: ["delivery pipeline", "pipeline stages", "System A", "spec-driven pipeline"]
 touches: ["forcing-function-razor", "committed-queue", "story-as-unit", "epic-approval-gate", "scratch-capture", "pr-driven-flow", "issue-sourced-planning", "decision-record", "conformance-gate", "pre-epic-discovery", "fix-lane", "unattended-epic-implementation"]
-last_updated_by: "#928"
+last_updated_by: "#1087"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ Nexus is a lean, spec-driven delivery pipeline assisting product and project man
 
 ## How It Works
 
-Setup bootstraps the project's ground truth and product context. Discovery runs before the epic stage, and only when the initiative is underspecified. Discovery resolves what decisions are needed for the split and produces functional goals the epic stage files. The epic stage turns a capability description into a right-sized epic, filing its stories at one approval gate. The decision-record stage files a record as an approvable sub-issue of the epic issue. Analyze checks the code against the acceptance criteria and the record's invariants. Analyze refuses to run while the record is unapproved. Close refuses to run while any sub-issue is open. Once none is, it emits a close record into the queue and closes the epic. Each stage keeps only what forces a human decision; code generation stays outside it. Under issue-sourced planning, the epic resolves from its issues. The queue entry is born at close and feeds the store after merge. Analyze and close can run against a pull request. Design can import an out-of-band doc. External work still distills.
+Setup bootstraps the project's ground truth and product context. Discovery runs before the epic stage, and only when the initiative is underspecified. Discovery resolves what decisions are needed for the split and produces functional goals the epic stage files. The epic stage turns a capability description into a right-sized epic, filing its stories at one approval gate. The decision-record stage files a record as an approvable sub-issue of the epic issue. Analyze checks the code against the acceptance criteria and the record's invariants. Analyze refuses to run while the record is unapproved. Close refuses to run while any sub-issue is open. Once none is, it emits a close record into the queue and closes the epic. Each stage keeps only what forces a human decision; code generation stays outside it. Under issue-sourced planning, the epic resolves from its issues. The queue entry is born at close and feeds the store after merge. Analyze and close can run against a pull request. On a pull request built by hand, the lead runs the test-run command from their own checkout before analyze, so the verdict can mark guarantees from a test result. Design can import an out-of-band doc. External work still distills.
 
 ## Key Invariants
 
@@ -90,3 +90,7 @@ A change too small to justify the stages now has somewhere else to go. The lane 
 ### 2026-10-31 — #928 — An optional command implements an approved epic unattended
 
 The pipeline's stages still do not write code, but Nexus now ships one optional command that does, run only when a lead chooses it. This narrows decision 0001 from "the pipeline leaves implementation to engineers" to "no stage implements; one optional command can". Refuted alternative: keep the script in this repository only. An adopter receives only the published package, so the script would never reach them.
+
+### 2026-11-29 — #1087 — A hand-built pull request gets a test run before analyze
+
+Analyze never runs the test suite, because its worktree installs no dependencies and environment failures would read as broken guarantees. So on a pull request built by hand, the lead runs the separate test-run command from their own checkout, where dependencies are installed, before analyze. The implement command runs it itself. Both kinds of pull request then get the same result in the same form. Refuted alternative: analyze runs the suite in its worktree when no result exists, which needs no extra step from the lead, but would turn environment failures into false critical departures that block close.
