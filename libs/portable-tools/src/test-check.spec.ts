@@ -148,7 +148,7 @@ describe("the check a verdict records (1087:G21, 1087:G35)", () => {
         const mech = parseMechanicalCheck(JSON.stringify(check()));
         expect(mech).not.toBeNull();
         if (mech === null) return;
-        expect(verdictTestCheck(mech, [], HEAD).ok).toBe(true);
+        expect(verdictTestCheck(mech, [{ id: "G1", fits: true, reason: "asserts the one" }], HEAD).ok).toBe(true);
         const stale = verdictTestCheck(mech, [], "z".repeat(40));
         expect(stale.ok).toBe(false);
     });

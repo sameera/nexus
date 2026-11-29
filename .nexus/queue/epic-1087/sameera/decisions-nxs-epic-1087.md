@@ -37,3 +37,8 @@
 - **Choice:** `sourceTags` drops `git grep -o` and runs the shared tag matcher over each line's content.
 - **Why:** with `-o` the edge check saw only the bare token, so `a1087:G3` counted.
 - **Refuted alternative:** keep `-o` and widen the grep pattern with edge characters (duplicates the shared matcher's rule).
+
+## 2026-11-29 — The check file carries the re-judge set; the scoped ID step reuses the rest
+- **Choice:** `nexus test-check --since <earlier-head>` writes `rejudge`, computed from the current check's own test files and the plain diff between the two heads (every guarantee when the diff fails); the scoped ID step sets `reuse` to the earlier guarantees minus `rejudge` and the draft's fits. Implements the earlier "Suite-configuration changes" choice in code.
+- **Why:** the toolkit then decides the set (G35), and the new refusal forces a fresh fit for each re-judged guarantee with a passing test.
+- **Refuted alternative:** read the earlier verdict inside `test-check` to use its recorded files (needs the issues repository and a second gh read for the same set, since a guarantee's file only counts when its tag is at the head).

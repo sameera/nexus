@@ -37,6 +37,8 @@ export interface MechanicalCheck {
     reviewer: "run" | "skip";
     /** Every file the pull request changes, so the reviewer sees every change to how the suite runs (G22). */
     changedFiles: string[];
+    /** With `--since`: the guarantees an answer run on a moved head judges again (G35). Absent without it. */
+    rejudge?: string[];
 }
 
 /** Every guarantee ID the record lists, in order, including those under "Existing behaviour to preserve". */
@@ -206,6 +208,8 @@ export interface CheckRunInput {
     recordBody: string;
     base: string;
     head: string | null;
+    /** The earlier verdict's head: the check then names the guarantees to judge again (G35). */
+    since?: string;
 }
 
 /** Read what the check needs from git and the pull request, and run its mechanical half. */
@@ -216,18 +220,21 @@ export function runMechanicalCheck(run: Runner, input: CheckRunInput): Outcome<M
     if (!comments.ok) return comments;
     const diff = run("git", ["diff", "--name-only", input.base, head], { cwd: input.cwd });
     if (diff.status !== 0) return { ok: false, message: `git diff ${input.base} ${head} failed: ${diff.stderr.trim()}` };
-    return {
-        ok: true,
-        value: mechanicalTestCheck({
-            epic: input.epic,
-            head,
-            guarantees: recordGuaranteeIds(input.recordBody),
-            result: newestTrustedResult(comments.value, head),
-            headTags: sourceTags(run, input.cwd, head),
-            baseTags: sourceTags(run, input.cwd, input.base),
-            changedFiles: diff.stdout.split(/\r?\n/).filter((l) => l.trim() !== ""),
-        }),
-    };
+    const mech = mechanicalTestCheck({
+        epic: input.epic,
+        head,
+        guarantees: recordGuaranteeIds(input.recordBody),
+        result: newestTrustedResult(comments.value, head),
+        headTags: sourceTags(run, input.cwd, head),
+        baseTags: sourceTags(run, input.cwd, input.base),
+        changedFiles: diff.stdout.split(/\r?\n/).filter((l) => l.trim() !== ""),
+    });
+    if (input.since !== undefined) {
+        // The plain diff between the two heads, so a trunk merge counts (G35); a diff that fails judges everything again.
+        const since = run("git", ["diff", "--name-only", input.since, head], { cwd: input.cwd });
+        mech.rejudge = since.status === 0 ? rejudgeSince(mech.check, since.stdout.split(/\r?\n/).filter((l) => l.trim() !== "")) : mech.check.guarantees.map((g) => g.id);
+    }
+    return { ok: true, value: mech };
 }
 
 
@@ -238,19 +245,39 @@ export function parseMechanicalCheck(text: string): MechanicalCheck | null {
         const check = doc["check"] as TestCheck | undefined;
         if (typeof check !== "object" || check === null || typeof check.head !== "string" || !Array.isArray(check.guarantees)) return null;
         if (!Array.isArray(doc["findings"]) || (doc["reviewer"] !== "run" && doc["reviewer"] !== "skip")) return null;
-        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [] };
+        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], ...(Array.isArray(doc["rejudge"]) ? { rejudge: doc["rejudge"] as string[] } : {}) };
     } catch {
         return null;
     }
 }
 
+export type VerdictCheckOutcome =
+    | { ok: true; value: { testCheck: TestCheck; findings: CheckFinding[] } }
+    | { ok: false; code: "test-check-stale" | "test-fit-incomplete"; message: string };
+
 /**
  * The check a verdict records (G21): the mechanical check with the reviewer's fits, refused when it
- * was made for another head than the one the verdict analyzes. `reuse` keeps the earlier fit of
+ * was made for another head than the one the verdict analyzes, and refused when a guarantee with a
+ * passing named test has no fit, from the draft or from an earlier verdict (G19). `reuse` keeps the earlier fit of
  * guarantees an answer-recording run does not judge again (G35).
  */
-export function verdictTestCheck(mech: MechanicalCheck, fits: readonly Fit[], head: string | null, earlier: TestCheck | null = null, reuse: readonly string[] = []): Outcome<{ testCheck: TestCheck; findings: CheckFinding[] }> {
-    if (head !== null && mech.check.head !== head) return { ok: false, message: `the test check was made for ${mech.check.head}, not the analyzed head ${head}. Run nexus test-check again at this head.` };
+export function verdictTestCheck(mech: MechanicalCheck, fits: readonly Fit[], head: string | null, earlier: TestCheck | null = null, reuse: readonly string[] = []): VerdictCheckOutcome {
+    if (head !== null && mech.check.head !== head) return { ok: false, code: "test-check-stale", message: `the test check was made for ${mech.check.head}, not the analyzed head ${head}. Run nexus test-check again at this head.` };
+    const ran = mech.check.result === "passed" && mech.check.report;
+    if (ran) {
+        const fitted = new Set(fits.map((f) => f.id));
+        const before = new Map((earlier?.guarantees ?? []).map((g) => [g.id, g]));
+        const missing = mech.check.guarantees
+            .filter((g) => g.passed.length > 0 && !fitted.has(g.id) && !(reuse.includes(g.id) && before.get(g.id)?.fit != null))
+            .map((g) => g.id);
+        if (missing.length > 0) {
+            return {
+                ok: false,
+                code: "test-fit-incomplete",
+                message: `the draft's testFit leaves out ${missing.join(", ")}, each with a passing named test. Add a fit (id, fits, reason) for each from the test-fit reviewer and run the ID step again; nothing was written.`,
+            };
+        }
+    }
     return { ok: true, value: { testCheck: applyFit(mech.check, fits, earlier, reuse), findings: mech.findings } };
 }
 

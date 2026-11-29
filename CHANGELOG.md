@@ -36,7 +36,14 @@ behaviour says so.
   assert, were not weakened, and exercise its text, with one reason per guarantee, and it is shown
   every change to how the suite runs. When the suite failed, the reviewer does not run. The check is
   recorded in the verdict for the same head. An answer-recording run on a moved head needs a new
-  test-run result; without one every guarantee is judged.
+  test-run result; without one every guarantee is judged. That run passes `--since <earlier head>`
+  to `nexus test-check`, which names the guarantees to judge again: every one when a suite
+  configuration file changed between the two heads, else those whose named test files changed. The
+  check's low findings are recorded in the verdict on that run too, once each.
+- **`nexus verdict-items` refuses a draft whose `testFit` leaves out a guarantee.** Every guarantee
+  with a passing named test needs a fit from the reviewer, or an earlier fit that the run is allowed
+  to keep. The command names the missing IDs, exits non-zero and writes nothing, instead of marking
+  the guarantee `judged` without a word.
 - **The `analyze` verdict marks each guarantee `tested`, `judged` or `failing`.** The mark is
   computed from the test-run result and the test check by one rule, never written by the model:
   `failing` when a named test failed at the analyzed head, `tested` when a named test passed and

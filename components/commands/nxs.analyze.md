@@ -324,11 +324,13 @@ a failed claiming read (Phase 0.7) stops this run too, and publishes nothing. Th
 what this run may carry forward from the newest trusted verdict on the pull request — **never
 decide the mode yourself**. The test check (§2.0) follows the same split: on an unchanged head the
 earlier check is reused as it is. On a moved head — for any reason, a trunk merge included — run
-`nexus test-check` for the new head. If it finds no test-run result for that head, pass nothing
+`nexus test-check` for the new head, adding `--since <the earlier verdict's head>`; the file it
+writes then carries `rejudge`, the guarantees to judge again (every one when suite configuration
+changed). If it finds no test-run result for that head, pass nothing
 more: every guarantee is marked judged and the verdict names `nexus test-run`. If it finds one,
-run the test-fit reviewer again only for guarantees whose named test files, or whose suite
-configuration, changed since the earlier verdict, put only those in `testFit`, and pass
-`--test-check` to the ID step; the rest keep their earlier fit:
+run the test-fit reviewer again for exactly the guarantees in `rejudge` (you may add more), put
+only those in `testFit`, and pass `--test-check` to the ID step; the rest keep their earlier fit.
+The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test:
 
 ```bash
 nexus verdict-scope --pr <N> --repo <repoIdentity> --head <analyzedHead> --base <base> --stories <n,...> --epic-level <epicLevel> --record-hash "$RECORD_HASH" --out "<run>/scope.json" --dir "$wtPath"
@@ -496,7 +498,8 @@ the test suite yourself** — analyze reads code; the lead or `nexus implement` 
    reviewer found weakened, and a **low** finding (`about: "test check"`) for each change it found
    that weakens how the suite runs. A low finding never blocks. Pass the check to the ID step with
    `--test-check "<run>/test-check.json"` (§2.6): the toolkit records the check in the verdict for
-   the same head, adds its own low findings, and refuses a check made for another head.
+   the same head, adds its own low findings, and refuses a check made for another head or a `testFit`
+   that leaves out a guarantee with a passing named test.
 
 Without a pull request no suite result exists: skip this step and write nothing.
 
