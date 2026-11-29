@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.24.0
+
+- **`nexus implement` names a test after every guarantee of the approved decision record.** The
+  build stage now writes at least one test per guarantee, including those under "Existing
+  behaviour to preserve". Each test's name carries the epic's issue number, a colon and the
+  guarantee's ID, such as `1087:G3`. A bare ID such as `(G3)` counts for nothing, because guarantee
+  IDs restart at G1 in every record. A guarantee about pure logic gets a property test, written with
+  the test tooling the repository already has; the build adds no dependency for it. A retroactive
+  run is exempt, because its guarantee IDs do not exist until after the build.
+
 ## 1.23.0
 
 - **`fix` reads why the change mattered from the pull request before it asks.** When the pull

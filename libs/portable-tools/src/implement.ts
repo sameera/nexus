@@ -33,6 +33,7 @@ import { git, type Runner } from "@nexus/workspace/run";
 import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdicts/verdict-repos";
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
+import { guaranteeTag } from "./guarantee-tags.js";
 import { onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -247,6 +248,22 @@ export interface ResumeScope {
     committedBlockers: number[];
 }
 
+/**
+ * How the build names its tests after the record's guarantees (epic #1087, D1, D2). It applies to a
+ * run built from an approved record; a retroactive run has no guarantee IDs until after the build.
+ * The tag form is the one {@link guaranteeTag} writes and the test-name readers match.
+ */
+export function namedTestRule(epic: number): string {
+    return (
+        `Name tests after the record's guarantees. For every guarantee of the record, including those under 'Existing behaviour to preserve', ` +
+        `write at least one test whose full name carries the epic-qualified ID \`${guaranteeTag(epic, "G<n>")}\`: the epic's issue number, a colon and the guarantee's ID, ` +
+        `with no spaces and no letter or digit touching it on either side, such as \`(${guaranteeTag(epic, "G3")})\` or \`(${guaranteeTag(epic, "G3")}, ${guaranteeTag(epic, "G5")})\`. ` +
+        "A test whose name carries only a bare ID such as `(G3)` counts for nothing. " +
+        "For a guarantee about pure logic, at least one of its named tests is a property test, written with the test runner or property-testing library the repository already has. " +
+        "Add no dependency to write these tests."
+    );
+}
+
 export function implementationPrompt(epic: number, turns: number, testCommand: string | null, page: HldPage | null = null, resume: ResumeScope | null = null, retro: RetroGuidance | null = null): string {
     const refs = (ns: readonly number[]): string => ns.map((n) => `#${n}`).join(", ");
     const scope =
@@ -282,7 +299,7 @@ export function implementationPrompt(epic: number, turns: number, testCommand: s
         "brief's 'Before implementation' items before the first story; if one cannot be " +
         "done from this checkout, end with outcome (b). Leave 'Delivered by another " +
         "epic' and 'Committed follow-up' items and Concept-store changes alone — other " +
-        "issues and /nxs.distill deliver them. ") +
+        `issues and /nxs.distill deliver them. ${namedTestRule(epic)} `) +
         "Before starting each story, re-read its epic.md section and the decisions it " +
         `delivers. ${TEST_FIRST_RULE} ${scope}Stay on the current branch. The calling command publishes each commit as soon as you make it, so never amend, rebase or reset a commit, and never use a force operation. Do not push and do not open a PR — the calling command does both. ` +
         `${suite} Stop after ${turns} turns.` +

@@ -1512,3 +1512,27 @@ describe("each story commit reaches the remote as it is made (epic #991, story #
         expect(r.sessions[0].args[1]).toMatch(/publishes each commit as soon as you make it/);
     });
 });
+
+describe("the build stage names a test after every guarantee (epic #1087, story #1088, D1, D2)", () => {
+    it("asks for at least one test per guarantee, carrying the epic-qualified ID, including preserved behaviour (1087:G1)", () => {
+        const prompt = implementationPrompt(1087, 40, "npm test");
+        expect(prompt).toContain("1087:G<n>");
+        expect(prompt).toMatch(/at least one test/);
+        expect(prompt).toMatch(/Existing behaviour to preserve/);
+    });
+
+    it("says a bare guarantee ID counts for nothing (1087:G2)", () => {
+        expect(implementationPrompt(1087, 40, "npm test")).toMatch(/bare ID[^.]*counts for nothing/);
+    });
+
+    it("asks for a property test for a pure-logic guarantee, with no new dependency (1087:G3, 1087:G4)", () => {
+        const prompt = implementationPrompt(1087, 40, "npm test");
+        expect(prompt).toMatch(/pure logic[^.]*property test/);
+        expect(prompt).toMatch(/Add no dependency/);
+    });
+
+    it("exempts a retroactive run, whose guarantee IDs do not exist until after the build", () => {
+        const prompt = implementationPrompt(1087, 40, "npm test", null, null, { plan: null, choices: null });
+        expect(prompt).not.toContain("1087:G<n>");
+    });
+});
