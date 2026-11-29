@@ -26,6 +26,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { builtinWorktreeBase, legacyBuiltinWorktreeBase } from "@nexus/pr-worktree/worktree";
 import { resolveAuth } from "./capability.js";
 import { type Result, fail, ok } from "./diagnostic.js";
 import { verifyDeleteGuard } from "./guard.js";
@@ -34,9 +35,15 @@ import { remoteState } from "./provision.js";
 import { type Runner, git } from "./run.js";
 import { HARNESS_BRANCH_PREFIX, type ResidueVerdict, verifyResidue } from "./verify.js";
 
-/** Temp roots the harness and the pr-worktree helper create worktrees under. */
-function harnessTempRoots(): string[] {
-    return [path.join(os.tmpdir(), "nexus-pr-acceptance"), path.join(os.tmpdir(), "nexus-pr-worktrees")];
+/**
+ * Temp roots the harness and the pr-worktree helper create worktrees under.
+ *
+ * The pr-worktree base is listed twice on purpose: the per-user one the helper uses now, and the
+ * shared one it used before it was scoped per user. Worktrees opened before the upgrade are still
+ * registered under the old base, and teardown must still find them or they are left behind.
+ */
+export function harnessTempRoots(): string[] {
+    return [path.join(os.tmpdir(), "nexus-pr-acceptance"), builtinWorktreeBase(), legacyBuiltinWorktreeBase()];
 }
 
 function isHarnessOwned(wtPath: string): boolean {

@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { builtinWorktreeBase, openAnalyzeWorktree, openCloseWorktree, removeWorktree } from "./worktree.js";
+import { builtinWorktreeBase, legacyBuiltinWorktreeBase, openAnalyzeWorktree, openCloseWorktree, removeWorktree } from "./worktree.js";
 import { type Runner, defaultRunner } from "./run.js";
 import { buildRepoWithOrigin, declareGithubKey, makeParent, sh } from "./git-fixtures.js";
 
@@ -74,11 +74,11 @@ describe("a repo declares where its --pr worktrees are created", () => {
         expect(r.wtPath.startsWith(path.resolve(process.cwd(), "../relative-base"))).toBe(false);
     });
 
-    it("falls back to the system-temp base, character for character, when nothing is declared", () => {
+    it("falls back to the per-user system-temp base when nothing is declared", () => {
         const repo = repoWithPr();
-        // The location this flow has always used: <tmp>/nexus-pr-worktrees/<per-checkout slug>.
+        // The location this flow uses with no configuration: <tmp>/nexus-pr-worktrees-<user>/<slug>.
         const slug = path.resolve(repo).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-        const expected = path.join(os.tmpdir(), "nexus-pr-worktrees", slug, "pr-1-analyze");
+        const expected = path.join(builtinWorktreeBase(), slug, "pr-1-analyze");
 
         const r = openAnalyzeWorktree(defaultRunner, repo, 1);
         expect(r.ok).toBe(true);
@@ -161,6 +161,19 @@ describe("a repo declares where its --pr worktrees are created", () => {
         expect(r.wtPath.startsWith(builtinWorktreeBase() + path.sep)).toBe(true);
         expect(spawned).not.toContain("python3");
         expect(spawned).not.toContain("nexus-gh");
+    });
+});
+
+describe("the built-in base is scoped to the account running the flow", () => {
+    it("pins the per-user system-temp path", () => {
+        const uid: number | undefined = process.getuid?.();
+        const user: string = uid === undefined ? os.userInfo().username : String(uid);
+        expect(builtinWorktreeBase()).toBe(path.join(os.tmpdir(), `nexus-pr-worktrees-${user}`));
+    });
+
+    it("no longer shares the pre-upgrade base, so another account's directory is not reused", () => {
+        expect(builtinWorktreeBase()).not.toBe(path.join(os.tmpdir(), "nexus-pr-worktrees"));
+        expect(legacyBuiltinWorktreeBase()).toBe(path.join(os.tmpdir(), "nexus-pr-worktrees"));
     });
 });
 

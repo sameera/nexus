@@ -5,6 +5,15 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.24.2
+
+- **The `--pr` flow's built-in worktree base is per user.** With no `github.worktree-path`
+  declared, worktrees now live under `<tmpdir>/nexus-pr-worktrees-<uid>` (the user name where the
+  platform has no uid, as on Windows) instead of a single `<tmpdir>/nexus-pr-worktrees` shared by
+  every account on the host. The first account to run the flow no longer owns the base and locks
+  every other account out with `EACCES`. A declared `worktree-path` is unchanged, and cleanup still
+  finds worktrees left under the old shared base.
+
 ## 1.24.1
 
 - **Epic filing and issue references use Node to read JSON.** These workflows now run without

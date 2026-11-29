@@ -39,8 +39,10 @@ github:
     not the current working directory — so the same configuration yields the same base wherever the
     command was invoked from. A leading `~` expands to the home directory, and one matched pair of
     surrounding quotes is stripped.
--   **Declare nothing and nothing changes:** the base is the system temp directory's
-    `nexus-pr-worktrees` directory.
+-   **Declare nothing and nothing changes:** the base is a per-user directory under the system temp
+    directory, `nexus-pr-worktrees-<uid>` (the user name where the platform has no uid, as on
+    Windows). Each account on a host gets its own base, so one account's directory permissions never
+    block another's.
 -   The base is resolved from the main checkout's settings, never from content carried by the pull
     request — a PR head from a fork must not get to choose where a checkout is written.
 -   One resolved base serves the whole flow: `/nxs.analyze --pr`, `nexus close`, and the
