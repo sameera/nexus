@@ -101,3 +101,55 @@ describe("no nexus implement prompt sends a session to the skill (epic #1099, st
         for (const prompt of prompts) expect(findSkillMentions(prompt)).toEqual([]);
     });
 });
+
+describe("the epic-resolve skill is a usage note, and its rationale lives in the repository's docs (epic #1099, story #1105, D6)", () => {
+    const REPO_ROOT: string = path.resolve(SRC_DIR, "..", "..", "..");
+    const skill: string = fs.readFileSync(path.join(COMPONENTS, "skills", RESOLVER_SKILL, "SKILL.md"), "utf8");
+    const doc: string = fs.readFileSync(path.join(REPO_ROOT, "docs", "features", "issue-sourced-planning", "epic-resolver.md"), "utf8");
+    const flat = (t: string): string => t.replace(/\s+/g, " ");
+
+    it("holds only the command's usage, its output and its exit codes (1099:G19)", () => {
+        const headings = [...skill.matchAll(/^#{2,} (.+)$/gm)].map((m) => m[1].trim());
+        expect(headings).toEqual(["Usage", "Output", "Exit codes"]);
+        const body = skill.replace(/^---[\s\S]*?---\n/, "");
+        expect(body.split(/\s+/).filter((w) => w !== "").length).toBeLessThan(260);
+        for (const flag of ["--epic", "--out", "--root", "--require-epic"]) expect(skill).toContain(flag);
+        expect(skill).toContain("outPath");
+        expect(skill).toMatch(/`0`[^\n]*\n[\s\S]*`1`[\s\S]*`2`/);
+    });
+
+    it("names only flags the command reads (1099:G19)", () => {
+        const flags = new Set([...skill.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map((m) => m[0]));
+        expect([...flags].sort()).toEqual(["--epic", "--out", "--require-epic", "--root"]);
+    });
+
+    it.each<[string, RegExp]>([
+        ["the deterministic, byte-identical output", /byte-identical/i],
+        ["ordering by ascending issue number", /ascending issue number/],
+        ["the fail-closed rule", /Fail-closed/i],
+        ["the ephemeral, gitignored output", /Ephemeral/],
+        ["keying on issue numbers only", /Keyed on issue numbers only/],
+        ["the positional STORY ref it never derives", /STORY-<epic>\.<seq>/],
+        ["recovering frontmatter from the meta block", /nexus:epic-meta/],
+        ["the record sub-issue's positive identification", /record sub-issue positively/],
+        ["the classification diagnostic", /`record-classification-unresolved`/],
+        ["the at-most-one record rule", /`multiple-record-subissues`/],
+        ["the unplanned-epic refusal", /`epic-not-planned`/],
+        ["the initiative refusal", /`is-an-initiative`/],
+        ["the feature refusal", /`is-a-feature`/],
+        ["withdrawn stories by label", /`wontfix` or `invalid`/],
+        ["closure state is not the signal", /Closure state is not the signal/],
+        ["the exact, case-folded match", /The match is exact/],
+        ["the record is never withdrawn by label", /Never the record/],
+        ["workspace targeting", /Targeting comes from the workspace resolver/],
+        ["read-only fetching", /Read-only/],
+        ["the --from security boundary", /security boundary/],
+    ])("keeps %s readable in the repository's documentation (1099:G20)", (_point, claim) => {
+        expect(flat(doc)).toMatch(claim);
+    });
+
+    it("is linked from its feature's page (1099:G20)", () => {
+        const readme = fs.readFileSync(path.join(REPO_ROOT, "docs", "features", "issue-sourced-planning", "README.md"), "utf8");
+        expect(readme).toContain("epic-resolver.md");
+    });
+});

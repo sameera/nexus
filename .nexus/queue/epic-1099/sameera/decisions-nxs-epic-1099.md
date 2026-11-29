@@ -42,3 +42,8 @@
 - **Choice:** After the models are resolved and checked, the run prints one line each for story sessions, fix rounds, analyze and, on a retroactive run, the planning and as-built sessions, with the value and its layer (or the pass-through arguments).
 - **Why:** G16 asks for each stage's model and the layer it came from; printing it before any session starts lets the lead stop a run on the wrong model at once.
 - **Refuted alternative:** Print the model on each stage's `>>>` header; a story-per-session run would repeat the same line once per story.
+
+## 2026-11-29 — The resolver's rationale moves to a maintainer page under its feature folder
+- **Choice:** The skill's rationale moved to `docs/features/issue-sourced-planning/epic-resolver.md`, linked from that feature's README, before the skill was cut; the usage note carries no link to it.
+- **Why:** The resolver is issue-sourced planning's shared base, and the shipped note runs in adopters' checkouts, where a path into the Nexus repository would not resolve.
+- **Refuted alternative:** A page under `docs/system/`; that folder describes the stack, not one capability's design.

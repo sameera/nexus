@@ -48,6 +48,10 @@ behaviour says so.
   no built-in: with nothing set in its section, no model is passed, as before. Analyze still gets no
   model from the command. Before any session starts, the run prints each stage's model and where it
   came from.
+- **The `nxs-epic-resolve` skill is now a short usage note.** It holds only how to call
+  `nexus epic-resolve`: its flags, its JSON output and its exit codes. A session that still loads it
+  pays for a few lines instead of the resolver's whole design rationale, which moved to the Nexus
+  repository's documentation. What the resolver does is unchanged.
 
 ## 1.24.0
 
