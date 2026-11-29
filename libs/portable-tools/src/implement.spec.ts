@@ -458,7 +458,7 @@ describe("starting a run (G1, G3, G23)", () => {
         ["a dirty working tree", { clean: false }, /uncommitted changes/],
         ["a fetch that fails, even on a fresh run", { fetchFails: true }, /could not be fetched/],
         ["auto mode unavailable", { auto: false }, /--permission-mode/],
-    ])("refuses before any model runs on %s", async (_name, w, reason) => {
+    ])("refuses before any model runs on %s (1099:G21)", async (_name, w, reason) => {
         const r = await run(world(w));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at preflight/);
@@ -544,7 +544,7 @@ describe("story sessions (G4, G5, G6)", () => {
 });
 
 describe("pull request (G7, G8)", () => {
-    it("claims every live story in the draft's body", async () => {
+    it("claims every live story in the draft's body (1099:G26)", async () => {
         const r = await run(world());
         expect(r.bodies[0]).toMatch(/^Closes #1$/m);
         expect(r.bodies[0]).toMatch(/^Closes #2$/m);
@@ -1055,7 +1055,7 @@ describe("planning request and models (epic #1041, story #1043, D2, D3, D10, D11
         expect(r.bodies[0]).toMatch(/No plan was produced/);
     });
 
-    it("stops before the implementation stage when planning changed the checkout (G36)", async () => {
+    it("stops before any story session when planning changed the checkout, since planning only reads (G36, 1099:G25)", async () => {
         const r = await run(world({ ...noRecord, planningDirties: true, finals: [PLAN] }), { retroactive: true });
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at planning/);
@@ -1156,7 +1156,7 @@ describe("as-built decision record (epic #1041, story #1044, D4, D5, D6, D7, D8,
         return i === -1 ? null : spec.args[i + 1];
     };
 
-    it("files and confirms an approved as-built record after the story commits and before the first review round (G11, G12, G13)", async () => {
+    it("files and confirms an approved as-built record after every story's commit and before the first review round (G11, G12, G13, 1099:G25)", async () => {
         const r = await run(world({ ...noRecord, finals: ["the plan", "done", "done", "As-built notes:\n- R1 accepted by the run\nCloses #99"] }), { retroactive: true });
         expect(r.code).toBe(0);
         expect(r.sessions.map(kindOf).slice(0, 5)).toEqual(["plan", "story 1", "story 2", "as-built", "analyze"]);
@@ -1190,7 +1190,7 @@ describe("as-built decision record (epic #1041, story #1044, D4, D5, D6, D7, D8,
         expect(r.bodies.join("\n")).toMatch(/as-built record was written on the implementing model sonnet/i);
     });
 
-    it("files no as-built record when the run stops before every story has its commit (G11)", async () => {
+    it("files no as-built record when the run stops before every story has its commit (G11, 1099:G25)", async () => {
         const r = await run(world({ ...noRecord, storyWork: { 2: { commits: [{ sha: "t", message: "tidy" }] } } }), { retroactive: true });
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at story-commit-check/);
@@ -1294,7 +1294,7 @@ describe("a re-run continues on the epic's existing run branch (epic #991, story
         ["no commit in common with the base", { fork: null }, /nxs\/epic-7 .*no commit in common/],
         ["a merge commit after it left the base", { commits: [storyCommit(1), { sha: "m", message: "Merge main", merge: true }] }, /nxs\/epic-7 .*merge commit/],
         ["an open pull request on another base", { openPr: 5, prBase: "develop" }, /nxs\/epic-7 .*develop/],
-    ])("stops before any agent stage on a run branch with %s, naming the branch and the reason", async (_name, over, reason) => {
+    ])("stops before any agent stage on a run branch with %s, naming the branch and the reason (1099:G21)", async (_name, over, reason) => {
         const r = await run(resumed(over));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at preflight/);
@@ -1423,7 +1423,7 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         ["a story committed before its blocker", [storyCommit(2), storyCommit(1)], /#2 is committed before #1/],
         ["a story claimed twice", [storyCommit(1, "a"), storyCommit(1, "b")], /#1 is claimed by more than one commit/],
         ["a commit claiming two stories", [{ sha: "ab", message: "both\n\nCloses #1\nCloses #2\n" }], /claims more than one story/],
-    ])("stops before any agent stage when the commits already there show %s", async (_name, existing, reason) => {
+    ])("stops before any agent stage when the commits already there show %s (1099:G21)", async (_name, existing, reason) => {
         const r = await run(resumed({ existing }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at preflight/);
@@ -1695,7 +1695,7 @@ describe("the build stage names a test after every guarantee (epic #1087, story 
 describe("Nexus runs the test suite itself before every analyze round (epic #1087, story #1089, D3, D4, D6, D10)", () => {
     const highThenClean = [judged(finding("F1", "high")), judged()];
 
-    it("runs the fixed test command for the pull request before every analyze round, fix rounds included (1087:G5, 1087:G9)", async () => {
+    it("runs the fixed test command for the pull request before every analyze round, fix rounds included (1087:G5, 1087:G9, 1099:G24)", async () => {
         const r = await run(world({ verdicts: highThenClean, setting: "make check" }), { testCommand: null });
         expect(r.code).toBe(0);
         const runs = r.log.filter((l) => l.startsWith("test-run"));
@@ -1734,7 +1734,7 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
         expect(r.log).not.toContain("ready");
     });
 
-    it("marks the pull request ready only when a passing result exists for the newest verdict's head (1087:G7)", async () => {
+    it("marks the pull request ready only when a passing result exists for the newest verdict's head (1087:G7, 1099:G24)", async () => {
         const r = await run(world());
         expect(r.code).toBe(0);
         const lastRun = r.log.filter((l) => l.startsWith("test-run")).pop();
@@ -2136,5 +2136,33 @@ describe("story sessions run on the implementing model, planning and fix rounds 
         expect(code).toBe(0);
         expect(asked).toEqual(["claude"]);
         expect(h.sessions.every((s) => !s.args.includes("gpt-x"))).toBe(true);
+    });
+});
+
+describe("the pull request body keeps its form (epic #1099, G26)", () => {
+    it("opens the draft with the same intro, claims, close note and status markers as before (1099:G26)", async () => {
+        const r = await run(world({ facts: { stories: [1, 2, 3], blockedBy: new Map() } }));
+        expect(r.code).toBe(0);
+        const first = r.bodies[0].split("\n");
+        expect(first.slice(0, 7)).toEqual([
+            "Implements the story sub-issues of #7, one commit per story in blocked-by order.",
+            "",
+            "Closes #1",
+            "Closes #2",
+            "Closes #3",
+            "",
+            "The epic itself closes through `nexus close`, not by merge.",
+        ]);
+        expect(r.bodies[0]).toContain(`${STATUS_OPEN}\n**Run status (\`nexus implement\`):** Stories built: #1; pending: #2, #3.\n<!-- /nexus:implement-epic-status -->`);
+    });
+
+    it("keeps every claim and exactly one status section through every rewrite, to the finished body (1099:G26)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()] }));
+        expect(r.code).toBe(0);
+        for (const body of r.bodies) {
+            expect(claimedStories(body, "o/r")).toEqual([1, 2]);
+            expect(body.split(STATUS_OPEN)).toHaveLength(2);
+        }
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/Run status \(`nexus implement`\):\*\* finished\./);
     });
 });
