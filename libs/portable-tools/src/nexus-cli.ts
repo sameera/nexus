@@ -105,6 +105,7 @@ import {
 import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from "./migrate-components.js";
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
+import { runTestRun, testRunDeps } from "./test-run.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -193,7 +194,9 @@ const IMPLEMENT_USAGE: string = [
     "      from the local or remote copy), implements one commit per story not yet committed there,",
     "      pushes, opens a draft pull request claiming every story, then runs /nxs.analyze --pr and fix rounds",
     "      until the newest verdict has no open Critical, High or Medium item, and marks the pull request ready.",
-    "      The test command comes from --test-command, then the test-command setting. Claude stages run in auto",
+    "      The test command comes from --test-command, then the test-command setting; with neither, the run refuses",
+    "      before any agent runs. Before every analyze round the run calls nexus test-run with that command at the",
+    "      pushed head; a failing suite stops the run and leaves the pull request a draft. Claude stages run in auto",
     "      permission mode unless --permission-mode names another; codex stages in a workspace-write sandbox.",
     "      Every stop exits 1, names the stage and the reason, and rewrites the pull request's run status section.",
     "      When the decision record's newest trusted /nxs.hld comment is current, the run builds from that page and",
@@ -204,6 +207,21 @@ const IMPLEMENT_USAGE: string = [
     "      (Opus on Claude Code unless the settings' claude section or --planning-model names another). A",
     "      configured implementing model (settings section claude or codex, or --implementing-model) runs the",
     "      implementation stage and the fix rounds of every run.",
+].join("\n");
+
+const TEST_RUN_USAGE: string = [
+    "  nexus test-run --pr <N> [--command <cmd>] [--dir <startDir>]",
+    "      Run the declared test command at pull request N's head and post the result on the pull request as",
+    "      a marked comment. Runs no model. Refuses unless the checkout is clean and its HEAD is the pull",
+    "      request's head. Without --command it reads test-command from the base branch's committed settings,",
+    "      never from the pull request's head. It sets NEXUS_TEST_REPORT to a file in a fresh folder outside the",
+    "      checkout and runs the command unchanged; point your test runner's JUnit-style reporter at that path",
+    "      (for vitest: --reporter=junit --outputFile=$NEXUS_TEST_REPORT). The result states the head, the",
+    "      command, the exit status, whether a report was produced, and the outcome of each test whose name",
+    "      carries an epic-qualified guarantee ID such as 1087:G3. With no report the exit status still gates",
+    "      and every guarantee is marked judged. Exits 0 only when the command exits 0; 1 on a failing suite",
+    "      or a refusal; 2 on a usage error. Analyze never runs the suite: on a pull request built by hand, run",
+    "      this from your own checkout before /nxs.analyze --pr N.",
 ].join("\n");
 
 const REGISTRY: Record<string, VerbEntry> = {
@@ -904,6 +922,11 @@ const REGISTRY: Record<string, VerbEntry> = {
         summary: "Implement an approved epic unattended: stories, draft pull request, analyze and fix rounds.",
         usage: IMPLEMENT_USAGE,
         run: runImplementEpicCli,
+    },
+    "test-run": {
+        summary: "Run the declared test command at a pull request's head and post the result on it.",
+        usage: TEST_RUN_USAGE,
+        run: (argv, io) => Promise.resolve(runTestRunCli(argv, io)),
     },
     "create-epic": {
         summary: "File a GitHub issue from an epic document.",
@@ -3402,6 +3425,32 @@ async function runStageVerb(verb: StageVerb, argv: string[], io: CliIo): Promise
 }
 
 /** `nexus distill` — distill a closed epic with one command (epic #909, decision record #946). */
+/** `nexus test-run` — parse the invocation and run the suite at the pull request's head (epic #1087, D10). */
+function runTestRunCli(argv: string[], io: CliIo): number {
+    const refuse = (message: string): number => {
+        io.stderr(`test-run: ${message}\n${TEST_RUN_USAGE}`);
+        return 2;
+    };
+    let pr: number | null = null;
+    let command: string | null = null;
+    let dir: string = io.cwd;
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        const value = argv[i + 1];
+        if (a === "--pr" || a === "--command" || a === "--dir") {
+            if (value === undefined || value.startsWith("--")) return refuse(`${a} needs a value.`);
+            i++;
+            if (a === "--pr") {
+                if (!/^[1-9]\d*$/.test(value)) return refuse(`--pr takes a pull request number, not '${value}'.`);
+                pr = Number(value);
+            } else if (a === "--command") command = value;
+            else dir = path.resolve(io.cwd, value);
+        } else return refuse(`unknown argument '${a}'.`);
+    }
+    if (pr === null) return refuse("name the pull request: nexus test-run --pr <N>.");
+    return runTestRun(testRunDeps(closeMigrationRunner), { cwd: dir, pr, command }, io).code;
+}
+
 /** `nexus implement` — parse the invocation and run the command (decision record #966). */
 async function runImplementEpicCli(argv: string[], io: CliIo): Promise<number> {
     const refuse = (message: string): number => {

@@ -1,0 +1,324 @@
+/**
+ * `nexus test-run --pr <N> [--command <cmd>]` — Nexus runs the declared test command itself at one
+ * pull request's head (epic #1087, decision record #1092, D5, D6, D10). It runs no model.
+ *
+ * It refuses unless the checkout is clean and at the pull request's head (G12). It reads the test
+ * command from the base branch's settings unless the invocation names one, never from the head
+ * (G15). It makes a fresh report location outside the checkout, sets `NEXUS_TEST_REPORT` to a file
+ * path inside it, and runs the command string unchanged (G11). The command writes a JUnit-style
+ * report there; the outcome of each named test comes from it. Without a report the exit status
+ * still gates the run, no test counts, and the result says every guarantee is judged.
+ *
+ * The result is a marked comment on the pull request (D6). It states the head, the command, the
+ * exit status, whether a report was produced, each named test's outcome and the release that wrote
+ * it (G10). It judges nothing. Readers take it only from a trusted author and only for the exact
+ * head (G13).
+ */
+
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { readDeliveryConfig } from "@nexus/delivery-config/settings";
+import { releaseVersion } from "@nexus/release-identity/release";
+import { git, type Runner } from "@nexus/workspace/run";
+import { tagsIn } from "./guarantee-tags.js";
+
+/** The first line of every test-run result comment. */
+export const TEST_RUN_MARKER = "<!-- nexus:test-run -->";
+
+/** The environment variable the test command finds its report path in (D5). */
+export const REPORT_ENV = "NEXUS_TEST_REPORT";
+
+/** The file name of the report inside the fresh report location. */
+export const REPORT_FILE = "nexus-test-report.xml";
+
+const ENCODED_OPEN = "<!-- nexus:test-run-deflate ";
+
+/** What a person or a reader who speaks for the repository can be: the same set verdicts are read under. */
+const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+export type TestOutcome = "passed" | "failed" | "skipped";
+
+export interface TestCaseOutcome {
+    /** The test's full name as the report gives it. */
+    name: string;
+    /** The file or class the report files it under; "" when it names none. */
+    file: string;
+    outcome: TestOutcome;
+}
+
+export interface TestRunResult {
+    head: string;
+    command: string;
+    /** The command's exit status; null when it was ended by a signal or could not start. */
+    exitStatus: number | null;
+    /** Whether the command wrote a readable report to the path in `NEXUS_TEST_REPORT`. */
+    report: boolean;
+    /** Why no test counts, when no report was read; null otherwise. */
+    reason: string | null;
+    /** Each test whose name carries an epic-qualified guarantee ID, with its outcome. */
+    tests: TestCaseOutcome[];
+    /** The Nexus release that wrote the result. */
+    release: string;
+}
+
+/** Whether a result is a pass: the command exited 0. */
+export function passed(result: TestRunResult): boolean {
+    return result.exitStatus === 0;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function decode(text: string): string {
+    return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_m, e: string) => {
+        if (e.startsWith("#x") || e.startsWith("#X")) return String.fromCodePoint(parseInt(e.slice(2), 16));
+        if (e.startsWith("#")) return String.fromCodePoint(Number(e.slice(1)));
+        return ENTITIES[e.toLowerCase()] ?? "";
+    });
+}
+
+function attr(tag: string, name: string): string | null {
+    const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`).exec(tag);
+    return m === null ? null : decode(m[2] ?? m[3] ?? "");
+}
+
+/**
+ * Every test case in a JUnit-style report, with its outcome; null when the text holds no
+ * `testsuite` or `testsuites` element, so it is not a report.
+ */
+export function parseJunitReport(xml: string): TestCaseOutcome[] | null {
+    if (!/<testsuites?[\s>]/.test(xml)) return null;
+    const out: TestCaseOutcome[] = [];
+    const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
+    for (const m of xml.matchAll(re)) {
+        const open = `<testcase${m[1]}>`;
+        const inner = m[3] ?? "";
+        const outcome: TestOutcome = /<(failure|error)\b/.test(inner) ? "failed" : /<skipped\b/.test(inner) ? "skipped" : "passed";
+        out.push({ name: attr(open, "name") ?? "", file: attr(open, "classname") ?? attr(open, "file") ?? "", outcome });
+    }
+    return out;
+}
+
+/** The result comment: the marker, a readable summary, and the result encoded for readers. */
+export function renderTestRunResult(result: TestRunResult): string {
+    const outcome = result.exitStatus === 0 ? "passed" : result.exitStatus === null ? "did not finish" : `failed (exit ${result.exitStatus})`;
+    const counts = (o: TestOutcome): number => result.tests.filter((t) => t.outcome === o).length;
+    const lines = [
+        TEST_RUN_MARKER,
+        `**Test run (\`nexus test-run\`):** the test command ${outcome} at \`${result.head}\`.`,
+        "",
+        `- Command: \`${result.command.replace(/`/g, "'")}\``,
+        `- Exit status: ${result.exitStatus === null ? "none" : result.exitStatus}`,
+        `- Report: ${result.report ? "read from NEXUS_TEST_REPORT" : "none"}`,
+        result.report ? `- Named tests: ${result.tests.length} (${counts("passed")} passed, ${counts("failed")} failed, ${counts("skipped")} skipped)` : `- Named tests: none counted. ${result.reason ?? ""}`.trimEnd(),
+        `- Written by Nexus ${result.release}. This result states what the test command did at one head; it judges nothing.`,
+        "",
+        `${ENCODED_OPEN}${deflateRawSync(JSON.stringify({ schema: 1, ...result })).toString("base64")} -->`,
+        "",
+    ];
+    return lines.join("\n");
+}
+
+/** The result a comment body carries, or null when it is not a well-formed result comment. */
+export function parseTestRunResult(body: string): TestRunResult | null {
+    if (body.split(/\r?\n/)[0]?.trim() !== TEST_RUN_MARKER) return null;
+    const at = body.indexOf(ENCODED_OPEN);
+    if (at === -1) return null;
+    const end = body.indexOf(" -->", at);
+    if (end === -1) return null;
+    try {
+        const doc = JSON.parse(inflateRawSync(Buffer.from(body.slice(at + ENCODED_OPEN.length, end), "base64")).toString("utf8")) as Record<string, unknown>;
+        if (typeof doc["head"] !== "string" || typeof doc["command"] !== "string" || typeof doc["report"] !== "boolean" || !Array.isArray(doc["tests"])) return null;
+        const exit = doc["exitStatus"];
+        return {
+            head: doc["head"],
+            command: doc["command"],
+            exitStatus: typeof exit === "number" ? exit : null,
+            report: doc["report"],
+            reason: typeof doc["reason"] === "string" ? doc["reason"] : null,
+            tests: (doc["tests"] as Array<Record<string, unknown>>).map((t) => ({
+                name: String(t["name"] ?? ""),
+                file: String(t["file"] ?? ""),
+                outcome: t["outcome"] === "failed" || t["outcome"] === "skipped" ? t["outcome"] : "passed",
+            })),
+            release: typeof doc["release"] === "string" ? doc["release"] : "",
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** A pull request comment, as the platform gives it. */
+export interface ResultComment {
+    body: string;
+    createdAt: string;
+    authorAssociation: string | null;
+    url: string;
+}
+
+/** Whether a comment is a test-run result from an author who can speak for the repository. */
+export function isTrustedResult(c: ResultComment): boolean {
+    return TRUSTED.has((c.authorAssociation ?? "").toUpperCase()) && parseTestRunResult(c.body) !== null;
+}
+
+/** The newest trusted test-run result for exactly `head`, or null when there is none (G13). */
+export function newestTrustedResult(comments: readonly ResultComment[], head: string): TestRunResult | null {
+    let best: { at: string; result: TestRunResult } | null = null;
+    for (const c of comments) {
+        if (!TRUSTED.has((c.authorAssociation ?? "").toUpperCase())) continue;
+        const r = parseTestRunResult(c.body);
+        if (r === null || r.head !== head) continue;
+        if (best === null || c.createdAt > best.at) best = { at: c.createdAt, result: r };
+    }
+    return best?.result ?? null;
+}
+
+export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
+
+export interface TestRunDeps {
+    /** The pull request's head commit and base branch. */
+    prState(cwd: string, pr: number): Outcome<{ head: string; base: string }>;
+    clean(cwd: string): boolean;
+    headSha(cwd: string): string | null;
+    /** The test command the base branch's settings declare, or "" when none does (G15). */
+    baseSetting(cwd: string, base: string): string;
+    /** A fresh, empty folder outside the checkout, made for this run (D5). */
+    reportLocation(): string;
+    /** Run `command` unchanged through the shell with `env` added; its exit status, or null. */
+    runCommand(cwd: string, command: string, env: Record<string, string>): number | null;
+    /** The report's text, or null when no file was written. */
+    readReport(file: string): string | null;
+    postComment(cwd: string, pr: number, body: string): boolean;
+    release: string;
+}
+
+export interface TestRunIo {
+    stdout: (line: string) => void;
+    stderr: (line: string) => void;
+}
+
+export interface TestRunInput {
+    cwd: string;
+    pr: number;
+    /** A command named on the invocation, or null to read the base branch's setting. */
+    command: string | null;
+}
+
+export const NO_REPORT_REASON = `The test command wrote no report to the path in ${REPORT_ENV}, so no named test counts and every guarantee is marked judged.`;
+
+/** Run the test command at the pull request's head and post the result; the run and its exit code. */
+export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo): { code: number; result: TestRunResult | null } {
+    const refuse = (message: string): { code: number; result: null } => {
+        io.stderr(`test-run: ${message}`);
+        return { code: 1, result: null };
+    };
+    const state = deps.prState(input.cwd, input.pr);
+    if (!state.ok) return refuse(`pull request #${input.pr} could not be read: ${state.message}`);
+    if (!deps.clean(input.cwd)) return refuse("the checkout is not clean. Commit or stash its changes first.");
+    const head = deps.headSha(input.cwd);
+    if (head === null || head !== state.value.head) return refuse(`the checkout is at ${head ?? "an unreadable commit"}, not the head of pull request #${input.pr} (${state.value.head}). Check out that head first.`);
+    const command = (input.command ?? deps.baseSetting(input.cwd, state.value.base)).trim();
+    if (command === "") return refuse(`no test command is named with --command or declared as test-command in the settings of base branch ${state.value.base}.`);
+    const location = deps.reportLocation();
+    const reportPath = `${location.replace(/\/+$/, "")}/${REPORT_FILE}`;
+    io.stderr(`test-run: running \`${command}\` at ${head} for pull request #${input.pr}`);
+    const exitStatus = deps.runCommand(input.cwd, command, { [REPORT_ENV]: reportPath });
+    const text = deps.readReport(reportPath);
+    const cases = text === null ? null : parseJunitReport(text);
+    const result: TestRunResult = {
+        head,
+        command,
+        exitStatus,
+        report: cases !== null,
+        reason: cases === null ? NO_REPORT_REASON : null,
+        tests: (cases ?? []).filter((t) => tagsIn(t.name).length > 0),
+        release: deps.release,
+    };
+    if (!deps.postComment(input.cwd, input.pr, renderTestRunResult(result))) return { ...refuse(`the result could not be posted on pull request #${input.pr}.`), result };
+    io.stdout(JSON.stringify({ command: "test-run", pr: input.pr, head, testCommand: command, exitStatus, passed: passed(result), report: result.report, namedTests: result.tests.length }));
+    return { code: passed(result) ? 0 : 1, result };
+}
+
+/** A pull request comment, with when it was last edited when the platform says. */
+export interface PrComment extends ResultComment {
+    updatedAt?: string;
+}
+
+/** Every comment on pull request `pr` of the checkout's repository, across all pages. */
+export function prComments(run: Runner, cwd: string, pr: number): Outcome<PrComment[]> {
+    const jq = ".[] | {body, createdAt: .created_at, updatedAt: .updated_at, authorAssociation: .author_association, url: .html_url} | @json";
+    const r = run("gh", ["api", "--paginate", `repos/{owner}/{repo}/issues/${pr}/comments?per_page=100`, "--jq", jq], { cwd });
+    if (r.status !== 0) return { ok: false, message: r.stderr.trim() || `gh api exited ${r.status}` };
+    try {
+        return {
+            ok: true,
+            value: r.stdout
+                .split(/\r?\n/)
+                .filter((l) => l.trim() !== "")
+                .map((l) => JSON.parse(l) as PrComment),
+        };
+    } catch (e) {
+        return { ok: false, message: `the comments were not readable JSON: ${e instanceof Error ? e.message : String(e)}` };
+    }
+}
+
+/**
+ * The test command the base branch's own settings declare (G15): read from the remote base's
+ * committed settings file, never from the checkout, which is the pull request's head. Only the
+ * repository layer is read; the hub layer never carries the test command (G29).
+ */
+export function baseTestCommand(run: Runner, cwd: string, base: string): string {
+    run("git", ["fetch", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`], { cwd });
+    for (const name of ["settings.yml", "config.yml"]) {
+        const shown = run("git", ["show", `refs/remotes/origin/${base}:.nexus/config/${name}`], { cwd });
+        if (shown.status !== 0) continue;
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-base-settings-"));
+        try {
+            fs.mkdirSync(path.join(dir, ".nexus", "config"), { recursive: true });
+            fs.writeFileSync(path.join(dir, ".nexus", "config", "settings.yml"), shown.stdout);
+            return (readDeliveryConfig(dir)["testCommand"] ?? "").trim();
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+    return "";
+}
+
+/** The platform-backed deps, against the real git, gh and shell. */
+export function testRunDeps(run: Runner): TestRunDeps {
+    return {
+        prState: (cwd, pr) => {
+            const r = run("gh", ["pr", "view", String(pr), "--json", "headRefOid,baseRefName"], { cwd });
+            if (r.status !== 0) return { ok: false, message: r.stderr.trim() || `gh pr view exited ${r.status}` };
+            try {
+                const j = JSON.parse(r.stdout) as { headRefOid?: string; baseRefName?: string };
+                return j.headRefOid && j.baseRefName ? { ok: true, value: { head: j.headRefOid, base: j.baseRefName } } : { ok: false, message: "gh pr view gave no head or base" };
+            } catch (e) {
+                return { ok: false, message: e instanceof Error ? e.message : String(e) };
+            }
+        },
+        clean: (cwd) => {
+            const r = run("git", ["status", "--porcelain"], { cwd });
+            return r.status === 0 && r.stdout.trim() === "";
+        },
+        headSha: (cwd) => git(run, cwd, "rev-parse", "HEAD"),
+        baseSetting: (cwd, base) => baseTestCommand(run, cwd, base),
+        reportLocation: () => fs.mkdtempSync(path.join(os.tmpdir(), "nexus-test-report-")),
+        runCommand: (cwd, command, env) => {
+            // The command's own output goes to stderr, so stdout carries only the result line.
+            const r = spawnSync(command, { cwd, shell: true, stdio: ["ignore", 2, 2], env: { ...process.env, ...env } });
+            return r.status;
+        },
+        readReport: (file) => {
+            try {
+                return fs.readFileSync(file, "utf8");
+            } catch {
+                return null;
+            }
+        },
+        postComment: (cwd, pr, body) => run("gh", ["pr", "comment", String(pr), "--body-file", "-"], { cwd, input: body }).status === 0,
+        release: releaseVersion() ?? "unknown",
+    };
+}

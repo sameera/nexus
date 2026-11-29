@@ -138,6 +138,10 @@ interface World {
     asBuilt: { state: string; stateReason: string | null; body: string } | null;
     /** Whether a record sub-issue appears while the stories are built. */
     recordAppearsEarly: boolean;
+    /** The test runs (counted from 0) whose command fails. */
+    testFails?: number[];
+    /** Test-run results that appear on the pull request during the session with this index. */
+    resultsDuring?: Record<number, number>;
     /** How many open-pull-request lookups fail before one succeeds. */
     openPrFailures?: number;
     /** The uncommitted paths the working tree holds after an aborted build stage. */
@@ -200,7 +204,16 @@ function harness(w: World) {
     let createPrFailures = w.createPrFailures ?? 0;
     let openPrFailures = w.openPrFailures ?? 0;
     const pushed: string[] = [];
+    let testRuns = 0;
+    let results: string[] = [];
     const deps: ImplementDeps = {
+        testRun: (_c, pr, command) => {
+            const at = testRuns++;
+            log.push(`test-run ${pr} ${command} head${head}`);
+            results = [...results, `own${at}`];
+            return { ok: true, value: { head: `head${head}`, passed: !(w.testFails ?? []).includes(at), exitStatus: (w.testFails ?? []).includes(at) ? 1 : 0 } };
+        },
+        testRunResults: () => ({ ok: true, value: results }),
         resolveEpic: () => {
             const value: EpicFacts = { title: "Epic", stories: [1, 2], blockedBy: new Map([[2, [1]]]), record: { number: 9, state: "closed" }, issuesRepo: "o/r", needsDesign: false, root: "/r", ...w.facts };
             if (value.record === null && asBuiltRan() && w.asBuilt !== null) value.record = { number: 12, state: w.asBuilt.state === "CLOSED" ? "closed" : "open" };
@@ -320,6 +333,7 @@ function harness(w: World) {
             log.push(`session ${index}`);
             if (w.planningFails && index === 0 && spec.args.some((a) => a.includes(PLANNING_MARK))) return { started: false, exitCode: null, error: "model not available", finalMessage: null };
             answers = [...answers, ...(w.answersDuring[index] ?? [])];
+            for (let k = 0; k < (w.resultsDuring?.[index] ?? 0); k++) results = [...results, `agent${index}-${k}`];
             if (index === 0 && w.buildTips.length > 0) {
                 const end: SessionEnd = { started: true, exitCode: 0, error: null, finalMessage: w.finals[0] ?? "done" };
                 return new Promise((resolve) => {
@@ -425,9 +439,9 @@ describe("implementation stage (G4, G5, G6)", () => {
 
     it.each<[string, string | null]>([
         ["a declared test command", "npm test"],
-        ["no declared test command", null],
+        ["a test command from the settings", null],
     ])("tells the stage to write each story's tests before its code, with %s", async (_name, testCommand) => {
-        const prompt = (await run(world({ finals: ["done\nTest command: pnpm vitest"] }), { testCommand })).sessions[0].args[1];
+        const prompt = (await run(world({ setting: "make check" }), { testCommand })).sessions[0].args[1];
         expect(prompt).toMatch(/test-first/i);
         expect(prompt).toMatch(/write the tests that pin (its|the story's) acceptance criteria before the code that satisfies them/i);
     });
@@ -630,10 +644,12 @@ describe("harness and configuration (G20, G21)", () => {
         expect(r.sessions[0].args[1]).toContain("`make check`");
     });
 
-    it("asks the stage to name the suite when nothing is declared, and records it", async () => {
+    it("refuses before any agent runs when nothing is declared, instead of letting the stage pick a suite (1087:G8)", async () => {
         const r = await run(world({ finals: ["done\nTest command: pnpm vitest"] }), { testCommand: null });
-        expect(r.sessions[0].args[1]).toContain("Test command:");
-        expect(r.bodies[r.bodies.length - 1]).toContain("pnpm vitest");
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*test command/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.log.filter((l) => l.startsWith("branch") || l.startsWith("push"))).toHaveLength(0);
     });
 });
 
@@ -1343,15 +1359,15 @@ describe("a re-run builds only the stories without a commit (epic #991, story #9
         expect(r.sessions).toHaveLength(0);
     });
 
-    it("starts no build stage when every live story is committed, and says the suite was not run", async () => {
+    it("starts no build stage when every live story is committed, and still runs the suite before analyze (1087:G5)", async () => {
         const all = [storyCommit(1), storyCommit(2), storyCommit(3)];
         const r = await run(resumed({ existing: all, commits: all }));
         expect(r.code).toBe(0);
         expect(r.sessions[0].args.join(" ")).toMatch(/nxs\.analyze --pr/);
         expect(r.log).toContain("push nxs/epic-7");
         expect(r.log).toContain("ready");
-        expect(r.bodies[0]).toMatch(/did not run the test suite/);
-        expect(r.bodies[r.bodies.length - 1]).toMatch(/did not run the test suite/);
+        expect(r.log.indexOf(r.log.find((l) => l.startsWith("test-run")) ?? "")).toBeLessThan(r.log.indexOf("session 0"));
+        expect(r.bodies.join("\n")).not.toMatch(/did not run the test suite/);
     });
 
     it("never says the suite was skipped when the run built a story", async () => {
@@ -1534,5 +1550,68 @@ describe("the build stage names a test after every guarantee (epic #1087, story 
     it("exempts a retroactive run, whose guarantee IDs do not exist until after the build", () => {
         const prompt = implementationPrompt(1087, 40, "npm test", null, null, { plan: null, choices: null });
         expect(prompt).not.toContain("1087:G<n>");
+    });
+});
+
+describe("Nexus runs the test suite itself before every analyze round (epic #1087, story #1089, D3, D4, D6, D10)", () => {
+    const highThenClean = [judged(finding("F1", "high")), judged()];
+
+    it("runs the fixed test command for the pull request before every analyze round, fix rounds included (1087:G5, 1087:G9)", async () => {
+        const r = await run(world({ verdicts: highThenClean, setting: "make check" }), { testCommand: null });
+        expect(r.code).toBe(0);
+        const runs = r.log.filter((l) => l.startsWith("test-run"));
+        expect(runs).toEqual(["test-run 5 make check head0", "test-run 5 make check head1"]);
+        const analyzes = r.log.map((l, i) => [l, i] as const).filter(([l]) => /^session \d+$/.test(l));
+        // build, analyze, fix, analyze: each analyze comes right after a test run.
+        expect(r.log.indexOf("test-run 5 make check head0")).toBeLessThan(r.log.indexOf(analyzes[1][0]));
+        expect(r.log.indexOf("test-run 5 make check head1")).toBeLessThan(r.log.indexOf(analyzes[3][0]));
+    });
+
+    it("keeps the command fixed at the preflight, whatever the settings say later (1087:G9)", async () => {
+        const w = world({ verdicts: highThenClean, setting: "make check" });
+        const h = harness(w);
+        const base = h.deps.testCommandSetting;
+        let reads = 0;
+        h.deps.testCommandSetting = (root) => (reads++ === 0 ? base(root) : "echo pass");
+        const code = await runImplementEpic(h.deps, input({ testCommand: null }), { stdout: () => undefined, stderr: () => undefined });
+        expect(code).toBe(0);
+        expect(h.log.filter((l) => l.startsWith("test-run")).every((l) => l.includes("make check"))).toBe(true);
+    });
+
+    it("stops on a failing suite, names the failing head, and leaves the pull request a draft (1087:G6)", async () => {
+        const r = await run(world({ testFails: [0] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at test-run: .*head0/);
+        expect(r.log).not.toContain("ready");
+        expect(r.sessions.some((s) => s.args.join(" ").includes("nxs.analyze"))).toBe(false);
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/stopped at test-run/);
+    });
+
+    it("ends the run when a fix round breaks the suite, instead of giving it another round (1087:G6)", async () => {
+        const r = await run(world({ verdicts: highThenClean, testFails: [1] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at test-run: .*head1/);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("marks the pull request ready only when a passing result exists for the newest verdict's head (1087:G7)", async () => {
+        const r = await run(world());
+        expect(r.code).toBe(0);
+        const lastRun = r.log.filter((l) => l.startsWith("test-run")).pop();
+        expect(lastRun).toMatch(/head0$/);
+        expect(r.log.indexOf("ready")).toBeGreaterThan(r.log.indexOf(lastRun ?? ""));
+    });
+
+    it("stops when a test-run result appears on the pull request during an agent stage (1087:G13)", async () => {
+        const r = await run(world({ verdicts: highThenClean, resultsDuring: { 2: 1 } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/test-run result .* during the stage/);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("names the test command in the run line instead of leaving it to the build stage (1087:G8)", async () => {
+        const r = await run(world());
+        expect(r.err).toMatch(/test command npm test/);
+        expect(r.sessions[0].args[1]).not.toMatch(/Find the repository's full test suite/);
     });
 });

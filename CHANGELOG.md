@@ -14,6 +14,19 @@ behaviour says so.
   IDs restart at G1 in every record. A guarantee about pure logic gets a property test, written with
   the test tooling the repository already has; the build adds no dependency for it. A retroactive
   run is exempt, because its guarantee IDs do not exist until after the build.
+- **`nexus implement` refuses to start without a declared test command.** Name one with
+  `--test-command` or declare `test-command` in the settings before your next unattended run. The
+  implementation agent no longer finds and names a suite itself. The command is fixed before any
+  agent runs, so a settings change during the run does not change what runs.
+- **Nexus runs the test suite itself with the new `nexus test-run --pr <N>`.** It runs the declared
+  test command at the pull request's head on a clean checkout and posts the result on the pull
+  request as a marked comment: the head, the command, the exit status, whether a report was produced
+  and the outcome of each test named after a guarantee. It reads the command from the base branch's
+  settings unless `--command` names one. Point your runner's JUnit-style reporter at the path in
+  `NEXUS_TEST_REPORT` to get per-test outcomes. `nexus implement` calls it before every analyze
+  round, including a run that built nothing. A failing suite stops the run and leaves the pull
+  request a draft, and the pull request is marked ready only when a passing result exists for the
+  newest verdict's head. A test-run result that appears during an agent stage stops the run.
 
 ## 1.23.0
 
