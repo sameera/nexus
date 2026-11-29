@@ -51,7 +51,14 @@ behaviour says so.
   changed (in the earlier verdict's check or the new one), whose passing tests differ, or that have a
   passing named test and no earlier fit to keep. A check finding an earlier verdict marked not found
   is found again when it recurs, and is marked not found when the check stops reporting it. The
-  check's low findings are recorded in the verdict on that run too, once each.
+  check's low findings are recorded in the verdict on that run too, once each. A moved-head check
+  made without `--since` is refused (`test-check-not-since`) and writes nothing. When an earlier
+  verdict has no check and none is given, every guarantee is judged and the verdict names
+  `nexus test-run`, also when no result rows are shown. A guarantee that no longer fails clears its
+  failing note: a departure the check made is marked not found, and a note merged into another
+  departure is removed. A report file that is not a source path (a describe name, as some runners
+  write) counts its tag as run in every file. A guarantee row written as "G3 — text" is marked, and
+  read by close, by its leading ID.
 - **`nexus verdict-items` refuses a draft whose `testFit` leaves out a guarantee.** Every guarantee
   with a passing named test needs a fit from the reviewer, or an earlier fit that the run is allowed
   to keep. The command names the missing IDs, exits non-zero and writes nothing, instead of marking

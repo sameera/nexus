@@ -96,10 +96,12 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
     // A test ran in (tag, file); a report test with no file stands for the tag in every file, so no false "not run" (G17).
     const ran = new Set<string>();
     const ranAnywhere = new Set<string>();
+    // Only a report file that is a head source-tag file is read per file: a runner may put a describe name there (G17).
+    const sourceFiles = new Set(input.headTags.map((s) => s.file));
     if (result !== null && result.report) {
         for (const t of result.tests) {
             for (const tg of tagsIn(t.name).filter((x) => x.epic === epic)) {
-                if (t.file === "") ranAnywhere.add(tg.tag);
+                if (t.file === "" || !sourceFiles.has(t.file)) ranAnywhere.add(tg.tag);
                 else ran.add(`${tg.tag}\u0000${t.file}`);
                 const g = rows.get(tg.id);
                 if (g === undefined) {
@@ -344,6 +346,29 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
     return out;
 }
 
+/** `summary` without a failing-test note, as it read before the note was merged in; the note is always last. */
+function withoutFailingNote(summary: string): string {
+    const m = FAILING_NOTE.exec(summary);
+    if (m === null) return summary;
+    const lead = summary.slice(0, m.index);
+    return (lead.endsWith("(") ? lead.slice(0, -1) : lead).trimEnd();
+}
+
+/**
+ * A guarantee whose named tests no longer fail, on a check that ran with a result for its head
+ * (G25): a departure this check made is no longer found, and the failing note is taken off any other
+ * departure from it. The severity the note raised to critical is kept, as the code reading's own
+ * cannot be recovered.
+ */
+function clearStaleFailing(judgments: Judgments, g: TestCheckGuarantee): void {
+    const made = new RegExp(`^${g.id} is broken: named tests? failed at the analyzed head: .*\\.$`, "s");
+    for (const d of judgments.items) {
+        if (!d.found || !departsFromGuarantee(d.departsFrom, g.id) || !FAILING_NOTE.test(d.summary)) continue;
+        if (made.test(d.summary)) d.found = false;
+        else d.summary = withoutFailingNote(d.summary);
+    }
+}
+
 /**
  * An answer run's failing named tests, each as one critical departure from its guarantee when no
  * departure from it is open yet (G25). It takes the next DV number never issued.
@@ -351,7 +376,10 @@ export function withFailingDepartures(departures: readonly DepartureDraft[], che
 export function addFailingDepartures(judgments: Judgments): void {
     let next = 1 + Math.max(0, ...judgments.items.map((d) => Number(/\d+$/.exec(d.id)?.[0] ?? 0)));
     for (const g of judgments.testCheck?.guarantees ?? []) {
-        if (g.failing.length === 0) continue;
+        if (g.failing.length === 0) {
+            if (judgments.testCheck?.report === true) clearStaleFailing(judgments, g);
+            continue;
+        }
         const open = judgments.items.find((d) => d.found && departsFromGuarantee(d.departsFrom, g.id));
         if (open !== undefined) {
             const noted = withFailingNote(open.summary, g);

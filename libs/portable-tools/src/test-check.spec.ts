@@ -55,6 +55,22 @@ describe("a tagged test file none of whose tests ran (1087:G17)", () => {
         expect(g3?.passed).toEqual(["holds three (7:G3)"]);
     });
 
+    it("does not name a tagged file as not run when the report's file is not a source path, as with a runner that puts a describe name there (1087:G17)", () => {
+        const c = check({
+            result: result({ tests: [{ name: "holds three (7:G3)", file: "Some Describe", outcome: "passed" }] }),
+            headTags: [tag("7:G3", "src/a.spec.ts")],
+        });
+        expect(c.check.guarantees.find((g) => g.id === "G3")?.rejected).toEqual([]);
+    });
+
+    it("still reads a report file that is a source path per file (1087:G17)", () => {
+        const c = check({
+            result: result({ tests: [{ name: "holds three (7:G3)", file: "src/a.spec.ts", outcome: "passed" }] }),
+            headTags: [tag("7:G3", "src/a.spec.ts"), tag("7:G3", "src/b.spec.ts")],
+        });
+        expect(c.check.guarantees.find((g) => g.id === "G3")?.rejected).toHaveLength(1);
+    });
+
     it("does not name a file as not run when the report gives its tests no file (1087:G17)", () => {
         const c = check({
             result: result({ tests: [{ name: "holds three (7:G3)", file: "", outcome: "passed" }] }),
@@ -271,6 +287,45 @@ describe("a failing named test is one departure from its guarantee (1087:G25)", 
         expect(j.items[0].summary).toContain("second (7:G1); third (7:G1)");
         expect(j.items[0].summary).not.toContain("first (7:G1)");
         expect(j.items[0].summary.match(/failed at the analyzed head/g)).toHaveLength(1);
+    });
+
+    describe("once the named test passes on a moved head", () => {
+        const passing = (): ReturnType<typeof check>["check"] => check({ result: result({ tests: [{ name: "holds one (7:G1)", file: "src/a.spec.ts", outcome: "passed" }] }) }).check;
+        const answered = { kind: "accepted" };
+
+        it("marks the departure the check itself made not found, keeping its ID and answer (1087:G25)", () => {
+            const j = { items: [], findings: [], deferred: [], testCheck: failing() } as Parameters<typeof addFailingDepartures>[0];
+            addFailingDepartures(j);
+            j.items[0].answer = answered as never;
+            j.testCheck = passing();
+            addFailingDepartures(j);
+            addFailingDepartures(j);
+            expect(j.items).toHaveLength(1);
+            expect(j.items[0]).toMatchObject({ id: "DV1", found: false, answer: answered });
+        });
+
+        it("removes the failing note from a departure the code reading found, and keeps it open (1087:G25)", () => {
+            const j = {
+                items: [{ id: "DV1", kind: "departure", found: true, severity: "high", departsFrom: "G1", summary: "the code skips the check", files: [], stub: null, supersedes: null, answer: null, fix: "x" }],
+                findings: [],
+                deferred: [],
+                testCheck: failing(),
+            } as unknown as Parameters<typeof addFailingDepartures>[0];
+            addFailingDepartures(j);
+            expect(j.items[0].summary).toContain("failed at the analyzed head");
+            j.testCheck = passing();
+            addFailingDepartures(j);
+            addFailingDepartures(j);
+            expect(j.items[0]).toMatchObject({ found: true, summary: "the code skips the check" });
+        });
+
+        it("leaves departures as they are when the head has no test result (1087:G25)", () => {
+            const j = { items: [], findings: [], deferred: [], testCheck: failing() } as Parameters<typeof addFailingDepartures>[0];
+            addFailingDepartures(j);
+            j.testCheck = noResultCheck(HEAD, ["G1"]);
+            addFailingDepartures(j);
+            expect(j.items[0].found).toBe(true);
+        });
     });
 
     it("on an answer run, adds the departure with the next unused ID, and never twice", () => {

@@ -291,6 +291,13 @@ describe("supporting detail is collapsed so the issues stay on top (epic #923, s
         expect(evidence).toContain("| #924 AC1 | met | src/a.ts:4 |");
     });
 
+    it("still shows the test check, naming nexus test-run, when the verdict has no result rows (1087:G26)", () => {
+        const j = judgments();
+        j.results = [];
+        j.testCheck = { head: "h".repeat(40), result: "none", report: false, reviewer: "skipped", note: "No test-run result exists. Run `nexus test-run --pr <N>` at this head.", guarantees: [] };
+        expect(render(j)).toContain("nexus test-run");
+    });
+
     it("shows each success metric in the collapsed evidence section, named as a success metric, and no separate table of guarantees", () => {
         const j = judgments();
         j.results = [...j.results!, { kind: "metric", about: "verdicts lead with blockers", verdict: "met", files: [], evidence: "src/render.ts:12" }];

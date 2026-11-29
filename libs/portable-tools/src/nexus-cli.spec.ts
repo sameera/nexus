@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { JUDGMENTS_MARKER, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
+import { JUDGMENTS_MARKER, parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
 import { buildBundle } from "./bundle";
 import { renderTestRunResult } from "./test-run.js";
 import { DISPATCH_NAMES, epicVerdictsPayload, runNexusCli, VERB_NAMES, type CliIo } from "./nexus-cli";
@@ -545,6 +545,43 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         const fixed = await runCli(dir, args(path.join(dir, "three.md"), scopeFile(dir, { earlier: { head: "e".repeat(40), at: "2026-11-03T00:00:00Z" } }), path.join(dir, "restored.json")), [verdictComment(fs.readFileSync(path.join(dir, "two.md"), "utf8"), "2026-11-03T00:00:00Z")]);
         expect(fixed.io.err.join("\n")).toBe("");
         expect((JSON.parse(fixed.io.out.join("\n")) as { findings: Array<{ about: string; found: boolean }> }).findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ found: false })]);
+    });
+
+    it("marks every guarantee judged and names nexus test-run when the earlier verdict has no check and none is given (1087:G26, 1087:G35)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-nocheck-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
+        fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n- G2. Two.\n");
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }, { kind: "guarantee", about: "G2", verdict: "held", files: [] }], epicLevel: "skip" });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        const out = JSON.parse(io.out.join("\n")) as { results: Array<{ mark?: string }> };
+        expect(out.results.map((r) => r.mark)).toEqual(["judged", "judged"]);
+        const parsed = parseJudgmentsBlock(fs.readFileSync(path.join(dir, "block.md"), "utf8"));
+        const check = parsed.ok ? parsed.judgments?.testCheck : undefined;
+        expect(check?.note).toContain("nexus test-run");
+        expect(check?.head).not.toBe("e".repeat(40));
+    });
+
+    it("refuses a check made without --since on a moved head, naming the command, and writes nothing (1087:G24, 1087:G27)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-notsince-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        const fit = { fits: true, reason: "asserted" };
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"], fit })]) });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(code).toBe(1);
+        expect(io.err.join("\n")).toContain("test-check-not-since");
+        expect(io.err.join("\n")).toContain("nexus test-check");
+        expect(fs.existsSync(path.join(dir, "block.md"))).toBe(false);
     });
 
     it("refuses an answer run that carries an earlier fit onto a guarantee the check says to judge again (1087:G35, 1087:G27)", async () => {

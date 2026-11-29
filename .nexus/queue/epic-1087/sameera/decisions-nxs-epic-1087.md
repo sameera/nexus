@@ -67,3 +67,18 @@
 - **Choice:** `parseTestRunResult` reads an outcome that is not exactly passed or failed as skipped (rejected, counts nothing), and `newestTrustedResult` and `isTrustedResult` use `maintainerAuthored` from pr-acceptance (an unstated association is accepted); the local trusted set is gone.
 - **Why:** Other malformed per-test fields are read leniently while the whole result stays readable, and D6 says results are read under the verdict rule.
 - **Refuted alternative:** Refuse the whole result as malformed (drops sound tests for one odd value); keep a stricter local set (departs from D6).
+
+## 2026-11-29 — A moved-head check without --since is refused; the no-result head comes from facts or the check
+- **Choice:** The scoped ID step refuses (`test-check-not-since`) a check with no `rejudgeGuarantees` on a moved scope. A run with no check and no earlier testCheck records `noResultCheck` over the record's guarantee IDs, with the head from the facts, else the check's, else a generic phrase, never the earlier verdict's.
+- **Why:** Without the set, every earlier fit is reused onto changed tests; the scope file carries no current head to use instead.
+- **Refuted alternative:** Add the current head to the scope file (a format change for one string); or silently treat a missing set as "judge everything".
+
+## 2026-11-29 — A stale failing note is removed on an answer run, and severity is kept
+- **Choice:** When a check with a result shows a guarantee no longer failing, a departure whose whole summary is the check's own form is marked not found, and for another departure the trailing failing note is cut off. Its severity stays as it is. No result for the head changes nothing.
+- **Why:** The summary text is all that records which form it was; the severity the code reading set cannot be recovered once the note raised it.
+- **Refuted alternative:** Also reset severity to a guess; or delete the departure (loses its ID and answer).
+
+## 2026-11-29 — The guarantee ID is the row's leading token, in one helper; per-file "not run" only for source-path report files
+- **Choice:** `guaranteeIdOf` in judgments-block.ts is used by `markResults` and close's `guaranteeEvidence`. In the check, a report test whose file is not a head source-tag file counts its tag as run in every file.
+- **Why:** A row "G3 — text" must match G3 and G30 must not; a runner that puts a describe name in the file field must not make every tagged file "not run".
+- **Refuted alternative:** Keep the exact match; normalise report paths per runner.

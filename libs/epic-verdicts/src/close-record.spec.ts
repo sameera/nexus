@@ -145,6 +145,15 @@ describe("close records one evidence mark per guarantee (epic #1087, story #1091
         ]);
     });
 
+    it("finds a guarantee's mark on a row written as 'G1 — text', and never on a G10 row (1087:G36)", () => {
+        const c = close([marked({ "G1 — One": "tested", G10: "failing" })]);
+        expect(c.evidence.map((e) => [e.id, e.mark])).toEqual([
+            ["G1", "tested"],
+            ["G2", "judged"],
+            ["G3", "judged"],
+        ]);
+    });
+
     it("writes one evidence line per guarantee into the close record and the durable close comment (1087:G36)", () => {
         const c = close([marked({ G1: "tested" })]);
         for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {

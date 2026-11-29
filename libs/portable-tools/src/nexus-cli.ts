@@ -106,7 +106,7 @@ import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from 
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
 import { runTestRun, testRunDeps } from "./test-run.js";
-import { addFailingDepartures, withFailingDepartures, noResultCheck, parseMechanicalCheck, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
+import { addFailingDepartures, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -2279,6 +2279,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         return 2;
     }
     let record: RecordKeyDecisions | null | undefined;
+    let recordIds: string[] | undefined;
     if (flags.recordBody !== undefined) {
         let body: string;
         try {
@@ -2287,6 +2288,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
             io.stderr(`verdict-items record-unreadable: ${flags.recordBody} could not be read (${e instanceof Error ? e.message : String(e)}).`);
             return 1;
         }
+        recordIds = recordGuaranteeIds(body);
         const sections = recordSections(body);
         record = recordKeyDecisions({ digest: (flags.recordHash as string).trim(), format: sections.format, decisions: sections.decisions, body });
     }
@@ -2323,7 +2325,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         }
         mech = parsed;
     }
-    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech }, usage, io);
+    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds }, usage, io);
     if (flags.draft === undefined || flags.out === undefined) {
         io.stderr(`${usage}\n--draft is the departures analyze judged; --out is where the judgments block is written.`);
         return 2;
@@ -2454,7 +2456,7 @@ function addCheckFindings(judgments: Judgments, found: readonly { about: string;
 }
 
 function runVerdictItemsScoped(
-    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck },
+    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[] },
     usage: string,
     io: CliIo,
 ): number {
@@ -2530,7 +2532,15 @@ function runVerdictItemsScoped(
     if (notes !== undefined) merged.judgments.notes = notes;
     // Epic #1087, G35: an unchanged head reuses the check; a moved head uses only a result for the new head.
     const prior = earlier.judgments.testCheck;
+    // The head this run analyzed: the facts', else the check's; never the earlier verdict's, which a moved head has left.
+    const analyzedHead = flags.facts?.head ?? flags.mech?.check.head ?? "the analyzed head";
     if (flags.mech !== undefined) {
+        if (scope.scope.mode === "moved" && flags.mech.rejudgeGuarantees === undefined) {
+            io.stderr(
+                `verdict-items test-check-not-since: the head moved since the verdict at ${scope.scope.earlier?.head ?? "the earlier head"}, and this test check was made without --since, so it cannot say which guarantees to judge again. Run nexus test-check --since ${scope.scope.earlier?.head ?? "<earlier head>"} and pass its file; nothing was written.`,
+            );
+            return 1;
+        }
         // The check names the guarantees to judge again when it was made with --since (G35); the draft's fits join them.
         const again = new Set([...(flags.mech.rejudgeGuarantees ?? []), ...(rejudged?.testFit ?? []).map((f) => f.id)]);
         const reuse = prior === undefined ? [] : prior.guarantees.map((g) => g.id).filter((id) => !again.has(id));
@@ -2541,8 +2551,12 @@ function runVerdictItemsScoped(
         }
         merged.judgments.testCheck = tc.value.testCheck;
         addCheckFindings(merged.judgments, tc.value.findings);
-    } else if (prior !== undefined) {
-        merged.judgments.testCheck = scope.scope.mode === "unchanged" ? prior : noResultCheck(flags.facts?.head ?? earlier.head, prior.guarantees.map((g) => g.id));
+    } else if (prior !== undefined && scope.scope.mode === "unchanged") {
+        merged.judgments.testCheck = prior;
+    } else {
+        // A moved head with no check, or an earlier verdict from before the check: every guarantee judged, naming nexus test-run (G26, G35).
+        const ids = prior !== undefined ? prior.guarantees.map((g) => g.id) : flags.recordIds;
+        if (ids !== undefined) merged.judgments.testCheck = noResultCheck(analyzedHead, ids);
     }
     addFailingDepartures(merged.judgments);
     merged.judgments = markResults(merged.judgments);

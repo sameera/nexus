@@ -221,11 +221,19 @@ export function evidenceMark(g: TestCheckGuarantee | undefined): EvidenceMark {
     return g.passed.length > 0 && g.fit?.fits === true ? "tested" : "judged";
 }
 
+/**
+ * The guarantee ID a result row is about, read as the row's leading token (so "G3 — text" is G3 and
+ * "G30" is never G3), or null for a row that names none, such as a concept invariant (G23, G36).
+ */
+export function guaranteeIdOf(about: string): string | null {
+    return /^(G[1-9]\d*)(?![0-9A-Za-z])/.exec(about.trim())?.[1] ?? null;
+}
+
 /** `judgments` with every guarantee result's mark set from its test check, whatever mark it carried (G23, G27). */
 export function markResults(judgments: Judgments): Judgments {
     if (judgments.results === undefined) return judgments;
     const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
-    return { ...judgments, results: judgments.results.map((r) => (r.kind === "guarantee" ? { ...r, mark: evidenceMark(rows.get(r.about.trim())) } : r)) };
+    return { ...judgments, results: judgments.results.map((r) => (r.kind === "guarantee" ? { ...r, mark: evidenceMark(rows.get(guaranteeIdOf(r.about) ?? "")) } : r)) };
 }
 
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */

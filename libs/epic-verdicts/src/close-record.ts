@@ -29,7 +29,7 @@
 
 import { parse as parseYaml } from "yaml";
 import { CLOSE_STUB_KEY_PREFIX } from "@nexus/delivery-config/stub-key";
-import { deferredScopeStatus, type Departure, type EvidenceMark, type Judgments } from "@nexus/pr-acceptance/judgments-block";
+import { deferredScopeStatus, guaranteeIdOf, type Departure, type EvidenceMark, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { recordSections, type SectionDecision } from "@nexus/scope-razor/record";
 import { MAINTAINER_ASSOCIATIONS } from "@nexus/pr-acceptance/receipt-blocks";
 import { sameRepo } from "@nexus/workspace/issue-ref";
@@ -213,7 +213,7 @@ export interface CloseContent {
 export function guaranteeEvidence(ids: readonly string[], verdicts: readonly CloseVerdict[]): Array<{ id: string; mark: EvidenceMark }> {
     return [...new Set(ids)].map((id) => {
         for (const v of [...verdicts].reverse()) {
-            const r = (v.judgments.results ?? []).find((x) => x.kind === "guarantee" && x.about.trim() === id && x.mark !== undefined);
+            const r = (v.judgments.results ?? []).find((x) => x.kind === "guarantee" && guaranteeIdOf(x.about) === id && x.mark !== undefined);
             if (r?.mark !== undefined) return { id, mark: r.mark };
         }
         return { id, mark: "judged" as const };

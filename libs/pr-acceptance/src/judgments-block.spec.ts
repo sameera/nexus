@@ -502,6 +502,22 @@ describe("evidence marks computed from recorded data (epic #1087, story #1091, D
         ]);
     });
 
+    it("reads the guarantee ID as the leading token of the row, so 'G3 — text' is tested and G30 never matches G3 (1087:G23, 1087:G36)", () => {
+        const ok = { id: "G3", passed: ["t (7:G3)"], failing: [], rejected: [], fit: { fits: true, reason: "r" }, files: [] };
+        const j: Judgments = {
+            items: [],
+            findings: [],
+            deferred: [],
+            results: [
+                { kind: "guarantee", about: "G3 — keeps the thing", verdict: "held", files: [] },
+                { kind: "guarantee", about: "G30", verdict: "held", files: [] },
+                { kind: "guarantee", about: "Some concept invariant", verdict: "held", files: [] },
+            ],
+            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [ok] },
+        };
+        expect(markResults(j).results?.map((r) => r.mark)).toEqual(["tested", "judged", "judged"]);
+    });
+
     it("marks every guarantee judged when the verdict carries no check, such as a hand-built pull request with no test run (1087:G26)", () => {
         const j: Judgments = { items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }] };
         expect(markResults(j).results?.[0].mark).toBe("judged");
