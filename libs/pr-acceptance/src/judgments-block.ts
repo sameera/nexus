@@ -82,6 +82,10 @@ export interface Departure {
     fix?: string;
     /** Where it shows, at the analyzed head (epic #923, D3, D10); absent when it has no file or was judged before. */
     location?: ItemLocation;
+    /** The severity before a failing named test raised it to critical, restored when the test passes again (epic #1087, G25); absent otherwise. */
+    beforeFailing?: { severity: "critical" | "high" };
+    /** For display only, set on every run: the acceptance a failing named test set aside because it was given before the test result (epic #1087, G25, D9). */
+    supersededAnswer?: ItemAnswer;
 }
 
 /** One file and line, at the analyzed head, where an item shows. */
@@ -198,10 +202,83 @@ export interface Result {
     confirmBy?: string;
     /** Where the judgment rests, as locations (epic #923, D3); absent on a result judged before it was carried. */
     evidence?: string;
+    /**
+     * A guarantee's evidence mark (epic #1087, D9): computed by the toolkit from the test check,
+     * never written by the model, and a field separate from the code verdict. Absent before it existed.
+     */
+    mark?: EvidenceMark;
+}
+
+/** What a guarantee's evidence rests on: an accepted passing named test, model judgment, or a failing named test. */
+export type EvidenceMark = "tested" | "judged" | "failing";
+
+const MARKS: readonly string[] = ["tested", "judged", "failing"];
+
+/**
+ * The one marking rule (D9, G24, G27), the same for every run: `failing` when any named test failed
+ * at the analyzed head, `tested` when a named test passed there and the check accepted it, and
+ * `judged` otherwise, including when no check covered the guarantee.
+ */
+export function evidenceMark(g: TestCheckGuarantee | undefined): EvidenceMark {
+    if (g === undefined) return "judged";
+    if (g.failing.length > 0) return "failing";
+    return g.passed.length > 0 && g.fit?.fits === true ? "tested" : "judged";
+}
+
+/**
+ * The guarantee ID a result row is about, read as the row's leading token (so "G3 — text" is G3 and
+ * "G30" is never G3), or null for a row that names none, such as a concept invariant (G23, G36).
+ */
+export function guaranteeIdOf(about: string): string | null {
+    return /^(G[1-9]\d*)(?![0-9A-Za-z])/.exec(about.trim())?.[1] ?? null;
+}
+
+/** `judgments` with every guarantee result's mark set from its test check, whatever mark it carried (G23, G27). */
+export function markResults(judgments: Judgments): Judgments {
+    if (judgments.results === undefined) return judgments;
+    const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
+    return { ...judgments, results: judgments.results.map((r) => {
+            if (r.kind !== "guarantee") return r;
+            // A row naming no guarantee (a concept invariant) has no test evidence to mark (G23, G36).
+            const id = guaranteeIdOf(r.about);
+            if (id === null) {
+                const { mark: _none, ...bare } = r;
+                return bare;
+            }
+            return { ...r, mark: evidenceMark(rows.get(id)) };
+        }) };
 }
 
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */
 export type EpicLevel = "judge" | "not-run" | "skip";
+
+/**
+ * One guarantee's named-test evidence at the analyzed head (epic #1087, D7): the passing, failing
+ * and rejected named tests, read from the test-run result, git and the record, and the test-fit
+ * reviewer's judgment. `fit` is null when the reviewer did not judge it.
+ */
+export interface TestCheckGuarantee {
+    id: string;
+    passed: string[];
+    failing: string[];
+    rejected: Array<{ name: string; reason: string }>;
+    fit: { fits: boolean; reason: string } | null;
+    /** The test files its named tests live in. */
+    files: string[];
+}
+
+/** The test check analyze runs first, bound to the head of the test-run result it used (G21). */
+export interface TestCheck {
+    head: string;
+    /** No result for the head, or the suite's outcome there. */
+    result: "none" | "passed" | "failed";
+    report: boolean;
+    reviewer: "ran" | "skipped" | "reused";
+    note?: string;
+    /** Per guarantee, when the earliest trusted test-run result for this head showed a failing named test; an acceptance given before it does not cover that failure (epic #1087, G25). Absent in a check from before it was carried. */
+    failingSince?: Record<string, string>;
+    guarantees: TestCheckGuarantee[];
+}
 
 export interface Judgments {
     /** The departures. */
@@ -221,6 +298,8 @@ export interface Judgments {
     scopeDrift?: string[];
     /** The run's notes, such as stories still open (epic #923, D3); absent in a block written before they were carried. */
     notes?: string[];
+    /** The test check (epic #1087, D7); absent in a block written before it was carried. */
+    testCheck?: TestCheck;
 }
 
 export type ParsedJudgments = { ok: true; judgments: Judgments | null } | { ok: false; message: string };
@@ -242,6 +321,7 @@ export function renderJudgmentsBlock(judgments: {
     keyDecisions?: KeyDecisions;
     scopeDrift?: readonly string[];
     notes?: readonly string[];
+    testCheck?: TestCheck;
 }): string {
     const doc: Record<string, unknown> = { schema: SCHEMA, items: [...judgments.items, ...(judgments.findings ?? []), ...(judgments.deferred ?? [])] };
     if (judgments.keyDecisions !== undefined) doc["keyDecisions"] = judgments.keyDecisions;
@@ -250,6 +330,7 @@ export function renderJudgmentsBlock(judgments: {
     if (judgments.filesDropped === true) doc["filesDropped"] = true;
     if (judgments.scopeDrift !== undefined) doc["scopeDrift"] = judgments.scopeDrift;
     if (judgments.notes !== undefined) doc["notes"] = judgments.notes;
+    if (judgments.testCheck !== undefined) doc["testCheck"] = judgments.testCheck;
     return `${JUDGMENTS_MARKER}\n${ENCODED_OPEN}${deflateRawSync(JSON.stringify(doc)).toString("base64")} -->\n`;
 }
 
@@ -334,6 +415,11 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
         const list = doc[key];
         if (!Array.isArray(list) || !list.every((x) => typeof x === "string")) return fail(`the judgments block's ${key} is not a list of text`);
         judgments[key] = list as string[];
+    }
+    if (doc["testCheck"] !== undefined) {
+        const tc = readTestCheck(doc["testCheck"]);
+        if (tc === null) return fail("the judgments block's testCheck is unreadable");
+        judgments.testCheck = tc;
     }
     return { ok: true, judgments };
 }
@@ -467,7 +553,9 @@ export function readResult(raw: unknown): Result | string {
     if (!Array.isArray(files) || !files.every((f) => typeof f === "string")) return "has no file list (files)";
     const evidence = raw["evidence"] ?? null;
     if (evidence !== null && !nonEmpty(evidence)) return "carries evidence that is not text (evidence)";
-    const extra = evidence === null ? {} : { evidence };
+    const mark = raw["mark"] ?? null;
+    if (mark !== null && (kind !== "guarantee" || !MARKS.includes(mark as string))) return "carries a mark that is not tested, judged or failing on a guarantee (mark)";
+    const extra: { evidence?: string; mark?: EvidenceMark } = { ...(evidence === null ? {} : { evidence: evidence as string }), ...(mark === null ? {} : { mark: mark as EvidenceMark }) };
     if (verdict !== "unconfirmed") return { kind, about, verdict, files: files as string[], ...extra };
     const { looked, confirmBy } = raw;
     if (!nonEmpty(looked)) return "is unconfirmed but does not say where analyze looked, by file or by surface (looked)";
@@ -581,6 +669,10 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
     if (answer !== null && !isAnswer(answer)) return "carries an unreadable answer";
     const extra = readFixAndLocation(raw);
     if (typeof extra === "string") return extra;
+    const before = raw["beforeFailing"] ?? null;
+    if (before !== null && !(isRecord(before) && (before["severity"] === "critical" || before["severity"] === "high"))) return "carries a beforeFailing without a severity of critical or high";
+    const aside = raw["supersededAnswer"] ?? null;
+    if (aside !== null && !isAnswer(aside)) return "carries an unreadable superseded answer";
     return {
         id: raw["id"] as string,
         kind: "departure",
@@ -596,6 +688,8 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
                 : { decision: (supersedes as Record<string, string>)["decision"], instead: (supersedes as Record<string, string>)["instead"] },
         answer: answer === null ? null : (answer as unknown as ItemAnswer),
         ...extra,
+        ...(before === null ? {} : { beforeFailing: { severity: (before as { severity: "critical" | "high" }).severity } }),
+        ...(aside === null ? {} : { supersededAnswer: aside as unknown as ItemAnswer }),
     };
 }
 
@@ -630,4 +724,38 @@ function nonEmpty(v: unknown): v is string {
 
 function fail(message: string): ParsedJudgments {
     return { ok: false, message };
+}
+
+const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === "string");
+
+/** Read a test check, or null when any part of it is unreadable. */
+function readTestCheck(raw: unknown): TestCheck | null {
+    if (typeof raw !== "object" || raw === null) return null;
+    const r = raw as Record<string, unknown>;
+    if (typeof r["head"] !== "string" || !["none", "passed", "failed"].includes(r["result"] as string) || typeof r["report"] !== "boolean") return null;
+    if (!["ran", "skipped", "reused"].includes(r["reviewer"] as string) || !Array.isArray(r["guarantees"])) return null;
+    const guarantees: TestCheckGuarantee[] = [];
+    for (const g of r["guarantees"] as unknown[]) {
+        if (typeof g !== "object" || g === null) return null;
+        const x = g as Record<string, unknown>;
+        if (typeof x["id"] !== "string" || !strings(x["passed"]) || !strings(x["failing"]) || !strings(x["files"]) || !Array.isArray(x["rejected"])) return null;
+        const rejected = (x["rejected"] as unknown[]).map((e) => e as Record<string, unknown>);
+        if (!rejected.every((e) => typeof e?.["name"] === "string" && typeof e?.["reason"] === "string")) return null;
+        const fit = x["fit"];
+        if (fit !== null && (typeof fit !== "object" || typeof (fit as Record<string, unknown>)["fits"] !== "boolean" || typeof (fit as Record<string, unknown>)["reason"] !== "string")) return null;
+        guarantees.push({
+            id: x["id"],
+            passed: x["passed"],
+            failing: x["failing"],
+            rejected: rejected.map((e) => ({ name: e["name"] as string, reason: e["reason"] as string })),
+            fit: fit === null ? null : { fits: (fit as { fits: boolean }).fits, reason: (fit as { reason: string }).reason },
+            files: x["files"],
+        });
+    }
+    const out: TestCheck = { head: r["head"], result: r["result"] as TestCheck["result"], report: r["report"], reviewer: r["reviewer"] as TestCheck["reviewer"], guarantees };
+    if (typeof r["note"] === "string") out.note = r["note"];
+    // A block from before failingSince, or a lone resultAt, sets nothing aside.
+    const since = r["failingSince"];
+    if (typeof since === "object" && since !== null && !Array.isArray(since) && Object.values(since).every((v) => typeof v === "string")) out.failingSince = { ...(since as Record<string, string>) };
+    return out;
 }

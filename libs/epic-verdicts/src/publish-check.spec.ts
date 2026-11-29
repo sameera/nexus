@@ -405,6 +405,32 @@ describe("checkVerdictPublish — the size budget (epic #829, story #862, D5; G2
         expect(r.error.message).toContain(String(drafted.length));
     });
 
+    it("as a second step drops the visible passing-name samples, keeps the counts, says so, and still records every name (1087:G21, G29)", () => {
+        const guarantees = Array.from({ length: 200 }, (_, i) => ({
+            id: `G${i + 1}`,
+            passed: Array.from({ length: 3 }, (_, k) => `${"very long passing test name ".repeat(6)}${i}-${k} (1087:G${i + 1})`),
+            failing: [],
+            rejected: [],
+            fit: { fits: true, reason: "asserts it" },
+            files: [],
+        }));
+        const testCheck = { head: "h".repeat(40), result: "passed" as const, report: true, reviewer: "ran" as const, guarantees };
+        const block = renderJudgmentsBlock({ items: [], keyDecisions: KEY, testCheck });
+        const visible = guarantees.map((g) => `- ${g.id}: passed 3, failing 0, rejected 0. fit: accepted — asserts it. Passing tests: ${g.passed.join("; ")}`).join("\n");
+        const base = fixtureBody({ high: 0, issuesRepo: "geo-nexus/giccp", judgments: block });
+        const at = base.indexOf(RECEIPT_MARKER);
+        const drafted = `${base.slice(0, at)}Test check at \`h\`: test run passed, reviewer ran.\n${visible}\n\n${base.slice(at)}`;
+        expect(drafted.length).toBeGreaterThan(VERDICT_SIZE_LIMIT);
+        const r = check(drafted);
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.size).toBeLessThanOrEqual(VERDICT_SIZE_LIMIT);
+        expect(r.body).toContain("- G7: passed 3, failing 0, rejected 0");
+        expect(r.body).not.toContain("Passing tests:");
+        expect(r.body).toMatch(/Passing test names/);
+        const j = parseJudgmentsBlock(r.body);
+        expect(j.ok && j.judgments?.testCheck?.guarantees.map((g) => g.passed.length)).toEqual(guarantees.map(() => 3));
+    });
+
     it("publishes nothing when the body is still too large without its file lists, and names the size", () => {
         const huge: KeyDecisions = { record: { digest: TWO_VERDICT_RECORD_HASH, format: "neither", decisions: [], text: Array.from({ length: Math.ceil(VERDICT_SIZE_LIMIT / 32) }, (_, i) => hashed(i)).join("") }, stubs: [] };
         const r = check(fixtureBody({ high: 0, issuesRepo: "geo-nexus/giccp", judgments: renderJudgmentsBlock({ items: [], keyDecisions: huge }) }));

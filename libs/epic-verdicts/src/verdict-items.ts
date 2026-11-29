@@ -62,6 +62,8 @@ export interface DepartureDraft {
     fix?: string;
     /** Where it shows, at the analyzed head (epic #923, D10). */
     location?: ItemLocation;
+    /** Set when a failing named test was merged into this draft: whether it broke a guarantee before (epic #1087, G25). */
+    beforeFailing?: { breaksGuarantee: boolean };
 }
 
 /** One finding as analyze judged it, before it has an ID. */
@@ -91,6 +93,8 @@ export type ParsedDraft =
           scopeDrift?: string[];
           /** The run's notes (epic #923, D3); absent when the draft names none. */
           notes?: string[];
+          /** The test-fit reviewer's judgment per guarantee (epic #1087, D7); absent when it did not run. */
+          testFit?: Array<{ id: string; fits: boolean; reason: string }>;
       }
     | { ok: false; message: string };
 
@@ -150,6 +154,16 @@ export function parseItemDraft(text: string): ParsedDraft {
         if (!Array.isArray(list) || !list.every(nonEmpty)) return { ok: false, message: `the draft's ${key} is not a list of text` };
         parsed[key] = list;
     }
+    if (doc["testFit"] !== undefined) {
+        const raw = doc["testFit"];
+        if (!Array.isArray(raw)) return { ok: false, message: "the draft's testFit is not a list" };
+        const fits: Array<{ id: string; fits: boolean; reason: string }> = [];
+        for (const [i, f] of raw.entries()) {
+            if (!isRecord(f) || !nonEmpty(f["id"]) || typeof f["fits"] !== "boolean" || !nonEmpty(f["reason"])) return { ok: false, message: `test fit ${i} lacks its guarantee id, fits (true or false) or one reason` };
+            fits.push({ id: f["id"] as string, fits: f["fits"], reason: f["reason"] as string });
+        }
+        parsed.testFit = fits;
+    }
     return parsed;
 }
 
@@ -207,6 +221,14 @@ function readDraft(raw: unknown): DepartureDraft | string {
     };
 }
 
+/** The failing-test note a departure's summary carries (epic #1087, G25): written with the head it failed at, or by a verdict that said "the analyzed head". */
+export const FAILING_NOTE = /named tests? failed at (?:the analyzed head|[0-9a-f]{12}): /;
+
+/** Whether a departure's `departsFrom` text names guarantee `id`, as a token with no letter or digit touching it. */
+export function departsFromGuarantee(departsFrom: string, id: string): boolean {
+    return new RegExp(`(?<![A-Za-z0-9])${id}(?!\\d)`).test(departsFrom);
+}
+
 /**
  * Number the drafted departures and findings against `registry`, the judgments of the newest
  * trusted verdict on the same pull request, or null when it has none. Returns the complete
@@ -246,6 +268,7 @@ export function assignItemIds(
                 supersedes: draft.supersedes,
                 answer: match?.answer ?? null,
                 ...fixAndLocation(draft),
+                ...(draft.beforeFailing === undefined ? {} : { beforeFailing: { severity: draft.beforeFailing.breaksGuarantee ? ("critical" as const) : ("high" as const) } }),
             };
         },
     );
@@ -370,7 +393,7 @@ function bestMatch<T extends { id: string; files: string[] }>(
 const VERB_FOR: Readonly<Record<string, AnswerVerb>> = { departure: "accepted", finding: "waived", "deferred-scope": "approved" };
 
 /** Why an answer line on the pull request applied nothing. The verdict names each one (G10, G11, G13). */
-export type UnappliedWhy = "untrusted" | "unknown-id" | "wrong-verb" | "no-reason" | "not-waivable";
+export type UnappliedWhy = "untrusted" | "unknown-id" | "wrong-verb" | "no-reason" | "not-waivable" | "set-aside";
 
 export interface UnappliedAnswer {
     id: string;
@@ -397,6 +420,19 @@ export interface AnsweredJudgments {
 }
 
 /**
+ * Whether an accepted answer on a departure carrying a failing-test note was given before the
+ * guarantee's named test first failed at this head (epic #1087, G25, D9): then it was for a
+ * different fact. Without a recorded time for the guarantee nothing is set aside.
+ */
+function setAside(item: { kind: string; summary?: unknown; departsFrom?: unknown } | undefined, a: PrAnswer, failingSince: Readonly<Record<string, string>> | undefined): boolean {
+    if (item?.kind !== "departure" || a.verb !== "accepted" || failingSince === undefined) return false;
+    if (typeof item.summary !== "string" || !FAILING_NOTE.test(item.summary) || typeof item.departsFrom !== "string") return false;
+    const from = item.departsFrom;
+    const id = Object.keys(failingSince).find((g) => departsFromGuarantee(from, g));
+    return id !== undefined && Date.parse(a.at) < Date.parse(failingSince[id]);
+}
+
+/**
  * Apply the answers read from the pull request's comments to `judgments` (D3; G9–G11, G13). An
  * answer applies only when its author is trusted, its ID names an item, its verb fits the item's
  * kind, it gives a reason where one is required, and — for a waiver — the finding is critical or
@@ -410,6 +446,8 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
     for (const f of judgments.findings) kinds.set(f.id, f);
     for (const ds of judgments.deferred) kinds.set(ds.id, ds);
 
+    const failingSince = judgments.testCheck?.failingSince;
+    const asides = new Map<string, PrAnswer>();
     const newest = new Map<string, PrAnswer>();
     const unapplied: UnappliedAnswer[] = [];
     for (const a of answers) {
@@ -429,6 +467,12 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
             unapplied.push({ id: a.id, verb: a.verb, author: a.author, url: a.url, why });
             continue;
         }
+        // An acceptance given before the failing test result was for a different fact (G25, D9); one given after it applies.
+        if (setAside(item, a, failingSince)) {
+            unapplied.push({ id: a.id, verb: a.verb, author: a.author, url: a.url, why: "set-aside" });
+            asides.set(a.id, a);
+            continue;
+        }
         const held = newest.get(a.id);
         // A later line in the same comment, or a later comment, wins.
         if (held === undefined || a.at.localeCompare(held.at) >= 0) newest.set(a.id, a);
@@ -436,13 +480,20 @@ export function applyAnswers(judgments: Judgments, answers: readonly PrAnswer[])
 
     const answerFor = (id: string, kept: ItemAnswer | null): ItemAnswer | null => {
         const a = newest.get(id);
+        // A carried acceptance whose comment was set aside is set aside too.
+        if (a === undefined && kept !== null && asides.get(id)?.url === kept.link) return null;
         return a === undefined ? kept : { verb: a.verb, author: a.author, link: a.url, reason: a.reason };
     };
     const applied = [...newest.values()].map((a) => ({ id: a.id, verb: a.verb, author: a.author, url: a.url, reason: a.reason }));
     return {
         judgments: {
             ...judgments,
-            items: judgments.items.map((d) => ({ ...d, answer: answerFor(d.id, d.answer) })),
+            items: judgments.items.map((d) => {
+                const answer = answerFor(d.id, d.answer);
+                const { supersededAnswer: _stale, ...rest } = d;
+                const aside = asides.get(d.id);
+                return answer === null && aside !== undefined ? { ...rest, answer, supersededAnswer: { verb: aside.verb, author: aside.author, link: aside.url, reason: aside.reason } } : { ...rest, answer };
+            }),
             findings: judgments.findings.map((f) => ({ ...f, answer: answerFor(f.id, f.answer) })),
             deferred: judgments.deferred.map((ds) => ({ ...ds, answer: answerFor(ds.id, ds.answer) })),
         },

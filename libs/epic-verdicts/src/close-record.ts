@@ -29,7 +29,7 @@
 
 import { parse as parseYaml } from "yaml";
 import { CLOSE_STUB_KEY_PREFIX } from "@nexus/delivery-config/stub-key";
-import { deferredScopeStatus, type Departure, type Judgments } from "@nexus/pr-acceptance/judgments-block";
+import { deferredScopeStatus, guaranteeIdOf, type Departure, type EvidenceMark, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { recordSections, type SectionDecision } from "@nexus/scope-razor/record";
 import { MAINTAINER_ASSOCIATIONS } from "@nexus/pr-acceptance/receipt-blocks";
 import { sameRepo } from "@nexus/workspace/issue-ref";
@@ -201,6 +201,27 @@ export interface CloseContent {
     waivedStories: { story: number; date: string }[];
     /** Things the run reports but that change nothing it writes. */
     notes: string[];
+    /**
+     * One evidence mark per record guarantee (epic #1087, D11), from the newest verdict that covered
+     * it, and judged when none did. Empty when the record lists no guarantees (an old-format record,
+     * a body in neither format, or no record), so no section is written.
+     */
+    evidence: Array<{ id: string; mark: EvidenceMark }>;
+}
+
+/** Each guarantee's mark from the newest verdict that covered it, else judged; close never refuses on one (G36, G31). */
+export function guaranteeEvidence(ids: readonly string[], verdicts: readonly CloseVerdict[]): Array<{ id: string; mark: EvidenceMark }> {
+    return [...new Set(ids)].map((id) => {
+        for (const v of [...verdicts].reverse()) {
+            const r = (v.judgments.results ?? []).find((x) => x.kind === "guarantee" && guaranteeIdOf(x.about) === id && x.mark !== undefined);
+            if (r?.mark !== undefined) return { id, mark: r.mark };
+        }
+        return { id, mark: "judged" as const };
+    });
+}
+
+function evidenceLines(c: CloseContent): string[] {
+    return c.evidence.map((e) => `- ${e.id} — ${e.mark}`);
 }
 
 const norm = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -324,6 +345,7 @@ export function assembleCloseContent(input: CloseContentInput): CloseContent {
         approved,
         waivedStories: input.waivedStories ?? [],
         notes,
+        evidence: guaranteeEvidence(sections === null ? [] : sections.guarantees.flatMap((g) => g.id ?? []), input.verdicts),
     };
 }
 
@@ -504,6 +526,7 @@ export function renderCloseRecord(c: CloseContent, stubs: ReadonlyMap<string, nu
         "",
         ...(deviations.length === 0 ? ["none"] : deviations),
         "",
+        ...(c.evidence.length === 0 ? [] : ["## Guarantee Evidence", "", ...evidenceLines(c), ""]),
         "## Waived Stories",
         "",
         ...(c.waivedStories.length === 0 ? ["none"] : c.waivedStories.map((w) => `- #${w.story} — waived ${w.date}`)),
@@ -541,6 +564,7 @@ export function renderCloseComment(c: CloseContent, stubs: ReadonlyMap<string, n
     out.push("### Key Decisions", "", ...renderKeyDecisions(c), "");
     const deviations = renderDeviationRationale(c);
     if (deviations.length > 0) out.push("### Deviation Rationale", "", ...deviations, "");
+    if (c.evidence.length > 0) out.push("### Guarantee Evidence", "", ...evidenceLines(c), "");
     const deferred = deferredLines(c, stubs, "Deferred scope → ");
     if (deferred.length > 0) out.push("### Pointers (durable)", "", ...deferred, "");
 

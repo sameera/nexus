@@ -27,6 +27,7 @@ import {
 } from "@nexus/pr-acceptance/judgments-block";
 import { sameRepo } from "@nexus/workspace/issue-ref";
 import { type EpicVerdictsDiagnostic } from "./diagnostic.js";
+import { PASSING_MARK } from "./verdict-render.js";
 import { type Runner } from "./run.js";
 import { resolveVerdictRepos, type VerdictRepos } from "./verdict-repos.js";
 
@@ -139,9 +140,16 @@ function fitToPlatform(body: string, judgments: Judgments, repos: VerdictRepos):
     const fitted = `${replaced.slice(0, at)}${notice}${replaced.slice(at)}`;
     const size = sizeOf(fitted);
     if (size <= VERDICT_SIZE_LIMIT) return { ok: true, repos, body: fitted, filesDropped: true, size };
+    // Second step: cut the passing-name samples from the visible test-check lines. The counts stay, and the
+    // judgments block still holds every name.
+    const sampleless = replaced.slice(0, at).replace(new RegExp(`^(- G\\d+: .*?)\\s${PASSING_MARK}.*$`, "gm"), "$1");
+    const noticeTwo = `${notice.trimEnd()} Passing test names: the visible test-check lines show their counts only; the judgments block lists every name.\n\n`;
+    const trimmed = `${sampleless}${noticeTwo}${replaced.slice(at)}`;
+    const trimmedSize = sizeOf(trimmed);
+    if (trimmedSize <= VERDICT_SIZE_LIMIT) return { ok: true, repos, body: trimmed, filesDropped: true, size: trimmedSize };
     return refuse(
         "verdict-too-large",
-        `the drafted verdict is ${drafted} characters, and still ${size} with its results' file lists dropped — over the platform's limit of ${VERDICT_SIZE_LIMIT}. Nothing may be published. A departure's or a finding's file list is never dropped, because the next run reuses its ID by that list. Shorten the longest draft fields and run the ID step again: ${longestFields(judgments).join("; ")}.`,
+        `the drafted verdict is ${drafted} characters, and still ${trimmedSize} with its results' file lists and passing test names dropped — over the platform's limit of ${VERDICT_SIZE_LIMIT}. Nothing may be published. A departure's or a finding's file list is never dropped, because the next run reuses its ID by that list. Shorten the longest draft fields and run the ID step again: ${longestFields(judgments).join("; ")}.`,
     );
 }
 

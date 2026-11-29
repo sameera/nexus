@@ -33,6 +33,8 @@ import { git, type Runner } from "@nexus/workspace/run";
 import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdicts/verdict-repos";
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
+import { guaranteeTag } from "./guarantee-tags.js";
+import { isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
 import { onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -42,9 +44,6 @@ export const BLOCKED_PREFIX = "Implementation blocked:";
 
 /** The final-message prefix of each escalation a fix round names instead of fixing (D7). */
 export const ESCALATION_PREFIX = "Escalation:";
-
-/** The final-message prefix naming the suite the stage ran, when none was declared (D14). */
-export const TEST_COMMAND_PREFIX = "Test command:";
 
 /** The markers around the run status section of the pull request body (D11). */
 export const STATUS_OPEN = "<!-- nexus:implement-epic-status -->";
@@ -158,6 +157,14 @@ export interface ImplementDeps {
     prBody(cwd: string, pr: number): string | null;
     editPrBody(cwd: string, pr: number, body: string): boolean;
     markReady(cwd: string, pr: number): boolean;
+    /**
+     * Run `nexus test-run` for pull request `pr` with the command fixed at the preflight (epic #1087,
+     * D3, D10): the head it ran at, whether the command exited 0, and its exit status. The result is
+     * posted on the pull request whether it passed or failed.
+     */
+    testRun(cwd: string, pr: number, command: string): Outcome<{ head: string; passed: boolean; exitStatus: number | null }>;
+    /** Every test-run result comment on the pull request, one row each, so a new one is caught (G13). */
+    testRunResults(cwd: string, pr: number): Outcome<string[]>;
     /** The newest trusted verdict, read the way close and the merge pre-check read it (G9, G24). */
     readVerdict(cwd: string, pr: number, repo: string, issuesRepo: string): VerdictRead;
     /** Every answer line on the pull request, through the one answer reader (G26). */
@@ -247,7 +254,23 @@ export interface ResumeScope {
     committedBlockers: number[];
 }
 
-export function implementationPrompt(epic: number, turns: number, testCommand: string | null, page: HldPage | null = null, resume: ResumeScope | null = null, retro: RetroGuidance | null = null): string {
+/**
+ * How the build names its tests after the record's guarantees (epic #1087, D1, D2). It applies to a
+ * run built from an approved record; a retroactive run has no guarantee IDs until after the build.
+ * The tag form is the one {@link guaranteeTag} writes and the test-name readers match.
+ */
+export function namedTestRule(epic: number): string {
+    return (
+        `Name tests after the record's guarantees. For every guarantee of the record, including those under 'Existing behaviour to preserve', ` +
+        `write at least one test whose full name carries the epic-qualified ID \`${guaranteeTag(epic, "G<n>")}\`: the epic's issue number, a colon and the guarantee's ID, ` +
+        `with no spaces and no letter or digit touching it on either side, such as \`(${guaranteeTag(epic, "G3")})\` or \`(${guaranteeTag(epic, "G3")}, ${guaranteeTag(epic, "G5")})\`. ` +
+        "A test whose name carries only a bare ID such as `(G3)` counts for nothing. " +
+        "For a guarantee about pure logic, at least one of its named tests is a property test, written with the test runner or property-testing library the repository already has. " +
+        "Add no dependency to write these tests."
+    );
+}
+
+export function implementationPrompt(epic: number, turns: number, testCommand: string, page: HldPage | null = null, resume: ResumeScope | null = null, retro: RetroGuidance | null = null): string {
     const refs = (ns: readonly number[]): string => ns.map((n) => `#${n}`).join(", ");
     const scope =
         resume === null
@@ -257,10 +280,7 @@ export function implementationPrompt(epic: number, turns: number, testCommand: s
                   ? "None of them waits on a story that is already committed. "
                   : `Stories they wait on that are already committed on this branch: ${refs(resume.committedBlockers)}. `) +
               "Leave the earlier commits as they are. If a 'Before implementation' item is already done, confirm it rather than doing it again. ";
-    const suite =
-        testCommand === null
-            ? `No test command is declared. Find the repository's full test suite and run it. When you finish the stories, end your final message with one line beginning exactly '${TEST_COMMAND_PREFIX}' that names the command you ran.`
-            : `The full test suite is \`${testCommand}\`.`;
+    const suite = `The full test suite is \`${testCommand}\`.`;
     return (
         `/goal Either (a) every ${resume === null ? "story sub-issue" : "remaining story"} of epic #${epic} is implemented on this branch — ` +
         "one commit per story, in blocked_by order, each commit body ending with a line " +
@@ -282,7 +302,7 @@ export function implementationPrompt(epic: number, turns: number, testCommand: s
         "brief's 'Before implementation' items before the first story; if one cannot be " +
         "done from this checkout, end with outcome (b). Leave 'Delivered by another " +
         "epic' and 'Committed follow-up' items and Concept-store changes alone — other " +
-        "issues and /nxs.distill deliver them. ") +
+        `issues and /nxs.distill deliver them. ${namedTestRule(epic)} `) +
         "Before starting each story, re-read its epic.md section and the decisions it " +
         `delivers. ${TEST_FIRST_RULE} ${scope}Stay on the current branch. The calling command publishes each commit as soon as you make it, so never amend, rebase or reset a commit, and never use a force operation. Do not push and do not open a PR — the calling command does both. ` +
         `${suite} Stop after ${turns} turns.` +
@@ -603,8 +623,8 @@ function describeItem(i: Item): string {
 }
 
 /** A fix round's goal: the listed items only, and the text each one cites. */
-export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string | null, fixTurns: number): string {
-    const suite = testCommand === null ? "the repository's full test suite" : `\`${testCommand}\``;
+export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number): string {
+    const suite = `\`${testCommand}\``;
     return [
         `/goal Every item listed below is fixed in the code on this branch, the fixes are committed, and ${suite} passes. This is round ${round} of ${rounds} on epic #${epic}.`,
         "",
@@ -618,7 +638,7 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
         "",
         `If any item is an escalation, change nothing and commit nothing. End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason, and stop. The lead revises the record; the calling command stops the run.`,
         "",
-        "Otherwise fix each item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
+        "Otherwise fix each item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
         "",
         "Never answer a departure, a finding or a deferred-scope proposal. Post no comment on the pull request, and above all no answer line (`<ID> — accepted: <reason>`, `<ID> — waived: <reason>`, `<ID> — approved`). The calling command stops the run if an answer line appears or changes during this round.",
         "",
@@ -668,7 +688,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
     const { cwd, epic, harness } = input;
     let pr: number | null = null;
     let prRepo = "";
-    let testCommand: string | null = input.testCommand;
+    let testCommand: string = input.testCommand ?? "";
     const say = (line: string): void => io.stderr(line);
     const fail = (stage: string, reason: string): never => {
         throw new RunStop(stage, reason);
@@ -814,10 +834,9 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         }
         // G45: a pass-through model wins for every stage it reaches; otherwise the implementing model writes the code (D13).
         const codeModel: string | null = pass !== null ? null : (implementingModel?.value ?? null);
-        if (testCommand === null) {
-            const declared = deps.testCommandSetting(facts.root).trim();
-            testCommand = declared === "" ? null : declared;
-        }
+        // D4, G8, G9: the command is fixed here, before any agent runs, and the agent never picks one.
+        if (testCommand.trim() === "") testCommand = deps.testCommandSetting(facts.root).trim();
+        if (testCommand === "") fail("preflight", `no test command is named with --test-command or declared as ${TEST_COMMAND_KEY} in the settings. Declare one; the implementation agent no longer chooses the suite.`);
         if (!deps.clean(cwd)) fail("preflight", "the working tree has uncommitted changes. Commit or stash them first.");
         // The copy is gitignored, so writing it before the branch exists leaves the checkout clean and a failed write refuses nothing on re-run (G13).
         if (page !== null) {
@@ -834,7 +853,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (!switched.ok) return fail("preflight", `the checkout could not be switched to ${branch}: ${switched.message}`);
             baseSha = forkPoint;
         }
-        say(`implement: epic #${epic} on ${branch} off ${base} | harness ${harness} | permission mode ${mode} | test command ${testCommand ?? "found by the implementation stage"}`);
+        say(`implement: epic #${epic} on ${branch} off ${base} | harness ${harness} | permission mode ${mode} | test command ${testCommand}`);
 
         const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, signal?: AbortSignal): Promise<SessionEnd> => {
             say(`>>> ${stage}`);
@@ -908,6 +927,14 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (!openAtStart.ok) return fail("pull-request", `the open pull request for ${branch} could not be read: ${openAtStart.message}`);
             if (openAtStart.value !== null) pr = openAtStart.value;
             const answersBefore = answerRowsNow();
+            // G13: the command posts its first result only after the build, so any result during the build is foreign.
+            const resultRowsNow = (): Set<string> => {
+                if (pr === null) return new Set();
+                const r = deps.testRunResults(cwd, pr);
+                if (!r.ok) return fail("implementation", `the test-run results on PR #${pr} could not be read: ${r.message}`);
+                return new Set(r.value);
+            };
+            const resultsBefore = resultRowsNow();
             let lastChecked = startTip ?? baseSha;
             let pushedTip: string | null = startTip;
             let builtSoFar = new Set(committed);
@@ -1026,10 +1053,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const postedNow = [...after].filter((row) => !answersBefore.has(row)).map((row) => row.split("\t")[0]);
                 if (postedNow.length > 0) fail("implementation", `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(postedNow)].join(", ")}`);
             }
+            if (pr !== null) {
+                const appeared = [...resultRowsNow()].filter((row) => !resultsBefore.has(row));
+                if (appeared.length > 0) fail("implementation", `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`);
+            }
             const blocked = prefixedLine(impl.finalMessage, BLOCKED_PREFIX);
             if (blocked !== null) fail("implementation", `the stage ended blocked: ${blocked}`);
             if (impl.exitCode !== 0 || impl.error !== null) fail("implementation", `the stage failed: ${impl.error ?? `exit ${impl.exitCode}`}${codeModel === null ? "" : modelNote(codeModel)}`);
-            if (testCommand === null) testCommand = prefixedLine(impl.finalMessage, TEST_COMMAND_PREFIX);
             onBranch("implementation");
         }
         // D5: every commit on the branch when the run started is still there, unchanged.
@@ -1048,10 +1078,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         const repo = deps.prRepo(cwd);
         if (repo === null) return fail("pull-request", "the pull request's repository could not be read.");
         prRepo = repo;
-        // D10: a run that built nothing ran no suite, and says so.
-        const testNote =
-            (testCommand === null ? "no test command was declared or named" : `test command \`${testCommand}\``) +
-            (built ? "" : "; every story was already committed, so this run did not run the test suite — the lead or CI confirms it before merge");
+        // D3: Nexus runs the suite before every analyze round, including in a run that built nothing.
+        const testNote = `test command \`${testCommand}\`, run by Nexus before every analyze round`;
         const body = prBody(epic, facts.stories, facts.issuesRepo, prRepo, `implemented; analyze runs next (${testNote}).`, extra);
         const existing = deps.openPr(cwd, branch);
         if (!existing.ok) fail("pull-request", existing.message);
@@ -1066,6 +1094,11 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         const prNum: number = pr;
         say(`implement: draft PR #${prNum}`);
 
+        const readResults = (stage: string): Set<string> => {
+            const r = deps.testRunResults(cwd, prNum);
+            if (!r.ok) return fail(stage, `the test-run results on PR #${prNum} could not be read: ${r.message}`);
+            return new Set(r.value);
+        };
         const readAnswers = (stage: string): Set<string> => {
             const r = deps.answers(cwd, prNum, prRepo);
             if (!r.ok) return fail(stage, `the answer lines on PR #${prNum} could not be read: ${r.message}`);
@@ -1074,10 +1107,14 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         // An answer line that appears or changes during an agent stage stops the run (G14).
         const guarded = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs): Promise<SessionEnd> => {
             const before = readAnswers(stage);
+            const resultsBefore = readResults(stage);
             const end = await runStage(stage, prompt, model, args);
             const after = readAnswers(stage);
             const posted = [...after].filter((row) => !before.has(row)).map((row) => row.split("\t")[0]);
             if (posted.length > 0) fail(stage, `an answer line was posted or edited during the stage, which only a person may do: ${[...new Set(posted)].join(", ")}`);
+            // G13: during an implement run only the command posts a test-run result.
+            const appeared = [...readResults(stage)].filter((row) => !resultsBefore.has(row));
+            if (appeared.length > 0) fail(stage, `a test-run result was posted or edited during the stage, which only the command may do: ${appeared.join(", ")}`);
             return end;
         };
 
@@ -1089,6 +1126,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         let round = 0;
         let lastIds: string | null = null;
         let resolveNext = false;
+        // G7: the head the newest passing test-run result was posted for.
+        let passedHead: string | null = null;
         for (;;) {
             // 3b. As-built record (epic #1041, D4–D8, D12): once, after the story commits and before the first review round.
             if (round === 0 && retroactive && !asBuiltDone) {
@@ -1128,6 +1167,17 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 say(`implement: as-built decision record #${rec.number} filed and approved by the run.`);
             }
 
+            // 3c. Test run (epic #1087, D3, D10): Nexus runs the fixed command at the head before every analyze round.
+            const tr = deps.testRun(cwd, prNum, testCommand);
+            if (!tr.ok) return fail("test-run", `the test command could not be run for PR #${prNum}: ${tr.message}`);
+            if (!tr.value.passed) {
+                fail(
+                    "test-run",
+                    `the test command \`${testCommand}\` failed at head ${tr.value.head} (${tr.value.exitStatus === null ? "it did not finish" : `exit ${tr.value.exitStatus}`}). The failing result is on PR #${prNum}, which stays a draft.`,
+                );
+            }
+            passedHead = tr.value.head;
+
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
             const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}`);
@@ -1154,6 +1204,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (open.length === 0) {
                 // 9. Finish (D10): only a verdict for the current head with nothing open.
                 if (v.head !== v.prHead) fail("finish", `the newest verdict is for ${v.head}, but PR #${prNum}'s head is ${v.prHead}.`);
+                if (passedHead !== v.head) fail("finish", `no passing test-run result exists for the newest verdict's head ${v.head}.`);
                 if (!setStatus(`finished. The newest verdict, for ${v.head}, has no open Critical, High or Medium item (${testNote}).`)) {
                     io.stderr(`implement could not update the status section of PR #${prNum}.`);
                 }
@@ -1239,6 +1290,16 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             });
         },
         testCommandSetting: (root) => resolvePublishingKey(root, TEST_COMMAND_KEY),
+        testRun: (cwd, pr, command) => {
+            const r = runTestRun(testRunDeps(run), { cwd, pr, command }, { stdout: () => undefined, stderr: (l) => process.stderr.write(`${l}\n`) });
+            if (r.result === null) return { ok: false, message: "nexus test-run refused; its reason is printed above" };
+            if (!r.posted) return { ok: false, message: "the result could not be posted on the pull request" };
+            return ok({ head: r.result.head, passed: r.code === 0, exitStatus: r.result.exitStatus });
+        },
+        testRunResults: (cwd, pr) => {
+            const c = prComments(run, cwd, pr);
+            return c.ok ? ok(c.value.filter((x) => isTestRunResultBody(x.body)).map((x) => `${x.url}\t${x.updatedAt ?? x.createdAt}\t${isTrustedResult(x) ? "trusted" : "untrusted"}`)) : c;
+        },
         defaultBranch: (cwd) => {
             const r = run("gh", ["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"], { cwd });
             const name = r.stdout.trim();

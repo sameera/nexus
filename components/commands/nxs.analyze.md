@@ -322,7 +322,27 @@ would skip the epic judgment silently.
 (§2.6), and this run records the answers without judging unchanged code again. Run Phase 0 to 0.7 first, exactly as for a full run: an unapproved record (Phase 0.5) or
 a failed claiming read (Phase 0.7) stops this run too, and publishes nothing. Then ask the toolkit
 what this run may carry forward from the newest trusted verdict on the pull request — **never
-decide the mode yourself**:
+decide the mode yourself**. The test check (§2.0) follows the same split: on an unchanged head the
+earlier check is reused as it is. When that earlier verdict carries no test check (it was published
+before the check existed), run `nexus test-check` for the head instead and pass its file as
+`--test-check "<run>/test-check.json"`; this run takes no draft, so no reviewer fit can be given and
+a guarantee with a passing named test is marked judged, a failing one failing. Without a check the
+verdict records none and claims nothing. On a moved head — for any reason, a trunk merge included — run
+`nexus test-check` for the new head, adding `--since <the earlier verdict's head>` and
+`--repo <repoIdentity>`; the file it writes then carries `rejudgeGuarantees`, the guarantees to
+judge again: every one when suite configuration changed, else each guarantee whose named test files
+changed (in the earlier check or the new one), whose passing tests differ, or that has a passing
+named test and no earlier fit to keep. That list is the minimum: when the check prints
+`reviewer: "run"`, also give the reviewer every file changed since the earlier verdict's head
+(`git diff --name-only <earlier head> <analyzedHead>`); if it judges that any of them changes how the
+suite runs or reports, re-judge every guarantee with a passing named test. Always pass
+`--test-check "<run>/test-check.json"` with the file `nexus test-check` wrote for the moved head. With
+no test-run result for that head it carries the note naming `nexus test-run` and the low findings
+(a deleted or unknown tag), every guarantee is marked judged, and `testFit` stays empty. Only when
+it prints `reviewer: "run"`, run the test-fit reviewer again for exactly the guarantees to re-judge
+(you may add more) and put only those in `testFit`; the rest keep their earlier fit. When it prints
+`skip` (no result, or a suite that failed), run no reviewer and put nothing in `testFit`.
+The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test:
 
 ```bash
 nexus verdict-scope --pr <N> --repo <repoIdentity> --head <analyzedHead> --base <base> --stories <n,...> --epic-level <epicLevel> --record-hash "$RECORD_HASH" --out "<run>/scope.json" --dir "$wtPath"
@@ -346,6 +366,9 @@ and publishes nothing — a failed read is never "no verdict". Follow `mode`:
     changed. `results-unrecorded`, `file-lists-dropped`: the last verdict cannot say which results
     a change affects. `earlier-head-unreadable`: the head it analyzed cannot be read here.
 -   **`unchanged`** — the head, the record and the story set are as the last verdict stamped them.
+    When the earlier check recorded no test-run result and one now exists for the head, do not use
+    `--resolve`: run a full `/nxs.analyze --pr <N>` instead, because an answer run reuses the earlier
+    check as it is.
     **Read no code**: skip Phase 1 and every judgment of Phase 2. Record the answers through the ID
     step with the scope and no draft:
 
@@ -453,6 +476,50 @@ Do not run the application or the test suite. You are reading the change, not ex
 
 # Phase 2 — Conformance checks
 
+## 2.0 Test check (`--pr` mode, full mode only)
+
+This is the first conformance step, before §2.1. It decides, per guarantee, which tests named after
+it count as evidence. A named test carries the epic-qualified ID `<epic>:G<n>`, such as `1087:G3`;
+a bare `G3`, another epic's number, or a longer token such as `1087:G30` never counts. **Never run
+the test suite yourself** — analyze reads code; the lead or `nexus implement` runs it with
+`nexus test-run --pr <N>`, which posts the result this step reads.
+
+1. **Mechanical half.** Run, from the pull request's worktree:
+
+    ```bash
+    nexus test-check --pr <N> --epic <epic-issue> --record-body "<run>/record-body.md" --base <base> --head <analyzedHead> --out "<run>/test-check.json" --dir "$wtPath"
+    ```
+
+    It reads the newest trusted test-run result for exactly `<analyzedHead>`, sorts each guarantee's
+    named tests into passed, failing and rejected (skipped, disabled or not run, each with its
+    reason), and lists low findings for a tag the record does not carry and for a named test present
+    at the base but missing at the head. With no result for the head, or a suite that failed there,
+    it prints `reviewer: "skip"`.
+
+2. **Test-fit reviewer — only when it printed `reviewer: "run"`.** Never run it when the suite
+   failed at the head. Start one fresh-context, read-only subagent. Give it only: each guarantee's
+   text with its passing named tests' names and files, those test files at the head, the base
+   version of every changed test file (`git show <base>:<file>`), the full `changedFiles` list, and
+   the base and head of the repository, so it reads any diff it needs itself and decides which
+   changes alter how the suite runs or reports (the repository decides which count, so the reviewer
+   judges; you do not pre-select). **Never give it this conversation, the
+   build or fix transcript, or your own reading of the code.** It edits nothing and posts nothing,
+   and it runs in the permission mode this session runs in. For every guarantee with a passing named
+   test it returns one entry: whether the tests make real assertions, whether they were weakened
+   against the base, whether they exercise the guarantee's text, and one reason.
+
+3. **Record it.** Put the reviewer's answer in the draft as `testFit: [{ id, fits, reason }]`, one
+   per guarantee it judged; `fits` is true when at least one of its passing named tests makes real
+   assertions, was not weakened, and exercises the guarantee (a guarantee with another sound test
+   still fits). Add a **low** finding (`about` the guarantee's `G<n>`) for each test the
+   reviewer found weakened, and a **low** finding (`about: "test check"`) for each change it found
+   that weakens how the suite runs. A low finding never blocks. Pass the check to the ID step with
+   `--test-check "<run>/test-check.json"` (§2.6): the toolkit records the check in the verdict for
+   the same head, adds its own low findings, and refuses a check made for another head or a `testFit`
+   that leaves out a guarantee with a passing named test.
+
+Without a pull request no suite result exists: skip this step and write nothing.
+
 ## 2.1 Acceptance-criteria conformance (per story)
 
 For each story in `## User Stories`, take each acceptance criterion and locate the code that
@@ -500,6 +567,17 @@ changed file and line — **never also as a separate finding** — so one fact c
 needs one answer. A guarantee or invariant the code you read can neither confirm nor rule out is
 **unconfirmed**, never held or broken: name where you looked and what would confirm it, as §2.1
 says. It is not a departure.
+
+**Evidence marks are the toolkit's, never yours.** Each guarantee result also carries an evidence
+mark — `tested`, `judged` or `failing` — that the ID step computes from the test check (§2.0) by one
+rule for every run, retroactive included: `failing` when a named test failed at the analyzed head,
+`tested` when a named test passed there and the check accepted it, `judged` otherwise. Never write
+a `mark` into the draft; the ID step overwrites any. Keep judging every guarantee from the code as
+held, broken or unconfirmed — the mark is a separate field and changes none of that. A failing named
+test becomes one critical departure from its guarantee, citing the test, added or merged by the ID
+step; do not also report it as a finding. With no test-run result for the head — a hand-built pull
+request whose lead has not run `nexus test-run --pr <N>` — every guarantee is marked `judged`, and
+the verdict names that command.
 
 Skip this section only in **degraded** mode, which by Phase 0.5 means the epic genuinely has no
 record. The record has a durable home (the record sub-issue), so degraded mode is reached only by
@@ -615,6 +693,9 @@ answer survives a re-run, and it then applies the answers posted on the pull req
 ```bash
 nexus verdict-items --pr <N> --repo <repoIdentity> --draft "<run>/items.json" --facts "<run>/facts.json" --out "<run>/analyze-review.md" --record-body "<run>/record-body.md" --record-hash "$RECORD_HASH" --dir "$wtPath"
 ```
+
+In full mode on a pull request, also pass `--test-check "<run>/test-check.json"`, the file the test
+check wrote (§2.0), so the verdict records the check for its head.
 
 `--record-body` is the record body Phase 0.5 wrote to the run folder, and `--record-hash` the digest the
 verdict block stamps; omit both only in degraded mode. The step builds the record half of the key

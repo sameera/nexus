@@ -10,8 +10,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { JUDGMENTS_MARKER, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
+import { JUDGMENTS_MARKER, parseJudgmentsBlock, renderJudgmentsBlock } from "@nexus/pr-acceptance/judgments-block";
 import { buildBundle } from "./bundle";
+import { renderTestRunResult } from "./test-run.js";
 import { DISPATCH_NAMES, epicVerdictsPayload, runNexusCli, VERB_NAMES, type CliIo } from "./nexus-cli";
 import { copyComponentTree, COMPONENT_PAYLOAD_DIRNAME } from "./vendor-components";
 
@@ -384,6 +385,415 @@ describe("nexus verdict-items — the key decisions' record half (epic #829, sto
         expect(await runNexusCli([...base(dir), "--record-body", path.join(dir, "missing.md"), "--record-hash", "d".repeat(64)], io)).toBe(1);
         expect(io.err.join("\n")).toContain("record-unreadable");
         expect(fs.existsSync(path.join(dir, "block.md"))).toBe(false);
+    });
+});
+
+describe("nexus verdict-items — the evidence mark of a full run (epic #1087)", () => {
+    const GH_STANDIN_DIR: string = path.join(__dirname, "..", "corpus", "bin");
+    const HEAD = "h".repeat(40);
+    const guaranteeRow = (id: string, over: { passed?: string[]; failing?: string[] }) => ({ id, passed: over.passed ?? [], failing: over.failing ?? [], rejected: [], fit: null, files: [] });
+    const mechanical = (rows: ReturnType<typeof guaranteeRow>[]) => ({
+        check: { head: HEAD, result: "passed", report: true, reviewer: "ran", guarantees: rows },
+        findings: [],
+        reviewer: "run",
+        changedFiles: [],
+    });
+    const heldG = (id: string, mark?: string) => ({ kind: "guarantee", about: id, verdict: "held", files: ["a.ts"], evidence: "a.ts:1", ...(mark === undefined ? {} : { mark }) });
+
+    /** Run a full-mode verdict-items under the gh stand-in and return the results the command printed. */
+    async function marks(draft: Record<string, unknown>, mech: unknown): Promise<Record<string, string | undefined>> {
+        const dir: string = makeTmpDir("cli-verdict-items-marks-");
+        const fixture: string = path.join(dir, "gh.json");
+        fs.writeFileSync(
+            fixture,
+            JSON.stringify({ repoView: { status: 0, stdout: "acme/widget\n" }, prView: { "7": { status: 0, stdout: JSON.stringify({ comments: [] }) } } }),
+        );
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], ...draft }));
+        const args = ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--draft", path.join(dir, "draft.json"), "--out", path.join(dir, "block.md")];
+        if (mech !== undefined) {
+            fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mech));
+            args.push("--test-check", path.join(dir, "check.json"));
+        }
+        const prevPath = process.env.PATH;
+        const prevFixture = process.env.NEXUS_PARITY_GH_FIXTURE;
+        process.env.PATH = [GH_STANDIN_DIR, prevPath].join(path.delimiter);
+        process.env.NEXUS_PARITY_GH_FIXTURE = fixture;
+        try {
+            const io: CapturedIo = makeIo(dir);
+            const code = await runNexusCli(args, io);
+            expect(io.err.join("\n")).toBe("");
+            expect(code).toBe(0);
+            const out = JSON.parse(io.out.join("\n")) as { results: Array<{ about: string; mark?: string }> };
+            return Object.fromEntries(out.results.map((r) => [r.about, r.mark]));
+        } finally {
+            process.env.PATH = prevPath;
+            if (prevFixture === undefined) delete process.env.NEXUS_PARITY_GH_FIXTURE;
+            else process.env.NEXUS_PARITY_GH_FIXTURE = prevFixture;
+        }
+    }
+
+    it("marks a guarantee failing from the check, whatever mark the draft wrote (1087:G27, 1087:G25)", async () => {
+        const m = await marks({ results: [heldG("G1", "tested")], testFit: [{ id: "G1", fits: true, reason: "asserts the behaviour" }] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"], failing: ["b (7:G1)"] })]));
+        expect(m["G1"]).toBe("failing");
+    });
+
+    it("marks a guarantee tested when a named test passes and the reviewer found it fits (1087:G23)", async () => {
+        const m = await marks(
+            { results: [heldG("G1")], testFit: [{ id: "G1", fits: true, reason: "asserts the behaviour" }] },
+            mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"] })]),
+        );
+        expect(m["G1"]).toBe("tested");
+    });
+
+    it("marks every guarantee judged when no test check was given, even one the draft called tested (1087:G11)", async () => {
+        const m = await marks({ results: [heldG("G1", "tested"), heldG("G2")] }, undefined);
+        expect(m).toEqual({ G1: "judged", G2: "judged" });
+    });
+});
+
+describe("nexus verdict-items — a test fit that covers every guarantee with a passing named test (epic #1087)", () => {
+    const GH_STANDIN_DIR: string = path.join(__dirname, "..", "corpus", "bin");
+    const HEAD = "h".repeat(40);
+    const row = (id: string, over: { passed?: string[]; files?: string[]; fit?: { fits: boolean; reason: string } }) => ({ id, passed: over.passed ?? [], failing: [], rejected: [], fit: over.fit ?? null, files: over.files ?? [] });
+    const mechanical = (rows: Array<ReturnType<typeof row>>, findings: unknown[] = [], extra: Record<string, unknown> = {}) => ({
+        check: { head: HEAD, result: "passed", report: true, reviewer: "ran", guarantees: rows },
+        findings,
+        reviewer: "run",
+        changedFiles: [],
+        ...extra,
+    });
+
+    /** Run the CLI under the gh stand-in with `comments` on pull request 7. */
+    async function runCli(dir: string, args: string[], comments: unknown[] = []): Promise<{ code: number; io: CapturedIo }> {
+        const fixture: string = path.join(dir, "gh.json");
+        fs.writeFileSync(fixture, JSON.stringify({ repoView: { status: 0, stdout: "acme/widget\n" }, prView: { "7": { status: 0, stdout: JSON.stringify({ comments, reviews: [], headRefOid: HEAD }) } } }));
+        const prevPath = process.env.PATH;
+        const prevFixture = process.env.NEXUS_PARITY_GH_FIXTURE;
+        process.env.PATH = [GH_STANDIN_DIR, prevPath].join(path.delimiter);
+        process.env.NEXUS_PARITY_GH_FIXTURE = fixture;
+        try {
+            const io: CapturedIo = makeIo(dir);
+            const code = await runNexusCli(args, io);
+            return { code, io };
+        } finally {
+            process.env.PATH = prevPath;
+            if (prevFixture === undefined) delete process.env.NEXUS_PARITY_GH_FIXTURE;
+            else process.env.NEXUS_PARITY_GH_FIXTURE = prevFixture;
+        }
+    }
+
+    it("refuses a draft whose testFit leaves out a guarantee with a passing named test, and writes nothing (1087:G19)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-fit-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], testFit: [] }));
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        const { code, io } = await runCli(dir, ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--draft", path.join(dir, "draft.json"), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")]);
+        expect(code).toBe(1);
+        expect(io.err.join("\n")).toContain("G1");
+        expect(fs.existsSync(path.join(dir, "block.md"))).toBe(false);
+    });
+
+    /** A verdict comment on the pull request that carries the judgments block `block`. */
+    const verdictComment = (block: string, createdAt: string) => ({
+        body: `<!-- nexus:analyze-receipt -->\n\`\`\`yaml\nhead: ${"e".repeat(40)}\npr: 7\nstories: [1]\nrecord_hash: ${"d".repeat(64)}\n\`\`\`\n${block.slice(block.indexOf(JUDGMENTS_MARKER))}`,
+        createdAt,
+        authorAssociation: "OWNER",
+    });
+    const scopeFile = (dir: string, over: Record<string, unknown> = {}): string => {
+        const file = path.join(dir, "scope.json");
+        fs.writeFileSync(file, JSON.stringify({ mode: "unchanged", reason: null, earlier: { head: "e".repeat(40), at: "2026-11-01T00:00:00Z" }, changedFiles: [], rejudge: { items: [], results: [] }, unlisted: [], lines: [], ...over }));
+        return file;
+    };
+    const priorCheck = (rows: Array<ReturnType<typeof row>>) => ({ head: "e".repeat(40), result: "passed" as const, report: true, reviewer: "ran" as const, guarantees: rows });
+    const finding = (id: string, about: string, summary: string) => ({ id, kind: "finding" as const, found: true, severity: "low" as const, about, summary, files: [] as string[], answer: null, fix: "x" });
+
+    it("records a low finding for a check finding on an answer run once, however many runs follow (1087:G18)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-checkfinding-");
+        const gone = { about: "G2", severity: "low", summary: "a named test tagged 7:G2 at the base is missing at the head, so it no longer counts as evidence for G2.", files: ["a.spec.ts"] };
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", {})], [gone])));
+        const args = (out: string, scope: string) => ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scope, "--test-check", path.join(dir, "check.json"), "--out", out];
+        const earlier = renderJudgmentsBlock({ items: [], findings: [finding("F4", "G9", "older")], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", {})]) });
+        const first = await runCli(dir, args(path.join(dir, "one.md"), scopeFile(dir)), [verdictComment(earlier, "2026-11-01T00:00:00Z")]);
+        expect(first.io.err.join("\n")).toBe("");
+        expect(first.code).toBe(0);
+        const one = JSON.parse(first.io.out.join("\n")) as { findings: Array<{ id: string; about: string }> };
+        expect(one.findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ id: "F5" })]);
+        // The block this run wrote is the earlier verdict of the next run.
+        const second = await runCli(dir, args(path.join(dir, "two.md"), scopeFile(dir, { earlier: { head: "e".repeat(40), at: "2026-11-02T00:00:00Z" } })), [verdictComment(fs.readFileSync(path.join(dir, "one.md"), "utf8"), "2026-11-02T00:00:00Z")]);
+        expect(second.io.err.join("\n")).toBe("");
+        const two = JSON.parse(second.io.out.join("\n")) as { findings: Array<{ about: string }> };
+        expect(two.findings.filter((f) => f.about === "G2")).toHaveLength(1);
+    });
+    const CHECK_FIX = "Restore the named test, retag it with a guarantee the record carries, or answer why it no longer applies.";
+    const GONE_SUMMARY = "a named test tagged 7:G2 at the base is missing at the head, so it no longer counts as evidence for G2.";
+
+    it("reopens a check finding an earlier verdict marked unfound instead of adding a duplicate, and marks it unfound again once the check stops reporting it (1087:G18)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-checkfinding-reopen-");
+        const gone = { about: "G2", severity: "low", summary: GONE_SUMMARY, files: ["a.spec.ts"] };
+        const args = (out: string, scope: string, check: string) => ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scope, "--test-check", check, "--out", out];
+        const unfound = { ...finding("F5", "G2", GONE_SUMMARY), found: false, fix: CHECK_FIX };
+        const earlier = renderJudgmentsBlock({ items: [], findings: [unfound], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", {})]) });
+        fs.writeFileSync(path.join(dir, "recurs.json"), JSON.stringify(mechanical([row("G1", {})], [gone])));
+        fs.writeFileSync(path.join(dir, "restored.json"), JSON.stringify(mechanical([row("G1", {})], [])));
+        const one = await runCli(dir, args(path.join(dir, "one.md"), scopeFile(dir), path.join(dir, "recurs.json")), [verdictComment(earlier, "2026-11-01T00:00:00Z")]);
+        expect(one.io.err.join("\n")).toBe("");
+        const reopened = (JSON.parse(one.io.out.join("\n")) as { findings: Array<{ id: string; about: string; found: boolean }> }).findings.filter((f) => f.about === "G2");
+        expect(reopened).toEqual([expect.objectContaining({ id: "F5", found: true })]);
+        // The same run again gives the same findings.
+        const again = await runCli(dir, args(path.join(dir, "two.md"), scopeFile(dir, { earlier: { head: "e".repeat(40), at: "2026-11-02T00:00:00Z" } }), path.join(dir, "recurs.json")), [verdictComment(fs.readFileSync(path.join(dir, "one.md"), "utf8"), "2026-11-02T00:00:00Z")]);
+        expect((JSON.parse(again.io.out.join("\n")) as { findings: Array<{ about: string; found: boolean }> }).findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ found: true })]);
+        // The test is restored: the check no longer reports it, so the finding is no longer found.
+        const fixed = await runCli(dir, args(path.join(dir, "three.md"), scopeFile(dir, { earlier: { head: "e".repeat(40), at: "2026-11-03T00:00:00Z" } }), path.join(dir, "restored.json")), [verdictComment(fs.readFileSync(path.join(dir, "two.md"), "utf8"), "2026-11-03T00:00:00Z")]);
+        expect(fixed.io.err.join("\n")).toBe("");
+        expect((JSON.parse(fixed.io.out.join("\n")) as { findings: Array<{ about: string; found: boolean }> }).findings.filter((f) => f.about === "G2")).toEqual([expect.objectContaining({ found: false })]);
+    });
+
+    const factsFile = (dir: string, head: string): string => {
+        const file = path.join(dir, "facts.json");
+        fs.writeFileSync(file, JSON.stringify({ epic: { ref: "#1", title: "E" }, pr: 7, repo: "acme/widget", issuesRepo: "acme/widget", date: "2026-11-29", head, stories: [{ number: 2, ref: "#2", title: "S" }], record: null, epicLevel: { state: "skip", lines: [] }, concepts: { pages: [], checked: 0, notFound: [] }, nexusVersion: null }));
+        return file;
+    };
+    const noCheckEarlier = () => renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }, { kind: "guarantee", about: "G2", verdict: "held", files: [] }], epicLevel: "skip" });
+    const testCheckOf = (dir: string) => {
+        const parsed = parseJudgmentsBlock(fs.readFileSync(path.join(dir, "block.md"), "utf8"));
+        return parsed.ok ? parsed.judgments?.testCheck : undefined;
+    };
+
+    it("on a moved head with no check and an earlier verdict that has none, marks every guarantee judged and names nexus test-run at the analyzed head (1087:G26, 1087:G35)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-nocheck-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
+        fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n- G2. Two.\n");
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--facts", factsFile(dir, "a".repeat(40)), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        const out = JSON.parse(io.out.join("\n")) as { results: Array<{ mark?: string }> };
+        expect(out.results.map((r) => r.mark)).toEqual(["judged", "judged"]);
+        expect(testCheckOf(dir)?.note).toContain("nexus test-run");
+        expect(testCheckOf(dir)?.head).toBe("a".repeat(40));
+    });
+
+    it("on a moved head with no known head, writes no check rather than a made-up head (1087:G26)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-nohead-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
+        fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n");
+        const { code } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)).toBeUndefined();
+    });
+
+    it("on an unchanged head with an earlier verdict that has no check, does not claim no result exists when none is given (1087:G26)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-nocheck-");
+        fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n- G2. Two.\n");
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--facts", factsFile(dir, "a".repeat(40)), "--record-body", path.join(dir, "record.md"), "--record-hash", "d".repeat(64), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)).toBeUndefined();
+    });
+
+    it("on an unchanged head with an earlier verdict that has no check, records the check it is given (1087:G26)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-given-");
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)?.guarantees[0].passed).toEqual(["a (7:G1)"]);
+    });
+
+    it("refuses a check made without --since on a moved head, naming the command, and writes nothing (1087:G24, 1087:G27)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-notsince-");
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        const fit = { fits: true, reason: "asserted" };
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"], fit })]) });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir, { mode: "moved" }), "--draft", path.join(dir, "draft.json"), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(code).toBe(1);
+        expect(io.err.join("\n")).toContain("test-check-not-since");
+        expect(io.err.join("\n")).toContain("nexus test-check");
+        expect(fs.existsSync(path.join(dir, "block.md"))).toBe(false);
+    });
+
+    it("refuses an answer run that carries an earlier fit onto a guarantee the check says to judge again (1087:G35, 1087:G27)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-rejudge-");
+        const fit = { fits: true, reason: "asserted" };
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] }), row("G2", { passed: ["b (7:G2)"] })], [], { rejudgeGuarantees: ["G1"] })));
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"], fit }), row("G2", { passed: ["b (7:G2)"], fit })]) });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(code).toBe(1);
+        expect(io.err.join("\n")).toMatch(/leaves out G1, each/);
+        expect(io.err.join("\n")).not.toContain("G2");
+    });
+});
+
+describe("nexus test-check --since — the guarantees an answer run on a moved head judges again (epic #1087)", () => {
+    const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
+    const RECORD = "- G1. One.\n- G2. Two.\n";
+    const row = (id: string, over: { passed?: string[]; files?: string[]; fit?: { fits: boolean; reason: string } | null }) => ({ id, passed: over.passed ?? [], failing: [], rejected: [], fit: over.fit ?? null, files: over.files ?? [] });
+    const FIT = { fits: true, reason: "asserted" };
+
+    /** A repo with one named test file per guarantee and a suite configuration, committed once. */
+    function repo(): { dir: string; first: string } {
+        const dir = makeTmpDir("cli-test-check-since-");
+        git(dir, "init", "-q");
+        fs.mkdirSync(path.join(dir, "src"));
+        fs.writeFileSync(path.join(dir, "src", "a.spec.ts"), 'it("holds one (7:G1)", () => {});\n');
+        fs.writeFileSync(path.join(dir, "src", "b.spec.ts"), 'it("holds two (7:G2)", () => {});\n');
+        fs.writeFileSync(path.join(dir, "vitest.config.ts"), "export default {};\n");
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "first");
+        return { dir, first: git(dir, "rev-parse", "HEAD") };
+    }
+
+    /** A `gh` that answers the repository, the pull request's comments and the test-run results from files in `dir`. */
+    function ghStandIn(dir: string): string {
+        const bin = makeTmpDir("cli-test-check-bin-");
+        fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\ncase "$1" in\n  repo) echo acme/widget;;\n  pr) cat "${dir}/gh-pr.json";;\n  api) cat "${dir}/gh-api.jsonl";;\nesac\n`, { mode: 0o755 });
+        return bin;
+    }
+
+    /** The newest verdict on the pull request: a receipt at `head` with a judgments block, or none. */
+    function earlierVerdict(head: string, testCheck: unknown): unknown {
+        const block = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", ...(testCheck === undefined ? {} : { testCheck }) } as Parameters<typeof renderJudgmentsBlock>[0]);
+        return { body: `<!-- nexus:analyze-receipt -->\n\`\`\`yaml\nhead: ${head}\npr: 7\nstories: [1]\nrecord_hash: ${"d".repeat(64)}\n\`\`\`\n${block.slice(block.indexOf(JUDGMENTS_MARKER))}`, createdAt: "2026-11-01T00:00:00Z", authorAssociation: "OWNER" };
+    }
+
+    /** Run a command under the stand-in gh, with the given earlier verdict and test-run result for the head. */
+    async function runUnder(dir: string, args: string[], verdicts: unknown[], tests: Array<{ name: string; file: string }> | null): Promise<{ code: number; io: CapturedIo }> {
+        const head = git(dir, "rev-parse", "HEAD");
+        fs.writeFileSync(path.join(dir, "gh-pr.json"), JSON.stringify({ comments: verdicts, reviews: [], headRefOid: head }));
+        const result = tests === null ? [] : [{ body: renderTestRunResult({ head, command: "pnpm test", exitStatus: 0, report: true, reason: null, tests: tests.map((t) => ({ ...t, outcome: "passed" as const })), release: "1.24.0" }), createdAt: "2026-11-02T00:00:00Z", authorAssociation: "OWNER" }];
+        fs.writeFileSync(path.join(dir, "gh-api.jsonl"), result.map((r) => JSON.stringify(r)).join("\n"));
+        const prevPath = process.env.PATH;
+        process.env.PATH = [ghStandIn(dir), prevPath].join(path.delimiter);
+        try {
+            const io: CapturedIo = makeIo(dir);
+            return { code: await runNexusCli(args, io), io };
+        } finally {
+            process.env.PATH = prevPath;
+        }
+    }
+
+    /** Run `nexus test-check --since` and return the guarantees it names, and the file it wrote. */
+    async function rejudge(dir: string, since: string, over: { earlier?: unknown; tests?: Array<{ name: string; file: string }> | null } = {}): Promise<{ list: string[]; file: string }> {
+        fs.writeFileSync(path.join(dir, "record.md"), RECORD);
+        const file = path.join(makeTmpDir("cli-test-check-out-"), "check.json");
+        const base = git(dir, "rev-list", "--max-parents=0", "HEAD");
+        const { code, io } = await runUnder(dir, ["test-check", "--pr", "7", "--epic", "7", "--record-body", path.join(dir, "record.md"), "--base", base, "--since", since, "--out", file], over.earlier === undefined ? [] : [over.earlier], over.tests ?? null);
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        return { list: (JSON.parse(fs.readFileSync(file, "utf8")) as { rejudgeGuarantees: string[] }).rejudgeGuarantees, file };
+    }
+
+    it("lists every guarantee when a suite configuration file changed between the heads (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "vitest.config.ts"), "export default { test: {} };\n");
+        git(dir, "commit", "-q", "-am", "config");
+        expect((await rejudge(dir, first)).list.sort()).toEqual(["G1", "G2"]);
+    });
+
+    it("lists only the guarantee whose named test file changed between the heads (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "src", "b.spec.ts"), 'it("holds two again (7:G2)", () => {});\n');
+        git(dir, "commit", "-q", "-am", "test");
+        expect((await rejudge(dir, first)).list).toEqual(["G2"]);
+    });
+
+    it("refuses a --since that is not the head the newest verdict analyzed, naming that head and writing nothing (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "unrelated.txt"), "x\n");
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "second");
+        fs.writeFileSync(path.join(dir, "record.md"), RECORD);
+        const file = path.join(makeTmpDir("cli-test-check-out-"), "check.json");
+        const base = git(dir, "rev-list", "--max-parents=0", "HEAD");
+        const wrong = git(dir, "rev-parse", "HEAD");
+        const { code, io } = await runUnder(dir, ["test-check", "--pr", "7", "--epic", "7", "--record-body", path.join(dir, "record.md"), "--base", base, "--since", wrong, "--out", file], [earlierVerdict(first, undefined)], null);
+        expect(code).toBe(1);
+        expect(io.err.join("\n")).toContain("since-mismatch");
+        expect(io.err.join("\n")).toContain(first);
+        expect(fs.existsSync(file)).toBe(false);
+    });
+
+    it("accepts a short name for the head the newest verdict analyzed (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "unrelated.txt"), "x\n");
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "second");
+        const { list } = await rejudge(dir, first.slice(0, 9), { earlier: earlierVerdict(first, undefined) });
+        expect(list).toEqual([]);
+    });
+
+    it("lists every guarantee when the two heads cannot be compared (1087:G35)", async () => {
+        const { dir } = repo();
+        expect((await rejudge(dir, "f".repeat(40))).list.sort()).toEqual(["G1", "G2"]);
+    });
+
+    const TESTS = [
+        { name: "holds one (7:G1)", file: "src/a.spec.ts" },
+        { name: "holds two (7:G2)", file: "src/b.spec.ts" },
+    ];
+    for (const [label, earlierCheck] of [
+        ["whose fits are all empty", (first: string) => ({ head: first, result: "failed", report: true, reviewer: "skipped", guarantees: [row("G1", { files: ["src/a.spec.ts"] }), row("G2", { files: ["src/b.spec.ts"] })] })],
+        ["that has no test check at all", () => undefined],
+    ] as const) {
+        it(`lists every guarantee with a passing named test when the earlier verdict ${label}, and a verdict that fits exactly those succeeds (1087:G35, 1087:G19)`, async () => {
+            const { dir, first } = repo();
+            fs.writeFileSync(path.join(dir, "unrelated.txt"), "x\n");
+            git(dir, "add", ".");
+            git(dir, "commit", "-q", "-m", "unrelated");
+            const { list, file } = await rejudge(dir, first, { earlier: earlierVerdict(first, earlierCheck(first)), tests: TESTS });
+            expect([...list].sort()).toEqual(["G1", "G2"]);
+            fs.writeFileSync(path.join(dir, "scope.json"), JSON.stringify({ mode: "moved", reason: null, earlier: { head: first, at: "2026-11-01T00:00:00Z" }, changedFiles: ["unrelated.txt"], rejudge: { items: [], results: [] }, unlisted: [], lines: [] }));
+            fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], testFit: list.map((id) => ({ id, fits: true, reason: "asserted" })) }));
+            const { code, io } = await runUnder(
+                dir,
+                ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", path.join(dir, "scope.json"), "--draft", path.join(dir, "draft.json"), "--test-check", file, "--out", path.join(dir, "block.md")],
+                [earlierVerdict(first, earlierCheck(first))],
+                TESTS,
+            );
+            expect(io.err.join("\n")).toBe("");
+            expect(code).toBe(0);
+        });
+    }
+
+    it("lists a guarantee whose earlier named test file no longer carries its tag, though another file still passes (1087:G35)", async () => {
+        const { dir, first } = repo();
+        fs.writeFileSync(path.join(dir, "src", "a.spec.ts"), 'it("holds nothing", () => {});\n');
+        fs.writeFileSync(path.join(dir, "src", "c.spec.ts"), 'it("holds one too (7:G1)", () => {});\n');
+        git(dir, "add", ".");
+        git(dir, "commit", "-q", "-m", "retag");
+        const earlierCheck = {
+            head: first,
+            result: "passed",
+            report: true,
+            reviewer: "ran",
+            guarantees: [row("G1", { passed: ["holds one (7:G1)"], files: ["src/a.spec.ts"], fit: FIT }), row("G2", { passed: ["holds two (7:G2)"], files: ["src/b.spec.ts"], fit: FIT })],
+        };
+        // The old file's tag is gone and a new file passes: the new check's files do not name the old file.
+        const { list } = await rejudge(dir, first, { earlier: earlierVerdict(first, earlierCheck), tests: [{ name: "holds one too (7:G1)", file: "src/c.spec.ts" }, TESTS[1]] });
+        expect(list).toEqual(["G1"]);
     });
 });
 

@@ -274,6 +274,12 @@ describe("the verdict shows what blocks first, and how to resolve each item (epi
         expect(needs).toContain("Answer not applied: @guest on DV1 ([comment](https://x/1)): untrusted");
         expect(needs).toContain("Answer not applied: @lead on F9 ([comment](https://x/2)): unknown-id");
     });
+
+    it("says in words that an acceptance was given before the named test failed at this head (1087:G25)", () => {
+        const body = render(judgments(), [{ id: "DV1", verb: "accepted", author: "lead", url: "https://x/3", why: "set-aside" }]);
+        expect(body).toContain("given before the named test failed at this head");
+        expect(body).not.toContain("set-aside");
+    });
 });
 
 describe("supporting detail is collapsed so the issues stay on top (epic #923, story #926)", () => {
@@ -289,6 +295,36 @@ describe("supporting detail is collapsed so the issues stay on top (epic #923, s
         const evidence = between(body, "<summary>Evidence</summary>", "</details>");
         expect(body.indexOf("<details>\n<summary>Evidence</summary>")).toBeGreaterThan(0);
         expect(evidence).toContain("| #924 AC1 | met | src/a.ts:4 |");
+    });
+
+    it("still shows the test check, naming nexus test-run, when the verdict has no result rows (1087:G26)", () => {
+        const j = judgments();
+        j.results = [];
+        j.testCheck = { head: "h".repeat(40), result: "none", report: false, reviewer: "skipped", note: "No test-run result exists. Run `nexus test-run --pr <N>` at this head.", guarantees: [] };
+        expect(render(j)).toContain("nexus test-run");
+    });
+
+    it("shows at most three passing test names per guarantee, every failing and rejected name, and keeps all names in the judgments block (1087:G21)", () => {
+        const j = judgments();
+        const passed = Array.from({ length: 50 }, (_, i) => `a long passing test name number ${i} that asserts the behaviour (1087:G2)`);
+        j.testCheck = {
+            head: "h".repeat(40),
+            result: "failed",
+            report: true,
+            reviewer: "ran",
+            guarantees: [{ id: "G2", passed, failing: ["the failing one (1087:G2)"], rejected: [{ name: "the rejected one (1087:G2)", reason: "skipped" }], fit: { fits: true, reason: "asserts it" }, files: [] }],
+        };
+        const body = render(j);
+        const line = body.split("\n").find((l) => l.startsWith("- G2:")) ?? "";
+        expect(line).toContain("passed 50");
+        expect(line).toContain("the failing one");
+        expect(line).toContain("the rejected one");
+        expect(line).toContain("skipped");
+        expect(line).toContain("accepted");
+        expect(line).toContain("…and 47 more");
+        expect((line.match(/a long passing test name number/g) ?? []).length).toBe(3);
+        const parsed = parseJudgmentsBlock(body);
+        expect(parsed.ok && parsed.judgments?.testCheck?.guarantees[0]?.passed).toEqual(passed);
     });
 
     it("shows each success metric in the collapsed evidence section, named as a success metric, and no separate table of guarantees", () => {

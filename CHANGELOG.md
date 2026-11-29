@@ -5,6 +5,102 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.24.0
+
+- **`nexus implement` names a test after every guarantee of the approved decision record.** The
+  build stage now writes at least one test per guarantee, including those under "Existing
+  behaviour to preserve". Each test's name carries the epic's issue number, a colon and the
+  guarantee's ID, such as `1087:G3`. A bare ID such as `(G3)` counts for nothing, because guarantee
+  IDs restart at G1 in every record. A guarantee about pure logic gets a property test, written with
+  the test tooling the repository already has; the build adds no dependency for it. A retroactive
+  run is exempt, because its guarantee IDs do not exist until after the build.
+- **`nexus implement` refuses to start without a declared test command.** Name one with
+  `--test-command` or declare `test-command` in the settings before your next unattended run. The
+  implementation agent no longer finds and names a suite itself. The command is fixed before any
+  agent runs, so a settings change during the run does not change what runs.
+- **Nexus runs the test suite itself with the new `nexus test-run --pr <N>`.** It runs the declared
+  test command at the pull request's head on a clean checkout and posts the result on the pull
+  request as a marked comment: the head, the command, the exit status, whether a report was produced
+  and the outcome of each test named after a guarantee. It reads the command from the base branch's
+  settings unless `--command` names one. It refuses, running and posting nothing, when the base branch cannot be fetched or its settings are invalid. Point your runner's JUnit-style reporter at the path in
+  `NEXUS_TEST_REPORT` to get per-test outcomes. `nexus implement` calls it before every analyze
+  round, including a run that built nothing. A failing suite stops the run and leaves the pull
+  request a draft, and the pull request is marked ready only when a passing result exists for the
+  newest verdict's head. A test-run result that appears during an agent stage stops the run, the
+  build stage included whenever a pull request is already open during it. When the suite fails and
+  the result cannot be posted, `nexus implement` reports that the result could not be posted
+  instead of pointing at a comment that does not exist. Fix rounds are told the same
+  named-test form as the build stage.
+- **`analyze` checks each guarantee's named tests before it judges conformance.** On a pull request
+  it first runs the new `nexus test-check`, which reads the newest test-run result for the
+  analyzed head, from an author a verdict is read from (a result whose author association is not
+  stated is read, as a verdict is). A named test that was skipped, disabled or not run counts as no
+  evidence, with its reason; a test file that carries a tag but has none of its tests in the report
+  is named as not run, even when another file's test with the same tag ran. A recorded outcome
+  other than passed or skipped counts as failed, so it cannot hide a failure. The reviewer decides which changed files
+  alter how the suite runs, and a guarantee still fits when one of its passing tests is sound and
+  another was weakened. A named test present at the base but missing at the head, and a tag naming a guarantee the
+  record does not carry, are each a low finding that never blocks. When the suite passed, a
+  fresh-context reviewer that never sees the build transcript judges whether each guarantee's tests
+  assert, were not weakened, and exercise its text, with one reason per guarantee, and it is shown
+  every change to how the suite runs. When the suite failed, the reviewer does not run. The check is
+  recorded in the verdict for the same head. An answer-recording run on a moved head needs a new
+  test-run result; without one every guarantee is judged. That run passes `--since <earlier head>`
+  to `nexus test-check`, which names the guarantees to judge again in `rejudgeGuarantees`: every one
+  when a suite configuration file changed between the two heads, else those whose named test files
+  changed (in the earlier verdict's check or the new one), whose passing tests differ, or that have a
+  passing named test and no earlier fit to keep. A check finding an earlier verdict marked not found
+  is found again when it recurs, and is marked not found when the check stops reporting it. The
+  check's low findings are recorded in the verdict on that run too, once each. A moved-head check
+  made without `--since` is refused (`test-check-not-since`) and writes nothing. When an earlier
+  verdict has no check and none is given, every guarantee is judged and the verdict names
+  `nexus test-run`, also when no result rows are shown. A guarantee that no longer fails clears its
+  failing note: a departure the check made is marked not found, and a note merged into another
+  departure is removed, and the severity returns to what it was before the failing test raised it. On an
+  unchanged head, an earlier verdict that has no check records the check given with `--test-check`,
+  or none. A report file that is not a source path (a describe name, as some runners
+  write) counts its tag as run in every file. A guarantee row written as "G3 — text" is marked, and
+  read by close, by its leading ID. A failing note names the head the test failed at, so a
+  departure carried to a moved head stays true. The test check records, per guarantee, when the
+  earliest trusted test-run result for the head showed its named test failing. On a departure
+  carrying a failing-test note, an acceptance posted before that time is set aside, because it
+  was given before the failure was shown: the departure is open and critical, and the verdict
+  lists the answer as not applied, in words. An acceptance posted after it applies, and a later
+  re-run that fails the same test does not move the time. When the test passes again the note
+  goes and the earlier acceptance applies again. A check recorded without the time sets nothing
+  aside. Only the notes the toolkit writes count as failing notes. `nexus test-check --since <head>` (a short SHA works) is refused
+  (`since-mismatch`) when that head is not the one the newest verdict analyzed, and names the right one. The no-result
+  note says to run `/nxs.analyze --pr <N>` as a full run, not `--resolve`. A guarantee row that
+  names no guarantee, such as a concept invariant, carries no evidence mark. The reviewer is
+  recorded as skipped when no fit was given or kept.
+- **The `nexus test-run` comment lists every named test.** Inside a collapsed block, each named test
+  shows its outcome, failed first, then skipped, then passed, with test names escaped so a name
+  cannot break the comment, forge its marker or mention a user. The list stops with "and N more"
+  to keep the comment under the platform's size limit. The encoded result stays complete and is the
+  authority.
+- **`nexus verdict-items` refuses a draft whose `testFit` leaves out a guarantee.** Every guarantee
+  with a passing named test needs a fit from the reviewer, or an earlier fit that the run is allowed
+  to keep. The command names the missing IDs, exits non-zero and writes nothing, instead of marking
+  the guarantee `judged` without a word.
+- **The `analyze` verdict marks each guarantee `tested`, `judged` or `failing`.** The mark is
+  computed from the test-run result and the test check by one rule, never written by the model:
+  `failing` when a named test failed at the analyzed head, `tested` when a named test passed and
+  the check accepted it, and `judged` otherwise. The verdict shows it as its own column beside
+  analyze's code reading, which still judges every guarantee as held, broken or unconfirmed. A
+  failing named test is reported as one critical departure from its guarantee, citing the test. A
+  pull request built by hand gets the same rule; with no test run for its head, every guarantee is
+  `judged` and the verdict names `nexus test-run`. A verdict written before this release reads as
+  before.
+  The verdict's collapsed Evidence section shows, per guarantee, the test counts, the fit, every
+  failing and rejected test, and at most three passing test names ("…and N more"); the verdict's
+  recorded block keeps every name. A verdict still over the platform's size limit drops those
+  sampled names, then says so in a note, before it is refused.
+- **`nexus close` writes one evidence line per guarantee into the close record and the close
+  comment.** Each guarantee takes its mark from the newest verdict that covered it, and reads
+  `judged` when none did, so the epic's `judged` list reaches `distill`. Close refuses nothing
+  because of a mark. An epic whose verdicts carry no marks gets all-`judged` lines; a record with no
+  guarantees (old format or none) gets no evidence section.
+
 ## 1.23.0
 
 - **`fix` reads why the change mattered from the pull request before it asks.** When the pull

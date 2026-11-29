@@ -1621,7 +1621,7 @@ describe("nexus close writes the close record from the verdicts (story #865, AC1
 });
 
 describe("the close record keeps today's shape for distill (story #865, AC2, D4, G14, G16, G34)", () => {
-    it("writes today's frontmatter keys, in today's order, and today's sections without a process lesson", () => {
+    it("writes today's frontmatter keys, in today's order, and today's sections plus the guarantee evidence, without a process lesson", () => {
         const { record, comment } = closed(harness());
         const keys = frontmatterOf(record)
             .split("\n")
@@ -1629,7 +1629,7 @@ describe("the close record keeps today's shape for distill (story #865, AC2, D4,
             .map((l) => l.split(":")[0]);
         expect(keys).toEqual(["title", "epic", "feature", "date", "nexus_version", "analyze", "record", "record_hash", "range", "story_ranges", "landed_check"]);
         const headings = record.split("\n").filter((l) => /^#{1,3} /.test(l));
-        expect(headings).toEqual(["# Close Record: Close becomes a deterministic subcommand", "## Key Decisions", "## Deviation Rationale", "## Waived Stories", "## Deferred Scope"]);
+        expect(headings).toEqual(["# Close Record: Close becomes a deterministic subcommand", "## Key Decisions", "## Deviation Rationale", "## Guarantee Evidence", "## Waived Stories", "## Deferred Scope"]);
         expect(record).not.toMatch(/lesson/i);
         expect(comment).not.toMatch(/lesson/i);
     });

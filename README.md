@@ -377,6 +377,29 @@ each stage and a `workspace-write` sandbox. Pass additional `codex exec` options
 The command pushes the implementation branch and opens a draft pull request; run it only when
 that publication is intended.
 
+## Running the test suite at a pull request's head
+
+`nexus implement` needs a declared test command. Name it with `--test-command <cmd>` or declare it
+once as `test-command` in the `github:` block of `.nexus/config/settings.yml`. With neither, the
+command refuses before any agent runs; the implementation agent never picks a suite.
+
+Nexus runs that command itself with `nexus test-run --pr <N>`, which runs no model. It refuses
+unless your checkout is clean and at the pull request's head. Without `--command` it reads the test
+command from the base branch's committed settings, never from the pull request. `nexus implement`
+calls it before every analyze round, stops on a failing suite and leaves the pull request a draft.
+On a pull request you built by hand, run it from your own checkout before `/nxs.analyze --pr <N>`.
+
+Each run sets the environment variable `NEXUS_TEST_REPORT` to a file in a fresh folder outside the
+checkout. Make your test command write a JUnit-style report to that path, so each test named after a
+guarantee (`<epic>:G<n>`, such as `1087:G3`) gets its own outcome. For vitest:
+
+```bash
+vitest run --reporter=default --reporter=junit --outputFile.junit="$NEXUS_TEST_REPORT"
+```
+
+Until the command writes a report, the exit status still gates the run, but no named test counts and
+every guarantee is marked `judged`.
+
 ## Starting the planning stages with one command
 
 The epic, decision-record and analyze stages each start from one `nexus` command:
