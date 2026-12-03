@@ -164,6 +164,12 @@ describe("nexus discover graph", () => {
         expect(ignore.split("\n")).toContain(".nexus/tmp/");
     });
 
+    it("draws a quoted title whole when it carries a '#' (1111:G1)", async () => {
+        const titles: string[] = ["Do we support C#?", "Is #1 first?", "a # b", "Ends with #"];
+        const { svg } = await draw({ tickets: titles.map((title: string, i: number) => ({ nn: `0${i + 1}`, title })) });
+        for (const title of titles) expect(svg).toContain(title);
+    });
+
     it("draws the destination once at the far left and every ticket exactly once with its number and title (1111:G1)", async () => {
         const { svg } = await draw({
             tickets: [

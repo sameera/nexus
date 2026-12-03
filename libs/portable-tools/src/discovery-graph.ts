@@ -84,9 +84,11 @@ export function frontmatter(text: string): Map<string, string> | undefined {
     if (end < 0) return undefined;
     const fields = new Map<string, string>();
     for (const line of lines.slice(1, end)) {
-        const m: RegExpMatchArray | null = line.match(/^([A-Za-z_][\w-]*):\s*(.*?)\s*(?:#.*)?$/);
+        const m: RegExpMatchArray | null = line.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
         if (m === null) continue;
-        fields.set(m[1], unquote(m[2]));
+        const quoted: RegExpMatchArray | null = m[2].match(/^("[^"]*"|'[^']*')(?:\s+#.*)?\s*$/);
+        const value: string = quoted !== null ? quoted[1] : m[2].replace(/(?:^|\s+)#.*$/, "").trim();
+        fields.set(m[1], unquote(value));
     }
     return fields;
 }
