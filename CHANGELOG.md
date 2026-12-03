@@ -5,6 +5,11 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.26.1
+
+- No change to how any pipeline stage behaves.
+- `nexus version` warns when the Nexus GitHub repository has a newer release of the CLI.
+
 ## 1.26.0
 
 - **`/nxs.discover` can draw a discovery as one graph.** `nexus discover graph <folder>` writes one
