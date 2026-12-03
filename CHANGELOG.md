@@ -5,6 +5,15 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.26.0
+
+- **`/nxs.discover` can draw a discovery as one graph.** `nexus discover graph <folder>` writes one
+  SVG of the whole discovery under the gitignored `.nexus/tmp/discovery-graph/` and prints its path.
+  The destination sits at the far left and every ticket appears once, with its number and title, one
+  column past the deepest ticket it waits on. A new ticket never moves the tickets already drawn. Two
+  tickets with the same number are both drawn and flagged. A missing folder, an unreadable ticket or
+  an edge to a ticket that does not exist stops the command and leaves the previous drawing as it was.
+
 ## 1.25.0
 
 - **`nexus implement` hands every session the resolved epic as facts.** The command already

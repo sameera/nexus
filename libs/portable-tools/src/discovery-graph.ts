@@ -1,0 +1,286 @@
+/**
+ * The discovery graph (epic #1111, decision record #1119): one drawing of a whole discovery.
+ *
+ * A plain reader of the committed discovery store. It runs no model, needs no network and writes to
+ * GitHub nothing. The drawing is derived, never decision content, so it lives under the gitignored
+ * tmp tree and is rebuilt in full on every run (D1). Any input it cannot read stops it before the
+ * drawing is touched (D2), because a picture that silently drops a ticket is worse than none.
+ */
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+/** A failure the command reports as one diagnostic line and a non-zero exit. */
+export class DiscoveryError extends Error {
+    constructor(
+        readonly problem: string,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
+export interface Ticket {
+    /** The ticket's file name, which is unique where its number may not be (D6, D12). */
+    file: string;
+    /** The two-digit number from the file name. */
+    number: string;
+    title: string;
+    status: "open" | "resolved";
+    blockedBy: string[];
+    /** The resolutions that made the question statable; empty when the ticket records none. */
+    origin: string[];
+    claimedBy: string;
+    claimedAt: string;
+}
+
+export interface Discovery {
+    folder: string;
+    title: string;
+    tickets: Ticket[];
+}
+
+const TICKET_FILE: RegExp = /^ticket-(\d{2,})-[^/]*\.md$/;
+
+/** The frontmatter of a store file as flat key/value strings, or undefined when there is none. */
+export function frontmatter(text: string): Map<string, string> | undefined {
+    const lines: string[] = text.split(/\r?\n/);
+    if (lines[0]?.trim() !== "---") return undefined;
+    const end: number = lines.indexOf("---", 1);
+    if (end < 0) return undefined;
+    const fields = new Map<string, string>();
+    for (const line of lines.slice(1, end)) {
+        const m: RegExpMatchArray | null = line.match(/^([A-Za-z_][\w-]*):\s*(.*?)\s*(?:#.*)?$/);
+        if (m === null) continue;
+        fields.set(m[1], unquote(m[2]));
+    }
+    return fields;
+}
+
+function unquote(value: string): string {
+    const m: RegExpMatchArray | null = value.match(/^"(.*)"$|^'(.*)'$/);
+    return m === null ? value : (m[1] ?? m[2]);
+}
+
+/** A `[a, b]` or `none` list of ticket file names, the form `blocked_by` already uses. */
+export function fileList(value: string | undefined): string[] {
+    if (value === undefined) return [];
+    const v: string = value.trim();
+    if (v === "" || v === "none" || v === "[]") return [];
+    return v
+        .replace(/^\[|\]$/g, "")
+        .split(",")
+        .map((s: string) => unquote(s.trim()))
+        .filter((s: string) => s !== "" && s !== "none");
+}
+
+/** The lines of one `## <heading>` section of a markdown document. */
+export function sectionLines(text: string, heading: string): string[] {
+    const lines: string[] = text.split(/\r?\n/);
+    const start: number = lines.findIndex((l: string) => l.trim() === `## ${heading}`);
+    if (start < 0) return [];
+    const out: string[] = [];
+    for (const line of lines.slice(start + 1)) {
+        if (/^## /.test(line)) break;
+        out.push(line);
+    }
+    return out;
+}
+
+export function readTicket(folder: string, file: string): Ticket {
+    let text: string;
+    try {
+        text = fs.readFileSync(path.join(folder, file), "utf8");
+    } catch {
+        throw new DiscoveryError("unreadable-ticket", `${file} cannot be read`);
+    }
+    const fields: Map<string, string> | undefined = frontmatter(text);
+    if (fields === undefined) throw new DiscoveryError("unreadable-ticket", `${file} has no frontmatter`);
+    const title: string | undefined = fields.get("title");
+    const status: string | undefined = fields.get("status");
+    if (title === undefined || title === "") throw new DiscoveryError("unreadable-ticket", `${file} has no title`);
+    if (status !== "open" && status !== "resolved") throw new DiscoveryError("unreadable-ticket", `${file} has status '${status ?? ""}', expected open or resolved`);
+    return {
+        file,
+        number: file.match(TICKET_FILE)![1],
+        title,
+        status,
+        blockedBy: fileList(fields.get("blocked_by")),
+        origin: fileList(fields.get("origin")),
+        claimedBy: fields.get("claimed_by") ?? "",
+        claimedAt: fields.get("claimed_at") ?? "",
+    };
+}
+
+/** Read a discovery folder whole, or throw: a missing folder, an unreadable ticket or a dangling edge. */
+export function readDiscovery(folder: string): Discovery {
+    const docPath: string = path.join(folder, "discovery.md");
+    if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new DiscoveryError("missing-folder", `${folder} is not a directory`);
+    let doc: string;
+    try {
+        doc = fs.readFileSync(docPath, "utf8");
+    } catch {
+        throw new DiscoveryError("missing-discovery-doc", `${docPath} cannot be read`);
+    }
+    if (frontmatter(doc) === undefined) throw new DiscoveryError("missing-discovery-doc", `${docPath} has no frontmatter`);
+    const title: string = doc.match(/^# Discovery:\s*(.+)$/m)?.[1].trim() ?? path.basename(folder);
+    const tickets: Ticket[] = fs
+        .readdirSync(folder)
+        .filter((f: string) => TICKET_FILE.test(f))
+        .sort()
+        .map((f: string) => readTicket(folder, f));
+    const files = new Set<string>(tickets.map((t: Ticket) => t.file));
+    for (const t of tickets) {
+        for (const ref of [...t.blockedBy, ...t.origin]) {
+            if (!files.has(ref)) throw new DiscoveryError("dangling-edge", `${t.file} names ${ref}, which is not a ticket in this discovery`);
+        }
+    }
+    return { folder, title, tickets };
+}
+
+/** The tickets a ticket waits on or came from: every edge that places it in a later column. */
+export function parents(t: Ticket): string[] {
+    return [...new Set<string>([...t.blockedBy, ...t.origin])];
+}
+
+/**
+ * Longest-path layering (D3). The destination is layer 0; a ticket sits one layer past the deepest
+ * ticket it names. A cycle cannot be drawn left to right, so it is reported, not guessed around.
+ */
+export function layers(d: Discovery): Map<string, number> {
+    const byFile = new Map<string, Ticket>(d.tickets.map((t: Ticket) => [t.file, t]));
+    const layer = new Map<string, number>();
+    const visiting = new Set<string>();
+    const visit = (file: string): number => {
+        const known: number | undefined = layer.get(file);
+        if (known !== undefined) return known;
+        if (visiting.has(file)) throw new DiscoveryError("cycle", `${file} waits on itself through its edges`);
+        visiting.add(file);
+        const deepest: number = Math.max(0, ...parents(byFile.get(file)!).map(visit));
+        visiting.delete(file);
+        layer.set(file, deepest + 1);
+        return deepest + 1;
+    };
+    for (const t of d.tickets) visit(t.file);
+    return layer;
+}
+
+/** Number order within a column, file name breaking a tie, so a new ticket never reorders a column (D3). */
+export function byNumber(a: Ticket, b: Ticket): number {
+    return Number(a.number) - Number(b.number) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
+}
+
+export function duplicateNumbers(d: Discovery): Set<string> {
+    const seen = new Map<string, number>();
+    for (const t of d.tickets) seen.set(t.number, (seen.get(t.number) ?? 0) + 1);
+    return new Set<string>([...seen].filter(([, n]: [string, number]) => n > 1).map(([nn]: [string, number]) => nn));
+}
+
+/** Where the drawing of a discovery folder lives: the gitignored tmp tree beside its `.nexus` store. */
+export function drawingPath(folder: string): string {
+    const abs: string = path.resolve(folder);
+    let dir: string = path.dirname(abs);
+    while (path.basename(dir) !== ".nexus") {
+        const up: string = path.dirname(dir);
+        if (up === dir) throw new DiscoveryError("not-a-discovery-folder", `${folder} is not inside a .nexus store`);
+        dir = up;
+    }
+    return path.join(dir, "tmp", "discovery-graph", `${path.basename(abs)}.svg`);
+}
+
+/** Write the drawing whole by rename, so a failure never leaves a half-written picture (D1, D2). */
+export function writeDrawing(target: string, svg: string): void {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const temp: string = `${target}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, svg);
+    fs.renameSync(temp, target);
+}
+
+// --- rendering --------------------------------------------------------------------------------
+
+export const COLUMN: number = 280;
+export const ROW: number = 64;
+const NODE_W: number = 230;
+const NODE_H: number = 44;
+const MARGIN: number = 24;
+
+export function escapeXml(s: string): string {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export interface Placed {
+    x: number;
+    y: number;
+}
+
+export interface RenderInput {
+    discovery: Discovery;
+    now: Date;
+}
+
+export function renderSvg(input: RenderInput): string {
+    const d: Discovery = input.discovery;
+    const layer: Map<string, number> = layers(d);
+    const dupes: Set<string> = duplicateNumbers(d);
+    const columns = new Map<number, Ticket[]>();
+    for (const t of d.tickets) {
+        const l: number = layer.get(t.file)!;
+        columns.set(l, [...(columns.get(l) ?? []), t]);
+    }
+    const place = new Map<string, Placed>();
+    let rows: number = 1;
+    for (const [l, ts] of columns) {
+        ts.sort(byNumber).forEach((t: Ticket, i: number) => place.set(t.file, { x: MARGIN + l * COLUMN, y: MARGIN + i * ROW }));
+        rows = Math.max(rows, ts.length);
+    }
+    const dest: Placed = { x: MARGIN, y: MARGIN };
+    const width: number = MARGIN * 2 + (Math.max(0, ...layer.values()) + 1) * COLUMN;
+    const height: number = MARGIN * 2 + rows * ROW;
+
+    const edge = (cls: string, from: string, fromAt: Placed, to: string, toAt: Placed): string =>
+        `<path class="edge ${cls}" data-from="${escapeXml(from)}" data-to="${escapeXml(to)}" d="M${fromAt.x + NODE_W},${fromAt.y + NODE_H / 2} C${fromAt.x + NODE_W + 30},${fromAt.y + NODE_H / 2} ${toAt.x - 30},${toAt.y + NODE_H / 2} ${toAt.x},${toAt.y + NODE_H / 2}"/>`;
+
+    const edges: string[] = [];
+    for (const t of d.tickets) {
+        const at: Placed = place.get(t.file)!;
+        if (parents(t).length === 0) edges.push(edge("root", "destination", dest, t.file, at));
+        for (const o of t.origin) edges.push(edge("origin", o, place.get(o)!, t.file, at));
+        for (const b of t.blockedBy) if (!t.origin.includes(b)) edges.push(edge("blocking", b, place.get(b)!, t.file, at));
+    }
+
+    const nodes: string[] = d.tickets.map((t: Ticket) => {
+        const at: Placed = place.get(t.file)!;
+        const label: string = escapeXml(`${t.number} ${t.title}`);
+        const flag: string = dupes.has(t.number) ? `<text class="duplicate" x="${NODE_W - 6}" y="14" text-anchor="end">duplicate number</text>` : "";
+        return `<g class="node" data-ticket="${escapeXml(t.file)}" transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="6"/><text x="10" y="27">${label}</text>${flag}<title>${label}</title></g>`;
+    });
+
+    return [
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="sans-serif" font-size="12">`,
+        `<title>Discovery: ${escapeXml(d.title)}</title>`,
+        `<style>${STYLE}</style>`,
+        `<rect class="canvas" width="100%" height="100%"/>`,
+        ...edges,
+        `<g class="destination" transform="translate(${dest.x},${dest.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="22"/><text x="12" y="27">Destination: ${escapeXml(d.title)}</text></g>`,
+        ...nodes,
+        `</svg>`,
+        "",
+    ].join("\n");
+}
+
+const STYLE: string = [
+    ":root{--bg:#ffffff;--fg:#1f2328;--edge:#57606a;--node:#f6f8fa;--warn:#bc4c00}",
+    "@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--edge:#8b949e;--node:#161b22;--warn:#f0883e}}",
+    ".canvas{fill:var(--bg)}",
+    "text{fill:var(--fg)}",
+    ".edge{fill:none;stroke:var(--edge);stroke-width:1.5}",
+    ".node rect,.destination rect{fill:var(--node);stroke:var(--fg);stroke-width:1.5}",
+    ".duplicate{fill:var(--warn);font-weight:bold;font-size:10px}",
+].join("");
+
+/** Read the folder, draw it, write it by rename and return the drawing's path. */
+export function drawDiscovery(folder: string, now: Date = new Date()): string {
+    const target: string = drawingPath(folder);
+    const svg: string = renderSvg({ discovery: readDiscovery(folder), now });
+    writeDrawing(target, svg);
+    return target;
+}

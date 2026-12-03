@@ -113,6 +113,7 @@ import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
 import { distillDeps, runDetachedFromEnv, runDistillCommand, type DistillHarness, type DistillTarget } from "./distill-command.js";
 import { EXCLUDED_STORES, excludePathspecs } from "@nexus/workspace/pipeline-stores";
 import { FEATURE_ISSUE_SUBVERBS, FEATURE_ISSUE_USAGE, runFeatureIssue } from "./feature-issue-cli.js";
+import { DISCOVER_SUBVERBS, DISCOVER_USAGE, runDiscover } from "./discovery-graph-cli.js";
 import { INITIATIVE_CONTEXT_SUBVERBS, INITIATIVE_CONTEXT_USAGE, runInitiativeContext } from "./initiative-context-cli.js";
 import { runCli as runGenerateAtlas } from "./generate-atlas.js";
 import { runCli as runSeedRegistry } from "./seed-registry.js";
@@ -877,6 +878,12 @@ const REGISTRY: Record<string, VerbEntry> = {
         usage: FEATURE_ISSUE_USAGE,
         subverbs: FEATURE_ISSUE_SUBVERBS,
         run: (argv, io) => runFeatureIssue(argv, io),
+    },
+    discover: {
+        summary: "Draw a discovery as one graph and read the resume choice, without a model.",
+        usage: DISCOVER_USAGE,
+        subverbs: DISCOVER_SUBVERBS,
+        run: runDiscover,
     },
     "initiative-context": {
         summary: "Locate, check and read the planning context an initiative keeps on its issue.",
