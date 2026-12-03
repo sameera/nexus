@@ -173,6 +173,32 @@ describe("nexus discover choice", () => {
         }
     });
 
+    it("never offers or auto-picks a ticket whose number another ticket shares (1111:G20, 1111:G23)", async () => {
+        const many = await choice(store([{ nn: "01" }, { nn: "02", slug: "a" }, { nn: "02", slug: "b" }, { nn: "03" }]));
+        expect(many.out.options.map((o) => o.number)).toEqual(["01", "03"]);
+        expect(many.out.claimable.map((o) => o.number)).toEqual(["01", "03"]);
+        const one = await choice(store([{ nn: "01" }, { nn: "01", slug: "b" }, { nn: "02" }]));
+        expect(one.out.ask).toBe(false);
+        expect(one.out.options.map((o) => o.number)).toEqual(["02"]);
+        const none = await choice(store([{ nn: "01", slug: "a" }, { nn: "01", slug: "b" }]));
+        expect(none.out.ask).toBe(false);
+        expect(none.out.options).toEqual([]);
+    });
+
+    it("offers no shared number in any generated discovery with duplicate numbers (1111:G20, 1111:G23)", async () => {
+        const r = rng(2024);
+        for (let round = 0; round < 30; round++) {
+            const tickets: T[] = [];
+            const n: number = 1 + Math.floor(r() * 8);
+            for (let i = 1; i <= n; i++) tickets.push({ nn: String(1 + Math.floor(r() * 4)).padStart(2, "0"), slug: `s${i}` });
+            const { out } = await choice(store(tickets));
+            const counts = new Map<string, number>();
+            for (const t of tickets) counts.set(t.nn, (counts.get(t.nn) ?? 0) + 1);
+            for (const o of out.options) expect(counts.get(o.number)).toBe(1);
+            expect(out.ask).toBe(out.claimable.length > 1);
+        }
+    });
+
     it("accepts a claimable ticket the lead names by number even when it is not offered (1111:G22)", async () => {
         const folder: string = store(["01", "02", "03", "04", "05", "06"].map((nn) => ({ nn })));
         const { code, out } = await choice(folder, ["--name", "06"]);

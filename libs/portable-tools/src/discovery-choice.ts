@@ -49,7 +49,9 @@ export function claimableTickets(d: Discovery, now: Date): Ticket[] {
 }
 
 export function computeChoice(d: Discovery, now: Date): Choice {
-    const claimable: Ticket[] = claimableTickets(d, now);
+    // A ticket whose number another ticket shares cannot be chosen (D12), so it is never offered.
+    const shared = (t: Ticket): boolean => d.tickets.some((x: Ticket) => x !== t && Number(x.number) === Number(t.number));
+    const claimable: Ticket[] = claimableTickets(d, now).filter((t: Ticket) => !shared(t));
     const last: Ticket | undefined = lastResolved(d);
     const continuing: Ticket | undefined = last === undefined ? undefined : claimable.find((t: Ticket) => parents(t).includes(last.file));
     const depth = new Map<string, number>(claimable.map((t: Ticket) => [t.file, explorationDepth(d, t)]));
