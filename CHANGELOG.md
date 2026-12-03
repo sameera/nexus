@@ -31,6 +31,13 @@ behaviour says so.
   pulled from another clone show, and again after its commit. It never asks whether to redraw and
   never opens the file. The start and resume reports no longer list ticket counts or open and
   blocked tickets; the drawing shows them.
+- **At resume, the lead picks the next ticket.** `/nxs.discover --resume` no longer picks a ticket
+  itself. With more than one claimable ticket it asks, offering up to four by number and title as the
+  drawing shows them: the ticket that continues the last resolved line first, then the least
+  explored. Any other ticket can be named by number. With one claimable ticket it asks nothing. A
+  named ticket that is blocked, freshly claimed or shares its number with another is refused with the
+  reason. `nexus discover choice <folder> [--name <nn>]` computes the options and writes nothing.
+  Each resolution now records `resolved_at`.
 
 ## 1.25.0
 

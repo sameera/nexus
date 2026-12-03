@@ -371,9 +371,31 @@ folder. A ticket is **claimable** when all three hold:
 - it is **unclaimed**, or its `claimed_at` is older than the staleness threshold of **24 hours**
   while its `status` is still `open`.
 
-Select one claimable ticket. Prefer the one that unblocks the most others, then the oldest. If the
-user named a ticket, use that one; **it is claimed the same way**. A user-named ticket that is
-blocked or freshly claimed by someone else is refused with the reason, not taken anyway.
+**The lead picks the ticket.** Compute the choice with the read-only companion view; it applies the
+claimable rules above and never writes:
+
+```bash
+nexus discover choice <folder>
+```
+
+It prints `{ ask, claimable, continuing, options }`. `options` holds at most four tickets: the one
+that continues the last resolved ticket's line first, then those in the least-explored regions.
+
+- When `ask` is `false`, exactly one ticket is claimable: ask no question and work it.
+- When `ask` is `true`, ask via `AskUserQuestion`, one option per entry in `options`, each labelled
+  with the ticket's number and title as the drawing shows them (`07 Who reads the digest?`), in the
+  order given. The lead may answer "Other" with any ticket's number.
+
+A ticket the lead names, in the answer or in the resume arguments, is checked by the same view
+before anything is claimed:
+
+```bash
+nexus discover choice <folder> --name <nn>
+```
+
+On exit 1 it is refused: show the lead the reason it printed (blocked and by which ticket, claimed
+and by whom, already resolved, unknown, or a number two tickets share) and ask again. **It is never
+taken anyway**, and nothing is claimed. A named ticket that passes is claimed the same way.
 
 Then write the claim into that ticket's frontmatter **before any work begins**:
 
@@ -399,7 +421,7 @@ contributors working in two clones never see each other's claims, and a **merge 
 claim, is what tells them they collided. Staleness matters for the same reason: a claim can arrive
 in a pull someone else made and sit there.
 
-If nothing is claimable, report why (all resolved, or every open ticket blocked or freshly claimed),
+If nothing is claimable (`claimable` is empty), report why (all resolved, or every open ticket blocked or freshly claimed),
 name the blocking tickets **by title**, and stop.
 
 ## Phase R2 — Resolve it through existing machinery
@@ -490,7 +512,13 @@ words on the refuted-alternative line, because a second drawing states what the 
 no reader needs the shape of an option that lost. A ticket with no `surface:` records no block at
 all: no fenced block, **no empty heading**, nothing to say a drawing was considered.
 
-Set the ticket's `status: resolved` in frontmatter.
+Set the ticket's `status: resolved` in frontmatter, and record the moment beside it:
+
+```yaml
+resolved_at: <ISO-8601 timestamp>
+```
+
+The next resume finds the last resolved ticket by it; a resolution date alone has day granularity.
 
 Then append **exactly one** line to `discovery.md`'s `## Resolved decisions` index:
 
@@ -707,6 +735,7 @@ origin: [ticket-<nn>-<ticket-slug>.md, ...] | none   # the resolutions that made
 surface: "<what a person sees>"   # only on a ticket that decides that; omit the key otherwise
 claimed_by:            # a GitHub login, set when a session claims it
 claimed_at:            # ISO-8601, set with claimed_by
+resolved_at:           # ISO-8601, set when the ticket is resolved
 ---
 
 ## Question
@@ -740,7 +769,7 @@ different files. They conflict nowhere except the shared index, where both sides
 
 ```
 /nxs.discover <intent text>          # start a discovery on a foggy initiative
-/nxs.discover --resume <folder>      # claim and resolve one open decision, then stop
+/nxs.discover --resume <folder> [<nn>]   # pick, claim and resolve one open decision, then stop
 /nxs.discover --close <folder>       # end a discovery whose resolutions concluded no build follows
 ```
 
