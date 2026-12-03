@@ -402,3 +402,15 @@ describe("fog and out-of-scope entries on the graph", () => {
         expect(run.stderr).toMatch(/ticket-09-gone\.md/);
     });
 });
+
+describe("origin and blocking edges", () => {
+    it("draws an origin edge solid and a blocking edge dashed (1111:G16)", async () => {
+        const { svg } = await draw({
+            tickets: [{ nn: "01", status: "resolved" }, { nn: "02" }, { nn: "03", origin: ["ticket-01-q01.md"], blockedBy: ["ticket-02-q02.md"] }],
+        });
+        expect(svg).toMatch(/class="edge origin" data-from="ticket-01-q01\.md" data-to="ticket-03-q03\.md"/);
+        expect(svg).toMatch(/class="edge blocking" data-from="ticket-02-q02\.md" data-to="ticket-03-q03\.md"/);
+        expect(rule(svg, ".edge.blocking").get("stroke-dasharray")).toBeDefined();
+        expect(svg).not.toMatch(/\.edge\.origin\{[^}]*dasharray/);
+    });
+});

@@ -415,6 +415,7 @@ const STYLE: string = [
     ".node.ruled rect{fill:var(--ruled);stroke:var(--ruled);fill-opacity:0.2;stroke-width:1}",
     ".node.ruled .strike{stroke:var(--fg);stroke-width:1.5}",
     ".fog rect{fill:none;stroke:var(--edge);stroke-width:1.5;stroke-dasharray:4 3}",
+    ".edge.blocking{stroke-dasharray:6 4}",
     ".edge.fog-edge{stroke-dasharray:1 3}",
     ".out-of-scope rect{fill:var(--node);stroke:var(--edge);stroke-width:1}",
     ".owner{font-size:10px;font-style:italic}",

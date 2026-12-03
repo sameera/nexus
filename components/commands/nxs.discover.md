@@ -278,6 +278,9 @@ completely open.
    resolve first, or `none`. Do not invent ordering to look tidy. A ticket is blocked only when its
    question cannot be *stated* or *answered* until another resolves.
 
+5. **Record that no resolution sharpened these tickets.** Set each ticket's frontmatter
+   `origin: none`. A ticket written at start was statable from the intent alone.
+
 Prefer the fewest tickets that cover the fog. A ticket per paragraph of the intent is padding.
 
 Draft each ticket under the *Prose convention* and write it beside the discovery doc.
@@ -483,12 +486,18 @@ onto the stubs.
 Re-read `## Not yet specified` against the resolution just recorded.
 
 1. **Fog the resolution made precisely statable** becomes a ticket: write a new typed ticket file
-   for it, flagged with `surface:` by the same test Phase 5 applies. Then, in a second pass once
-   every new file exists, wire its `blocked_by`, and **remove the entry from "Not yet specified"**.
-   The test is the same: can the question be stated precisely now, not can it be answered now.
+   for it, flagged with `surface:` by the same test Phase 5 applies. Set its `origin` to the ticket
+   just resolved, plus any other resolution it also needed to be statable, as a list of ticket file
+   names in the form `blocked_by` uses. Then, in a second pass once every new file exists, wire its
+   `blocked_by`, and **remove the entry from "Not yet specified"**. The test is the same: can the
+   question be stated precisely now, not can it be answered now.
 2. **Work the resolution ruled beyond the destination** moves to `## Out of scope`. Entries there
    **never graduate**.
-3. Everything else stays where it is.
+3. **New fog the resolution raised** goes into "Not yet specified". When it hangs off one ticket,
+   end the entry with that ticket's file name in an anchor tag, after its label and its text:
+   `- [inferred] <the suspicion> {off: ticket-<nn>-<ticket-slug>.md}`. An entry with no tag hangs
+   off the destination.
+4. Everything else stays where it is.
 
 If the resolution sharpened nothing, this phase writes nothing. That is a normal outcome.
 
@@ -667,6 +676,7 @@ title: "<the question, as a question>"
 type: research | interview | council | task
 status: open | resolved
 blocked_by: [ticket-<nn>-<ticket-slug>.md, ...] | none
+origin: [ticket-<nn>-<ticket-slug>.md, ...] | none   # the resolutions that made the question statable
 surface: "<what a person sees>"   # only on a ticket that decides that; omit the key otherwise
 claimed_by:            # a GitHub login, set when a session claims it
 claimed_at:            # ISO-8601, set with claimed_by
@@ -687,8 +697,9 @@ claimed_at:            # ISO-8601, set with claimed_by
 ## Resolution          <!-- appended once, by the session that resolves the ticket -->
 ```
 
-The frontmatter is the **entire control surface**: the type, the blocking edges, the surface flag,
-the claim, and the status. The body holds the question and, later, its resolution. Each field has a
+The frontmatter is the **entire control surface**: the type, the blocking edges, the origin, the
+surface flag, the claim, and the status. A ticket from an older discovery has no `origin` key; a
+missing `origin` reads as none, and the discovery still resumes and draws. The body holds the question and, later, its resolution. Each field has a
 GitHub equivalent: the type is a label, the blocking edges are native dependency edges, the claim is
 an assignee, and the status is open or closed. So migrating this store to an issue-backed one later
 is a translation, not a redesign.

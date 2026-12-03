@@ -22,6 +22,10 @@ behaviour says so.
   entry is a dashed node. An entry ending in `{off: ticket-<nn>-<slug>.md}` hangs off that ticket;
   any other entry, including every entry in an older discovery, hangs off the destination.
   Out-of-scope entries are listed in a box beside the graph, with no edges.
+- **`/nxs.discover` records which resolution made each ticket statable.** Tickets written at start
+  carry `origin: none`. A ticket graduated from fog names the ticket just resolved and any other
+  resolution it needed, and new fog that hangs off a ticket ends with its `{off: …}` tag. The graph
+  draws origin edges solid and blocking edges dashed; an older discovery draws its blocking edges only.
 
 ## 1.25.0
 
