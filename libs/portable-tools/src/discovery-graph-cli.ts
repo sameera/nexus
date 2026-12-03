@@ -3,7 +3,7 @@
  * (epic #1111). `graph` draws the whole discovery as one picture file.
  */
 import * as path from "node:path";
-import { computeChoice, namedTicket, type Choice } from "./discovery-choice.js";
+import { computeChoice, cutOffSet, namedTicket, type Choice, type CutOff } from "./discovery-choice.js";
 import { DiscoveryError, drawDiscovery, readDiscovery, type Discovery } from "./discovery-graph.js";
 
 export interface DiscoverIo {
@@ -22,12 +22,14 @@ export const DISCOVER_USAGE: string = [
     "      path that stays the same for the folder, and print that path and nothing else. Runs no model",
     "      and needs no network. A missing folder, an unreadable ticket or an edge naming a ticket that",
     "      does not exist exits 1 with a diagnostic and leaves the previous drawing unchanged.",
-    "  nexus discover choice <discovery-folder> [--name <nn>]",
+    "  nexus discover choice <discovery-folder> [--name <nn> | --rule <nn>]",
     "      Read-only. Print the resume choice as { ask, claimable, continuing, options[, named] }: ask is",
     "      true with more than one claimable ticket; options holds at most four, the ticket continuing the",
     "      last resolved line first, then the least explored. --name checks one ticket the lead named and",
     "      exits 1 with the reason when it is blocked, freshly claimed, resolved, unknown or shares its",
-    "      number. Writes nothing.",
+    "      number. --rule checks the same and adds ruling: { ticket, tickets, fog }, the open tickets and",
+    "      fog entries reachable only through that ticket, which a ruling beyond the destination cuts off.",
+    "      Writes nothing.",
 ].join("\n");
 
 function fail(io: DiscoverIo, e: unknown): number {
@@ -54,19 +56,28 @@ export async function runDiscover(argv: string[], io: DiscoverIo): Promise<numbe
         }
     }
     if (verb === "choice") {
-        const nameAt: number = rest.indexOf("--name");
+        const ruleAt: number = rest.indexOf("--rule");
+        const nameAt: number = ruleAt >= 0 ? ruleAt : rest.indexOf("--name");
         const name: string | undefined = nameAt < 0 ? undefined : rest[nameAt + 1];
         const positional: string[] = rest.filter((_a: string, i: number) => nameAt < 0 || (i !== nameAt && i !== nameAt + 1));
-        if (positional.length !== 1 || (nameAt >= 0 && name === undefined)) {
+        if (positional.length !== 1 || (nameAt >= 0 && name === undefined) || (ruleAt >= 0 && rest.includes("--name"))) {
             io.stderr(`usage:\n${DISCOVER_USAGE}`);
             return 2;
         }
         try {
             const d: Discovery = readDiscovery(path.resolve(io.cwd, positional[0]));
-            const out: Choice & { named?: unknown } = computeChoice(d, now);
+            const out: Choice & { named?: unknown; ruling?: unknown } = computeChoice(d, now);
             if (name !== undefined) {
                 const t = namedTicket(d, name, now);
                 out.named = { number: t.number, title: t.title, file: t.file };
+                if (ruleAt >= 0) {
+                    const cut: CutOff = cutOffSet(d, t.file);
+                    out.ruling = {
+                        ticket: out.named,
+                        tickets: d.tickets.filter((x) => cut.tickets.includes(x.file)).map((x) => ({ number: x.number, title: x.title, file: x.file })),
+                        fog: d.fog.filter((g) => cut.fog.includes(g.id)).map((g) => g.text),
+                    };
+                }
             }
             io.stdout(JSON.stringify(out, null, 2));
             return 0;

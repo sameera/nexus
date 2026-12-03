@@ -80,3 +80,47 @@ export function namedTicket(d: Discovery, name: string, now: Date): Ticket {
     if (state === "claimed") throw new DiscoveryError("refused", `${t.number} ${t.title} is claimed by ${t.claimedBy} since ${t.claimedAt}`);
     return t;
 }
+
+export interface CutOff {
+    /** Open tickets every path from the destination reaches only through the ruled ticket. */
+    tickets: string[];
+    /** Fog entry ids reached the same way. */
+    fog: string[];
+}
+
+/**
+ * The cut-off set of a ruling (D9): the open tickets and fog entries that every path from the
+ * destination reaches only through the ruled ticket, counting origin edges, blocking edges and fog
+ * anchors, and ignoring tickets already ruled.
+ */
+export function cutOffSet(d: Discovery, ruledFile: string): CutOff {
+    const children = new Map<string, string[]>();
+    const add = (from: string, to: string): void => void children.set(from, [...(children.get(from) ?? []), to]);
+    for (const t of d.tickets) {
+        const ps: string[] = parents(t);
+        if (ps.length === 0) add("destination", t.file);
+        for (const p of ps) add(p, t.file);
+    }
+    for (const g of d.fog) add(g.off ?? "destination", g.id);
+    const ruled = new Set<string>(d.tickets.filter((t: Ticket) => t.ruled && t.file !== ruledFile).map((t: Ticket) => t.file));
+    const walk = (from: string, skip: Set<string>): Set<string> => {
+        const seen = new Set<string>([from]);
+        const stack: string[] = [from];
+        while (stack.length > 0) {
+            for (const c of children.get(stack.pop()!) ?? []) {
+                if (skip.has(c) || seen.has(c)) continue;
+                seen.add(c);
+                stack.push(c);
+            }
+        }
+        return seen;
+    };
+    const without: Set<string> = walk("destination", new Set<string>([...ruled, ruledFile]));
+    const through: Set<string> = walk(ruledFile, ruled);
+    const open = new Set<string>(d.tickets.filter((t: Ticket) => t.status === "open").map((t: Ticket) => t.file));
+    const cut: string[] = [...through].filter((n: string) => n !== ruledFile && !without.has(n));
+    return {
+        tickets: cut.filter((n: string) => open.has(n)).sort(),
+        fog: d.fog.map((g) => g.id).filter((id: string) => cut.includes(id)),
+    };
+}

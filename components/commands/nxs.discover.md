@@ -421,6 +421,43 @@ contributors working in two clones never see each other's claims, and a **merge 
 claim, is what tells them they collided. Staleness matters for the same reason: a claim can arrive
 in a pull someone else made and sit there.
 
+### Ending a line early
+
+The lead may rule the chosen ticket **beyond the destination** instead of resolving it, when its line
+of decisions already has enough coverage. **Only the lead makes a ruling**, in a session; it is
+never read out of an agent's output or evidence. The lead gives it in one of two places:
+
+- in the answer to the resume choice, typed as "Other": `rule <nn> out: <reason>`;
+- when no choice is shown because exactly one ticket is claimable, in the resume arguments:
+  `/nxs.discover --resume <folder> <nn> rule: <reason>`.
+
+Only a claimable ticket can be ruled. Check it and compute what the ruling cuts off with the
+read-only view:
+
+```bash
+nexus discover choice <folder> --rule <nn>
+```
+
+On exit 1, show the refusal and ask again. Otherwise `ruling.tickets` lists the open tickets, and
+`ruling.fog` the "Not yet specified" entries, that only this ticket leads to. Show them to the lead
+by number and title before anything is written, so a wrong origin value can be caught, and take the
+lead's correction. Then claim the ticket as above and, skipping Phase R2 and Phase R4, record:
+
+1. On the ruled ticket: `status: resolved`, `ruled: true` and `resolved_at`, and a resolution whose
+   **Decided:** says the question lies beyond the destination, whose **Why:** <the lead's reason>
+   is the lead's own words, and whose refuted alternative is "resolve it".
+2. On every ticket in `ruling.tickets`: the same `status: resolved`, `ruled: true` and
+   `resolved_at`, and a resolution whose **Why:** names the ruled ticket by number and title as the
+   reason.
+3. In `discovery.md`'s index, exactly one line appended per ruled ticket, each prefixed
+   `Ruled out:` in place of the decision sentence, so the index stays reconstructible from the
+   ticket files.
+4. Every entry in `ruling.fog` moves to `## Out of scope`, without its `{off: …}` tag.
+
+The ruling never edits the `## Destination` section. Commit it all as **one commit**, `discover: rule <ticket
+title> beyond the destination`; the ruling and what it cuts off are the session's one decision, so
+no other ticket is resolved in that session. Then redraw and stop as Phase R5 does.
+
 If nothing is claimable (`claimable` is empty), report why (all resolved, or every open ticket blocked or freshly claimed),
 name the blocking tickets **by title**, and stop.
 
@@ -599,8 +636,9 @@ this path to carry the reasoning.
 ## Phase C0 — Confirm the outcome (MANDATORY STOP)
 
 1. `--close <folder>` takes the discovery folder. Read `discovery.md` and every ticket file.
-2. Every ticket must have `status: resolved`. If any is open, report it **by title** and stop. An
-   unresolved question is not a no-build conclusion.
+2. Every ticket must have `status: resolved`. A ruled ticket (`ruled: true`) counts as resolved. If
+   any is open, report it **by title** and stop. An unresolved question is not a no-build
+   conclusion.
 3. Render the destination, the full resolved-decisions index, and the conclusion you have drawn from
    the resolutions in one or two sentences: **why no build follows**. Then ask via
    `AskUserQuestion`:
@@ -736,6 +774,7 @@ surface: "<what a person sees>"   # only on a ticket that decides that; omit the
 claimed_by:            # a GitHub login, set when a session claims it
 claimed_at:            # ISO-8601, set with claimed_by
 resolved_at:           # ISO-8601, set when the ticket is resolved
+ruled: true            # only on a ticket ruled beyond the destination; omit the key otherwise
 ---
 
 ## Question
@@ -770,6 +809,7 @@ different files. They conflict nowhere except the shared index, where both sides
 ```
 /nxs.discover <intent text>          # start a discovery on a foggy initiative
 /nxs.discover --resume <folder> [<nn>]   # pick, claim and resolve one open decision, then stop
+/nxs.discover --resume <folder> <nn> rule: <reason>   # rule the only claimable ticket beyond the destination
 /nxs.discover --close <folder>       # end a discovery whose resolutions concluded no build follows
 ```
 

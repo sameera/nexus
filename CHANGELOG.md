@@ -38,6 +38,18 @@ behaviour says so.
   named ticket that is blocked, freshly claimed or shares its number with another is refused with the
   reason. `nexus discover choice <folder> [--name <nn>]` computes the options and writes nothing.
   Each resolution now records `resolved_at`.
+- **The lead can end a line of decisions early.** At the resume choice, answer
+  `rule <nn> out: <reason>`; with one claimable ticket, run
+  `/nxs.discover --resume <folder> <nn> rule: <reason>`. The session shows the open tickets and fog
+  that only this ticket leads to, then rules them all beyond the destination in one commit, as the
+  session's one decision: each ruled ticket is resolved with `ruled: true` and one `Ruled out:` index
+  line, and the fog moves to out of scope. Tickets another open line still leads to stay open.
+  `nexus discover choice <folder> --rule <nn>` computes that set. Close counts a ruled ticket as
+  resolved.
+- **`/nxs.epic --discovery` skips ruled tickets.** A ruled ticket counts as resolved for the finished
+  check, but its decision is never copied onto a stub, a stub gist comment or the epic gist comment;
+  it is shown only as deferred scope at the gate. A discovery whose tickets are all ruled files
+  nothing and is pointed at `/nxs.discover --close`.
 
 ## 1.25.0
 
