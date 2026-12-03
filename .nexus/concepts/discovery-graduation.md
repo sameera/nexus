@@ -1,8 +1,8 @@
 ---
 title: "Discovery Graduation"
 aliases: ["discovery graduation", "discovery entry mode", "decision gist", "marked gist comment", "consumed discovery"]
-touches: ["pre-epic-discovery", "backlog-stub", "epic-approval-gate", "decision-record"]
-last_updated_by: "#228"
+touches: ["pre-epic-discovery", "backlog-stub", "epic-approval-gate", "decision-record", "discovery-ruling"]
+last_updated_by: "#1111"
 status: active
 verification: verified
 ---
@@ -31,9 +31,14 @@ The epic stage gains an entry mode that takes a finished discovery folder. It sk
 - [backlog-stub](backlog-stub.md) — what a discovery larger than one epic becomes, through the existing contract and the existing filing path.
 - [epic-approval-gate](epic-approval-gate.md) — the stage this entry mode lives in, and whose right-size gate it reuses unchanged.
 - [decision-record](decision-record.md) — the stage that reads the surviving marked comment as an authoritative input.
+- [discovery-ruling](discovery-ruling.md) — ruled tickets count as resolved but are never copied onto a filed issue; an all-ruled discovery files nothing.
 
 ## Decision Log
 
 ### 2026-08-11 — #228 — Graduation runs through the epic stage, and the gist is written twice
 
 Discovery's output is a decomposition of an initiative into functional goals, which is exactly what the epic stage's decomposition phase already emits and files. Letting discovery file its own stubs would be a third copy of a contract already written in two places, and a third copy is the most likely place to lose the requirement that a discovery-produced stub is promoted with no manual edit. Routing graduation through the epic stage makes that requirement true by construction, because one path files every stub in the system, and it removes discovery's need to resolve labels, classifications, or a project target at all. The gist is written twice because the two copies do different jobs. The body copy is what promotion consumes when it seeds its draft. The comment copy is what survives, because promotion rewrites that body wholesale, so anything left only in the body is destroyed at exactly the moment the reasoning matters most. The marker is what turns the surviving copy into an input rather than an archive, since promotion keeps the issue it was given. Refuted alternative: discovery files its own stubs at an exit step, keeping the whole loop inside one command — rejected for the duplication above, and because it forced several rules that exist only to protect a permanent write from a losable branch. Refuted alternative: write the gist only in the body, which is the literal reading of the story and needs no extension to the existing path — rejected because promotion replaces the body silently. Refuted alternative: write the gist only as a comment, which is durable and avoids the duplication — rejected because promotion reads the body, and a lead scanning the backlog would see a bare goal line with the reasoning one click away.
+
+### 2026-12-03 — #1111 — Promotion skips ruled tickets
+
+A ticket ruled beyond the destination counts as resolved for the finished check, but its resolution is never copied into a stub body, a stub gist comment or an epic gist comment, and it seeds no goal. Ruled tickets appear only as deferred text at the gate, and a discovery whose tickets are all ruled files nothing and is sent to close. A ruling that something is beyond the destination is not a decision any goal hangs on.
