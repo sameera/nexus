@@ -31,6 +31,14 @@ export interface Ticket {
     origin: string[];
     claimedBy: string;
     claimedAt: string;
+    /** The ISO-8601 moment the ticket was resolved; empty on tickets resolved before it was recorded. */
+    resolvedAt: string;
+    /** The day on the resolution's "Resolved by" line, the fallback for older tickets. */
+    resolvedOn: string;
+    /** The resolution is an early-end ruling: the ticket lies beyond the destination (D9). */
+    ruled: boolean;
+    /** The question carries the `[inferred]` provenance label. */
+    inferred: boolean;
 }
 
 export interface Discovery {
@@ -108,6 +116,10 @@ export function readTicket(folder: string, file: string): Ticket {
         origin: fileList(fields.get("origin")),
         claimedBy: fields.get("claimed_by") ?? "",
         claimedAt: fields.get("claimed_at") ?? "",
+        resolvedAt: fields.get("resolved_at") ?? "",
+        resolvedOn: text.match(/\*\*Resolved by:\*\*.*?\bon (\d{4}-\d{2}-\d{2})/)?.[1] ?? "",
+        ruled: fields.get("ruled") === "true",
+        inferred: sectionLines(text, "Question").some((l: string) => /\[inferred\]/.test(l)),
     };
 }
 
@@ -175,6 +187,40 @@ export function duplicateNumbers(d: Discovery): Set<string> {
     return new Set<string>([...seen].filter(([, n]: [string, number]) => n > 1).map(([nn]: [string, number]) => nn));
 }
 
+/** A claim older than this is stale, and its ticket can be taken over. */
+export const STALE_CLAIM_MS: number = 24 * 60 * 60 * 1000;
+
+export type TicketState = "resolved" | "ruled" | "claimed" | "blocked" | "claimable";
+
+function claimIsFresh(t: Ticket, now: Date): boolean {
+    if (t.claimedBy === "") return false;
+    const at: number = Date.parse(t.claimedAt);
+    return Number.isNaN(at) || now.getTime() - at < STALE_CLAIM_MS;
+}
+
+/** A ticket's state as the resume claim rules read it: open, every blocker resolved, unclaimed or stale. */
+export function ticketState(d: Discovery, t: Ticket, now: Date): TicketState {
+    if (t.status === "resolved") return t.ruled ? "ruled" : "resolved";
+    const byFile = new Map<string, Ticket>(d.tickets.map((x: Ticket) => [x.file, x]));
+    if (t.blockedBy.some((b: string) => byFile.get(b)?.status !== "resolved")) return "blocked";
+    if (claimIsFresh(t, now)) return "claimed";
+    return "claimable";
+}
+
+/**
+ * The ticket with the newest resolution: by its recorded moment, then for older tickets by the day on
+ * its Resolved-by line, then by the highest number.
+ */
+export function lastResolved(d: Discovery): Ticket | undefined {
+    const resolved: Ticket[] = d.tickets.filter((t: Ticket) => t.status === "resolved");
+    const key = (t: Ticket): [number, string, number, string] => [Date.parse(t.resolvedAt) || 0, t.resolvedOn, Number(t.number), t.file];
+    return resolved.sort((a: Ticket, b: Ticket) => {
+        const [ka, kb] = [key(a), key(b)];
+        for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] < kb[i] ? 1 : -1;
+        return 0;
+    })[0];
+}
+
 /** Where the drawing of a discovery folder lives: the gitignored tmp tree beside its `.nexus` store. */
 export function drawingPath(folder: string): string {
     const abs: string = path.resolve(folder);
@@ -221,6 +267,7 @@ export function renderSvg(input: RenderInput): string {
     const d: Discovery = input.discovery;
     const layer: Map<string, number> = layers(d);
     const dupes: Set<string> = duplicateNumbers(d);
+    const last: Ticket | undefined = lastResolved(d);
     const columns = new Map<number, Ticket[]>();
     for (const t of d.tickets) {
         const l: number = layer.get(t.file)!;
@@ -233,8 +280,9 @@ export function renderSvg(input: RenderInput): string {
         rows = Math.max(rows, ts.length);
     }
     const dest: Placed = { x: MARGIN, y: MARGIN };
-    const width: number = MARGIN * 2 + (Math.max(0, ...layer.values()) + 1) * COLUMN;
-    const height: number = MARGIN * 2 + rows * ROW;
+    const width: number = Math.max(MARGIN * 2 + (Math.max(0, ...layer.values()) + 1) * COLUMN, LEGEND.length * 120 + MARGIN * 2);
+    const legendY: number = MARGIN + rows * ROW + 10;
+    const height: number = legendY + ROW + MARGIN;
 
     const edge = (cls: string, from: string, fromAt: Placed, to: string, toAt: Placed): string =>
         `<path class="edge ${cls}" data-from="${escapeXml(from)}" data-to="${escapeXml(to)}" d="M${fromAt.x + NODE_W},${fromAt.y + NODE_H / 2} C${fromAt.x + NODE_W + 30},${fromAt.y + NODE_H / 2} ${toAt.x - 30},${toAt.y + NODE_H / 2} ${toAt.x},${toAt.y + NODE_H / 2}"/>`;
@@ -251,7 +299,13 @@ export function renderSvg(input: RenderInput): string {
         const at: Placed = place.get(t.file)!;
         const label: string = escapeXml(`${t.number} ${t.title}`);
         const flag: string = dupes.has(t.number) ? `<text class="duplicate" x="${NODE_W - 6}" y="14" text-anchor="end">duplicate number</text>` : "";
-        return `<g class="node" data-ticket="${escapeXml(t.file)}" transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="6"/><text x="10" y="27">${label}</text>${flag}<title>${label}</title></g>`;
+        const state: TicketState = ticketState(d, t, input.now);
+        const marks: string[] = [];
+        if (state === "ruled") marks.push(`<line class="strike" x1="6" y1="${NODE_H / 2}" x2="${NODE_W - 6}" y2="${NODE_H / 2}"/>`);
+        if (state === "claimed") marks.push(`<text class="owner" x="10" y="${NODE_H - 6}">claimed by ${escapeXml(t.claimedBy)}</text>`);
+        if (t.inferred) marks.push(`<text class="inferred" x="${NODE_W - 8}" y="${NODE_H - 6}" text-anchor="end">? inferred</text>`);
+        if (last?.file === t.file) marks.push(`<text class="last-resolved" x="-4" y="-4">\u2605 last resolved</text>`);
+        return `<g class="node ${state}" data-ticket="${escapeXml(t.file)}" transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="6"/><text x="10" y="${state === "claimed" ? 20 : 27}">${label}</text>${marks.join("")}${flag}<title>${label} (${state})</title></g>`;
     });
 
     return [
@@ -262,19 +316,50 @@ export function renderSvg(input: RenderInput): string {
         ...edges,
         `<g class="destination" transform="translate(${dest.x},${dest.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="22"/><text x="12" y="27">Destination: ${escapeXml(d.title)}</text></g>`,
         ...nodes,
+        legend(legendY),
         `</svg>`,
         "",
     ].join("\n");
 }
 
+/** The legend: one sample per state and mark, drawn with the same classes the nodes use. */
+const LEGEND: readonly [string, string][] = [
+    ["resolved", "resolved"],
+    ["claimable", "open, claimable"],
+    ["blocked", "open, blocked"],
+    ["claimed", "claimed"],
+    ["ruled", "ruled beyond destination"],
+    ["inferred", "? inferred question"],
+    ["last-resolved", "\u2605 last resolved"],
+];
+
+function legend(y: number): string {
+    const items: string[] = LEGEND.map(([cls, text]: [string, string], i: number) => {
+        const x: number = MARGIN + i * 120;
+        if (cls === "inferred" || cls === "last-resolved") return `<text class="${cls}" x="${x}" y="${y + 16}">${text}</text>`;
+        const strike: string = cls === "ruled" ? `<line class="strike" x1="2" y1="9" x2="22" y2="9"/>` : "";
+        return `<g class="node ${cls}" transform="translate(${x},${y})"><rect width="24" height="18" rx="3"/>${strike}<text x="30" y="13">${text}</text></g>`;
+    });
+    return `<g class="legend">${items.join("")}</g>`;
+}
+
 const STYLE: string = [
-    ":root{--bg:#ffffff;--fg:#1f2328;--edge:#57606a;--node:#f6f8fa;--warn:#bc4c00}",
-    "@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--edge:#8b949e;--node:#161b22;--warn:#f0883e}}",
+    ":root{--bg:#ffffff;--fg:#1f2328;--edge:#57606a;--node:#f6f8fa;--warn:#bc4c00;--resolved:#1a7f37;--claimable:#0969da;--blocked:#6e7781;--claimed:#8250df;--ruled:#9a6700}",
+    "@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--edge:#8b949e;--node:#161b22;--warn:#f0883e;--resolved:#3fb950;--claimable:#58a6ff;--blocked:#8b949e;--claimed:#bc8cff;--ruled:#d29922}}",
     ".canvas{fill:var(--bg)}",
     "text{fill:var(--fg)}",
     ".edge{fill:none;stroke:var(--edge);stroke-width:1.5}",
     ".node rect,.destination rect{fill:var(--node);stroke:var(--fg);stroke-width:1.5}",
     ".duplicate{fill:var(--warn);font-weight:bold;font-size:10px}",
+    ".node.resolved rect{fill:var(--resolved);stroke:var(--resolved);fill-opacity:0.35;stroke-width:1.5}",
+    ".node.claimable rect{fill:var(--bg);stroke:var(--claimable);stroke-width:3}",
+    ".node.blocked rect{fill:var(--bg);stroke:var(--blocked);stroke-width:1.5;stroke-dasharray:6 4}",
+    ".node.claimed rect{fill:var(--bg);stroke:var(--claimed);stroke-width:2;stroke-dasharray:2 2}",
+    ".node.ruled rect{fill:var(--ruled);stroke:var(--ruled);fill-opacity:0.2;stroke-width:1}",
+    ".node.ruled .strike{stroke:var(--fg);stroke-width:1.5}",
+    ".owner{font-size:10px;font-style:italic}",
+    ".inferred{font-size:10px;font-weight:bold}",
+    ".last-resolved{font-size:11px;font-weight:bold;fill:var(--warn)}",
 ].join("");
 
 /** Read the folder, draw it, write it by rename and return the drawing's path. */

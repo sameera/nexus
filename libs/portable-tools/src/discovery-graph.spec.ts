@@ -266,3 +266,102 @@ describe("nexus discover graph", () => {
         expect(run.code).toBe(2);
     });
 });
+
+/** The declarations a CSS rule for one selector carries, read from the drawing's style block. */
+function rule(svg: string, selector: string): Map<string, string> {
+    const style: string = svg.match(/<style>([\s\S]*?)<\/style>/)![1].replace(/@media[^{]*\{([\s\S]*?\})\}/g, "");
+    const m: RegExpMatchArray | null = style.match(new RegExp(`(?:^|\\})${selector.replace(/\./g, "\\.")}\\{([^}]*)\\}`));
+    expect(m, `no rule for ${selector}`).not.toBeNull();
+    return new Map<string, string>(m![1].split(";").filter(Boolean).map((d: string) => d.split(":") as [string, string]));
+}
+
+const COLOUR_PROPS: ReadonlySet<string> = new Set<string>(["stroke", "fill", "color"]);
+
+function nodeClass(svg: string, file: string): string {
+    return svg.match(new RegExp(`<g class="node ([^"]*)" data-ticket="${file.replace(/\./g, "\\.")}"`))![1];
+}
+
+describe("each ticket's state on the graph", () => {
+    const NOW = "2026-12-03T12:00:00Z";
+    const states: StoreSpec = {
+        tickets: [
+            { nn: "01", status: "resolved", resolvedAt: "2026-12-01T10:00:00Z" },
+            { nn: "02" },
+            { nn: "03", blockedBy: ["ticket-04-q04.md"] },
+            { nn: "04", claimedBy: "octo-lead", claimedAt: "2026-12-03T09:00:00Z" },
+            { nn: "05", status: "resolved", ruled: true, resolvedAt: "2026-11-30T10:00:00Z" },
+        ],
+    };
+
+    it("draws resolved, claimable, blocked, claimed and ruled tickets each in their own state (1111:G8)", async () => {
+        const { svg } = await draw(states, NOW);
+        expect(nodeClass(svg, "ticket-01-q01.md")).toContain("resolved");
+        expect(nodeClass(svg, "ticket-02-q02.md")).toContain("claimable");
+        expect(nodeClass(svg, "ticket-03-q03.md")).toContain("blocked");
+        expect(nodeClass(svg, "ticket-04-q04.md")).toContain("claimed");
+        expect(nodeClass(svg, "ticket-05-q05.md")).toContain("ruled");
+        expect(svg).toMatch(/data-ticket="ticket-04-q04\.md"[\s\S]*?octo-lead[\s\S]*?<\/g>/);
+    });
+
+    it("tells every state apart without colour, by fill, outline, dash or strike (1111:G8)", async () => {
+        const { svg } = await draw(states, NOW);
+        const shapes: string[] = ["resolved", "claimable", "blocked", "claimed", "ruled"].map((s: string) => {
+            const decl: Map<string, string> = rule(svg, `.node.${s} rect`);
+            const shape: string[] = [...decl].filter(([k]: [string, string]) => !COLOUR_PROPS.has(k)).map(([k, v]: [string, string]) => `${k}:${v}`);
+            if (svg.includes(`.node.${s} .strike{`)) shape.push("strike");
+            return shape.sort().join(";");
+        });
+        expect(new Set<string>(shapes).size).toBe(shapes.length);
+        expect(svg).toMatch(/data-ticket="ticket-05-q05\.md"[\s\S]*?class="strike"/);
+    });
+
+    it("treats a claim older than 24 hours as claimable again", async () => {
+        const { svg } = await draw({ tickets: [{ nn: "01", claimedBy: "someone", claimedAt: "2026-12-01T00:00:00Z" }] }, NOW);
+        expect(nodeClass(svg, "ticket-01-q01.md")).toContain("claimable");
+    });
+
+    it("marks an inferred question and the last resolved ticket (1111:G9)", async () => {
+        const { svg } = await draw(
+            {
+                tickets: [
+                    { nn: "01", status: "resolved", resolvedAt: "2026-12-02T10:00:00Z" },
+                    { nn: "02", status: "resolved", resolvedAt: "2026-12-01T10:00:00Z" },
+                    { nn: "03", inferred: true },
+                    { nn: "04" },
+                ],
+            },
+            NOW,
+        );
+        expect(svg).toMatch(/data-ticket="ticket-03-q03\.md"[\s\S]*?class="inferred"[\s\S]*?<\/g>/);
+        expect(svg.match(/data-ticket="ticket-04-q04\.md"[\s\S]*?<\/g>/)![0]).not.toContain('class="inferred"');
+        expect(svg.split('class="legend"')[0].match(/class="last-resolved"/g)).toHaveLength(1);
+        expect(svg).toMatch(/data-ticket="ticket-01-q01\.md"[^>]*>(?:(?!<\/g>)[\s\S])*class="last-resolved"/);
+    });
+
+    it("finds the last resolved ticket in an older discovery by its date, then its number (1111:G9, 1111:G35)", async () => {
+        const { svg } = await draw({
+            tickets: [
+                { nn: "01", status: "resolved", resolvedOn: "2026-11-20" },
+                { nn: "02", status: "resolved", resolvedOn: "2026-11-21" },
+                { nn: "03", status: "resolved", resolvedOn: "2026-11-21" },
+                { nn: "04", status: "resolved", resolvedOn: "2026-11-19" },
+            ],
+        });
+        expect(svg).toMatch(/data-ticket="ticket-03-q03\.md"[^>]*>(?:(?!<\/g>)[\s\S])*class="last-resolved"/);
+    });
+
+    it("carries a light and a dark palette for every state (1111:G10)", async () => {
+        const { svg } = await draw(states, NOW);
+        const style: string = svg.match(/<style>([\s\S]*?)<\/style>/)![1];
+        const dark: string = style.match(/@media \(prefers-color-scheme: dark\)\{:root\{([^}]*)\}\}/)![1];
+        const light: string = style.match(/^:root\{([^}]*)\}/)![1];
+        const names = (block: string): string[] => block.split(";").filter(Boolean).map((d: string) => d.split(":")[0]).sort();
+        expect(names(dark)).toEqual(names(light));
+        for (const s of ["resolved", "claimable", "blocked", "claimed", "ruled"]) expect(light).toContain(`--${s}:`);
+    });
+
+    it("draws a legend naming every state", async () => {
+        const { svg } = await draw(states, NOW);
+        for (const s of ["resolved", "claimable", "blocked", "claimed", "ruled", "inferred", "last resolved"]) expect(svg.toLowerCase()).toMatch(new RegExp(`class="legend"[\\s\\S]*${s}`));
+    });
+});

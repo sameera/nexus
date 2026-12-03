@@ -13,6 +13,11 @@ behaviour says so.
   column past the deepest ticket it waits on. A new ticket never moves the tickets already drawn. Two
   tickets with the same number are both drawn and flagged. A missing folder, an unreadable ticket or
   an edge to a ticket that does not exist stops the command and leaves the previous drawing as it was.
+- **The discovery graph shows each ticket's state.** Resolved, open and claimable, open and blocked,
+  claimed and ruled tickets each differ by fill, outline, dash or strike as well as by colour, so a
+  reader who cannot tell colours apart still reads them. A claimed ticket shows its owner's login, an
+  inferred question carries a mark, and the last resolved ticket carries a star. The drawing has a
+  light and a dark palette and a legend.
 
 ## 1.25.0
 
