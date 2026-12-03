@@ -297,6 +297,23 @@ git commit -m "discover: open <initiative> discovery"
 **Never push, open a pull request, or merge.** Report the commit and tell the user that sharing this
 discovery is an ordinary `git push`.
 
+Then draw the discovery graph:
+
+```bash
+nexus discover graph .nexus/discovery/discover-<slug>-<key>
+```
+
+It prints one line, the drawing's path, under the gitignored `.nexus/tmp/` tree. The drawing is never
+committed. On a non-zero exit, report its diagnostic and keep going: the drawing is derived, and the
+discovery is in the commit.
+
+### The graph is redrawn, never asked about
+
+The stage draws at three points: after the start commit, before the resume choice, and after the
+resume commit. **Never ask whether to redraw**, and **never open the drawing**; the lead opens it when
+they want it and refreshes it in place. Reports carry **no status readout** of the discovery: no
+ticket counts and no open or blocked listing. The drawing shows those.
+
 ## Phase 7 — Fire the research agents, then stop
 
 For each `research`-typed ticket that is unblocked, fire its agent now: `Explore` for locating and
@@ -314,8 +331,7 @@ Report in the run-discipline skill's layout:
 - **Found:**
     - The destination, in the accepted words.
     - The feature this discovery's goals will land under.
-    - The ticket count by type, naming each ticket **by title**, never by a bare filename.
-    - What went to "Not yet specified" and what went to "Out of scope".
+    - The drawing's path, as `nexus discover graph` printed it.
 
 ---
 
@@ -340,8 +356,15 @@ Run the phases in order.
 
 ## Phase R1 — Select and claim one ticket (before any work begins)
 
-Read the frontmatter of every `ticket-*.md` in the folder. A ticket is **claimable** when all three
-hold:
+First redraw the graph, before anything is chosen, so the drawing shows tickets pulled from another
+clone since the last session:
+
+```bash
+nexus discover graph <folder>
+```
+
+Do not report the path again, and do not ask. Then read the frontmatter of every `ticket-*.md` in the
+folder. A ticket is **claimable** when all three hold:
 
 - its `status` is `open`;
 - it is **unblocked**: every ticket named in its `blocked_by` has `status: resolved`;
@@ -512,6 +535,12 @@ git commit -m "discover: resolve <ticket title>"
 
 **Never push, open a pull request, or merge.**
 
+Then redraw, without asking and without opening the file:
+
+```bash
+nexus discover graph .nexus/discovery/discover-<slug>-<key>
+```
+
 Then **stop**. One decision is resolved per session. Research-typed tickets fired earlier may still
 be running in parallel. That is fine; they resolve nothing.
 
@@ -524,10 +553,8 @@ Report in the run-discipline skill's layout:
 - **Changed:** the ticket resolved, **by title**, and the decision in one sentence; any takeover
   that was recorded; what moved out of "Not yet specified" into a ticket, and what moved to "Out
   of scope", each **by title**; the commit, and that nothing was pushed.
-- **Found:**
-    - For a surface ticket: the surface that was sketched, and the answer the chosen drawing
-      embodies.
-    - What remains open, **by title**, and what is still blocked and by which ticket.
+- **Found:** for a surface ticket, the surface that was sketched and the answer the chosen drawing
+  embodies; otherwise nothing. Open and blocked tickets are on the drawing, not in the report.
 
 ---
 

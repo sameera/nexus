@@ -26,6 +26,11 @@ behaviour says so.
   carry `origin: none`. A ticket graduated from fog names the ticket just resolved and any other
   resolution it needed, and new fog that hangs off a ticket ends with its `{off: …}` tag. The graph
   draws origin edges solid and blocking edges dashed; an older discovery draws its blocking edges only.
+- **`/nxs.discover` keeps the graph current and drops its status lines.** Start draws the graph after
+  its commit and reports the drawing's path. Resume redraws before choosing a ticket, so tickets
+  pulled from another clone show, and again after its commit. It never asks whether to redraw and
+  never opens the file. The start and resume reports no longer list ticket counts or open and
+  blocked tickets; the drawing shows them.
 
 ## 1.25.0
 

@@ -414,3 +414,14 @@ describe("origin and blocking edges", () => {
         expect(svg).not.toMatch(/\.edge\.origin\{[^}]*dasharray/);
     });
 });
+
+describe("redrawing a discovery", () => {
+    it("picks up a ticket pulled from another clone on the next draw (1111:G19)", async () => {
+        const { root, folder } = makeDiscovery({ tickets: [{ nn: "01" }] });
+        const first: Run = await discover(["graph", folder], root);
+        fs.writeFileSync(path.join(folder, "ticket-02-pulled.md"), fs.readFileSync(path.join(folder, "ticket-01-q01.md"), "utf8").replace("Question 01?", "Pulled question?"));
+        const second: Run = await discover(["graph", folder], root);
+        expect(second.stdout).toBe(first.stdout);
+        expect(fs.readFileSync(second.stdout, "utf8")).toContain("02 Pulled question?");
+    });
+});
