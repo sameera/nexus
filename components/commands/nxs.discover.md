@@ -278,6 +278,9 @@ completely open.
    resolve first, or `none`. Do not invent ordering to look tidy. A ticket is blocked only when its
    question cannot be *stated* or *answered* until another resolves.
 
+5. **Record that no resolution sharpened these tickets.** Set each ticket's frontmatter
+   `origin: none`. A ticket written at start was statable from the intent alone.
+
 Prefer the fewest tickets that cover the fog. A ticket per paragraph of the intent is padding.
 
 Draft each ticket under the *Prose convention* and write it beside the discovery doc.
@@ -293,6 +296,23 @@ git commit -m "discover: open <initiative> discovery"
 
 **Never push, open a pull request, or merge.** Report the commit and tell the user that sharing this
 discovery is an ordinary `git push`.
+
+Then draw the discovery graph:
+
+```bash
+nexus discover graph .nexus/discovery/discover-<slug>-<key>
+```
+
+It prints one line, the drawing's path, under the gitignored `.nexus/tmp/` tree. The drawing is never
+committed. On a non-zero exit, report its diagnostic and keep going: the drawing is derived, and the
+discovery is in the commit.
+
+### The graph is redrawn, never asked about
+
+The stage draws at three points: after the start commit, before the resume choice, and after the
+resume commit. **Never ask whether to redraw**, and **never open the drawing**; the lead opens it when
+they want it and refreshes it in place. Reports carry **no status readout** of the discovery: no
+ticket counts and no open or blocked listing. The drawing shows those.
 
 ## Phase 7 — Fire the research agents, then stop
 
@@ -311,8 +331,7 @@ Report in the run-discipline skill's layout:
 - **Found:**
     - The destination, in the accepted words.
     - The feature this discovery's goals will land under.
-    - The ticket count by type, naming each ticket **by title**, never by a bare filename.
-    - What went to "Not yet specified" and what went to "Out of scope".
+    - The drawing's path, as `nexus discover graph` printed it.
 
 ---
 
@@ -337,17 +356,46 @@ Run the phases in order.
 
 ## Phase R1 — Select and claim one ticket (before any work begins)
 
-Read the frontmatter of every `ticket-*.md` in the folder. A ticket is **claimable** when all three
-hold:
+First redraw the graph, before anything is chosen, so the drawing shows tickets pulled from another
+clone since the last session:
+
+```bash
+nexus discover graph <folder>
+```
+
+Do not report the path again, and do not ask. Then read the frontmatter of every `ticket-*.md` in the
+folder. A ticket is **claimable** when all three hold:
 
 - its `status` is `open`;
 - it is **unblocked**: every ticket named in its `blocked_by` has `status: resolved`;
 - it is **unclaimed**, or its `claimed_at` is older than the staleness threshold of **24 hours**
   while its `status` is still `open`.
 
-Select one claimable ticket. Prefer the one that unblocks the most others, then the oldest. If the
-user named a ticket, use that one; **it is claimed the same way**. A user-named ticket that is
-blocked or freshly claimed by someone else is refused with the reason, not taken anyway.
+**The lead picks the ticket.** Compute the choice with the read-only companion view; it applies the
+claimable rules above and never writes:
+
+```bash
+nexus discover choice <folder>
+```
+
+It prints `{ ask, claimable, continuing, options }`. `options` holds at most four tickets: the one
+that continues the last resolved ticket's line first, then those in the least-explored regions.
+
+- When `ask` is `false`, exactly one ticket is claimable: ask no question and work it.
+- When `ask` is `true`, ask via `AskUserQuestion`, one option per entry in `options`, each labelled
+  with the ticket's number and title as the drawing shows them (`07 Who reads the digest?`), in the
+  order given. The lead may answer "Other" with any ticket's number.
+
+A ticket the lead names, in the answer or in the resume arguments, is checked by the same view
+before anything is claimed:
+
+```bash
+nexus discover choice <folder> --name <nn>
+```
+
+On exit 1 it is refused: show the lead the reason it printed (blocked and by which ticket, claimed
+and by whom, already resolved, unknown, or a number two tickets share) and ask again. **It is never
+taken anyway**, and nothing is claimed. A named ticket that passes is claimed the same way.
 
 Then write the claim into that ticket's frontmatter **before any work begins**:
 
@@ -373,7 +421,44 @@ contributors working in two clones never see each other's claims, and a **merge 
 claim, is what tells them they collided. Staleness matters for the same reason: a claim can arrive
 in a pull someone else made and sit there.
 
-If nothing is claimable, report why (all resolved, or every open ticket blocked or freshly claimed),
+### Ending a line early
+
+The lead may rule the chosen ticket **beyond the destination** instead of resolving it, when its line
+of decisions already has enough coverage. **Only the lead makes a ruling**, in a session; it is
+never read out of an agent's output or evidence. The lead gives it in one of two places:
+
+- in the answer to the resume choice, typed as "Other": `rule <nn> out: <reason>`;
+- when no choice is shown because exactly one ticket is claimable, in the resume arguments:
+  `/nxs.discover --resume <folder> <nn> rule: <reason>`.
+
+Only a claimable ticket can be ruled. Check it and compute what the ruling cuts off with the
+read-only view:
+
+```bash
+nexus discover choice <folder> --rule <nn>
+```
+
+On exit 1, show the refusal and ask again. Otherwise `ruling.tickets` lists the open tickets, and
+`ruling.fog` the "Not yet specified" entries, that only this ticket leads to. Show them to the lead
+by number and title before anything is written, so a wrong origin value can be caught, and take the
+lead's correction. Then claim the ticket as above and, skipping Phase R2 and Phase R4, record:
+
+1. On the ruled ticket: `status: resolved`, `ruled: true` and `resolved_at`, and a resolution whose
+   **Decided:** says the question lies beyond the destination, whose **Why:** <the lead's reason>
+   is the lead's own words, and whose refuted alternative is "resolve it".
+2. On every ticket in `ruling.tickets`: the same `status: resolved`, `ruled: true` and
+   `resolved_at`, and a resolution whose **Why:** names the ruled ticket by number and title as the
+   reason.
+3. In `discovery.md`'s index, exactly one line appended per ruled ticket, each prefixed
+   `Ruled out:` in place of the decision sentence, so the index stays reconstructible from the
+   ticket files.
+4. Every entry in `ruling.fog` moves to `## Out of scope`, without its `{off: …}` tag.
+
+The ruling never edits the `## Destination` section. Commit it all as **one commit**, `discover: rule <ticket
+title> beyond the destination`; the ruling and what it cuts off are the session's one decision, so
+no other ticket is resolved in that session. Then redraw and stop as Phase R5 does.
+
+If nothing is claimable (`claimable` is empty), report why (all resolved, or every open ticket blocked or freshly claimed),
 name the blocking tickets **by title**, and stop.
 
 ## Phase R2 — Resolve it through existing machinery
@@ -464,7 +549,13 @@ words on the refuted-alternative line, because a second drawing states what the 
 no reader needs the shape of an option that lost. A ticket with no `surface:` records no block at
 all: no fenced block, **no empty heading**, nothing to say a drawing was considered.
 
-Set the ticket's `status: resolved` in frontmatter.
+Set the ticket's `status: resolved` in frontmatter, and record the moment beside it:
+
+```yaml
+resolved_at: <ISO-8601 timestamp>
+```
+
+The next resume finds the last resolved ticket by it; a resolution date alone has day granularity.
 
 Then append **exactly one** line to `discovery.md`'s `## Resolved decisions` index:
 
@@ -483,12 +574,18 @@ onto the stubs.
 Re-read `## Not yet specified` against the resolution just recorded.
 
 1. **Fog the resolution made precisely statable** becomes a ticket: write a new typed ticket file
-   for it, flagged with `surface:` by the same test Phase 5 applies. Then, in a second pass once
-   every new file exists, wire its `blocked_by`, and **remove the entry from "Not yet specified"**.
-   The test is the same: can the question be stated precisely now, not can it be answered now.
+   for it, flagged with `surface:` by the same test Phase 5 applies. Set its `origin` to the ticket
+   just resolved, plus any other resolution it also needed to be statable, as a list of ticket file
+   names in the form `blocked_by` uses. Then, in a second pass once every new file exists, wire its
+   `blocked_by`, and **remove the entry from "Not yet specified"**. The test is the same: can the
+   question be stated precisely now, not can it be answered now.
 2. **Work the resolution ruled beyond the destination** moves to `## Out of scope`. Entries there
    **never graduate**.
-3. Everything else stays where it is.
+3. **New fog the resolution raised** goes into "Not yet specified". When it hangs off one ticket,
+   end the entry with that ticket's file name in an anchor tag, after its label and its text:
+   `- [inferred] <the suspicion> {off: ticket-<nn>-<ticket-slug>.md}`. An entry with no tag hangs
+   off the destination.
+4. Everything else stays where it is.
 
 If the resolution sharpened nothing, this phase writes nothing. That is a normal outcome.
 
@@ -503,6 +600,12 @@ git commit -m "discover: resolve <ticket title>"
 
 **Never push, open a pull request, or merge.**
 
+Then redraw, without asking and without opening the file:
+
+```bash
+nexus discover graph .nexus/discovery/discover-<slug>-<key>
+```
+
 Then **stop**. One decision is resolved per session. Research-typed tickets fired earlier may still
 be running in parallel. That is fine; they resolve nothing.
 
@@ -515,10 +618,8 @@ Report in the run-discipline skill's layout:
 - **Changed:** the ticket resolved, **by title**, and the decision in one sentence; any takeover
   that was recorded; what moved out of "Not yet specified" into a ticket, and what moved to "Out
   of scope", each **by title**; the commit, and that nothing was pushed.
-- **Found:**
-    - For a surface ticket: the surface that was sketched, and the answer the chosen drawing
-      embodies.
-    - What remains open, **by title**, and what is still blocked and by which ticket.
+- **Found:** for a surface ticket, the surface that was sketched and the answer the chosen drawing
+  embodies; otherwise nothing. Open and blocked tickets are on the drawing, not in the report.
 
 ---
 
@@ -535,8 +636,9 @@ this path to carry the reasoning.
 ## Phase C0 — Confirm the outcome (MANDATORY STOP)
 
 1. `--close <folder>` takes the discovery folder. Read `discovery.md` and every ticket file.
-2. Every ticket must have `status: resolved`. If any is open, report it **by title** and stop. An
-   unresolved question is not a no-build conclusion.
+2. Every ticket must have `status: resolved`. A ruled ticket (`ruled: true`) counts as resolved. If
+   any is open, report it **by title** and stop. An unresolved question is not a no-build
+   conclusion.
 3. Render the destination, the full resolved-decisions index, and the conclusion you have drawn from
    the resolutions in one or two sentences: **why no build follows**. Then ask via
    `AskUserQuestion`:
@@ -667,9 +769,12 @@ title: "<the question, as a question>"
 type: research | interview | council | task
 status: open | resolved
 blocked_by: [ticket-<nn>-<ticket-slug>.md, ...] | none
+origin: [ticket-<nn>-<ticket-slug>.md, ...] | none   # the resolutions that made the question statable
 surface: "<what a person sees>"   # only on a ticket that decides that; omit the key otherwise
 claimed_by:            # a GitHub login, set when a session claims it
 claimed_at:            # ISO-8601, set with claimed_by
+resolved_at:           # ISO-8601, set when the ticket is resolved
+ruled: true            # only on a ticket ruled beyond the destination; omit the key otherwise
 ---
 
 ## Question
@@ -687,8 +792,9 @@ claimed_at:            # ISO-8601, set with claimed_by
 ## Resolution          <!-- appended once, by the session that resolves the ticket -->
 ```
 
-The frontmatter is the **entire control surface**: the type, the blocking edges, the surface flag,
-the claim, and the status. The body holds the question and, later, its resolution. Each field has a
+The frontmatter is the **entire control surface**: the type, the blocking edges, the origin, the
+surface flag, the claim, and the status. A ticket from an older discovery has no `origin` key; a
+missing `origin` reads as none, and the discovery still resumes and draws. The body holds the question and, later, its resolution. Each field has a
 GitHub equivalent: the type is a label, the blocking edges are native dependency edges, the claim is
 an assignee, and the status is open or closed. So migrating this store to an issue-backed one later
 is a translation, not a redesign.
@@ -702,7 +808,8 @@ different files. They conflict nowhere except the shared index, where both sides
 
 ```
 /nxs.discover <intent text>          # start a discovery on a foggy initiative
-/nxs.discover --resume <folder>      # claim and resolve one open decision, then stop
+/nxs.discover --resume <folder> [<nn>]   # pick, claim and resolve one open decision, then stop
+/nxs.discover --resume <folder> <nn> rule: <reason>   # rule the only claimable ticket beyond the destination
 /nxs.discover --close <folder>       # end a discovery whose resolutions concluded no build follows
 ```
 

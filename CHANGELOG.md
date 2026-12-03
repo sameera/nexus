@@ -5,6 +5,52 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.26.0
+
+- **`/nxs.discover` can draw a discovery as one graph.** `nexus discover graph <folder>` writes one
+  SVG of the whole discovery under the gitignored `.nexus/tmp/discovery-graph/` and prints its path.
+  The destination sits at the far left and every ticket appears once, with its number and title, one
+  column past the deepest ticket it waits on. A new ticket never moves the tickets already drawn. Two
+  tickets with the same number are both drawn and flagged. A missing folder, an unreadable ticket or
+  an edge to a ticket that does not exist stops the command and leaves the previous drawing as it was.
+- **The discovery graph shows each ticket's state.** Resolved, open and claimable, open and blocked,
+  claimed and ruled tickets each differ by fill, outline, dash or strike as well as by colour, so a
+  reader who cannot tell colours apart still reads them. A claimed ticket shows its owner's login, an
+  inferred question carries a mark, and the last resolved ticket carries a star. The drawing has a
+  light and a dark palette and a legend.
+- **The discovery graph shows where fog remains and what was ruled out.** Each "Not yet specified"
+  entry is a dashed node. An entry ending in `{off: ticket-<nn>-<slug>.md}` hangs off that ticket;
+  any other entry, including every entry in an older discovery, hangs off the destination.
+  Out-of-scope entries are listed in a box beside the graph, with no edges.
+- **`/nxs.discover` records which resolution made each ticket statable.** Tickets written at start
+  carry `origin: none`. A ticket graduated from fog names the ticket just resolved and any other
+  resolution it needed, and new fog that hangs off a ticket ends with its `{off: …}` tag. The graph
+  draws origin edges solid and blocking edges dashed; an older discovery draws its blocking edges only.
+- **`/nxs.discover` keeps the graph current and drops its status lines.** Start draws the graph after
+  its commit and reports the drawing's path. Resume redraws before choosing a ticket, so tickets
+  pulled from another clone show, and again after its commit. It never asks whether to redraw and
+  never opens the file. The start and resume reports no longer list ticket counts or open and
+  blocked tickets; the drawing shows them.
+- **At resume, the lead picks the next ticket.** `/nxs.discover --resume` no longer picks a ticket
+  itself. With more than one claimable ticket it asks, offering up to four by number and title as the
+  drawing shows them: the ticket that continues the last resolved line first, then the least
+  explored. Any other ticket can be named by number. With one claimable ticket it asks nothing. A
+  named ticket that is blocked, freshly claimed or shares its number with another is refused with the
+  reason. `nexus discover choice <folder> [--name <nn>]` computes the options and writes nothing.
+  Each resolution now records `resolved_at`.
+- **The lead can end a line of decisions early.** At the resume choice, answer
+  `rule <nn> out: <reason>`; with one claimable ticket, run
+  `/nxs.discover --resume <folder> <nn> rule: <reason>`. The session shows the open tickets and fog
+  that only this ticket leads to, then rules them all beyond the destination in one commit, as the
+  session's one decision: each ruled ticket is resolved with `ruled: true` and one `Ruled out:` index
+  line, and the fog moves to out of scope. Tickets another open line still leads to stay open.
+  `nexus discover choice <folder> --rule <nn>` computes that set. Close counts a ruled ticket as
+  resolved.
+- **`/nxs.epic --discovery` skips ruled tickets.** A ruled ticket counts as resolved for the finished
+  check, but its decision is never copied onto a stub, a stub gist comment or the epic gist comment;
+  it is shown only as deferred scope at the gate. A discovery whose tickets are all ruled files
+  nothing and is pointed at `/nxs.discover --close`.
+
 ## 1.25.0
 
 - **`nexus implement` hands every session the resolved epic as facts.** The command already
