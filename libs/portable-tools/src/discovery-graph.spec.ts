@@ -365,3 +365,40 @@ describe("each ticket's state on the graph", () => {
         for (const s of ["resolved", "claimable", "blocked", "claimed", "ruled", "inferred", "last resolved"]) expect(svg.toLowerCase()).toMatch(new RegExp(`class="legend"[\\s\\S]*${s}`));
     });
 });
+
+describe("fog and out-of-scope entries on the graph", () => {
+    it("attaches a fog entry naming a ticket to that ticket as a dashed node (1111:G11)", async () => {
+        const { svg } = await draw({
+            tickets: [{ nn: "01" }, { nn: "02", blockedBy: ["ticket-01-q01.md"] }],
+            fog: ['[inferred] Whether teams share it {off: ticket-02-q02.md}'],
+        });
+        expect(svg).toMatch(/<g class="fog"[^>]*data-off="ticket-02-q02\.md"/);
+        expect(svg).toMatch(/class="edge fog-edge" data-from="ticket-02-q02\.md" data-to="fog-1"/);
+        expect(svg).toContain("Whether teams share it");
+        expect(svg).not.toContain("{off:");
+        expect(rule(svg, ".fog rect").get("stroke-dasharray")).toBeDefined();
+        const fogX: number = Number(svg.match(/<g class="fog"[^>]*transform="translate\((\d+)/)![1]);
+        expect(fogX).toBeGreaterThan(nodeX(svg, "ticket-02-q02.md"));
+    });
+
+    it("attaches a fog entry naming no ticket to the destination (1111:G12, 1111:G35)", async () => {
+        const { svg } = await draw({ tickets: [{ nn: "01" }], fog: ['[asked: "a b c d"] Who pays for it'] });
+        expect(svg).toMatch(/class="edge fog-edge" data-from="destination" data-to="fog-1"/);
+        expect(svg).toContain("Who pays for it");
+    });
+
+    it("lists out-of-scope entries in a box outside the graph with no edges (1111:G13)", async () => {
+        const { svg } = await draw({ tickets: [{ nn: "01" }], outOfScope: ["[inferred] Billing", "[inferred] Mobile app"] });
+        const box: string = svg.match(/<g class="out-of-scope"[\s\S]*?<\/g>/)![0];
+        expect(box).toContain("Billing");
+        expect(box).toContain("Mobile app");
+        expect(svg).not.toMatch(/data-(?:from|to)="out-of-scope/);
+    });
+
+    it("fails closed on a fog entry naming a ticket that does not exist (1111:G3)", async () => {
+        const { root, folder } = makeDiscovery({ tickets: [{ nn: "01" }], fog: ["[inferred] Loose {off: ticket-09-gone.md}"] });
+        const run: Run = await discover(["graph", folder], root);
+        expect(run.code).toBe(1);
+        expect(run.stderr).toMatch(/ticket-09-gone\.md/);
+    });
+});

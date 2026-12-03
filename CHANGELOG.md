@@ -18,6 +18,10 @@ behaviour says so.
   reader who cannot tell colours apart still reads them. A claimed ticket shows its owner's login, an
   inferred question carries a mark, and the last resolved ticket carries a star. The drawing has a
   light and a dark palette and a legend.
+- **The discovery graph shows where fog remains and what was ruled out.** Each "Not yet specified"
+  entry is a dashed node. An entry ending in `{off: ticket-<nn>-<slug>.md}` hangs off that ticket;
+  any other entry, including every entry in an older discovery, hangs off the destination.
+  Out-of-scope entries are listed in a box beside the graph, with no edges.
 
 ## 1.25.0
 

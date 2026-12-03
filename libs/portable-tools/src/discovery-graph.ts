@@ -41,10 +41,37 @@ export interface Ticket {
     inferred: boolean;
 }
 
+/** A "Not yet specified" entry: a suspicion not yet statable, optionally hung off one ticket (D5). */
+export interface Fog {
+    /** `fog-<n>`, the entry's position in the section, 1-based. */
+    id: string;
+    text: string;
+    /** The ticket file it hangs off, or undefined when it attaches to the destination. */
+    off: string | undefined;
+}
+
 export interface Discovery {
     folder: string;
     title: string;
     tickets: Ticket[];
+    fog: Fog[];
+    outOfScope: string[];
+}
+
+/** The fog anchor: a trailing `{off: ticket-<nn>-<slug>.md}` tag, after the entry's label and text. */
+export const FOG_ANCHOR: RegExp = /\s*\{off:\s*([^}\s]+)\s*\}\s*$/;
+
+/** An entry's words as a reader sees them: no provenance label, no anchor tag. */
+function plainEntry(line: string): string {
+    return line
+        .replace(/^\s*[-*]\s+/, "")
+        .replace(FOG_ANCHOR, "")
+        .replace(/`?\[(?:inferred|asked:\s*"[^"]*")\]`?/g, "")
+        .trim();
+}
+
+function bulletsOf(lines: string[]): string[] {
+    return lines.filter((l: string) => /^\s*[-*]\s+\S/.test(l) && !/^\s*[-*]\s+<.*>\s*$/.test(l));
 }
 
 const TICKET_FILE: RegExp = /^ticket-(\d{2,})-[^/]*\.md$/;
@@ -146,7 +173,13 @@ export function readDiscovery(folder: string): Discovery {
             if (!files.has(ref)) throw new DiscoveryError("dangling-edge", `${t.file} names ${ref}, which is not a ticket in this discovery`);
         }
     }
-    return { folder, title, tickets };
+    const fog: Fog[] = bulletsOf(sectionLines(doc, "Not yet specified")).map((line: string, i: number) => {
+        const off: string | undefined = line.match(FOG_ANCHOR)?.[1];
+        if (off !== undefined && !files.has(off)) throw new DiscoveryError("dangling-edge", `a "Not yet specified" entry names ${off}, which is not a ticket in this discovery`);
+        return { id: `fog-${i + 1}`, text: plainEntry(line), off };
+    });
+    const outOfScope: string[] = bulletsOf(sectionLines(doc, "Out of scope")).map(plainEntry);
+    return { folder, title, tickets, fog, outOfScope };
 }
 
 /** The tickets a ticket waits on or came from: every edge that places it in a later column. */
@@ -279,9 +312,19 @@ export function renderSvg(input: RenderInput): string {
         ts.sort(byNumber).forEach((t: Ticket, i: number) => place.set(t.file, { x: MARGIN + l * COLUMN, y: MARGIN + i * ROW }));
         rows = Math.max(rows, ts.length);
     }
+    const fogAt = new Map<string, Placed>();
+    for (const f of d.fog) {
+        const l: number = f.off === undefined ? 1 : layer.get(f.off)! + 1;
+        const used: number = (columns.get(l)?.length ?? 0) + [...fogAt.values()].filter((p: Placed) => p.x === MARGIN + l * COLUMN).length;
+        fogAt.set(f.id, { x: MARGIN + l * COLUMN, y: MARGIN + used * ROW });
+        layer.set(f.id, l);
+        rows = Math.max(rows, used + 1);
+    }
     const dest: Placed = { x: MARGIN, y: MARGIN };
     const width: number = Math.max(MARGIN * 2 + (Math.max(0, ...layer.values()) + 1) * COLUMN, LEGEND.length * 120 + MARGIN * 2);
-    const legendY: number = MARGIN + rows * ROW + 10;
+    const scopeH: number = d.outOfScope.length === 0 ? 0 : 30 + d.outOfScope.length * 16;
+    const scopeY: number = MARGIN + rows * ROW + 10;
+    const legendY: number = scopeY + scopeH + (scopeH === 0 ? 0 : 10);
     const height: number = legendY + ROW + MARGIN;
 
     const edge = (cls: string, from: string, fromAt: Placed, to: string, toAt: Placed): string =>
@@ -295,6 +338,18 @@ export function renderSvg(input: RenderInput): string {
         for (const b of t.blockedBy) if (!t.origin.includes(b)) edges.push(edge("blocking", b, place.get(b)!, t.file, at));
     }
 
+    for (const f of d.fog) edges.push(edge("fog-edge", f.off ?? "destination", f.off === undefined ? dest : place.get(f.off)!, f.id, fogAt.get(f.id)!));
+    const fogNodes: string[] = d.fog.map((f: Fog) => {
+        const at: Placed = fogAt.get(f.id)!;
+        const text: string = escapeXml(f.text.length > 34 ? `${f.text.slice(0, 33)}\u2026` : f.text);
+        return `<g class="fog" data-fog="${f.id}"${f.off === undefined ? "" : ` data-off="${escapeXml(f.off)}"`} transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="16"/><text x="10" y="27">${text}</text><title>Not yet specified: ${escapeXml(f.text)}</title></g>`;
+    });
+    const scopeBox: string =
+        d.outOfScope.length === 0
+            ? ""
+            : `<g class="out-of-scope" transform="translate(${MARGIN},${scopeY})"><rect width="${width - MARGIN * 2}" height="${scopeH}" rx="4"/><text x="10" y="18" font-weight="bold">Out of scope</text>${d.outOfScope
+                  .map((o: string, i: number) => `<text x="16" y="${36 + i * 16}">\u2022 ${escapeXml(o)}</text>`)
+                  .join("")}</g>`;
     const nodes: string[] = d.tickets.map((t: Ticket) => {
         const at: Placed = place.get(t.file)!;
         const label: string = escapeXml(`${t.number} ${t.title}`);
@@ -316,6 +371,8 @@ export function renderSvg(input: RenderInput): string {
         ...edges,
         `<g class="destination" transform="translate(${dest.x},${dest.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="22"/><text x="12" y="27">Destination: ${escapeXml(d.title)}</text></g>`,
         ...nodes,
+        ...fogNodes,
+        scopeBox,
         legend(legendY),
         `</svg>`,
         "",
@@ -357,6 +414,9 @@ const STYLE: string = [
     ".node.claimed rect{fill:var(--bg);stroke:var(--claimed);stroke-width:2;stroke-dasharray:2 2}",
     ".node.ruled rect{fill:var(--ruled);stroke:var(--ruled);fill-opacity:0.2;stroke-width:1}",
     ".node.ruled .strike{stroke:var(--fg);stroke-width:1.5}",
+    ".fog rect{fill:none;stroke:var(--edge);stroke-width:1.5;stroke-dasharray:4 3}",
+    ".edge.fog-edge{stroke-dasharray:1 3}",
+    ".out-of-scope rect{fill:var(--node);stroke:var(--edge);stroke-width:1}",
     ".owner{font-size:10px;font-style:italic}",
     ".inferred{font-size:10px;font-weight:bold}",
     ".last-resolved{font-size:11px;font-weight:bold;fill:var(--warn)}",
