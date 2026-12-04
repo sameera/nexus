@@ -2,7 +2,7 @@
 title: "Implement Run Branch"
 aliases: ["run branch", "implement resume", "resume an implement run", "story commit push"]
 touches: ["unattended-epic-implementation"]
-last_updated_by: "#1041"
+last_updated_by: "#1099"
 status: active
 verification: verified
 ---
@@ -13,20 +13,25 @@ The unattended implement command builds on one branch named for the epic. A late
 
 ## How It Works
 
-The command reads the run branch from the remote and the local copy. A missing branch is created, and an existing branch is continued, and the first output line says the run is resuming. A remote-only branch is copied down, and a local copy behind the remote is brought up to date. Stories that already have their own commit on the branch count as built, so only the remaining stories go to the implementation agent.
+The command reads the run branch from the remote and the local copy. A missing branch is created, and an existing branch is continued, and the first output line says the run is resuming. A remote-only branch is copied down, and a local copy behind the remote is brought up to date. Stories that already have their own commit on the branch count as built, so only the remaining stories get a story session. Before any session, a re-run checks every commit the local branch holds and the remote does not, running the declared test command at each, and pushes the commits that pass.
 
 ## Key Invariants
 
-1. A story commit is pushed only after it passes the story commit check. A failed check ends the agent stage and stops the run.
+1. A story commit is pushed only after it passes the story check: exactly one new commit since the last checked one, a Closes line naming that story and no other, a clean working tree, and the declared test command passing at that commit. A failed check stops the run.
 2. Pushed commits are never rewritten. Every push is a plain push, and a run branch that no longer descends from its last checked commit stops the run.
-3. A finished story is on the remote before the build stage ends. A stop after that keeps every story already published.
+3. A checked story is on the remote before the next story session starts. A stop after that keeps every story already published.
+4. A failed check, or any stop between a story session's end and a passing check, moves the local branch back to the last checked commit. The rejected work, uncommitted edits included, is kept under a named local reference that is never pushed, and the stop message names it. A story session that pushes the run branch itself stops the run.
 
 ## Integration Points
 
-- [unattended-epic-implementation](unattended-epic-implementation.md) — the command whose preflight takes up this branch and whose build stage pushes each checked story commit to it.
+- [unattended-epic-implementation](unattended-epic-implementation.md) — the command whose preflight takes up this branch and which pushes each checked story commit to it before the next story session.
 
 ## Decision Log
 
 ### 2026-11-22 — #1041 — Split from unattended-epic-implementation
 
 Epic #1041 narrowed the preflight's record refusal and took unattended-epic-implementation over its word cap. How the run branch is created, resumed and brought up to date, which stories count as built, and the push rules moved here. A task that changes resuming or pushing does not need the preflight's refusals, and a task that changes the preflight does not need the branch rules. The branch behaviour did not change.
+
+### 2026-11-29 — #1099 — The command checks each story with the suite before it pushes, and sets a failed story aside
+
+A story now counts as done only when the command has seen exactly one new commit, a Closes line naming that story alone, a clean tree and a passing run of the declared test command at that commit. Only then is the commit pushed. The run's guarantees stop depending on a prompt being followed, and no unchecked commit is published. The suite run is local and posts no test-run result, so each story adds one suite run to the run's time. When a check fails, the command moves the local branch back to the last checked commit and keeps the rejected work under a named reference outside the branch namespace. Before this, a resume counted any commit that claimed a story as built and pushed a local branch ahead of the remote, so a re-run would have published a failing commit and skipped its story. The command now moves a local branch pointer, which it never did before; it never rewrites the remote. Refuted alternative: leave the failing commit in place and have the re-run's preflight refuse until the lead removes it. It never moves a branch. It lost because every failing story would then need a manual history edit before a re-run. Refuted alternative: post a test-run result on the pull request for each story. It lost because it adds one comment per story, and the ready rule needs a result only for the head analyze judges.
