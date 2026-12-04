@@ -1,6 +1,6 @@
 ---
 concept: implement-fix-loop
-source_sha: 5a5a0b786c1440a3bbfdaebe3c3fce6a2699a950
+source_sha: 87a9dd6b8764c625481aeb0b7a6987110a412457
 generated: 2026-11-29
 ---
 
@@ -9,8 +9,5 @@ generated: 2026-11-29
 
 # Code Anchors: Implement Fix Loop
 
-- `libs/portable-tools/src/implement.ts` — the analyze and fix rounds, resume on the open pull request, the progress test on open item IDs, answer posting, and the ready rule (#1053)
-- `libs/portable-tools/src/implement.spec.ts` — coverage for the round stops, the already-answered skip, the posted-answer stop and the ready rule (#1053)
-- `libs/portable-tools/src/implement.ts` — the as-built stage before the first round, and the implementing model passed to each fix round
-- `libs/portable-tools/src/implement.ts` — the ready rule's passing test run for the newest verdict's head, and the stop on a test-run result posted during an agent stage
-- `libs/portable-tools/src/implement.spec.ts` — pins the suite run before every round, the failing-suite stop and the ready rule
+- `libs/portable-tools/src/implement.ts` — the analyze and fix rounds, resume on the open pull request, the progress test on open item IDs, answer posting, the ready rule, and the planning model passed to each fix round
+- `libs/portable-tools/src/implement.spec.ts` — coverage for the round stops, the already-answered skip, the posted-answer stop, the suite run before every round and the ready rule

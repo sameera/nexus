@@ -9,10 +9,11 @@ generated: 2026-12-04
 
 # Code Anchors: Unattended Epic Implementation
 
-- `libs/portable-tools/src/implement.ts` — the command: preflight and resume, the retroactive option, model resolution, the story sessions and their commit checks, the split of a Claude Code goal from its instructions file, the draft pull request, and the test run before every analyze round
-- `libs/portable-tools/src/implement.spec.ts` — coverage for the preflight refusals, resume paths, story checks and the short goal
-- `libs/portable-tools/src/distill-command.ts` — the harness session runner, which reports a session that ran no turn as failed
+- `libs/portable-tools/src/implement.ts` — the command: preflight and resume, the resolved epic passed to every session, the story loop with one session per story, the story check and push, the split of a Claude Code goal from its instructions file, draft pull request, status section
+- `libs/portable-tools/src/implement.spec.ts` — coverage for the preflight refusals, resume paths, the story loop's order and blocked stop, the short goal
+- `libs/portable-tools/src/parity.spec.ts` — pins that Claude Code and Codex runs go through the same story loop and outcome reading
+- `libs/portable-tools/src/distill-command.ts` — the harness session runner each story session starts through, which reports a session that ran no turn as failed
 - `libs/portable-tools/src/distill-command.spec.ts` — coverage for the session that ran no turn
-- `libs/portable-tools/src/nexus-cli.ts` — registers the verb and its options, and wires its dependencies
+- `libs/portable-tools/src/nexus-cli.ts` — registers the verb, its options and wires its dependencies
 - `libs/delivery-config/src/keys.ts` — the test-command settings key
 - `components/skills/nxs.hld/SKILL.md` — the optional preview step that renders the design page a lead reads before starting an unattended run
