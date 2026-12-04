@@ -988,11 +988,14 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         // 1c. Resume check (epic #1099, D4, D7): a commit only the local copy holds was never published after
         // a passing story check, as a run stopped during its suite leaves one. It counts as built only once it
         // passes the story check here, before any agent runs; a failure sets the work aside as D7 does.
-        const unpublishedAtStart = startTip !== null && startTip !== remoteTip;
-        if (startTip !== null && unpublishedAtStart) {
+        // A local branch made at the base tip and never pushed differs from the absent remote copy but holds
+        // nothing to publish, so only an unpublished commit makes the run publish before its first story.
+        let unpublishedAtStart = false;
+        if (startTip !== null && startTip !== remoteTip) {
             const published = remoteTip ?? baseSha;
             const unpublished = deps.commits(cwd, published, startTip);
             if (unpublished === null) return fail("preflight", `the commits on ${branch} that the remote does not hold could not be read.`);
+            unpublishedAtStart = unpublished.length > 0;
             if (unpublished.length > 0) say(`implement: checking ${unpublished.length} commit${unpublished.length === 1 ? "" : "s"} on ${branch} that the remote does not hold before building on them.`);
             const backToBranch = (why: string): void => {
                 const back = deps.switchBranch(cwd, branch);

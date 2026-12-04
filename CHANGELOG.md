@@ -5,6 +5,15 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.2
+
+- **`nexus implement` no longer opens an empty pull request when the run branch already exists
+  locally with no commits.** A branch made at the base tip (by a workspace tool, for example) and
+  never pushed was taken for unpushed work. The run pushed it and tried to open a pull request
+  before building any story, and GitHub refused with "No commits between". The run now goes
+  straight to the first story.
+- No change to how any pipeline stage behaves.
+
 ## 1.27.1
 
 - Every `nexus` invocation now prints its release version in gray before the command runs.
