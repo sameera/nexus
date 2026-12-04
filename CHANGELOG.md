@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.0
+
+- **Commands run from a git worktree now find the workspace hub.** `nexus implement` and every
+  other command stopped with `missing-hub-checkout` when run from a linked worktree, because the
+  hub was looked for beside the worktree. A worktree now also looks beside its primary checkout.
+- **Each engineer can say where their checkouts live, in gitignored `.local.yml` files.**
+  `hub.local.yml` (beside `hub.yml`) sets `hub.path` for a member; `workspace.local.yml` sets
+  `members.<name>.path` for a hub; `settings.local.yml` overrides `settings.yml` key by key. A
+  worktree uses its primary checkout's files. The `missing-hub-checkout` message names the file to
+  write. A `.local.yml` file alone never makes a repo a hub or member.
+- **`/nxs.setup` adds the `.local.yml` config files to `.gitignore`.**
+
 ## 1.26.3
 
 - **Codex fix rounds use the planning model when one is set.** If Codex has only an implementing

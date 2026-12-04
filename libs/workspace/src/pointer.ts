@@ -17,10 +17,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "yaml";
 import { isBareSegment } from "./bare-name.js";
+import { type LocalConfig, configPath, findLocalConfig, primaryCheckout, resolveLocalPath } from "./config-files.js";
+import { deriveRepoIdentity } from "./identity.js";
 import {
     type Diagnostic,
     type DiagnosticProblem,
     type LoadResult,
+    type WorkspaceDescription,
     loadWorkspaceFromHub,
 } from "./manifest.js";
 import { normalizeRemote } from "./remote.js";
@@ -38,7 +41,6 @@ export type PointerResult =
     | { ok: true; pointer: HubPointer }
     | { ok: false; error: Diagnostic };
 
-const POINTER_RELATIVE_PATH = [".nexus", "config", "hub.yml"];
 const HUB_KEYS = ["name", "remote"];
 const TOP_LEVEL_KEYS = ["hub"];
 
@@ -124,6 +126,72 @@ export function parseAndValidatePointer(raw: string, file: string): PointerResul
     };
 }
 
+/** Where the hub may be checked out, in the order they are tried, or a diagnostic. */
+type HubCandidates = { ok: true; paths: string[]; local: LocalConfig | null } | { ok: false; error: Diagnostic };
+
+/**
+ * Parse a member's `hub.local.yml`: a `hub` section holding only `path`, the hub checkout's
+ * location on this engineer's machine. Pure apart from resolving the path.
+ */
+export function parseLocalPointer(local: LocalConfig): { ok: true; hubPath: string } | { ok: false; error: Diagnostic } {
+    const file: string = local.file;
+    const name: string = path.basename(file);
+    const fail = (problem: DiagnosticProblem, message: string): { ok: false; error: Diagnostic } => ({
+        ok: false,
+        error: { file, entry: "hub", problem, message },
+    });
+    let doc: unknown;
+    try {
+        doc = parse(local.raw);
+    } catch (e) {
+        const detail: string = e instanceof Error ? e.message : String(e);
+        return { ok: false, error: { file, problem: "malformed-yaml", message: `${name}: could not parse YAML — ${detail}` } };
+    }
+    if (!isMapping(doc) || !isMapping(doc.hub)) {
+        return fail("wrong-type", `${name}: must be a mapping with a 'hub' section holding 'path'`);
+    }
+    for (const key of Object.keys(doc)) {
+        if (key !== "hub") return fail("unknown-key", `${name}: unknown top-level key '${key}'; a local pointer holds only 'hub.path'`);
+    }
+    for (const key of Object.keys(doc.hub)) {
+        if (key !== "path") return fail("unknown-key", `${name}: unknown key '${key}' on 'hub'; a local pointer holds only 'hub.path'`);
+    }
+    const hubPath: string | null = stringField(doc.hub.path);
+    if (hubPath === null) return fail("missing-field", `${name}: 'hub' is missing required field 'path'`);
+    return { ok: true, hubPath: resolveLocalPath(local, hubPath.trim()) };
+}
+
+/**
+ * Where to look for the hub: the local override's path when one applies; otherwise the sibling of
+ * this checkout, then the sibling of its primary checkout when this is a linked worktree.
+ */
+function hubCandidates(memberRoot: string, hubName: string): HubCandidates {
+    const local: LocalConfig | null = findLocalConfig(memberRoot, "hub");
+    if (local !== null) {
+        const parsed = parseLocalPointer(local);
+        return parsed.ok ? { ok: true, paths: [parsed.hubPath], local } : parsed;
+    }
+    const paths: string[] = [path.join(path.dirname(memberRoot), hubName)];
+    const primary: string | null = primaryCheckout(memberRoot);
+    if (primary !== null) paths.push(path.join(path.dirname(primary), hubName));
+    return { ok: true, paths, local: null };
+}
+
+/**
+ * The manifest name this checkout is declared under: its directory name, else its primary
+ * checkout's directory name, else the member whose remote is this checkout's remote.
+ */
+function memberNameOf(memberRoot: string, workspace: WorkspaceDescription): string | null {
+    const names: string[] = [path.basename(memberRoot)];
+    const primary: string | null = primaryCheckout(memberRoot);
+    if (primary !== null) names.push(path.basename(primary));
+    for (const name of names) {
+        if (workspace.members.some((m) => m.name === name)) return name;
+    }
+    const identity: string = deriveRepoIdentity(memberRoot).identity;
+    return workspace.members.find((m) => m.normalizedRemote === identity)?.name ?? null;
+}
+
 /**
  * Resolve the workspace from a member checkout via its hub pointer.
  *
@@ -135,7 +203,7 @@ export function parseAndValidatePointer(raw: string, file: string): PointerResul
  * that the hub manifest does not declare.
  */
 export function loadWorkspaceFromMember(memberRoot: string): LoadResult {
-    const file = path.join(memberRoot, ...POINTER_RELATIVE_PATH);
+    const file = configPath(memberRoot, "hub");
     if (!fs.existsSync(file)) {
         return {
             ok: false,
@@ -153,15 +221,21 @@ export function loadWorkspaceFromMember(memberRoot: string): LoadResult {
     }
     const pointer = parsed.pointer;
 
-    // Locate the hub as a named sibling under the shared parent — never by absolute path.
-    const expectedHubPath = path.join(path.dirname(memberRoot), pointer.hubName);
+    const candidates = hubCandidates(memberRoot, pointer.hubName);
+    if (!candidates.ok) {
+        return candidates;
+    }
+    const overrideNote: string = candidates.local !== null
+        ? ` (set by ${candidates.local.file})`
+        : `; if it is checked out elsewhere, set 'hub.path' in ${path.join(path.dirname(file), "hub.local.yml")} (gitignored)`;
+    const expectedHubPath: string = candidates.paths.find(isDirectory) ?? candidates.paths[0];
     const missingHub = (message: string): LoadResult => ({
         ok: false,
         error: { file, entry: `hub (${pointer.hubName})`, problem: "missing-hub-checkout", message },
     });
     if (!isDirectory(expectedHubPath)) {
         return missingHub(
-            `hub '${pointer.hubName}' (${pointer.hubRemote}) is not checked out at the expected location ${expectedHubPath}`,
+            `hub '${pointer.hubName}' (${pointer.hubRemote}) is not checked out at the expected location ${candidates.paths.join(" or ")}${overrideNote}`,
         );
     }
 
@@ -191,8 +265,8 @@ export function loadWorkspaceFromMember(memberRoot: string): LoadResult {
         };
     }
 
-    // Membership comes from the manifest, matched by this checkout's sibling directory name.
-    const memberName = path.basename(memberRoot);
+    // Membership comes from the manifest, matched by this checkout's name or remote.
+    const memberName = memberNameOf(memberRoot, workspace) ?? path.basename(memberRoot);
     if (!workspace.members.some((m) => m.name === memberName)) {
         const declared =
             workspace.members.length > 0

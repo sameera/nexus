@@ -15,11 +15,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { Document, isSeq, parseDocument } from "yaml";
+import { configPath } from "./config-files.js";
 import { type Diagnostic, parseAndValidateManifest } from "./manifest.js";
 import { parseAndValidatePointer } from "./pointer.js";
 
-const MANIFEST_RELATIVE_PATH = [".nexus", "config", "workspace.yml"];
-const POINTER_RELATIVE_PATH = [".nexus", "config", "hub.yml"];
 
 export interface RepoIdentity {
     /** Bare sibling checkout directory name. */
@@ -37,12 +36,12 @@ export type WriteResult = { ok: true; file: string } | { ok: false; error: Diagn
 
 /** The manifest path a hub checkout carries. */
 export function manifestPath(hubRoot: string): string {
-    return path.join(hubRoot, ...MANIFEST_RELATIVE_PATH);
+    return configPath(hubRoot, "workspace");
 }
 
 /** The pointer path a member checkout carries. */
 export function pointerPath(memberRoot: string): string {
-    return path.join(memberRoot, ...POINTER_RELATIVE_PATH);
+    return configPath(memberRoot, "hub");
 }
 
 function writeValidated(file: string, raw: string): WriteResult {

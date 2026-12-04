@@ -27,6 +27,16 @@
 #       sibling, never an arbitrary path — a path is a reported error).
 #     - Resolution is read-only: if the hub is not checked out at the expected sibling, that is
 #       reported — it is never cloned or fetched for you.
+#
+# PER-PERSON OVERRIDE (gitignored)
+#     When your hub checkout is not a sibling of this repo, write `.nexus/config/hub.local.yml`
+#     beside this file. It holds only the hub's path on your machine: absolute, `~/`-relative, or
+#     relative to this checkout. The remote above is still checked against it.
+#         hub:
+#           path: ~/code/docs-hub
+#     A linked git worktree has no copy of a gitignored file, so a worktree uses its primary
+#     checkout's local file. With no local file, a worktree also looks for the hub beside its
+#     primary checkout.
 
 hub:
   name: docs-hub

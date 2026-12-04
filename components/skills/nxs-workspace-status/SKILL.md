@@ -91,8 +91,12 @@ diagnostic is printed and the command exits non-zero:
 Workspace resolution failed: missing-hub-checkout
   file:  /ws/web-app/.nexus/config/hub.yml
   entry: hub (docs-hub)
-  hub 'docs-hub' (git@github.com:acme/docs-hub.git) is not checked out at the expected location /ws/docs-hub
+  hub 'docs-hub' (git@github.com:acme/docs-hub.git) is not checked out at the expected location /ws/docs-hub; if it is checked out elsewhere, set 'hub.path' in /ws/web-app/.nexus/config/hub.local.yml (gitignored)
 ```
+
+For this failure, have the engineer write that gitignored file with the hub's path on their
+machine. A member checked out away from the hub goes in the hub's `workspace.local.yml`
+(`members: { <name>: { path: … } }`).
 
 ## Exit codes
 
@@ -105,6 +109,7 @@ Workspace resolution failed: missing-hub-checkout
 
 The script calls `resolveWorkspace` from `@nexus/workspace/resolve` — the single deterministic
 producer of workspace context — and renders its result with `renderWorkspaceStatus` from
-`@nexus/workspace/status`. It is read-only: it reads the committed manifest and pointer and stats
-expected checkout locations; it never clones, fetches, or writes. Resolution from the hub and
+`@nexus/workspace/status`. It is read-only: it reads the committed manifest and pointer, then the
+gitignored `hub.local.yml` / `workspace.local.yml` overrides (a linked worktree uses its primary
+checkout's), and stats expected checkout locations; it never clones, fetches, or writes. Resolution from the hub and
 from any member yields an identical description, so the read-out is the same wherever you run it.

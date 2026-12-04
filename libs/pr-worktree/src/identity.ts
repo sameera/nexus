@@ -14,8 +14,7 @@
  * `resolveAnalyzeTarget`, which accepts a member.
  */
 
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { hasConfig } from "@nexus/workspace/config-files";
 import { closePreflight } from "@nexus/workspace/close-role";
 import { type PrWorktreeDiagnostic } from "./diagnostic.js";
 import { type Runner, defaultRunner, git } from "./run.js";
@@ -42,8 +41,8 @@ export function resolveRole(startDir: string, run: Runner = defaultRunner): Reso
         };
     }
 
-    const hasManifest = fs.existsSync(path.join(repoRoot, ".nexus", "config", "workspace.yml"));
-    const hasPointer = fs.existsSync(path.join(repoRoot, ".nexus", "config", "hub.yml"));
+    const hasManifest = hasConfig(repoRoot, "workspace");
+    const hasPointer = hasConfig(repoRoot, "hub");
     if (hasPointer && !hasManifest) {
         return {
             ok: false,

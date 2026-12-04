@@ -21,19 +21,14 @@
  * own settings, and the defaults still apply (D6).
  */
 
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { hasConfig } from "@nexus/workspace/config-files";
 import { resolveWorkspace, type ResolveResult } from "@nexus/workspace/resolve";
 import { DECLARED_KEYS, type GithubKey, keyEntry } from "./keys.js";
 import { type DeliveryConfig, readDeliveryConfig } from "./settings.js";
 
-/** The manifest names whose presence declares a checkout part of a workspace. */
-const WORKSPACE_MANIFESTS: readonly string[] = ["hub.yml", "workspace.yml"];
-
 /** Whether `projectRoot` declares a workspace at all — the guard that keeps single-repo free. */
 export function declaresWorkspace(projectRoot: string): boolean {
-    const configDir: string = path.join(projectRoot, ".nexus", "config");
-    return WORKSPACE_MANIFESTS.some((name) => fs.existsSync(path.join(configDir, name)));
+    return hasConfig(projectRoot, "hub") || hasConfig(projectRoot, "workspace");
 }
 
 /**

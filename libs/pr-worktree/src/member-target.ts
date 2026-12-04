@@ -9,8 +9,8 @@
  * rooted at the resolved target, never at the hub.
  */
 
-import * as fs from "node:fs";
 import * as path from "node:path";
+import { hasConfig } from "@nexus/workspace/config-files";
 import { canonicalRemoteUrl } from "@nexus/workspace/canonical-remote";
 import { QUALIFIED_ISSUE_REF_RE } from "@nexus/workspace/issue-ref";
 import { normalizeRemote } from "@nexus/workspace/remote";
@@ -137,8 +137,8 @@ export function resolveAnalyzeTarget(
     }
 
     if (parsed.repo === null) {
-        const hasManifest = fs.existsSync(path.join(repoRoot, ".nexus", "config", "workspace.yml"));
-        const hasPointer = fs.existsSync(path.join(repoRoot, ".nexus", "config", "hub.yml"));
+        const hasManifest = hasConfig(repoRoot, "workspace");
+        const hasPointer = hasConfig(repoRoot, "hub");
         const role: AnalyzeTarget["role"] = hasManifest ? "hub" : hasPointer ? "member" : "single-repo";
         // The canonical remote, not `origin`: a lead working from a fork has an `origin` naming
         // their own copy, and the PR being analyzed was opened against the repository `upstream`
