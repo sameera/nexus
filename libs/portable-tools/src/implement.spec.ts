@@ -1515,6 +1515,15 @@ describe("a re-run checks the commits it never published before it builds on the
         expect(r.pushed).toEqual([]);
     });
 
+    it("pushes nothing and opens no pull request before the first story when the local branch holds no commits and the remote has none", async () => {
+        // A workspace tool made the run branch at the base tip; it never reached the remote and holds no commit of its own.
+        const r = await run(world({ local: "fork", remote: null, existing: [] }));
+        expect(r.code).toBe(0);
+        const firstSession = r.log.indexOf("session 0");
+        expect(firstSession).toBeGreaterThan(-1);
+        expect(r.log.slice(0, firstSession).some((l) => l.startsWith("push") || l.startsWith("create-pr"))).toBe(false);
+    });
+
     it("runs no extra suite when the local copy matches the remote", async () => {
         const r = await run(ahead({ remote: "tip", ancestry: [] }));
         expect(r.code).toBe(0);
