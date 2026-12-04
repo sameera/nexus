@@ -206,7 +206,8 @@ describe("the release (1111:G36)", () => {
     it("ships with a version bump and a changelog entry naming /nxs.discover and /nxs.epic", () => {
         const version: string = (JSON.parse(read("package.json")) as { version: string }).version;
         const log: string = read("CHANGELOG.md");
-        const entry: string = log.slice(log.indexOf(`## ${version}\n`), log.indexOf("\n## ", log.indexOf(`## ${version}\n`) + 3));
+        // The release that shipped the ruling; later entries describe other changes.
+        const entry: string = log.slice(log.indexOf("## 1.26.0\n"), log.indexOf("\n## ", log.indexOf("## 1.26.0\n") + 3));
         expect(log.indexOf(`## ${version}\n`)).toBeGreaterThan(-1);
         expect(version).not.toBe("1.25.0");
         expect(entry).toContain("/nxs.discover");

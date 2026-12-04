@@ -1,8 +1,8 @@
 ---
 title: "Component Invocation Gate"
 aliases: ["code-span invocation scan", "addressing-form classification", "declared-surface check", "pending migration register", "no silent regression to a path"]
-touches: ["verb-reachability", "toolkit-location", "shipped-payload", "release-gate", "portable-tooling", "checkout-only-path-gate", "inert-declaration-removal", "additive-surface-fold"]
-last_updated_by: "#354"
+touches: ["verb-reachability", "toolkit-location", "shipped-payload", "release-gate", "portable-tooling", "checkout-only-path-gate", "inert-declaration-removal", "additive-surface-fold", "resolver-skill-gate"]
+last_updated_by: "#1099"
 status: active
 verification: verified
 ---
@@ -39,6 +39,7 @@ The span reader tracks the length of the marker opening a fenced block, because 
 - [release-gate](release-gate.md) — the narrower release-time path precondition this build-time check now keeps green ahead of it.
 - [portable-tooling](portable-tooling.md) — the source-repo gate this check was added to, beside the parity and fingerprint checks already run there.
 - [checkout-only-path-gate](checkout-only-path-gate.md) — the sibling scan over the same shipped bodies, checking the locations they name where this one checks invocations.
+- [resolver-skill-gate](resolver-skill-gate.md) — a line scan over the same bodies that catches a prose mention of the resolver skill, which this code-span scan cannot see.
 
 ## Decision Log
 
@@ -58,3 +59,7 @@ The second toolkit's capability listing used to be obtained by executing its ent
 ### 2026-08-31 — #354 — The form set narrows with the runtime, as an accepted bounded reduction
 
 The leader tokens naming a departed runtime, the addressing form for a script run under it, and the form recognising the withdrawn second name were all removed from the closed set and the legacy list. Keeping the leader tokens but reclassifying them under the catch-all form, which preserves the current rejection set exactly, was the viable alternative — refuted because it retains a rule whose only surviving effect is to fail a body for naming a language the product no longer has an opinion about, and because the story's own criterion was that no leader token name an interpreter. The reduction is real and was accepted on a scoped claim rather than a denial: the gate exists so that no shipped body reaches a capability by path, and the recogniser for repository-bound artifacts is untouched. Removing this form last, after the body rewrite and the name withdrawal, is what kept every intermediate commit green.
+
+### 2026-11-29 — #1099 — Reciprocal link from resolver-skill-gate
+
+A second scan over the same shipped bodies now fails on any mention of the resolver skill, prose included, so the two pages link both ways. This page's code-span rule is unchanged. The same change stops treating a runtime given an inline script to evaluate or print as an invocation of a repository file, because such a call runs no file.

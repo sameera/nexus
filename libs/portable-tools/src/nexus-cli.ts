@@ -1448,6 +1448,40 @@ function reportedInstallLocation(harness: Harness): {
     };
 }
 
+async function warnAboutNewerRelease(installed: string | null, io: CliIo): Promise<void> {
+    const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+    const current = installed?.match(stableVersion);
+    if (!current) return;
+
+    let latestVersion: string;
+    try {
+        const response = await fetch("https://api.github.com/repos/sameera/nexus/releases/latest", {
+            signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) return;
+        const release = (await response.json()) as { tag_name?: unknown } | null;
+        const tag = release?.tag_name;
+        if (typeof tag !== "string" || !tag.startsWith("v")) return;
+        latestVersion = tag.slice(1);
+    } catch {
+        return;
+    }
+
+    const latest = latestVersion.match(stableVersion);
+    if (!latest) return;
+    for (let part = 1; part <= 3; part++) {
+        const difference = BigInt(latest[part]) - BigInt(current[part]);
+        if (difference === 0n) continue;
+        if (difference > 0n) {
+            io.stderr(
+                `Warning: Nexus ${installed} is older than the latest release (${latestVersion}). ` +
+                    `Update with npm install -g ${RELEASE_PACKAGE_NAME}`,
+            );
+        }
+        return;
+    }
+}
+
 /**
  * `nexus version` — the release identity as one JSON object on standard output, the existing
  * verb contract. Never non-zero for an environment defect (AC3); only a usage error.
@@ -1461,13 +1495,15 @@ async function runVersion(argv: string[], io: CliIo): Promise<number> {
         return 2;
     }
     const payloadDir: string | null = resolvedPayloadDir();
+    const version = releaseVersion();
     io.stdout(
         JSON.stringify({
-            version: releaseVersion(),
+            version,
             componentPayload: payloadDir === null ? null : hashComponentTree(payloadDir),
             installLocation: reportedInstallLocation(harness),
         }),
     );
+    await warnAboutNewerRelease(version, io);
     return 0;
 }
 
