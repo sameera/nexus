@@ -1,5 +1,6 @@
 .tmp/
 .nexus/tmp/
+.nexus/config/*.local.yml
 __pycache__/
 tmp/**
 node_modules/

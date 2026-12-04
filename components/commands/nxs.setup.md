@@ -250,6 +250,9 @@ Use the standards template at the location Phase 1 looked up (`$STANDARD_TEMPLAT
    this stage's job, done once, rather than a check every planning run repeats: if `.gitignore` has
    no `.nexus/tmp/` line (exact match, any leading `/`), append one. Idempotent — do nothing when
    the line is already present.
+   In the same way, if `.gitignore` has no `.nexus/config/*.local.yml` line, append one. Those
+   files are each engineer's own overrides of `hub.yml`, `workspace.yml` and `settings.yml` (such as
+   where the hub is checked out) and are never committed.
 6. **Decision scratch is committed under `.nexus/queue/`, not gitignored.** Do **not** add a
    committed-path ignore for `.nexus/queue/**` — the whole point is that the per-user decision
    scratch (`.nexus/queue/epic-<epic-issue-number>/<username>/`) rides ordinary commits. Keep any pre-existing
@@ -324,7 +327,7 @@ Output a completion summary in the run-discipline skill's layout:
 - `<docs-root>/product/context.md` — product context (interactive)
 - `.nexus/config/issue-labels.yaml` — task label set
 - `.nexus/config/settings.yml` — seeded the `github:` publishing block (`classification: <mode>`, `project: <target>`)
-- `.gitignore` — `.nexus/tmp/` added if it was missing; any pre-existing `.nexus/plans/` line kept as retired (decision scratch stays committed under `.nexus/queue/`)
+- `.gitignore` — `.nexus/tmp/` and `.nexus/config/*.local.yml` added if missing; any pre-existing `.nexus/plans/` line kept as retired (decision scratch stays committed under `.nexus/queue/`)
 
 #### Updated
 

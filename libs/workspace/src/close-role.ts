@@ -11,8 +11,7 @@
 
 import { git, type Runner, defaultRunner } from "./run.js";
 import { deriveRepoIdentity, type RepoIdentity } from "./identity.js";
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { hasConfig } from "./config-files.js";
 
 export type CloseRole = "single-repo" | "hub" | "member";
 
@@ -45,8 +44,8 @@ export function closePreflight(startDir: string, run: Runner = defaultRunner): P
         };
     }
 
-    const hasManifest = fs.existsSync(path.join(repoRoot, ".nexus", "config", "workspace.yml"));
-    const hasPointer = fs.existsSync(path.join(repoRoot, ".nexus", "config", "hub.yml"));
+    const hasManifest = hasConfig(repoRoot, "workspace");
+    const hasPointer = hasConfig(repoRoot, "hub");
     const role: CloseRole = hasManifest ? "hub" : hasPointer ? "member" : "single-repo";
     const repo = deriveRepoIdentity(repoRoot, run);
 

@@ -7,8 +7,7 @@
  * mid-migration, which the parity gate exists to catch.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readSettingsSections } from "@nexus/workspace/config-files";
 
 export const DEFAULT_DOC_ROOT = "https://github.com/{username|orgname}/{reponame}/blob/main/docs";
 
@@ -41,31 +40,28 @@ export function parseSimpleYaml(content: string): Record<string, Record<string, 
     return result;
 }
 
-/** Read settings from .nexus/config/settings.yml. Returns {} if missing or unparsable. */
+/**
+ * Read settings from `.nexus/config/settings.yml`, with the gitignored `settings.local.yml` laid
+ * over it key by key. Returns {} if neither exists or both are unparsable.
+ */
 export function readSettings(projectRoot: string): Settings {
-    const settingsPath = join(projectRoot, ".nexus", "config", "settings.yml");
-    if (!existsSync(settingsPath)) {
+    const raw = readSettingsSections(projectRoot, parseSimpleYaml);
+    if (raw === null) {
         return {};
     }
-
-    try {
-        const raw = parseSimpleYaml(readFileSync(settingsPath, "utf-8"));
-        const result: Settings = {};
-        const crossRef = raw["cross-ref"] ?? {};
-        const github = raw["github"] ?? {};
-        if (crossRef["docs-root"]) {
-            result.docRoot = crossRef["docs-root"];
-        }
-        if (github["project"]) {
-            result.project = github["project"];
-        }
-        if (github["epic-type"]) {
-            result.epicType = github["epic-type"];
-        }
-        return result;
-    } catch {
-        return {};
+    const result: Settings = {};
+    const crossRef = raw["cross-ref"] ?? {};
+    const github = raw["github"] ?? {};
+    if (crossRef["docs-root"]) {
+        result.docRoot = crossRef["docs-root"];
     }
+    if (github["project"]) {
+        result.project = github["project"];
+    }
+    if (github["epic-type"]) {
+        result.epicType = github["epic-type"];
+    }
+    return result;
 }
 
 /** Read docRoot from settings, defaulting to a placeholder if missing. */

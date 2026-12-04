@@ -16,6 +16,17 @@
 #     A remote may be written SSH or HTTPS, with or without a trailing `.git` — they are
 #     compared by host + path, so the spelling you use here is up to you.
 #
+# PER-PERSON OVERRIDE (gitignored)
+#     When a member is not checked out beside your hub, write `.nexus/config/workspace.local.yml`
+#     beside this file, mapping each declared member's name to its path on your machine (absolute,
+#     `~/`-relative, or relative to the hub checkout):
+#         members:
+#           api:
+#             path: ~/code/api
+#     A linked git worktree uses its primary checkout's local file, and with none looks for
+#     members beside its primary checkout. `settings.local.yml` overrides `settings.yml` the same
+#     way, key by key.
+#
 # ADDING A MEMBER
 #     Add one entry under `members:` here, then commit a hub pointer in the new member repo
 #     (that is the member's own one-time change). No other file changes.

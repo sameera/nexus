@@ -23,6 +23,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { hasConfig } from "./config-files.js";
 import {
     type Diagnostic,
     type MemberDescription,
@@ -31,8 +32,6 @@ import {
 } from "./manifest.js";
 import { loadWorkspaceFromMember } from "./pointer.js";
 
-const MANIFEST_RELATIVE_PATH = [".nexus", "config", "workspace.yml"];
-const POINTER_RELATIVE_PATH = [".nexus", "config", "hub.yml"];
 
 /** Whether a declared member is checked out at its expected sibling location. */
 export type CheckoutState = "present" | "missing";
@@ -121,8 +120,8 @@ function findGitTop(startDir: string): string | null {
 function findMarkerRoot(startDir: string, gitTop: string | null): string | null {
     let current: string = path.resolve(startDir);
     while (true) {
-        const hasManifest: boolean = fs.existsSync(path.join(current, ...MANIFEST_RELATIVE_PATH));
-        const hasPointer: boolean = fs.existsSync(path.join(current, ...POINTER_RELATIVE_PATH));
+        const hasManifest: boolean = hasConfig(current, "workspace");
+        const hasPointer: boolean = hasConfig(current, "hub");
         if (hasManifest || hasPointer) {
             return current;
         }
@@ -182,7 +181,7 @@ export function resolveWorkspace(startDir: string): ResolveResult {
         };
     }
 
-    const hasManifest = fs.existsSync(path.join(markerRoot, ...MANIFEST_RELATIVE_PATH));
+    const hasManifest = hasConfig(markerRoot, "workspace");
     // The manifest is the single source of truth; if a checkout carries one, it is the hub.
     const loaded = hasManifest
         ? loadWorkspaceFromHub(markerRoot)
