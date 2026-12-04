@@ -2,7 +2,7 @@
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
 touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
-last_updated_by: "#1087"
+last_updated_by: "#1124"
 status: active
 verification: verified
 ---
@@ -61,3 +61,7 @@ The preflight's record refusal now holds wherever a record exists and whenever t
 ### 2026-11-29 — #1087 — Nexus runs the suite itself, and a test command is required
 
 The command trusted the agent's report that the tests passed, and when every story was already built it said it had not run the suite. Now Nexus runs the declared test command itself at the head before every analyze round, including in a run that built nothing, because every fix round moves the head and analyze needs a result for the head it judges. A failing suite stops the run and leaves the pull request a draft. The agent no longer finds and names a test command: a command the agent chooses is the agent's report in another form. With none declared, the preflight refuses before any agent runs, and the command is fixed there for the whole run. This entry also records the new link to guarantee-evidence. Refuted alternative: run the suite once, before marking the pull request ready. It costs one run instead of one per round, but every earlier verdict would be judged with no result for its head.
+
+### 2026-12-04 — #1124 — A Claude Code goal holds only the finish condition, and the rest is read from a file
+
+Claude Code refuses a goal condition over 4,000 characters. The command sent a story's whole prompt as the condition, so a run could stop at its first story. On Claude Code the goal now holds only the finish condition, the ways the session may stop and the turn cap. The session reads its other instructions from a file that git ignores, beside the resolved epic. Codex still gets its whole text inline. The goal names every allowed way to stop, because the goal check sees only the condition and the conversation, and a blocked or escalated session must be able to meet the condition. A session that ran no turn is now reported as failed with the harness's reason, in the distill command too. Before, this command said only that the session made no commit. Refuted alternative: pass the instructions as an appended system prompt. It lost because a lead can pass that option too, and the two could conflict.
