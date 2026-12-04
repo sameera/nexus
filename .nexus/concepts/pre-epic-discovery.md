@@ -1,8 +1,8 @@
 ---
 title: "Pre-Epic Discovery"
-aliases: ["discovery", "decision ticket", "discovery store", "foggy initiative", "underspecified initiative", "discovery loop"]
-touches: ["nexus-pipeline", "committed-queue", "distiller", "pr-driven-flow", "discovery-graduation", "fog-referral-gate", "scope-razor", "pipeline-store-exclusion"]
-last_updated_by: "#405"
+aliases: ["discovery", "decision ticket", "foggy initiative", "underspecified initiative", "discovery loop"]
+touches: ["nexus-pipeline", "committed-queue", "distiller", "pr-driven-flow", "discovery-graduation", "fog-referral-gate", "scope-razor", "pipeline-store-exclusion", "discovery-graph", "discovery-ruling", "discovery-store"]
+last_updated_by: "#1111"
 status: active
 verification: verified
 ---
@@ -13,17 +13,15 @@ Pre-epic discovery is the stage that runs before an epic is planned, and only wh
 
 ## How It Works
 
-A discovery starts by fixing its destination and confirming its feature once, then creating its folder: a discovery document plus one file per decision ticket. Discovery is done when every functional goal is sharp enough to file as a backlog stub of size M or smaller. Each later session claims one open, unblocked ticket, routes it by its recorded type to machinery Nexus already has, appends the resolution to that ticket, appends one gist line to the document's index, commits, and stops. An agent's output is recorded as evidence and is never a resolution, because a fact is not a decision. A suspicion that cannot yet be phrased as a question waits in a not-yet-specified section until some resolution makes it statable. Work ruled beyond the destination moves out of scope and never returns. Because the folder is committed, a discovery is shared by ordinary version-control operations, with no review gate and no rule about who may work it. A discovery whose resolutions conclude that no build follows ends with a dated lessons note.
+A discovery starts by fixing its destination and confirming its feature once, then creating its folder: a discovery document plus one file per decision ticket. Discovery is done when every functional goal is sharp enough to file as a backlog stub of size M or smaller. Each later session redraws the discovery graph, lets the lead pick one open, unblocked ticket by its number or works the only one, then either routes it by its recorded type to machinery Nexus already has or records the lead's early-end ruling, appends the resolution and one gist line per resolved ticket, commits, redraws, and stops. An agent's output is recorded as evidence and is never a resolution, because a fact is not a decision. A suspicion that cannot yet be phrased as a question waits in a not-yet-specified section until some resolution makes it statable. Work ruled beyond the destination moves out of scope and never returns. A discovery whose resolutions conclude that no build follows ends with a dated lessons note.
 
 ## Key Invariants
 
 1. Discovery creates no issue, comment, or label at any point in its life.
-2. The store is a committed folder outside the queue, so no stage that scans the queue can reach it, and the drain excludes it from the diff it distills from.
-3. A decision ticket is a question whose resolution is a decision, never a slice of build work.
-4. One decision is resolved per session and that session commits it; research agents may run in parallel and resolve nothing.
-5. Only a session resolves a ticket and writes its index line; an agent's output is evidence.
-6. The destination is fixed for the life of a discovery; changing it means closing this discovery and starting another.
-7. The resolved-decisions index is append-only and order-insensitive, and stays reconstructible from the ticket files.
+2. A decision ticket is a question whose resolution is a decision, never a slice of build work.
+3. One decision is resolved per session and that session commits it; an early-end ruling counts as that one decision, and the tickets it alone leads to are ruled out in the same commit; research agents may run in parallel and resolve nothing.
+4. Only a session resolves a ticket and writes its index line; an agent's output is evidence.
+5. The destination is fixed for the life of a discovery; changing it means closing this discovery and starting another.
 
 ## Integration Points
 
@@ -35,6 +33,9 @@ A discovery starts by fixing its destination and confirming its feature once, th
 - [fog-referral-gate](fog-referral-gate.md) — the test in the epic stage that refers an underspecified intent here.
 - [scope-razor](scope-razor.md) — the rule set this stage's document and tickets are labelled under; a resolution is exempt, being a decision made in session.
 - [pipeline-store-exclusion](pipeline-store-exclusion.md) — the set this store belongs to, withheld from every diff a Nexus stage derives.
+- [discovery-graph](discovery-graph.md) — the drawing built from this store, redrawn at start and resume, where the lead picks the next ticket.
+- [discovery-ruling](discovery-ruling.md) — how a resume session ends a line of decisions early as its one decision.
+- [discovery-store](discovery-store.md) — the committed folder every session reads and writes; split from this page.
 
 ## Decision Log
 
@@ -49,3 +50,7 @@ Scope the epic stage refuses would otherwise enter through the stage that runs b
 ### 2026-09-07 — #405 — Reciprocal link from pipeline-store-exclusion
 
 Mechanical reciprocity fan-out: the discovery store's exclusion moved from a path restated in two places into one named set carrying the reason it belongs. Analyze and close withheld nothing before and now withhold this store too, so ungated in-flight reasoning no longer reaches either gate as shipped behaviour.
+
+### 2026-12-03 — #1111 — The lead picks the next ticket, and may end a line early
+
+A session no longer claims a ticket itself: it redraws the discovery graph and the lead picks by number, because a self-picking session could follow one line several levels deep while others stayed untouched. A resume may instead record the lead's ruling that a ticket is beyond the destination, and that ruling with its cut-off tickets is the session's one decision, because committing the cascade separately would leave the store inconsistent between commits. The drawing and the ruling are described on their own pages, and the store's placement and index rules moved to a new discovery-store page, because this page passed its capacity. Refuted alternative: rule only the chosen ticket and let later sessions rule the rest one by one, which keeps the one-decision rule literal; it lost because ending a line in one session is the purpose of the change.
