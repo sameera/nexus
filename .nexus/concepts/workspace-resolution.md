@@ -2,7 +2,7 @@
 title: "Workspace Resolution"
 aliases: ["multi-repo workspace", "workspace manifest", "hub pointer", "single-repo fallback", "workspace resolver"]
 touches: ["remote-identity-normalization", "bare-name-guard", "portable-tooling", "nexus-setup-cli", "issue-sourced-planning", "publishing-config-resolution", "hub-settings-layer", "workbook-store", "range-entry-diff", "committed-queue"]
-last_updated_by: "#1001"
+last_updated_by: "#1130"
 status: active
 verification: verified
 ---
@@ -114,3 +114,6 @@ Mechanical reciprocity fan-out: the epic-wide receipt that searched every declar
 ### 2026-11-07 — #1001 — The manifest defaults become the lower half of the hub layer
 
 A member now takes the hub's own settings as well as the workspace-wide defaults this resolver carries, and the hub's own settings win over those defaults key by key. This resolver still reads no settings file. It locates and verifies the hub checkout, and the new [hub-settings-layer](hub-settings-layer.md) page reads the hub's settings from that checkout, so the read inherits this resolver's name and remote checks. The reciprocal edge to that page is added here. **Refuted alternative:** have this resolver read the hub's settings and carry them in the workspace description. It would put a settings reader inside the one producer of workspace shape and change the description every checkout must agree on.
+
+### 2026-12-04 — #1130 — A worktree finds its hub, and each engineer can say where checkouts live
+Commands run from a linked git worktree stopped with a missing-hub error, because the hub was looked for only beside the worktree. The resolver now also looks beside the worktree's primary checkout. Engineers whose checkouts are not siblings can now put each path in a gitignored local file beside the committed manifest or pointer, and a local settings file can override shared settings key by key. A worktree uses its primary checkout's local files, because gitignored files do not reach a worktree. A local file alone never makes a repo a hub or a member: the committed files still decide the role. Refuted alternative: putting absolute paths in the committed manifest. That would force every engineer to use the same folder layout.
