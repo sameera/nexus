@@ -370,7 +370,8 @@ export function storyPrompt(epic: number, scope: StoryScope, turns: number, test
         "and the full test suite passes, or (b) the session has stopped on something it cannot do from this checkout, has made no commit, " +
         `and its final message ends with one line beginning exactly '${BLOCKED_PREFIX}' that names what blocked it and what would unblock it. ` +
         "Outcome (b) is the only way to stop short; once you have written that line, the goal holds and you stop — do not wait for a reply. " +
-        `Prove (a): git log shows the one new commit with its Closes line, and the test command exits 0. ${resolvedEpicParagraph(epic, ref)} ` +
+        `Prove (a): git log shows the one new commit with its Closes line, and the test command exits 0. Stop after ${turns} turns.\n\n` +
+        `${resolvedEpicParagraph(epic, ref)} ` +
         `Build only story #${s}. The calling command starts a separate session for every other story of the epic, so build, start and commit no other story's work here. ${waits}` +
         (retro !== null
             ? `${retroactiveParagraph(retro)} `
@@ -384,7 +385,7 @@ export function storyPrompt(epic: number, scope: StoryScope, turns: number, test
         "Stay on the current branch. Never amend, rebase or reset a commit that was on the branch when this session started, and never use a force operation. " +
         `A fix you find to an earlier story goes in this story's one commit, which carries no other 'Closes', 'Fixes' or 'Resolves' line than 'Closes #${s}': the calling command accepts exactly one new commit, claiming only #${s}. ` +
         "Do not push and do not open a PR: when you stop, the calling command checks your commit and publishes it. " +
-        `The full test suite is \`${testCommand}\`. Stop after ${turns} turns.` +
+        `The full test suite is \`${testCommand}\`.` +
         (page === null ? "" : `\n\n${hldParagraph(page)}`)
     );
 }
@@ -462,7 +463,9 @@ export const AS_BUILT_NOTES_PREFIX = "As-built notes:";
 /** The as-built stage's goal (D5, D6, D7). */
 export function asBuiltPrompt(epic: number, pr: number, hasPlan: boolean, ref: ResolvedRef): string {
     return [
-        `/goal Epic #${epic} has an approved as-built decision record filed by /nxs.decision-record, or the stage has stopped without filing one and said why. The stories are built and committed on this branch, and pull request #${pr} is open; this epic has no decision record yet.`,
+        `/goal Epic #${epic} has an approved as-built decision record filed by /nxs.decision-record, or the stage has stopped without filing one and said why. Either way its final message has a line reading exactly '${AS_BUILT_NOTES_PREFIX}' followed by its notes.`,
+        "",
+        `The stories are built and committed on this branch, and pull request #${pr} is open; this epic has no decision record yet.`,
         "",
         `First write an as-built design document to \`${asBuiltDocPath(epic)}\` (it is ignored by git; never commit it). Describe the design exactly as it was built, from the epic at \`${ref.epicPath}\`, ` +
             (hasPlan ? `the plan at \`${planFilePath(epic)}\`, ` : "") +
@@ -538,6 +541,18 @@ export function quoteForBody(text: string, limit: number = QUOTE_LIMIT): string 
     const fence = "`".repeat(Math.max(4, longest + 1));
     const lines = kept.split(/\r?\n/).map((l) => `| ${l}`);
     return [fence, ...lines, fence, ...(cut ? [`(cut at ${limit} characters; the full text is in the run's scratch folder)`] : [])].join("\n");
+}
+
+/**
+ * A `/goal` prompt cut into its condition, which is its first paragraph, and the instructions after
+ * it; null when the prompt sets no goal. Claude Code takes everything after `/goal` as the condition
+ * and refuses one over 4,000 characters, so only the condition may go there. The condition must name
+ * every way the session may stop, and nothing in it may grow with the epic or the settings.
+ */
+export function splitGoal(prompt: string): { condition: string; instructions: string } | null {
+    const at = prompt.indexOf("\n\n");
+    if (!prompt.startsWith("/goal ") || at === -1) return null;
+    return { condition: prompt.slice(0, at), instructions: prompt.slice(at + 2) };
 }
 
 /** One harness call for `prompt` (D12): the prompt is written once and turned into the harness's form. */
@@ -719,9 +734,12 @@ function describeItem(i: Item): string {
 
 /** A fix round's goal: the listed items only, and the text each one cites. */
 export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number, ref: ResolvedRef): string {
-    const suite = `\`${testCommand}\``;
     return [
-        `/goal Every item listed below is fixed in the code on this branch, the fixes are committed, and ${suite} passes. This is round ${round} of ${rounds} on epic #${epic}.`,
+        "/goal Either (a) every item on this round's work list is fixed in the code on this branch, or left alone with the reason in the final message, the fixes are committed, and the full test suite passes, " +
+            `or (b) the session has changed nothing and its final message ends with one line per escalation, each beginning exactly '${ESCALATION_PREFIX}'. ` +
+            `This is round ${round} of ${rounds} on epic #${epic}. Stop after ${fixTurns} turns.`,
+        "",
+        `The full test suite is \`${testCommand}\`.`,
         "",
         "The list is the whole work list, taken from the newest analyze verdict on the pull request:",
         "",
@@ -739,7 +757,7 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
         "",
         "Never answer a departure, a finding or a deferred-scope proposal. Post no comment on the pull request, and above all no answer line (`<ID> — accepted: <reason>`, `<ID> — waived: <reason>`, `<ID> — approved`). The calling command stops the run if an answer line appears or changes during this round.",
         "",
-        `Commit on this branch in follow-up commits — never an amend and never a rebase — and leave the per-story commits and their \`Closes #<n>\` lines alone. Do not push and do not touch the pull request. Finish with one line per item: fixed, or left alone with the reason. Stop after ${fixTurns} turns.`,
+        `Commit on this branch in follow-up commits — never an amend and never a rebase — and leave the per-story commits and their \`Closes #<n>\` lines alone. Do not push and do not touch the pull request. Finish with one line per item: fixed, or left alone with the reason.`,
     ].join("\n");
 }
 
@@ -1027,6 +1045,15 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
 
         const runStage = async (stage: string, prompt: string, model: string | null = null, args: string[] = input.harnessArgs, setting: ModelSetting | null = null): Promise<SessionEnd> => {
             say(`>>> ${stage}`);
+            const goal = harness === "claude" ? splitGoal(prompt) : null;
+            if (goal !== null) {
+                // Beside the resolved epic, whose folder the preflight has already shown git ignores.
+                const name = `implement-${stage.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "")}.md`;
+                const file = path.relative(cwd, path.join(path.dirname(path.resolve(cwd, facts.epicPath)), name));
+                const wrote = deps.writeFile(cwd, file, `${goal.instructions}\n`);
+                if (!wrote.ok) fail(stage, `the session's instructions could not be written to ${file}: ${wrote.message}`);
+                prompt = `${goal.condition}\n\nRead \`${file}\` before anything else. It holds this session's instructions; follow all of them.`;
+            }
             const end = await deps.session(stageSpec(harness, prompt + UNATTENDED_CLAUSE, mode, args, cwd, model), (l) => io.stdout(l));
             if (!end.started) fail(stage, `the ${harness} harness could not start: ${end.error ?? "unknown error"}${model === null ? "" : modelNote(model, setting)}`);
             return end;
