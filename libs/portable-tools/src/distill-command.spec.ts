@@ -560,6 +560,10 @@ console.log(JSON.stringify({ type: "result", subtype: "success", num_turns: 3, d
 
     it("keeps a session's reported error", () => {
         expect(condenseEvent(JSON.stringify({ type: "result", subtype: "error", is_error: true, result: "boom", num_turns: 1, duration_ms: 1 })).error).toBe("boom");
+        // A prompt the harness refuses ends "success" with no turn run; nothing was done, so it is an error.
+        const refused = condenseEvent(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Goal condition is limited to 4000 characters (got 4089)", num_turns: 0, duration_ms: 1 }));
+        expect(refused.error).toMatch(/Goal condition is limited/);
+        expect(condenseEvent(JSON.stringify({ type: "result", subtype: "success", result: "ok", num_turns: 1, duration_ms: 1 })).error).toBeUndefined();
         expect(condenseEvent(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "codex done" } })).final).toBe("codex done");
         expect(condenseEvent("plain text").lines).toEqual(["plain text"]);
     });

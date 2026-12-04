@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.26.2
+
+- **`nexus implement` no longer stops at the first story with "Goal condition is limited to 4000
+  characters".** On Claude Code, each story, fix and as-built session now gets a short goal and reads
+  the rest of its instructions from a git-ignored file beside the resolved epic. Codex runs are unchanged.
+- **`nexus implement` and `nexus distill` report a session that Claude Code refused to run as failed,**
+  with the reason it gave. Before, `nexus implement` said only that the session made no commit.
+
 ## 1.26.1
 
 - No change to how any pipeline stage behaves.
