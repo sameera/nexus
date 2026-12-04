@@ -2,7 +2,7 @@
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
 touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
-last_updated_by: "#1099"
+last_updated_by: "#1124"
 status: active
 verification: verified
 ---
@@ -66,3 +66,7 @@ The command trusted the agent's report that the tests passed, and when every sto
 ### 2026-11-29 — #1099 — One fresh session per story, given the resolved epic as facts
 
 The command now runs the build as a sequence of story sessions, one per missing story, in blocked-by order. Each prompt names only that story and the committed stories it waits on, so each story is written from a context that holds only that story. The command, not a prompt, controls the order and the stop, and it checks each story before the next one starts. The single build session and its background watcher are gone. Every session also receives the resolved epic's location and the record number from the preflight, because the agent resolving the epic again cost the most expensive model's tokens and loaded the resolver skill into a long session. The run therefore builds the epic as it stood at preflight. This reverses the #991 reasoning that kept one build session to hold the dependent chain's context; a later story now sees earlier stories only through the branch. Refuted alternative: keep one session and reset its context between stories. It lost because neither harness offers a reset the command can enforce, and the command could not check a story before the next one starts.
+
+### 2026-12-04 — #1124 — A Claude Code goal holds only the finish condition, and the rest is read from a file
+
+Claude Code refuses a goal condition over 4,000 characters. The command sent a story's whole prompt as the condition, so a run could stop at its first story. On Claude Code the goal now holds only the finish condition, the ways the session may stop and the turn cap. The session reads its other instructions from a file that git ignores, beside the resolved epic. Codex still gets its whole text inline. The goal names every allowed way to stop, because the goal check sees only the condition and the conversation, and a blocked or escalated session must be able to meet the condition. A session that ran no turn is now reported as failed with the harness's reason, in the distill command too. Before, this command said only that the session made no commit. Refuted alternative: pass the instructions as an appended system prompt. It lost because a lead can pass that option too, and the two could conflict.
