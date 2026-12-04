@@ -5,6 +5,11 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.1
+
+- Every `nexus` invocation now prints its release version in gray before the command runs.
+- No change to how any pipeline stage behaves.
+
 ## 1.27.0
 
 - **Commands run from a git worktree now find the workspace hub.** `nexus implement` and every

@@ -3891,6 +3891,7 @@ async function main(): Promise<void> {
             process.stderr.write(line + "\n");
         },
     };
+    io.stderr(`\u001b[90mnexus v${releaseVersion() ?? "unknown"}\u001b[0m`);
     try {
         process.exit(await runNexusCli(process.argv.slice(2), io));
     } catch (error) {
