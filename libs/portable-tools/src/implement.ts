@@ -945,10 +945,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         if (retroactive && !deps.ignored(cwd, planFilePath(epic))) {
             fail("preflight", `git does not ignore ${planFilePath(epic)}, so the plan would show as a change. Add .nexus/tmp/ to .gitignore, then re-run nexus implement.`);
         }
-        // Epic #1099, D5: story sessions run on the implementing model; fix rounds, like planning and the
-        // as-built session, on the planning model, falling back to the implementing model as planning does
-        // when the harness resolves no planning model. A pass-through model still wins where it reaches (G45).
-        const fixOn: ModelSetting | null = planningModel ?? implementingModel;
+        // Epic #1099, D5: fix rounds use the planning model. Preserve Claude's existing fallback;
+        // Codex has no planning built-in, so an unset planning model passes no model to fix rounds.
+        // A pass-through model still wins where it reaches (G45).
+        const fixOn: ModelSetting | null = harness === "codex" ? planningModel : planningModel ?? implementingModel;
         const codeModel: string | null = pass !== null ? null : (implementingModel?.value ?? null);
         const fixModel: string | null = pass !== null ? null : (fixOn?.value ?? null);
         // G16: one line per stage naming the model it runs on and where that value came from.

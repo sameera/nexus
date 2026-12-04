@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.26.3
+
+- **Codex fix rounds use the planning model when one is set.** If Codex has only an implementing
+  model, story sessions still use it and fix rounds now pass no model, leaving selection to the
+  Codex harness. Claude Code model selection is unchanged.
+- No change to how any pipeline stage behaves.
+
 ## 1.26.2
 
 - **`nexus implement` no longer stops at the first story with "Goal condition is limited to 4000
@@ -111,8 +118,9 @@ behaviour says so.
   retroactive planning and as-built sessions. A Claude run with no model set now passes a model to
   each of these sessions, which it did not before. To choose other models, set
   `implementing-model` or `planning-model` in the `claude` section of the settings, or pass
-  `--implementing-model` or `--planning-model` for one run; fix rounds now always follow the
-  planning model. `--planning-model` no longer needs
+  `--implementing-model` or `--planning-model` for one run; Claude fix rounds follow the
+  planning model. In Codex, fix rounds used the implementing model when no planning model was
+  set. `--planning-model` no longer needs
   `--retroactive`. A model passed after `--` still wins for story sessions and fix rounds. Codex has
   no built-in: with nothing set in its section, no model is passed, as before. Analyze still gets no
   model from the command. Before any session starts, the run prints each stage's model and where it

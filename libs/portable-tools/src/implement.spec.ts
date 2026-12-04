@@ -2245,11 +2245,13 @@ describe("story sessions run on the implementing model, planning and fix rounds 
         expect(r.err).toMatch(/story sessions: the harness default \(no model is set\)/);
     });
 
-    it("runs codex fix rounds on the codex implementing model when the codex section sets no planning model", async () => {
+    it("passes no model to codex fix rounds when only the implementing model is set (issue #1109)", async () => {
         const models = { planning: null, implementing: { value: "gpt-y", layer: "repository settings" }, unknownKeys: [] };
         const r = await run(world({ models, verdicts: highThenClean }), { harness: "codex" });
-        expect(modelOf(sessionOf(r, "fix"))).toBe("gpt-y");
+        expect(r.code).toBe(0);
+        expect(modelOf(sessionOf(r, "fix"))).toBeNull();
         expect(modelOf(sessionOf(r, "story 1"))).toBe("gpt-y");
+        expect(r.err).toMatch(/model for fix rounds: the harness default \(no model is set\)/);
     });
 
     it("never passes a model to analyze (1099:G18)", async () => {
