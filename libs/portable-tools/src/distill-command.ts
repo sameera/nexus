@@ -626,7 +626,8 @@ export function condenseEvent(line: string): CondensedEvent {
             return {
                 lines: ["", `=== ${String(ev["subtype"])} | ${String(ev["num_turns"])} turns | ${mins} min${cost} ===`, ...(result ? [result] : [])],
                 ...(result ? { final: result } : {}),
-                ...(ev["is_error"] === true ? { error: result || "the session reported an error" } : {}),
+                // A harness that refuses the prompt itself reports success with no turn run.
+                ...(ev["is_error"] === true ? { error: result || "the session reported an error" } : ev["num_turns"] === 0 ? { error: `the session ran no turn: ${result || "no reason given"}` } : {}),
             };
         }
         default:

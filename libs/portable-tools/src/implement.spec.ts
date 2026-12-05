@@ -103,6 +103,18 @@ const sessionOf = (r: { sessions: SessionSpec[] }, kind: string): SessionSpec =>
 /** The first story session's prompt with nothing added, as a run on the default world gives it. */
 const firstStory = (): string => storyPrompt(7, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF);
 
+/** A goal with the paragraph that sends the session to its instructions file replaced by that file's text. */
+const withInstructions = (arg: string, files: Record<string, string>): string => {
+    if (!arg.startsWith("/goal ")) return arg;
+    return arg
+        .split("\n\n")
+        .map((paragraph) => {
+            const file = /^Read `([^`]+)` before anything else/.exec(paragraph)?.[1];
+            return file === undefined ? paragraph : (files[file] ?? "").trimEnd();
+        })
+        .join("\n\n");
+};
+
 interface World {
     facts: Partial<EpicFacts>;
     clean: boolean;
@@ -227,7 +239,10 @@ function world(over: Partial<World> = {}): World {
 
 function harness(w: World) {
     const log: string[] = [];
+    // What each session was told: its instructions file, when its goal names one, is read in place.
     const sessions: SessionSpec[] = [];
+    // The harness calls exactly as the command made them.
+    const launched: SessionSpec[] = [];
     const bodies: string[] = [];
     const comments: string[] = [];
     const writes: Record<string, string> = {};
@@ -426,8 +441,10 @@ function harness(w: World) {
         modelSettings: () => w.models,
         checkoutState: () => (w.planningDirties && sessions.length > 0 ? "M src/a.ts" : "clean"),
         onPath: () => true,
-        session: async (spec): Promise<SessionEnd> => {
+        session: async (call): Promise<SessionEnd> => {
             const index = sessions.length;
+            launched.push(call);
+            const spec: SessionSpec = { ...call, args: call.args.map((a) => withInstructions(a, writes)) };
             sessions.push(spec);
             log.push(`session ${index}`);
             if (w.planningFails && index === 0 && spec.args.some((a) => a.includes(PLANNING_MARK))) return { started: false, exitCode: null, error: "model not available", finalMessage: null };
@@ -452,7 +469,7 @@ function harness(w: World) {
             return { started: true, exitCode: 0, error: null, finalMessage: final };
         },
     };
-    return { deps, log, sessions, bodies, comments, writes, pushed };
+    return { deps, log, sessions, launched, bodies, comments, writes, pushed };
 }
 
 const input = (over: Partial<ImplementInput> = {}): ImplementInput => ({
@@ -851,7 +868,7 @@ describe("reading the HLD page, including from a private store (story #983: G10-
         const r = await run(world({ comments: current, pages: {} }), { recordOnly: true });
         expect(r.code).toBe(0);
         expect(r.log).not.toContain("comments");
-        expect(r.log.filter((l) => l.startsWith("page") || l.startsWith("write"))).toHaveLength(0);
+        expect(r.log.filter((l) => l.startsWith("page") || l.endsWith("hld-page.md"))).toHaveLength(0);
         expect(r.err.split("\n").filter((l) => /record-only/.test(l))).toHaveLength(1);
         expect(r.sessions[0].args[1]).toBe(firstStory() + UNATTENDED_CLAUSE);
     });
@@ -868,7 +885,7 @@ describe("ignoring a stale page or a page with violations (story #984: G6-G9, G1
         const r = await run(world({ comments: [comment(body, at)], pages: {} }));
         expect(r.code).toBe(0);
         expect(r.err).toMatch(/ignored because it was rendered from an older record/);
-        expect(r.log.filter((l) => l.startsWith("page") || l.startsWith("write"))).toHaveLength(0);
+        expect(r.log.filter((l) => l.startsWith("page") || l.endsWith("hld-page.md"))).toHaveLength(0);
         expect(r.sessions[0].args[1]).toBe(today);
     });
 
@@ -881,7 +898,7 @@ describe("ignoring a stale page or a page with violations (story #984: G6-G9, G1
         const r = await run(world({ comments: [comment(hldBody({ verdict }), at)], pages: {} }));
         expect(r.code).toBe(0);
         expect(r.err).toContain(`ignored because of its verdict: "${quoted}"`);
-        expect(r.log.filter((l) => l.startsWith("page") || l.startsWith("write"))).toHaveLength(0);
+        expect(r.log.filter((l) => l.startsWith("page") || l.endsWith("hld-page.md"))).toHaveLength(0);
         expect(r.sessions[0].args[1]).toBe(today);
     });
 
@@ -1496,6 +1513,15 @@ describe("a re-run checks the commits it never published before it builds on the
         expect(r.err).toMatch(/could not be moved back to the last published commit sha1: cannot lock ref/);
         expect(r.err).toMatch(/by hand/);
         expect(r.pushed).toEqual([]);
+    });
+
+    it("pushes nothing and opens no pull request before the first story when the local branch holds no commits and the remote has none", async () => {
+        // A workspace tool made the run branch at the base tip; it never reached the remote and holds no commit of its own.
+        const r = await run(world({ local: "fork", remote: null, existing: [] }));
+        expect(r.code).toBe(0);
+        const firstSession = r.log.indexOf("session 0");
+        expect(firstSession).toBeGreaterThan(-1);
+        expect(r.log.slice(0, firstSession).some((l) => l.startsWith("push") || l.startsWith("create-pr"))).toBe(false);
     });
 
     it("runs no extra suite when the local copy matches the remote", async () => {
@@ -2228,11 +2254,13 @@ describe("story sessions run on the implementing model, planning and fix rounds 
         expect(r.err).toMatch(/story sessions: the harness default \(no model is set\)/);
     });
 
-    it("runs codex fix rounds on the codex implementing model when the codex section sets no planning model", async () => {
+    it("passes no model to codex fix rounds when only the implementing model is set (issue #1109)", async () => {
         const models = { planning: null, implementing: { value: "gpt-y", layer: "repository settings" }, unknownKeys: [] };
         const r = await run(world({ models, verdicts: highThenClean }), { harness: "codex" });
-        expect(modelOf(sessionOf(r, "fix"))).toBe("gpt-y");
+        expect(r.code).toBe(0);
+        expect(modelOf(sessionOf(r, "fix"))).toBeNull();
         expect(modelOf(sessionOf(r, "story 1"))).toBe("gpt-y");
+        expect(r.err).toMatch(/model for fix rounds: the harness default \(no model is set\)/);
     });
 
     it("never passes a model to analyze (1099:G18)", async () => {
@@ -2435,5 +2463,57 @@ describe("the second fix round's edges (epic #1099, stories #1100, #1103)", () =
         const r = await run(world({ facts: { record: null, needsDesign: true }, finals: ["the plan"] }), { retroactive: true });
         expect(r.code).toBe(0);
         expect(r.log.filter((l) => l.startsWith("resolve-write"))).toEqual(["resolve-write true", "resolve-write false", "resolve-write true"]);
+    });
+});
+
+describe("a Claude goal stays inside the harness's limit", () => {
+    const GOAL_LIMIT = 4000;
+    const noRecord: Partial<World> = { facts: { record: null, needsDesign: true } };
+    const goals = (r: { launched: SessionSpec[] }): string[] => r.launched.map((s) => s.args[1]).filter((a) => a.startsWith("/goal "));
+    const LONG_COMMAND = `PATH=${"/a/long/folder:".repeat(300)}$PATH pnpm test`;
+    const manyItems = Array.from({ length: 40 }, (_, i) => finding(`F${i + 1}`, "high", { summary: "a long finding ".repeat(20) }));
+
+    it("keeps every story and fix goal short, however long the test command, the page or the work list is", async () => {
+        const r = await run(world({ comments: [comment(hldBody(), "2026-11-03T00:00:00Z")], verdicts: [judged(...manyItems), judged()] }), { testCommand: LONG_COMMAND });
+        expect(r.code).toBe(0);
+        expect(goals(r)).toHaveLength(3);
+        for (const g of goals(r)) expect(g.length).toBeLessThan(GOAL_LIMIT / 2);
+        expect(promptText(sessionOf(r, "fix"))).toContain("F40");
+        expect(promptText(sessionOf(r, "story 1"))).toContain(LONG_COMMAND);
+    });
+
+    it("keeps the as-built goal short", async () => {
+        const r = await run(world({ ...noRecord, finals: ["the plan"] }), { retroactive: true });
+        expect(goals(r)).toHaveLength(3);
+        for (const g of goals(r)) expect(g.length).toBeLessThan(GOAL_LIMIT / 2);
+    });
+
+    it("leaves in each goal every way its session may stop, and its turn cap", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged()] }));
+        const [story, , fix] = goals(r);
+        expect(story).toContain(BLOCKED_PREFIX);
+        expect(story).toMatch(/Stop after 40 turns/);
+        expect(fix).toContain(ESCALATION_PREFIX);
+        expect(fix).toMatch(/Stop after 30 turns/);
+    });
+
+    it("writes the instructions beside the resolved epic, which git already ignores", async () => {
+        const h = harness(world({ facts: { epicPath: "/r/.nexus/tmp/epic-7/implement-epic.md" } }));
+        await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: () => undefined });
+        expect(Object.keys(h.writes).length).toBeGreaterThan(0);
+        for (const file of Object.keys(h.writes)) expect(path.dirname(file)).toBe(".nexus/tmp/epic-7");
+    });
+
+    it("stops before the session starts when its instructions cannot be written", async () => {
+        const r = await run(world({ writeFails: true }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story #1: .*instructions could not be written.*EACCES/);
+        expect(r.sessions).toHaveLength(0);
+    });
+
+    it("gives codex its whole text and writes no file", async () => {
+        const r = await run(world(), { harness: "codex" });
+        expect(r.writes).toEqual({});
+        expect(promptText(r.launched[0])).toMatch(/Build only story #1/);
     });
 });

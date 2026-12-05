@@ -16,6 +16,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "yaml";
 import { isBareSegment, isSafeRelativePath } from "./bare-name.js";
+import { type LocalConfig, configPath, findLocalConfig, primaryCheckout, resolveLocalPath } from "./config-files.js";
 import { normalizeRemote } from "./remote.js";
 
 export type DiagnosticProblem =
@@ -90,7 +91,6 @@ export type LoadResult =
     | { ok: true; workspace: WorkspaceDescription }
     | { ok: false; error: Diagnostic };
 
-const MANIFEST_RELATIVE_PATH = [".nexus", "config", "workspace.yml"];
 const HUB_KEYS = ["name", "remote", "docs-root"];
 const MEMBER_KEYS = ["name", "remote"];
 const TOP_LEVEL_KEYS = ["hub", "members", "github"];
@@ -345,14 +345,97 @@ export function parseAndValidateManifest(raw: string, file: string, hubRoot: str
 }
 
 /**
+ * Parse a hub's `workspace.local.yml`: a `members` mapping from a declared member's name to its
+ * `path` on this engineer's machine. Returns the absolute path per member, or a diagnostic.
+ */
+export function parseLocalManifest(
+    local: LocalConfig,
+    declared: readonly string[],
+): { ok: true; paths: Map<string, string> } | { ok: false; error: Diagnostic } {
+    const file: string = local.file;
+    const name: string = path.basename(file);
+    const fail = (problem: DiagnosticProblem, entry: string, message: string): { ok: false; error: Diagnostic } => ({
+        ok: false,
+        error: { file, entry, problem, message },
+    });
+    let doc: unknown;
+    try {
+        doc = parse(local.raw);
+    } catch (e) {
+        const detail: string = e instanceof Error ? e.message : String(e);
+        return { ok: false, error: { file, problem: "malformed-yaml", message: `${name}: could not parse YAML — ${detail}` } };
+    }
+    const paths = new Map<string, string>();
+    if (doc === null || doc === undefined) return { ok: true, paths };
+    if (!isMapping(doc)) return fail("wrong-type", "members", `${name}: must be a mapping with a 'members' section`);
+    for (const key of Object.keys(doc)) {
+        if (key !== "members") return fail("unknown-key", key, `${name}: unknown top-level key '${key}'; a local manifest holds only 'members'`);
+    }
+    const members: unknown = doc.members ?? {};
+    if (!isMapping(members)) {
+        return fail("wrong-type", "members", `${name}: 'members' must map each member's name to its 'path'`);
+    }
+    for (const [memberName, entry] of Object.entries(members)) {
+        const label = `members (${memberName})`;
+        if (!declared.includes(memberName)) {
+            return fail("undeclared-member", label, `${name}: '${memberName}' is not a member the hub manifest declares`);
+        }
+        if (!isMapping(entry)) return fail("wrong-type", label, `${name}: member '${memberName}' must be a mapping holding 'path'`);
+        for (const key of Object.keys(entry)) {
+            if (key !== "path") return fail("unknown-key", label, `${name}: unknown key '${key}' on member '${memberName}'`);
+        }
+        const value: string | null = stringField(entry.path);
+        if (value === null) return fail("missing-field", label, `${name}: member '${memberName}' is missing required field 'path'`);
+        paths.set(memberName, resolveLocalPath(local, value.trim()));
+    }
+    return { ok: true, paths };
+}
+
+/** True if the path exists and is a directory (read-only stat, never throws). */
+function isDirectory(p: string): boolean {
+    try {
+        return fs.statSync(p).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Place each member's expected checkout path for this engineer: the local override's path when
+ * one names the member; otherwise the sibling of the hub, or, when the hub is a linked worktree
+ * and that sibling is absent, the sibling of the hub's primary checkout.
+ */
+function placeMembers(workspace: WorkspaceDescription): LoadResult {
+    const local: LocalConfig | null = findLocalConfig(workspace.hubRoot, "workspace");
+    let overrides = new Map<string, string>();
+    if (local !== null) {
+        const parsed = parseLocalManifest(local, workspace.members.map((m) => m.name));
+        if (!parsed.ok) return parsed;
+        overrides = parsed.paths;
+    }
+    const primary: string | null = primaryCheckout(workspace.hubRoot);
+    const members: MemberDescription[] = workspace.members.map((m) => {
+        const override: string | undefined = overrides.get(m.name);
+        if (override !== undefined) return { ...m, expectedPath: override };
+        if (primary !== null && !isDirectory(m.expectedPath)) {
+            const besidePrimary: string = path.join(path.dirname(primary), m.name);
+            if (isDirectory(besidePrimary)) return { ...m, expectedPath: besidePrimary };
+        }
+        return m;
+    });
+    return { ok: true, workspace: { ...workspace, members } };
+}
+
+/**
  * Read and resolve the workspace manifest from a hub checkout.
  *
- * Read-only: it reads `<hubRoot>/.nexus/config/workspace.yml` and reports what it finds;
- * it never clones, fetches, writes, or checks member-checkout existence (that is a later
- * story's concern). A hub without a manifest yields a named `missing-manifest` diagnostic.
+ * Read-only: it reads `<hubRoot>/.nexus/config/workspace.yml`, then places each member's
+ * checkout for this engineer from the gitignored `workspace.local.yml` (see ./config-files).
+ * It never clones, fetches or writes. A hub without a manifest yields a named
+ * `missing-manifest` diagnostic.
  */
 export function loadWorkspaceFromHub(hubRoot: string): LoadResult {
-    const file = path.join(hubRoot, ...MANIFEST_RELATIVE_PATH);
+    const file = configPath(hubRoot, "workspace");
     if (!fs.existsSync(file)) {
         return {
             ok: false,
@@ -363,5 +446,6 @@ export function loadWorkspaceFromHub(hubRoot: string): LoadResult {
             },
         };
     }
-    return parseAndValidateManifest(fs.readFileSync(file, "utf-8"), file, hubRoot);
+    const parsed: LoadResult = parseAndValidateManifest(fs.readFileSync(file, "utf-8"), file, hubRoot);
+    return parsed.ok ? placeMembers(parsed.workspace) : parsed;
 }

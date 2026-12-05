@@ -5,6 +5,52 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.2
+
+- **`nexus implement` no longer opens an empty pull request when the run branch already exists
+  locally with no commits.** A branch made at the base tip (by a workspace tool, for example) and
+  never pushed was taken for unpushed work. The run pushed it and tried to open a pull request
+  before building any story, and GitHub refused with "No commits between". The run now goes
+  straight to the first story.
+- No change to how any pipeline stage behaves.
+
+## 1.27.1
+
+- Every `nexus` invocation now prints its release version in gray before the command runs.
+- No change to how any pipeline stage behaves.
+
+## 1.27.0
+
+- **Commands run from a git worktree now find the workspace hub.** `nexus implement` and every
+  other command stopped with `missing-hub-checkout` when run from a linked worktree, because the
+  hub was looked for beside the worktree. A worktree now also looks beside its primary checkout.
+- **Each engineer can say where their checkouts live, in gitignored `.local.yml` files.**
+  `hub.local.yml` (beside `hub.yml`) sets `hub.path` for a member; `workspace.local.yml` sets
+  `members.<name>.path` for a hub; `settings.local.yml` overrides `settings.yml` key by key. A
+  worktree uses its primary checkout's files. The `missing-hub-checkout` message names the file to
+  write. A `.local.yml` file alone never makes a repo a hub or member.
+- **`/nxs.setup` adds the `.local.yml` config files to `.gitignore`.**
+
+## 1.26.3
+
+- **Codex fix rounds use the planning model when one is set.** If Codex has only an implementing
+  model, story sessions still use it and fix rounds now pass no model, leaving selection to the
+  Codex harness. Claude Code model selection is unchanged.
+- No change to how any pipeline stage behaves.
+
+## 1.26.2
+
+- **`nexus implement` no longer stops at the first story with "Goal condition is limited to 4000
+  characters".** On Claude Code, each story, fix and as-built session now gets a short goal and reads
+  the rest of its instructions from a git-ignored file beside the resolved epic. Codex runs are unchanged.
+- **`nexus implement` and `nexus distill` report a session that Claude Code refused to run as failed,**
+  with the reason it gave. Before, `nexus implement` said only that the session made no commit.
+
+## 1.26.1
+
+- No change to how any pipeline stage behaves.
+- `nexus version` warns when the Nexus GitHub repository has a newer release of the CLI.
+
 ## 1.26.0
 
 - **`/nxs.discover` can draw a discovery as one graph.** `nexus discover graph <folder>` writes one
@@ -98,8 +144,9 @@ behaviour says so.
   retroactive planning and as-built sessions. A Claude run with no model set now passes a model to
   each of these sessions, which it did not before. To choose other models, set
   `implementing-model` or `planning-model` in the `claude` section of the settings, or pass
-  `--implementing-model` or `--planning-model` for one run; fix rounds now always follow the
-  planning model. `--planning-model` no longer needs
+  `--implementing-model` or `--planning-model` for one run; Claude fix rounds follow the
+  planning model. In Codex, fix rounds used the implementing model when no planning model was
+  set. `--planning-model` no longer needs
   `--retroactive`. A model passed after `--` still wins for story sessions and fix rounds. Codex has
   no built-in: with nothing set in its section, no model is passed, as before. Analyze still gets no
   model from the command. Before any session starts, the run prints each stage's model and where it

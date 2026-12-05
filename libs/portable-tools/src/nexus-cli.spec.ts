@@ -5,7 +5,7 @@
  * with no in-repo toolchain — resolving its payload beside itself (the vendored posture).
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -1574,6 +1574,28 @@ describe("nexus close-migration (retired, epic #215)", () => {
 });
 
 describe("bare-runtime portability (epic #60 success metric)", () => {
+    it("prints the gray release version before dispatch on every invocation", async () => {
+        const toolsDir: string = makeTmpDir("cli-version-banner-");
+        const { code } = await buildBundle(path.join(__dirname, "nexus-cli.ts"));
+        const bundlePath: string = path.join(toolsDir, "nexus.mjs");
+        fs.writeFileSync(bundlePath, code);
+        const manifest: string = fs.readFileSync(path.join(__dirname, "..", "..", "..", "package.json"), "utf8");
+        fs.writeFileSync(path.join(toolsDir, "package.json"), manifest);
+        const version: string = JSON.parse(manifest).version;
+
+        for (const args of [["--help"], ["frobnicate"], ["version"]]) {
+            const result = spawnSync(process.execPath, [bundlePath, ...args], {
+                cwd: toolsDir,
+                encoding: "utf8",
+            });
+            expect(result.error).toBeUndefined();
+            expect(result.stderr.startsWith(`\u001b[90mnexus v${version}\u001b[0m\n`)).toBe(true);
+            if (args[0] === "version") {
+                expect(JSON.parse(result.stdout).version).toBe(version);
+            }
+        }
+    });
+
     it("the bundled nexus.mjs deploys on plain node, resolving its payload beside itself", async () => {
         // Arrange a distributable: bundle + vendored payload side by side, no node_modules anywhere.
         const toolsDir: string = makeTmpDir("cli-tools-");

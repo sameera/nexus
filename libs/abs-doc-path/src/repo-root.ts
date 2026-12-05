@@ -2,6 +2,7 @@
 
 import { existsSync } from "node:fs";
 import { dirname, join, parse } from "node:path";
+import { hasConfig } from "@nexus/workspace/config-files";
 
 /** Find the repository root by walking up from `startDir` looking for common markers. */
 export function findRepoRoot(startDir: string): string {
@@ -12,7 +13,7 @@ export function findRepoRoot(startDir: string): string {
         if (existsSync(join(current, ".git"))) {
             return current;
         }
-        if (existsSync(join(current, ".nexus", "config", "settings.yml"))) {
+        if (hasConfig(current, "settings")) {
             return current;
         }
         if (current === root) {

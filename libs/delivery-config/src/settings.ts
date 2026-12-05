@@ -10,6 +10,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { readSettingsSections } from "@nexus/workspace/config-files";
 import { DECLARED_KEYS, GITHUB_KEYS, nameInSection, sectionOf } from "./keys.js";
 
 /** The keys the `github:` block may declare: every catalogued key that lives in that block. */
@@ -55,7 +56,7 @@ export function readDeliveryConfig(projectRoot: string): DeliveryConfig {
     const raw = readRawSettings(projectRoot);
     if (raw === null) return {};
     for (const key of Object.keys(raw["github"] ?? {})) {
-        if (!GITHUB_BLOCK_KEYS.has(key)) throw new Error(`.nexus/config/settings.yml: unknown key '${key}' on 'github'`);
+        if (!GITHUB_BLOCK_KEYS.has(key)) throw new Error(`.nexus/config/settings.yml (or settings.local.yml): unknown key '${key}' on 'github'`);
     }
     const result: DeliveryConfig = {};
     const crossRef: Record<string, string> = raw["cross-ref"] ?? {};
@@ -69,19 +70,12 @@ export function readDeliveryConfig(projectRoot: string): DeliveryConfig {
     return result;
 }
 
-/** The raw sections of the settings file at `projectRoot`, or null when there is none. */
+/**
+ * The raw sections of the settings at `projectRoot`, with the gitignored `settings.local.yml` laid
+ * over the committed file key by key, or null when there is neither.
+ */
 export function readRawSettings(projectRoot: string): Record<string, Record<string, string>> | null {
-    const deliveryDir: string = path.join(projectRoot, ".nexus", "config");
-    for (const name of ["settings.yml", "config.yml"]) {
-        const file: string = path.join(deliveryDir, name);
-        if (!fs.existsSync(file)) continue;
-        try {
-            return parseSimpleYaml(fs.readFileSync(file, "utf8"));
-        } catch {
-            continue;
-        }
-    }
-    return null;
+    return readSettingsSections(projectRoot, parseSimpleYaml);
 }
 
 /**

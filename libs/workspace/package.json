@@ -9,6 +9,11 @@
       "import": "./src/manifest.ts",
       "default": "./src/manifest.ts"
     },
+    "./config-files": {
+      "types": "./src/config-files.ts",
+      "import": "./src/config-files.ts",
+      "default": "./src/config-files.ts"
+    },
     "./run": {
       "types": "./src/run.ts",
       "import": "./src/run.ts",
