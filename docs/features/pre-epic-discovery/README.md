@@ -11,3 +11,4 @@ A pre-epic discovery stage: `/nxs.discover` turns a large, foggy initiative into
 - **Pre-epic discovery: /nxs.discover and the fog referral gate** — [#228](https://github.com/sameera/nexus/issues/228)
 - **The lead agrees before an irreversible decision is recorded** — [#434](https://github.com/sameera/nexus/issues/434)
 - **A Discovery Lives on Its Own Branch** — [#939](https://github.com/sameera/nexus/issues/939)
+- **The lead sees a discovery as one graph and picks the next decision** — [#1111](https://github.com/sameera/nexus/issues/1111)
