@@ -2,7 +2,7 @@
 title: "Implement Run Branch"
 aliases: ["run branch", "implement resume", "resume an implement run", "story commit push"]
 touches: ["unattended-epic-implementation"]
-last_updated_by: "#1099"
+last_updated_by: "#1132"
 status: active
 verification: verified
 ---
@@ -35,3 +35,7 @@ Epic #1041 narrowed the preflight's record refusal and took unattended-epic-impl
 ### 2026-11-29 — #1099 — The command checks each story with the suite before it pushes, and sets a failed story aside
 
 A story now counts as done only when the command has seen exactly one new commit, a Closes line naming that story alone, a clean tree and a passing run of the declared test command at that commit. Only then is the commit pushed. The run's guarantees stop depending on a prompt being followed, and no unchecked commit is published. The suite run is local and posts no test-run result, so each story adds one suite run to the run's time. When a check fails, the command moves the local branch back to the last checked commit and keeps the rejected work under a named reference outside the branch namespace. Before this, a resume counted any commit that claimed a story as built and pushed a local branch ahead of the remote, so a re-run would have published a failing commit and skipped its story. The command now moves a local branch pointer, which it never did before; it never rewrites the remote. Refuted alternative: leave the failing commit in place and have the re-run's preflight refuse until the lead removes it. It never moves a branch. It lost because every failing story would then need a manual history edit before a re-run. Refuted alternative: post a test-run result on the pull request for each story. It lost because it adds one comment per story, and the ready rule needs a result only for the head analyze judges.
+
+### 2026-12-05 — #1132 — A local run branch with no commits of its own is not published before the first story
+
+A run branch can already exist locally at the base tip, with no commits and no remote copy. A workspace tool can create one. The command took that branch for unpublished work, because its local tip differed from the absent remote copy. Before the first story session it pushed the empty branch and tried to open the draft pull request. The platform refused a pull request with no commits, so the run stopped and built no story. The command now publishes before the first story only when the re-run check finds at least one commit that the remote does not hold. A branch with none goes straight to the first story session, and the draft pull request opens at the first checked story commit. A branch with real unpublished commits is still checked and pushed before the first session.
