@@ -68,6 +68,7 @@ export interface StoreSpec {
     tickets: TicketSpec[];
     fog?: string[];
     outOfScope?: string[];
+    title?: string;
 }
 
 export function makeDiscovery(spec: StoreSpec): { root: string; folder: string } {
@@ -83,7 +84,7 @@ export function makeDiscovery(spec: StoreSpec): { root: string; folder: string }
         "status: open",
         "---",
         "",
-        "# Discovery: Thing",
+        `# Discovery: ${spec.title ?? "Thing"}`,
         "",
         "## Destination",
         "",
@@ -168,6 +169,28 @@ describe("nexus discover graph", () => {
         const titles: string[] = ["Do we support C#?", "Is #1 first?", "a # b", "Ends with #"];
         const { svg } = await draw({ tickets: titles.map((title: string, i: number) => ({ nn: `0${i + 1}`, title })) });
         for (const title of titles) expect(svg).toContain(title);
+    });
+
+    it("keeps every long label inside its box and names it whole on hover", async () => {
+        const long: string = "Does the Raiden tab frame each team's web view itself instead of hosting the extension's own backend config";
+        const { svg } = await draw({
+            title: "Multiple backends in the extension, each one reached through its own connect flow",
+            tickets: [{ nn: "01", title: long }],
+            fog: ["What happens to a backend's sign-in session when the person disconnects it from the extension"],
+        });
+        const boxes: string[] = svg.split('class="legend"')[0].match(/<g class="(?:node|fog|destination)[\s\S]*?<\/g>/g)!;
+        expect(boxes.length).toBe(3);
+        for (const box of boxes) {
+            const width: number = Number(box.match(/<rect width="(\d+)"/)![1]);
+            const height: number = Number(box.match(/<rect width="\d+" height="(\d+)"/)![1]);
+            const visible: string = box.replace(/<title>[\s\S]*?<\/title>/, "");
+            for (const m of visible.matchAll(/<(?:text|tspan)[^>]*\sx="(\d+)"[^>]*\sy="(\d+)"[^>]*>([^<]*)</g)) {
+                // 12px sans-serif: a generous 7px per character bounds the drawn width.
+                expect(Number(m[1]) + m[3].length * 7, m[3]).toBeLessThanOrEqual(width);
+                expect(Number(m[2])).toBeLessThanOrEqual(height);
+            }
+        }
+        expect(svg).toContain(`<title>01 ${long} (claimable)</title>`);
     });
 
     it("draws the destination once at the far left and every ticket exactly once with its number and title (1111:G1)", async () => {

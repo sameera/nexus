@@ -279,10 +279,49 @@ export function writeDrawing(target: string, svg: string): void {
 // --- rendering --------------------------------------------------------------------------------
 
 export const COLUMN: number = 280;
-export const ROW: number = 64;
+export const ROW: number = 76;
 const NODE_W: number = 230;
-const NODE_H: number = 44;
+const NODE_H: number = 56;
 const MARGIN: number = 24;
+/** A safe upper bound on one character's width at the drawing's 12px sans-serif. */
+const CHAR_W: number = 7;
+const LINE_H: number = 15;
+
+/** Break a label into at most `maxLines` lines that fit `width` pixels, ending the last in an ellipsis when cut. */
+function wrapLabel(text: string, width: number, maxLines: number): string[] {
+    const max: number = Math.max(1, Math.floor(width / CHAR_W));
+    const lines: string[] = [];
+    let line: string = "";
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+        let rest: string = word;
+        while (rest.length > 0) {
+            const joined: string = line === "" ? rest : `${line} ${rest}`;
+            if (joined.length <= max) {
+                line = joined;
+                rest = "";
+            } else if (line !== "") {
+                lines.push(line);
+                line = "";
+            } else {
+                lines.push(rest.slice(0, max));
+                rest = rest.slice(max);
+            }
+        }
+    }
+    if (line !== "") lines.push(line);
+    if (lines.length <= maxLines) return lines;
+    const kept: string[] = lines.slice(0, maxLines);
+    const last: string = kept[maxLines - 1];
+    kept[maxLines - 1] = `${last.length < max ? last : last.slice(0, max - 1).trimEnd()}\u2026`;
+    return kept;
+}
+
+/** A label drawn as wrapped lines inside a box, its first baseline at `y`. */
+function labelText(text: string, x: number, y: number, maxLines: number): string {
+    const lines: string[] = wrapLabel(text, NODE_W - x * 2, maxLines);
+    const top: number = maxLines > 1 && lines.length === 1 ? y + Math.round(LINE_H / 2) : y;
+    return lines.map((l: string, i: number) => `<text x="${x}" y="${top + i * LINE_H}">${escapeXml(l)}</text>`).join("");
+}
 
 export function escapeXml(s: string): string {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -343,8 +382,7 @@ export function renderSvg(input: RenderInput): string {
     for (const f of d.fog) edges.push(edge("fog-edge", f.off ?? "destination", f.off === undefined ? dest : place.get(f.off)!, f.id, fogAt.get(f.id)!));
     const fogNodes: string[] = d.fog.map((f: Fog) => {
         const at: Placed = fogAt.get(f.id)!;
-        const text: string = escapeXml(f.text.length > 34 ? `${f.text.slice(0, 33)}\u2026` : f.text);
-        return `<g class="fog" data-fog="${f.id}"${f.off === undefined ? "" : ` data-off="${escapeXml(f.off)}"`} transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="16"/><text x="10" y="27">${text}</text><title>Not yet specified: ${escapeXml(f.text)}</title></g>`;
+        return `<g class="fog" data-fog="${f.id}"${f.off === undefined ? "" : ` data-off="${escapeXml(f.off)}"`} transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="16"/>${labelText(f.text, 12, 24, 2)}<title>Not yet specified: ${escapeXml(f.text)}</title></g>`;
     });
     const scopeBox: string =
         d.outOfScope.length === 0
@@ -362,7 +400,7 @@ export function renderSvg(input: RenderInput): string {
         if (state === "claimed") marks.push(`<text class="owner" x="10" y="${NODE_H - 6}">claimed by ${escapeXml(t.claimedBy)}</text>`);
         if (t.inferred) marks.push(`<text class="inferred" x="${NODE_W - 8}" y="${NODE_H - 6}" text-anchor="end">? inferred</text>`);
         if (last?.file === t.file) marks.push(`<text class="last-resolved" x="-4" y="-4">\u2605 last resolved</text>`);
-        return `<g class="node ${state}" data-ticket="${escapeXml(t.file)}" transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="6"/><text x="10" y="${state === "claimed" ? 20 : 27}">${label}</text>${marks.join("")}${flag}<title>${label} (${state})</title></g>`;
+        return `<g class="node ${state}" data-ticket="${escapeXml(t.file)}" transform="translate(${at.x},${at.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="6"/>${labelText(`${t.number} ${t.title}`, 10, state === "claimed" || t.inferred ? 18 : 24, 2)}${marks.join("")}${flag}<title>${label} (${state})</title></g>`;
     });
 
     return [
@@ -371,7 +409,7 @@ export function renderSvg(input: RenderInput): string {
         `<style>${STYLE}</style>`,
         `<rect class="canvas" width="100%" height="100%"/>`,
         ...edges,
-        `<g class="destination" transform="translate(${dest.x},${dest.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="22"/><text x="12" y="27">Destination: ${escapeXml(d.title)}</text></g>`,
+        `<g class="destination" transform="translate(${dest.x},${dest.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="22"/>${labelText(`Destination: ${d.title}`, 14, 24, 2)}<title>Destination: ${escapeXml(d.title)}</title></g>`,
         ...nodes,
         ...fogNodes,
         scopeBox,
