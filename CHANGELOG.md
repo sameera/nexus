@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.3
+
+- **`nexus discover graph` keeps every label inside its box.** A long ticket title, fog entry or
+  destination ran past its box and over the neighbouring column. Labels now wrap onto two lines
+  and end in an ellipsis when cut; hovering a box still shows the whole text. Boxes are a little
+  taller to fit the second line.
+- No change to how any pipeline stage behaves.
+
 ## 1.27.2
 
 - **`nexus implement` no longer opens an empty pull request when the run branch already exists
