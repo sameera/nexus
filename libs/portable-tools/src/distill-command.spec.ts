@@ -54,6 +54,7 @@ function harness(over: Partial<DistillDeps> = {}, end: SessionEnd = { started: t
         commonGitDir: () => path.join(mainRoot, ".git"),
         ignored: () => true,
         onPath: () => true,
+        autoModeAvailable: () => true,
         openPr: () => ({ ok: true, url: opened ? URL : null }),
         alive: (pid) => pid === process.pid,
         detach: async () => ({ ok: true, pid: 4242 }),
@@ -258,10 +259,26 @@ describe("nexus distill — the cleanup command and the permission mode (AC4, D9
         }
     });
 
-    it("prints the permission mode before the session starts, bypass by default for claude", async () => {
+    it("prints the permission mode before the session starts, auto by default for claude", async () => {
         const h = harness();
         const { err } = await run(h);
-        expect(err).toContain("bypassPermissions");
+        expect(err).toContain("auto");
+        expect(h.sessions[0].args).toEqual(expect.arrayContaining(["--permission-mode", "auto"]));
+        expect(h.sessions[0].args).not.toContain("bypassPermissions");
+    });
+
+    it("refuses before any session when auto mode is unavailable and no mode was named", async () => {
+        const h = harness({ autoModeAvailable: () => false });
+        const { code, err } = await run(h);
+        expect(code).not.toBe(0);
+        expect(err).toContain("--permission-mode");
+        expect(h.sessions).toHaveLength(0);
+    });
+
+    it("runs under a named mode even when auto mode is unavailable", async () => {
+        const h = harness({ autoModeAvailable: () => false });
+        const { code } = await run(h, { permissionMode: "bypassPermissions" });
+        expect(code).toBe(0);
         expect(h.sessions[0].args).toEqual(expect.arrayContaining(["--permission-mode", "bypassPermissions"]));
     });
 
@@ -385,7 +402,7 @@ describe("nexus distill --background (story #912, D5, D6, D7)", () => {
             mainRoot: h.mainRoot,
             files: runFiles(h.mainRoot, EPIC),
             spec: { command: "claude", args: [], cwd: h.wtPath },
-            permissionMode: "bypassPermissions",
+            permissionMode: "auto",
         };
     }
 

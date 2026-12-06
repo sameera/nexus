@@ -454,10 +454,10 @@ The harness must already be installed and signed in. `--harness codex` runs the 
 Codex instead.
 
 **The permission default.** A session nobody watches cannot answer a permission prompt. So by
-default the claude session runs with `--permission-mode bypassPermissions`: it can run any command
-with your git and GitHub credentials. Under Codex the default is the `workspace-write` sandbox. The
-command prints the mode before every session. To use another mode for one run, pass
-`--permission-mode <mode>`.
+default the claude session runs with `--permission-mode auto`, which lets Claude Code approve tool
+calls itself. The command refuses when auto mode is not available to your account. Under Codex the
+default is the `workspace-write` sandbox. The command prints the mode before every session. To use
+another mode for one run, pass `--permission-mode <mode>`.
 
 The run's log and outcome are written to `.nexus/tmp/distill-run-epic-<N>/` in the main checkout. When
 you no longer need the worktree, remove it with `nexus distill cleanup <N>`. That also deletes the
