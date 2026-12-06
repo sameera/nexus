@@ -25,7 +25,7 @@
 #   CODEX_SANDBOX    Codex sandbox mode, passed to nexus distill as --permission-mode (its default
 #                    is workspace-write)
 #   PERMISSION_MODE  claude permission mode, passed to nexus distill as --permission-mode (its
-#                    default is bypassPermissions — tool calls cannot be approved unattended)
+#                    default is auto; it refuses when auto mode is unavailable)
 #   MERGE_METHOD     merge | squash | rebase, used only with --merge (default merge)
 #   BASE             trunk branch name (default main)
 #

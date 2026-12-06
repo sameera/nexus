@@ -38,7 +38,7 @@ export type DistillHarness = "claude" | "codex";
 
 /** The permission mode each harness runs under unless the lead names another for one run (D9). */
 export const DEFAULT_PERMISSION_MODE: Record<DistillHarness, string> = {
-    claude: "bypassPermissions",
+    claude: "auto",
     codex: "workspace-write",
 };
 
@@ -119,6 +119,8 @@ export interface DistillDeps {
     ignored(root: string, target: string): boolean;
     /** Whether `command` resolves on the PATH. */
     onPath(command: string): boolean;
+    /** Whether the installed claude offers the auto permission mode. */
+    autoModeAvailable(): boolean;
     /** The open pull request whose head is `branch`, asked of the repository the worktree pushes to (D4). */
     openPr(wtPath: string, branch: string): OpenPrRead;
     /** Run one session to its end, handing each condensed line to `line` as it arrives. */
@@ -273,6 +275,9 @@ export function preStart(deps: DistillDeps, input: DistillInput): { ok: true; pl
     }
 
     const permissionMode = input.permissionMode ?? DEFAULT_PERMISSION_MODE[input.harness];
+    if (input.harness === "claude" && permissionMode === "auto" && !deps.autoModeAvailable()) {
+        return refuse("auto permission mode is not available to this account, so the session cannot run under it", "pass --permission-mode <mode> to choose another mode, then re-run nexus distill");
+    }
     // A hub finds its member repos beside its own checkout, never beside close's worktree, so a hub
     // session starts in the hub's main checkout and names the worktree, as a lead's own run does.
     const prompt = sessionPrompt(input.harness, hub ? wtPath : null);
@@ -701,6 +706,17 @@ export function worktreeOnBranch(porcelain: string, branch: string): string | nu
     return null;
 }
 
+/** Whether the installed claude lists auto among its permission modes (D15). */
+export function claudeOffersAuto(run: Runner): boolean {
+    const r = run("claude", ["--help"], { cwd: process.cwd() });
+    if (r.status !== 0) return false;
+    const line = r.stdout.split(/\r?\n/).find((l) => l.includes("--permission-mode")) ?? "";
+    const idx = r.stdout.indexOf(line);
+    // The choices may wrap onto the lines after the option.
+    const text = r.stdout.slice(idx, idx + 600);
+    return /\bauto\b/.test(text);
+}
+
 /** The platform-backed deps, against the real git, gh and harness. */
 export function distillDeps(run: Runner): DistillDeps {
     const close = closeCommandDeps(run, {
@@ -737,6 +753,7 @@ export function distillDeps(run: Runner): DistillDeps {
         commonGitDir: (repoRoot) => git(run, repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir") ?? path.join(repoRoot, ".git"),
         ignored: (root, target) => run("git", ["check-ignore", "-q", "--no-index", target], { cwd: root }).status === 0,
         onPath: (command) => onPath(command),
+        autoModeAvailable: () => claudeOffersAuto(run),
         openPr: (wtPath, branch) => {
             const r = run("gh", ["pr", "list", "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"], { cwd: wtPath });
             if (r.status !== 0) return { ok: false, message: r.stderr.trim() || `gh exited ${r.status}` };

@@ -40,7 +40,7 @@ import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
 import { REPORT_ENV, isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
-import { onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
+import { claudeOffersAuto, onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
 
@@ -1439,17 +1439,6 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         if (e instanceof RunStop) return stop(e);
         throw e;
     }
-}
-
-/** Whether the installed claude lists auto among its permission modes (D15). */
-export function claudeOffersAuto(run: Runner): boolean {
-    const r = run("claude", ["--help"], { cwd: process.cwd() });
-    if (r.status !== 0) return false;
-    const line = r.stdout.split(/\r?\n/).find((l) => l.includes("--permission-mode")) ?? "";
-    const idx = r.stdout.indexOf(line);
-    // The choices may wrap onto the lines after the option.
-    const text = r.stdout.slice(idx, idx + 600);
-    return /\bauto\b/.test(text);
 }
 
 /** The platform-backed deps, against the real git, gh and harness. */

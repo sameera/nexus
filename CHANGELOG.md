@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.4
+
+- **`nexus distill` runs its claude session in auto permission mode by default,** instead of
+  `bypassPermissions`. It refuses before any session when auto mode is not available to your
+  account; pass `--permission-mode <mode>` to choose another. Codex runs are unchanged.
+- No change to how any pipeline stage behaves.
+
 ## 1.27.3
 
 - **`nexus discover graph` keeps every label inside its box.** A long ticket title, fog entry or
