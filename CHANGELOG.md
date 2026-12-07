@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.27.5
+
+- **`nexus implement` works from a fork checkout.** When `origin` is your fork and the pull
+  request belongs in the repository gh resolves (for example the one your `upstream` remote
+  names), the run failed at the pull request with "Head ref must be a branch". It now names the
+  pull request's head in your fork (`you:nxs/epic-N`). It also cuts the run branch from that
+  repository's base branch, not your fork's possibly older copy. It finds an open pull request
+  only when its head is in your fork, never another fork's branch of the same name. A checkout
+  whose `origin` is the pull request's repository works as before.
+
 ## 1.27.4
 
 - **`nexus distill` runs its claude session in auto permission mode by default,** instead of

@@ -35,6 +35,7 @@ import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveWorkspace } from "@nexus/workspace/resolve";
 import { renderWorkspaceStatus } from "@nexus/workspace/status";
 import { git, type Runner } from "@nexus/workspace/run";
+import { sameRepo as sameRepoIdentity } from "@nexus/workspace/issue-ref";
 import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdicts/verdict-repos";
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
@@ -1441,10 +1442,58 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
     }
 }
 
+/**
+ * The `owner/repo` a git remote URL names (https, ssh, scp-like or a local path ending in
+ * `owner/repo`), or null when it names no owner.
+ */
+export function remoteRepo(url: string): string | null {
+    const parts = url
+        .trim()
+        .replace(/\/+$/, "")
+        .replace(/\.git$/, "")
+        .split(/[/:]/)
+        .filter((p) => p !== "");
+    if (parts.length < 2) return null;
+    return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+}
+
+/** The remote the run pushes its branch to; in a fork checkout, the fork. */
+const PUSH_REMOTE = "origin";
+
 /** The platform-backed deps, against the real git, gh and harness. */
 export function implementEpicDeps(run: Runner): ImplementDeps {
     const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
     const err = (r: { status: number | null; stderr: string }, what: string): Outcome<never> => ({ ok: false, message: r.stderr.trim() || `${what} exited ${r.status}` });
+    const prRepoOf = (cwd: string): string | null => {
+        const r = run("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd });
+        return r.status === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : null;
+    };
+    const repoOfRemote = (cwd: string, remote: string): string | null => {
+        const url = git(run, cwd, "remote", "get-url", remote);
+        return url === null ? null : remoteRepo(url);
+    };
+    // A fork checkout pushes to the fork but opens the pull request in the repository gh resolves,
+    // so the base is read from the remote that names that repository; origin when none does.
+    const baseRemotes = new Map<string, string>();
+    const baseRemote = (cwd: string): string => {
+        const known = baseRemotes.get(cwd);
+        if (known !== undefined) return known;
+        const target = prRepoOf(cwd);
+        const remotes = (git(run, cwd, "remote") ?? "").split(/\r?\n/).filter((r) => r !== "");
+        const ordered = [PUSH_REMOTE, ...remotes.filter((r) => r !== PUSH_REMOTE)];
+        const found = target === null ? undefined : ordered.find((r) => remotes.includes(r) && sameRepoIdentity(repoOfRemote(cwd, r), target));
+        const remote = found ?? PUSH_REMOTE;
+        baseRemotes.set(cwd, remote);
+        return remote;
+    };
+    /** The owner the run branch lives under when it is not the pull request repository's own, else null. */
+    const forkOwner = (cwd: string): string | null => {
+        const pushRepo = repoOfRemote(cwd, PUSH_REMOTE);
+        const target = prRepoOf(cwd);
+        if (pushRepo === null || target === null || sameRepoIdentity(pushRepo, target)) return null;
+        return pushRepo.split("/")[0];
+    };
+    const pushOwner = (cwd: string): string | null => repoOfRemote(cwd, PUSH_REMOTE)?.split("/")[0] ?? null;
     return {
         resolveEpic: (cwd, epic, write = false) => {
             const ws = resolveWorkspace(cwd);
@@ -1501,7 +1550,8 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             return r.status === 0 && r.stdout.trim() === "";
         },
         fetch: (cwd, branch, base) => {
-            const b = run("git", ["fetch", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`], { cwd });
+            const from = baseRemote(cwd);
+            const b = run("git", ["fetch", from, `+refs/heads/${base}:refs/remotes/${from}/${base}`], { cwd });
             if (b.status !== 0) return err(b, "git fetch");
             const ls = run("git", ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`], { cwd });
             if (ls.status === 2) return ok(null);
@@ -1521,7 +1571,7 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             const r = onIt ? run("git", ["merge", "--ff-only", sha], { cwd }) : run("git", ["branch", "-f", branch, sha], { cwd });
             return r.status === 0 ? ok(null) : err(r, "git");
         },
-        forkPoint: (cwd, branch, base) => git(run, cwd, "merge-base", `refs/heads/${branch}`, `refs/remotes/origin/${base}`),
+        forkPoint: (cwd, branch, base) => git(run, cwd, "merge-base", `refs/heads/${branch}`, `refs/remotes/${baseRemote(cwd)}/${base}`),
         prBase: (cwd, pr) => {
             const r = run("gh", ["pr", "view", String(pr), "--json", "baseRefName", "--jq", ".baseRefName"], { cwd });
             return r.status === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : null;
@@ -1535,7 +1585,7 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             return r.status === 0 ? ok(null) : err(r, "git switch --detach");
         },
         createBranch: (cwd, branch, base) => {
-            const r = run("git", ["switch", "-c", branch, `refs/remotes/origin/${base}`, "--no-track"], { cwd });
+            const r = run("git", ["switch", "-c", branch, `refs/remotes/${baseRemote(cwd)}/${base}`, "--no-track"], { cwd });
             if (r.status !== 0) return err(r, "git switch");
             const sha = git(run, cwd, "rev-parse", "HEAD");
             return sha === null ? { ok: false, message: "HEAD could not be read" } : ok(sha);
@@ -1597,21 +1647,28 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
                 .map((l) => l.slice(3));
         },
         push: (cwd, branch, sha) => {
-            const r = run("git", ["push", "-u", "origin", `${sha ?? branch}:refs/heads/${branch}`], { cwd });
+            const r = run("git", ["push", "-u", PUSH_REMOTE, `${sha ?? branch}:refs/heads/${branch}`], { cwd });
             return r.status === 0 ? ok(null) : err(r, "git push");
         },
-        prRepo: (cwd) => {
-            const r = run("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd });
-            return r.status === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : null;
-        },
+        prRepo: prRepoOf,
         openPr: (cwd, branch) => {
-            const r = run("gh", ["pr", "list", "--head", branch, "--state", "open", "--json", "number", "--jq", ".[0].number // empty"], { cwd });
+            const r = run("gh", ["pr", "list", "--head", branch, "--state", "open", "--json", "number,headRepositoryOwner"], { cwd });
             if (r.status !== 0) return err(r, "gh");
-            const n = r.stdout.trim();
-            return ok(n === "" ? null : Number(n));
+            let prs: { number?: unknown; headRepositoryOwner?: { login?: unknown } }[];
+            try {
+                prs = JSON.parse(r.stdout.trim() === "" ? "[]" : r.stdout) as typeof prs;
+            } catch {
+                return { ok: false, message: `gh pr list printed no pull request list: ${r.stdout.trim()}` };
+            }
+            // gh matches the branch name in every fork; only a head under the run's own push remote is the run's.
+            const owner = pushOwner(cwd)?.toLowerCase() ?? null;
+            const mine = prs.find((p) => owner === null || String(p.headRepositoryOwner?.login ?? "").toLowerCase() === owner);
+            return ok(mine === undefined || typeof mine.number !== "number" ? null : mine.number);
         },
         createPr: (cwd, p) => {
-            const r = run("gh", ["pr", "create", "--draft", "--base", p.base, "--head", p.branch, "--title", p.title, "--body", p.body], { cwd });
+            const fork = forkOwner(cwd);
+            const head = fork === null ? p.branch : `${fork}:${p.branch}`;
+            const r = run("gh", ["pr", "create", "--draft", "--base", p.base, "--head", head, "--title", p.title, "--body", p.body], { cwd });
             if (r.status !== 0) return err(r, "gh pr create");
             const m = /\/pull\/(\d+)/.exec(r.stdout);
             return m === null ? { ok: false, message: `gh pr create printed no pull request link: ${r.stdout.trim()}` } : ok(Number(m[1]));
