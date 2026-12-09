@@ -1076,6 +1076,27 @@ describe("nexus pr-worktree (registration only — git/gh effect path covered by
         expect(io.err.join("\n")).toContain("--pr");
     });
 
+    it("range reads a member's pull request from the hub, refusing a repository the hub does not declare", async () => {
+        const hub: string = makeTmpDir("cli-pr-worktree-hub-");
+        execFileSync("git", ["init", "-q", "-b", "main"], { cwd: hub });
+        execFileSync("git", ["remote", "add", "origin", "git@github.com:acme/hub.git"], { cwd: hub });
+        fs.mkdirSync(path.join(hub, ".nexus", "config"), { recursive: true });
+        fs.writeFileSync(
+            path.join(hub, ".nexus", "config", "workspace.yml"),
+            "hub:\n  name: hub\n  remote: git@github.com:acme/hub.git\n" +
+                "members:\n  - name: widget\n    remote: git@github.com:acme/widget.git\n",
+        );
+        execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: hub });
+
+        const io: CapturedIo = makeIo(hub);
+        expect(await runNexusCli(["pr-worktree", "range", "--pr", "acme/other#7"], io)).toBe(1);
+        expect(io.err.join("\n")).toContain("undeclared-member");
+
+        const list: CapturedIo = makeIo(hub);
+        expect(await runNexusCli(["pr-worktree", "range", "--pr", "acme/widget#7,8"], list)).toBe(2);
+        expect(list.err.join("\n")).toContain("usage");
+    });
+
     it("--help names the range read (story #264)", async () => {
         const io: CapturedIo = makeIo(makeTmpDir("cli-pr-worktree-"));
         expect(await runNexusCli(["--help"], io)).toBe(0);

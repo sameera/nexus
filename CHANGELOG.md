@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.28.0
+
+- **`/nxs.fix` and `/nxs.intake` record a member's pull request from the hub.** Run from the hub,
+  `nexus pr-worktree range --pr owner/repo#N` (or the pull request's URL) now reads a declared
+  member's merged pull request in that member's checkout. Before, it took a bare number only and
+  read it in the hub, so every member pull request failed and the range had to be typed in by
+  hand with `--range`. Its output now also names `checkout`, the path where the range's commits
+  live. Both lanes run their trunk check and their diff there, because the hub holds none of a
+  member's commits. An undeclared repository is refused as `undeclared-member`. Running the lanes
+  inside a member checkout is still refused. A comma-separated `--pr` list still takes bare
+  numbers only. The entry these lanes write drains through `/nxs.distill` as before.
+
 ## 1.27.5
 
 - **`nexus implement` works from a fork checkout.** When `origin` is your fork and the pull

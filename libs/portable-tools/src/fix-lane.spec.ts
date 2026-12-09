@@ -73,8 +73,13 @@ describe("nxs-landed-reference holds the rules shared by every landed-work lane 
     });
 
     it("takes the range from the worktree-free helper read, never a second derivation", () => {
-        expect(LANDED_REFERENCE).toContain("nexus pr-worktree range --pr <n>");
+        expect(LANDED_REFERENCE).toContain("nexus pr-worktree range --pr <ref>");
         expect(LANDED_REFERENCE).not.toContain("pr-worktree open");
+    });
+
+    it("runs every git command over the range in the checkout that holds its commits", () => {
+        expect(LANDED_REFERENCE).toMatch(/Run every git command over the range in the range's checkout/);
+        expect(LANDED_REFERENCE).toContain('git -C "$CHECKOUT" merge-base --is-ancestor');
     });
 
     it("refuses a pull request that has not been merged", () => {
@@ -91,12 +96,12 @@ describe("nxs-landed-reference holds the rules shared by every landed-work lane 
     });
 
     it("records full commit SHAs, never a branch name and never a symbolic HEAD", () => {
-        expect(LANDED_REFERENCE).toContain("git rev-parse --verify <ref>^{commit}");
+        expect(LANDED_REFERENCE).toContain("rev-parse --verify <ref>^{commit}");
         expect(LANDED_REFERENCE).toMatch(/branch name and a symbolic `HEAD` are never recorded/);
     });
 
     it("verifies the range head reached the trunk before anything is written", () => {
-        expect(LANDED_REFERENCE).toContain("git merge-base --is-ancestor <head>");
+        expect(LANDED_REFERENCE).toContain("merge-base --is-ancestor <head>");
         expect(LANDED_REFERENCE).toMatch(/not-landed\s*\n?\s*→ stop and write nothing/);
     });
 
@@ -242,7 +247,7 @@ describe("/nxs.fix creates the entry from a resolved range (story #267)", () => 
     });
 
     it("derives the description of the change from the diff instead of asking for it", () => {
-        expect(FIX).toContain("git diff <base>..<head>");
+        expect(FIX).toContain("diff <base>..<head>");
         expect(FIX).toMatch(/Do not ask the developer to describe the change/);
     });
 
