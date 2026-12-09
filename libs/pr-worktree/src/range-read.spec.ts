@@ -2,7 +2,8 @@ import * as fs from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { readRange } from "./range-read.js";
 import { defaultRunner, git, type RunResult, type Runner } from "./run.js";
-import { buildRebase, buildSquash, initRepo, makeParent, sh, writeCommit, type Topology } from "./git-fixtures.js";
+import { buildMergeCommit, buildRebase, buildSquash, initRepo, makeParent, sh, writeCommit, type Topology } from "./git-fixtures.js";
+import * as path from "node:path";
 
 const tracked: string[] = [];
 afterAll(() => {
@@ -65,6 +66,7 @@ describe("readRange", () => {
         expect(r.range.base).toMatch(/^[0-9a-f]{40}$/);
         expect(r.range.head).toMatch(/^[0-9a-f]{40}$/);
         expect(r.range.repo.length).toBeGreaterThan(0);
+        expect(fs.realpathSync(r.checkout)).toBe(fs.realpathSync(t.repo));
     });
 
     it("creates and removes no worktree", () => {
@@ -128,5 +130,104 @@ describe("readRange", () => {
         expect(r.ok).toBe(false);
         if (r.ok) return;
         expect(r.error.problem).toBe("member-unsupported");
+    });
+});
+
+/**
+ * A hub that declares the squash topology's repository as its member `acme/widget`. The member
+ * checkout sits beside the hub, where the manifest expects it.
+ */
+function buildHubWithSquashMember(parent: string): { hub: string; t: Topology } {
+    const t = buildSquash(parent);
+    publishPullRef(t, parent);
+    const hub = path.join(parent, "hub");
+    initRepo(hub, "git@github.com:acme/hub.git");
+    fs.mkdirSync(path.join(hub, ".nexus", "config"), { recursive: true });
+    fs.writeFileSync(
+        path.join(hub, ".nexus", "config", "workspace.yml"),
+        "hub:\n  name: hub\n  remote: git@github.com:acme/hub.git\n" +
+            `members:\n  - name: ${path.basename(t.repo)}\n    remote: git@github.com:acme/widget.git\n`,
+    );
+    writeCommit(hub, "base.txt", "base\n", "init");
+    return { hub, t };
+}
+
+describe("readRange from a hub, for a member's pull request", () => {
+    it("reads the range in the member checkout when the reference names the member", () => {
+        const parent = makeParent(tracked);
+        const { hub, t } = buildHubWithSquashMember(parent);
+        const r = readRange(runnerWithPr(mergedPrDoc(t)), hub, "acme/widget#1");
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.range.repo).toBe("github.com/acme/widget");
+        expect(r.range.head).toBe(t.mergeCommit);
+        expect(changedFiles(t.repo, r.range.base, r.range.head)).toEqual(t.expectedFiles);
+        // The caller runs its trunk check and its diff there: the hub holds none of these commits.
+        expect(fs.realpathSync(r.checkout)).toBe(fs.realpathSync(t.repo));
+    });
+
+    it("accepts the member pull request's URL", () => {
+        const parent = makeParent(tracked);
+        const { hub, t } = buildHubWithSquashMember(parent);
+        const r = readRange(runnerWithPr(mergedPrDoc(t)), hub, "https://github.com/acme/widget/pull/1");
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.range.repo).toBe("github.com/acme/widget");
+        expect(r.range.head).toBe(t.mergeCommit);
+    });
+
+    it("refuses a repository the hub does not declare", () => {
+        const parent = makeParent(tracked);
+        const { hub, t } = buildHubWithSquashMember(parent);
+        const r = readRange(runnerWithPr(mergedPrDoc(t)), hub, "acme/other#1");
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.problem).toBe("undeclared-member");
+    });
+
+    it("still refuses a member's merged pull request that is not merged", () => {
+        const parent = makeParent(tracked);
+        const { hub, t } = buildHubWithSquashMember(parent);
+        const open = { ...mergedPrDoc(t), state: "OPEN", mergedAt: null, mergeCommit: null };
+        const r = readRange(runnerWithPr(open), hub, "acme/widget#1");
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.problem).toBe("pr-not-merged");
+    });
+
+    it("reads a reference to the checkout's own repository as a bare number", () => {
+        const parent = makeParent(tracked);
+        const t = buildMergeCommit(parent);
+        sh(t.repo, "git", "remote", "add", "origin", "git@github.com:acme/app.git");
+        // The remote is not reachable from a test; a merge commit needs no fetched PR head.
+        const withPr = runnerWithPr(mergedPrDoc(t));
+        const offline: Runner = (cmd, args, opts) =>
+            cmd === "git" && args[0] === "fetch" ? { status: 1, stdout: "", stderr: "offline" } : withPr(cmd, args, opts);
+        const r = readRange(offline, t.repo, "acme/app#1");
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.range.head).toBe(t.mergeCommit);
+    });
+
+    it("still refuses to run inside a member checkout, whatever the reference names", () => {
+        const parent = makeParent(tracked);
+        const repo = `${parent}/member`;
+        initRepo(repo);
+        writeCommit(repo, "base.txt", "base\n", "C0");
+        fs.mkdirSync(`${repo}/.nexus/config`, { recursive: true });
+        fs.writeFileSync(`${repo}/.nexus/config/hub.yml`, "hub:\n  name: hub\n");
+        const r = readRange(runnerWithPr({}), repo, "acme/widget#1");
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.problem).toBe("member-unsupported");
+    });
+
+    it("refuses a reference it cannot parse", () => {
+        const parent = makeParent(tracked);
+        const { hub, t } = buildHubWithSquashMember(parent);
+        const r = readRange(runnerWithPr(mergedPrDoc(t)), hub, "widget#1");
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.problem).toBe("malformed-pr-reference");
     });
 });

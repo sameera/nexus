@@ -91,11 +91,14 @@ Resolve it in this order — the first that applies wins:
    change that has already landed. For a merged pull request, take the range from the helper:
 
     ```bash
-    nexus pr-worktree range --pr <n>
+    nexus pr-worktree range --pr <ref>
     ```
 
-    It prints `{ repo, base, head }` with full commit SHAs and creates no worktree. On a non-zero
-    exit, report the diagnostic verbatim and stop.
+    `<ref>` is the bare number `<n>` for a reference resolved against the home repository, and
+    `<owner>/<repo>#<n>` for a qualified one. From a hub, a qualified reference naming a declared
+    member is read in that member's checkout. The helper prints `{ range: { repo, base, head },
+    checkout }` with full commit SHAs and creates no worktree. `checkout` is the path where the
+    range's commits live. On a non-zero exit, report the diagnostic verbatim and stop.
 3. **The reference is an issue with exactly one merged closing pull request** → take the range from
    that pull request, through the same helper. Find the closing pull requests with
    `gh issue view <n> $REPO_ARG --json closedByPullRequestsReferences` and keep only the merged
@@ -108,21 +111,25 @@ Resolve it in this order — the first that applies wins:
 
 Then, in every path above:
 
-- **Normalise both ends to full commit SHAs.** `git rev-parse --verify <ref>^{commit}` on each.
+- **Run every git command over the range in the range's checkout** — `$CHECKOUT` below, and the
+  calling lane's own diff. That is the `checkout` the helper printed, or this checkout when the
+  range came from `--range` or the ask-path. A hub holds none of a member's commits, so the same
+  command run in the hub fails or reads nothing.
+- **Normalise both ends to full commit SHAs.** `git -C "$CHECKOUT" rev-parse --verify <ref>^{commit}` on each.
   A branch name and a symbolic `HEAD` are never recorded — they mean different commits on different
   days, and the drain reads this range long after today.
 - **Verify the head has reached the trunk**, before anything is written:
 
     ```bash
-    TRUNK="$(git rev-parse -q --verify "$(nexus trunk)" || git rev-parse -q --verify main)"
-    git merge-base --is-ancestor <head> "$TRUNK" && echo landed || echo not-landed
+    TRUNK="$(cd "$CHECKOUT" && { git rev-parse -q --verify "$(nexus trunk)" || git rev-parse -q --verify main; })"
+    git -C "$CHECKOUT" merge-base --is-ancestor <head> "$TRUNK" && echo landed || echo not-landed
     ```
 
     This is the same trunk resolution the drain uses, and it adds no configuration key. **not-landed
     → stop and write nothing**, reporting that the change has not reached the trunk and that
     recording it now would only fail the drain's merge precondition later.
 
-Keep the resolved `{ repo, base, head }` for the calling lane's own entry-writing phase.
+Keep the resolved `{ repo, base, head }` and `$CHECKOUT` for the calling lane's own phases.
 
 ## Section D — Qualification
 

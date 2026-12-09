@@ -1,6 +1,6 @@
 ---
 name: nxs-pr-worktree
-description: Resolve a PR's merge state and SHAs and manage the git worktree for the --pr flow of /nxs.analyze (before the merge) and /nxs.close (after it). Single-repo and hub only; rejects member repos.
+description: Resolve a PR's merge state and SHAs and manage the git worktree for the --pr flow of /nxs.analyze (before the merge) and /nxs.close (after it), and read a merged PR's range for the landed-change lanes. Single-repo and hub only; rejects member repos, though a hub may name a member's PR.
 ---
 
 # nxs-pr-worktree
@@ -80,13 +80,18 @@ Open the close worktree on a distill branch and derive the range. Prints
 nexus pr-worktree open --pr <N> --mode close --branch distill/<date>-<slug>
 ```
 
-Read a merged PR's range without creating a worktree. Prints `{ repo, base, head }` with full
-SHAs — the same derivation `open --mode close` uses, for a caller that wants the range and has no
-use for a checkout:
+Read a merged PR's range without creating a worktree. Prints `{ range: { repo, base, head },
+checkout }` with full SHAs — the same derivation `open --mode close` uses, for a caller that wants
+the range and has no use for a worktree:
 
 ```bash
-nexus pr-worktree range --pr <N>
+nexus pr-worktree range --pr <N|owner/repo#N|url>
 ```
+
+From a hub, an `owner/repo#N` reference or a PR URL naming a declared member is read in that
+member's checkout: `repo` is the member's identity, and `checkout` is its path, where the range's
+commits live. A reference naming this checkout's own repository reads as a bare number. A
+comma-separated list (`--pr <N1,N2,...>`) takes bare numbers only.
 
 Remove a worktree (force + prune; safe to call from inside the target or twice):
 
@@ -102,7 +107,9 @@ nexus pr-worktree remove <wtPath>
     unmerged-closed PR with `pr-not-merged` rather than printing a range. It creates and removes no
     worktree.
 -   **Member repos are rejected** (`member-unsupported`) — a member's close runs on its feature
-    branch and migrates to the hub; the post-merge worktree flow does not apply.
+    branch and migrates to the hub; the post-merge worktree flow does not apply. `range` refuses
+    inside a member checkout too, but from a hub it reads a member's PR named by `owner/repo#N` or
+    URL, and refuses an undeclared repository with `undeclared-member`.
 -   The range anchors on the **merge commit**, never the PR branch tip (which is garbage-collected
     after a squash + branch delete, and the distiller never fetches). It refuses to stamp an
     ambiguous (squash-vs-rebase) range it cannot verify against the PR head, and refuses an empty

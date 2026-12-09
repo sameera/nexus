@@ -748,8 +748,11 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      verified as an ancestor of the trunk BEFORE the worktree is created — a failure of",
             "      either check exits 1 with no worktree ever opened; a single --pr <N> keeps today's",
             "      singular output shape unchanged.",
-            "  nexus pr-worktree range --pr <N> [--root <dir>]",
-            "      Print { repo, base, head } for a merged PR without creating a worktree.",
+            "  nexus pr-worktree range --pr <N|owner/repo#N|url> [--root <dir>]",
+            "      Print { range: { repo, base, head }, checkout } for a merged PR without creating a",
+            "      worktree. From a hub, an owner/repo#N reference or a PR URL naming a declared member",
+            "      is read in that member's checkout: repo is the member's identity, and checkout is",
+            "      its path, where the range's commits live.",
             "  nexus pr-worktree range --pr <N1,N2,...> [--root <dir>]",
             "      A comma-separated list of two or more PR numbers prints { ranges: [{ repo, base,",
             "      head, pr }, ...] } instead — one entry per PR, in the given order, never merged or",
@@ -3098,39 +3101,40 @@ async function runPrWorktree(argv: string[], io: CliIo): Promise<number> {
     }
 
     // `range` needs no mode and creates no worktree: it is the read the fix lane wants, where a
-    // checkout would be built and torn down for one JSON object. Close's post-merge range is
-    // never cross-repo (epic #211 opens analyze only), so `--pr` here is a bare number, or (story
-    // #501) a comma-separated list of them — never an owner/repo#N or URL reference.
+    // checkout would be built and torn down for one JSON object. A single `--pr` may be a bare
+    // number, an owner/repo#N reference or a PR URL: the landed-change lanes run from the hub, so
+    // a reference naming a declared member is read in that member's checkout. A comma-separated
+    // list (story #501) is close's, which never crosses repositories, so it stays bare numbers.
     if (subcommand === "range") {
         // A comma-separated `--pr` list (story #501) requests one range entry per PR, never a
-        // repository collapse; a single bare number keeps the existing singular shape byte-identical.
+        // repository collapse; a single reference keeps the existing singular shape byte-identical.
         const prRefParts = flags.prRef !== undefined ? flags.prRef.split(",").map((s) => s.trim()) : [];
         if (prRefParts.length === 0 || prRefParts.some((p) => p.length === 0)) {
-            io.stderr("usage: pr_worktree.ts range --pr <N>|<N1,N2,...>");
+            io.stderr("usage: pr_worktree.ts range --pr <N|owner/repo#N|url>|<N1,N2,...>");
             return 2;
         }
-        const prNumbers = prRefParts.map(Number);
-        if (prNumbers.some((n) => Number.isNaN(n))) {
-            io.stderr("usage: pr_worktree.ts range --pr <N>|<N1,N2,...>");
-            return 2;
-        }
-
-        if (prNumbers.length > 1) {
-            const list = deriveRangeList(closeMigrationRunner, flags.root, prNumbers);
-            if (!list.ok) {
-                io.stderr(renderPrWorktreeDiagnostic(list.error));
+        if (prRefParts.length === 1) {
+            const read = readRange(closeMigrationRunner, flags.root, prRefParts[0]);
+            if (!read.ok) {
+                io.stderr(renderPrWorktreeDiagnostic(read.error));
                 return 1;
             }
-            io.stdout(JSON.stringify({ command: "range", ranges: list.ranges }));
+            io.stdout(JSON.stringify({ command: "range", range: read.range, checkout: read.checkout }));
             return 0;
         }
 
-        const read = readRange(closeMigrationRunner, flags.root, prNumbers[0]);
-        if (!read.ok) {
-            io.stderr(renderPrWorktreeDiagnostic(read.error));
+        const prNumbers = prRefParts.map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
+        if (prNumbers.some((n) => Number.isNaN(n))) {
+            io.stderr("usage: pr_worktree.ts range --pr <N|owner/repo#N|url>|<N1,N2,...>");
+            return 2;
+        }
+
+        const list = deriveRangeList(closeMigrationRunner, flags.root, prNumbers);
+        if (!list.ok) {
+            io.stderr(renderPrWorktreeDiagnostic(list.error));
             return 1;
         }
-        io.stdout(JSON.stringify({ command: "range", range: read.range }));
+        io.stdout(JSON.stringify({ command: "range", ranges: list.ranges }));
         return 0;
     }
 

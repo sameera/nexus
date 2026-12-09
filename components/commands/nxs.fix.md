@@ -58,7 +58,8 @@ loaded already in Phase 0/1, substituting `/nxs.fix` for `<lane-command>`.
 
 Apply the **`nxs-landed-reference`** skill's **Section C** (range resolution) and **Section D**
 (qualification), loaded already in Phase 0/1. Section C's ask-path, when it applies, prompts here.
-Keep the resolved `{ repo, base, head }` and the Section D qualified reference. Phase 5 uses both.
+Keep the resolved `{ repo, base, head }`, the range's checkout `$CHECKOUT` and the Section D
+qualified reference. Phase 5 uses all three.
 
 Immediately after Section D qualifies the reference, apply the skill's **Section E.2** (the
 same-kind reconciliation), substituting `/nxs.fix` for `<lane-command>`. This lane states no
@@ -68,12 +69,12 @@ satisfied here. When E.2 finds no eligible rewrite, it refuses and Phase 5 never
 # Phase 5 — Derive what changed, then ask why
 
 **Derive the description of the change yourself.** What changed can be read from the code, so read
-it from the code — exactly as `/nxs.close` already does. Diff the recorded range and summarise the
-behaviour that moved:
+it from the code — exactly as `/nxs.close` already does. Diff the recorded range in the range's
+checkout (`$CHECKOUT`, from Section C) and summarise the behaviour that moved:
 
 ```bash
-git diff --stat <base>..<head>
-git diff <base>..<head>
+git -C "$CHECKOUT" diff --stat <base>..<head>
+git -C "$CHECKOUT" diff <base>..<head>
 ```
 
 **Do not ask the developer to describe the change.**
