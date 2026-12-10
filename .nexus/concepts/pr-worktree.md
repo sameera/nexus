@@ -2,7 +2,7 @@
 title: "PR Flow Worktree"
 aliases: ["worktree base", "worktree location", "pr worktree", "worktree isolation", "configurable worktree path"]
 touches: ["pr-driven-flow", "publishing-config-resolution", "verb-reachability", "fix-lane", "intake-lane", "multi-pr-close"]
-last_updated_by: "#213"
+last_updated_by: "#1141"
 status: active
 verification: verified
 ---
@@ -63,3 +63,7 @@ Mechanical reciprocity fan-out: a second caller reads the merge-safe range throu
 ### 2026-09-10 — #213 — Reciprocal link from multi-pr-close
 
 Close over several pull requests opens one of these worktrees for the whole epic, so the edge is recorded on both pages.
+
+### 2026-12-10 — #1141 — The range read follows a member's pull request from the hub
+
+The fix and intake lanes run from the hub, but in a workspace almost every pull request they record lives in a member repository. The range read took only a bare number and read it in the checkout it ran in. From the hub, that number named the hub's own pull request, so the read found nothing or the wrong one. Inside the member, the role gate refused. Leads had to work out the range by hand and pass it in. The range read now also takes a qualified reference or a pull-request link. A reference that names a declared member is read in that member's checkout, which is found through the same workspace lookup conformance already uses. The read reports that checkout, because the hub holds none of the member's commits and the lanes must run their checks there. Running inside a member checkout still refuses. The list of several pull requests that close uses still takes bare numbers, because close never crosses repositories.
