@@ -15,3 +15,4 @@ Keeping planning artifacts to the scope someone actually asked for.
 - **The Razor Check Reads a Decision Record as a Decision Record** — [#759](https://github.com/sameera/nexus/issues/759)
 - **An Initiative Carries the Planning Context of Its Epics** — [#850](https://github.com/sameera/nexus/issues/850)
 - **An Initiative Keeps Its Planning Context on Its Own Issue** — [#1011](https://github.com/sameera/nexus/issues/1011)
+- **A New Dependency the Decision Record Does Not Name Is a Departure** — [#1137](https://github.com/sameera/nexus/issues/1137)
