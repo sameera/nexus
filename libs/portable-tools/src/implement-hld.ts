@@ -3,7 +3,7 @@
  * record #986).
  *
  * `/nxs.hld` posts a comment on the record whose first line is its marker, and which names the
- * record digest the page was rendered from, a one-line verdict and a pinned link to the page. The
+ * record digest the page was rendered from, a one-line verdict and a link to the page, an issue artifact on the record. The
  * command reads that comment to decide whether the agent builds from the page. The comment format is
  * owned by `/nxs.hld`; a test reads its template and fails when the wording this reader accepts
  * changes (R1).

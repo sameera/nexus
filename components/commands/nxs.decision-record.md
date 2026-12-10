@@ -99,7 +99,7 @@ forward unchanged, with its ID and its text, and Phase 3 rebuilds only the brief
 comment's *what changed* names each moved risk and the group it left.
 
 **Assets (`--assets <path>[,<path>…]`).** Any filing path, `--revise` included, may carry local
-files that the record sub-issue should show, such as the diagram a decision was made against or a
+files that the record sub-issue should show as GitHub issue artifacts, such as the diagram a decision was made against or a
 sketch of the chosen shape. The flag is repeatable and its value comma-separated. Strip every
 `--assets` token and its value before resolving the rest of `$ARGUMENTS`, and keep the paths
 **exactly as written**. Load the **`nxs-assets`** skill before handling it. Run the intake step as
@@ -110,15 +110,9 @@ nexus assets check --asset <path> [--asset <path> ...]
 ```
 
 - **Non-zero exit → stop and report the diagnostic verbatim**: a missing path, two assets sharing
-  a file name, a malformed `asset-store` value, or a store GitHub cannot read. Nothing has been
-  drafted and nothing has been published.
-- **`{ "state": "unsupported", … }`** → the repository declares no asset store. Say so once on the
-  console (*assets are unsupported for this repository: no asset-store is declared*), set
-  `ASSETS = none`, and continue **exactly as without the flag**: the record is drafted and filed
-  with no asset references, and the files are written nowhere else instead.
-- **`{ "state": "declared", repo, branch, visibility, assets }`** → record `ASSETS` (the paths, in
-  the order given), `ASSET_STORE` and `ASSET_VISIBILITY`. The visibility is read here once, for the
-  Phase 3.5 checkpoint's store line only. It never selects how an asset is referenced.
+  a file name, a file an issue artifact cannot carry, or a `gh` with no `issue artifact` command.
+  Nothing has been drafted and nothing has been created.
+- **`{ "state": "available", assets }`** → record `ASSETS` (the paths, in the order given).
 
 An asset is a **picture of a decision, never a substitute for its why**. The body stays
 decisions-and-rationale prose, and every decision still carries its rationale in words.
@@ -683,10 +677,10 @@ and that body is the artifact the record hash is taken over. So:
 
 **Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set), inside the
 decision it illustrates, as a Markdown image or link whose target is the declared path:
-`![the chosen flow](diagrams/flow.png)`. Write the path verbatim; the Phase 3.6 rewrite matches it
-exactly. **Nothing is published while drafting.** The approver judges a draft that names files on
-the lead's machine, so declining at the checkpoint leaves the store unchanged. A declared asset the
-draft never mentions is not published either. It is reported and skipped.
+`![the chosen flow](diagrams/flow.png)`. Write the path verbatim; the Phase 4 attach step matches
+it exactly. **Nothing is created while drafting.** The approver judges a draft that names files on
+the lead's machine, so declining at the checkpoint costs nothing. A declared asset the draft never
+mentions is not attached either. It is reported and skipped.
 
 ## Phase 3.5 — Pre-filing checkpoint (MANDATORY STOP)
 
@@ -858,18 +852,12 @@ Where the viability judgment above found an alternative that names no trade-off,
 observation beside that alternative's number, under the fence, in the razor's own marked form —
 `⚠️ razor: names no trade-off`. It is a thing to look at, not a cut and not a verdict.
 
-**Then render the store line** (when `ASSETS` is set), so approval is informed consent to publish
-there:
+**Then render the assets line** (when `ASSETS` is set), so approval is informed consent to attach
+them to the record sub-issue:
 
 ```markdown
-**Assets:** <n> file(s) → `<ASSET_STORE>` (<public | private>) — <file names, comma-separated>
+**Assets:** <n> file(s) → issue artifacts on the record, visible to everyone who can read it — <file names, comma-separated>
 ```
-
-When the store is public and the issues repository is private (`nexus config resolve issues-repo`,
-or the current repository when it resolves to nothing), add a warning under it: the files will be
-world-readable while the record is not. **Warn; do not refuse**, because the team chose the store
-deliberately. When the store is private and the issues repository is public, note that a reader
-outside the team sees a broken image where a member sees the diagram.
 
 Then ask via **`AskUserQuestion`** (per the interaction convention). Four options:
 
@@ -907,9 +895,9 @@ It never changes by being unticked here. On a `--revise` run most of the list is
 this reason, which is why the checker marks those lines when the list is rendered rather than leaving
 the reviewer to meet the refusal one number at a time.
 
-The checkpoint writes no file and is spent when it is answered. **`revise` and `no record` leave
-the store untouched**: nothing is published before this checkpoint is answered with an approval,
-and the publish itself is the first thing Phase 3.6 does after the labels come off.
+The checkpoint writes no file and is spent when it is answered. **`revise` and `no record` create
+no artifact**: assets are attached only in Phase 4, after an approval here and once the record
+exists.
 
 ## Phase 3.6 — Derive the filing body
 
@@ -933,36 +921,22 @@ because that would change what a decision says it supports. An old-format revisi
 A `- **<Field>:** none` line exists for the checkpoint only, so the derived body carries none of
 them. A field whose value says more than `none` is kept.
 
-**Then publish the assets and rewrite their references (when `ASSETS` is set)**. This is the first
-side effect after the checkpoint. It runs on the derived body, before the assertion and before any
-issue is created or edited. `<feature-slug>` is the last segment of the epic's `feature_path` (the
-resolved `epic.md` frontmatter carries it):
+**Assets stay as local paths in this body (when `ASSETS` is set).** An issue artifact can only be
+created on an issue that exists, so Phase 4 files or edits the record with the declared paths, then
+attaches the assets and replaces each path with its artifact's address, before the record can be
+approved.
+
+**Then assert that no drafting-time token survived:**
 
 ```bash
-nexus assets rewrite --body "<scratch>/record-body.md" \
-    --asset <path> [--asset <path> ...] \
-    --feature "<feature-slug>"
-```
-
-It publishes every asset the body references, one commit per file, in declared order, with no
-clone. It replaces each local path with the reference its reader renders: an image inline, any
-other file a link at the pinned commit. **A non-zero exit stops the run: file nothing.** Anything it
-had already published is harmless and unreferenced. An `unreferenced` entry is a declared file the
-body never mentions: report it in Phase 5; nothing is written for it.
-
-**Then assert that no drafting-time token and no declared local path survived:**
-
-```bash
-nexus razor-check --draft "<scratch>/record-body.md" --assert-clean \
-    [--asset-path <path> ...]     # one per declared asset, when ASSETS is set
+nexus razor-check --draft "<scratch>/record-body.md" --assert-clean
 ```
 
 A non-zero exit stops the run: **file nothing**. The record body is the artifact the record hash is
 taken over, so a label surviving into it would report a design that did not change as changed. The
 same assertion fails on a surviving template placeholder token (`{{…}}`), on a surviving
-observation marker (`⚠️ razor:`), on a field written as `none`, and on a local asset path the
-rewrite missed, given this run's `--asset-path`s, matched exactly. So none of them reaches the filed
-body.
+observation marker (`⚠️ razor:`) and on a field written as `none`. So none of them reaches the
+filed body. Local asset paths are checked later, by the Phase 4 attach step, once the record exists.
 
 This is a phase of its own rather than a step of Phase 3 because it runs **after** the Phase 3.5
 checkpoint, so the body is derived from the draft the reviewer actually approved, cuts included.
@@ -994,7 +968,7 @@ Do not proceed while any open clarification is unresolved (the Phase 2 gate).
 2. **Existing record? Target it, never file a second one.** From Phase 0.2 you already know whether
    the epic has a record sub-issue.
     - **Open record** → update it in place: `gh issue edit <record> $REPO_ARG --body-file
-      "<scratch>/record-body.md"`. Then go to step 5.
+      "<scratch>/record-body.md"`. Then go to step 4b.
     - **Closed (approved) record** → its body is **frozen**. Do not edit it here. A body change is
       reachable only through the reopen that starts **Phase 4.5**; go there.
     - **No record** → continue to step 3.
@@ -1045,6 +1019,20 @@ Do not proceed while any open clarification is unresolved (the Phase 2 gate).
 
     An "already linked" error on a re-run is success, not failure.
 
+4b. **Attach the assets (when `ASSETS` is set)**, while the record is still open, because the
+   record's digest is taken over the body this step edits:
+
+    ```bash
+    nexus assets attach --issue $RECORD --asset <path> [--asset <path> ...] ${ISSUES_REPO:+--repo $ISSUES_REPO}
+    ```
+
+    It creates one artifact on the record per asset the body names and edits the body once so each
+    local path becomes the artifact's address. An
+    `unreferenced` entry is a declared file the body never mentions: report it in Phase 5. **A
+    non-zero exit stops the run before the approval gate**: the record keeps its local paths and
+    must not be approved. Re-run the same command once the cause is fixed; artifacts already
+    created are reused.
+
 5. **Move the epic's labels**. The pair reads as a state machine on the epic issue, so the
    in-progress label is applied at design **completion**, not at filing. Create any label before
    applying it:
@@ -1094,13 +1082,11 @@ a filing step: Phases 1–3 have already run and `<scratch>/record-body.md` hold
 step 3 below only publishes it. `$RECORD` is the record sub-issue Phase 0 already reported (the
 resolver's `record`, or Phase 0.2 step 2), and `$REPO_ARG` comes from Phase 0.2 step 1.
 
-**A revision may carry new assets** (`--revise … --assets <path>…`). They went through the same
-intake and the same Phase 3.6 publish-and-rewrite as a first filing, so the new body already
-carries their references. Each is a **new commit** in the store, even when it reuses a file name
-from the earlier record: the endpoint updates the path with a fresh commit and the earlier commit
-stays. So every reference in the superseded body, embedded verbatim in the comment below, still
-resolves to exactly what the earlier approver saw, because each reference pins a commit, not a
-branch.
+**A revision may carry new assets** (`--revise … --assets <path>…`). They go through the same
+intake as a first filing and are attached after step 3 updates the body. A file whose name matches
+an earlier artifact but whose content changed becomes a **new** artifact; the earlier one is never
+edited or deleted. So every artifact link in the superseded body, embedded verbatim in the comment
+below, still shows exactly what the earlier approver saw.
 
 The freeze is what makes the record hash mean anything: if a closed body could change, "approved"
 would name a moving target and every downstream stamp would be unfalsifiable. Reopening is the only
@@ -1157,6 +1143,8 @@ Run these four acts **in order**, and do not skip one:
     ```bash
     gh issue edit $RECORD $REPO_ARG --body-file "<scratch>/record-body.md"
     ```
+
+    Then, when `ASSETS` is set, attach them exactly as in Phase 4 step 4b, before re-closing.
 
 4. **Re-close it**: the approval act, exactly as in Phase 4 step 6, and subject to the same gate.
    Approve now (`gh issue close $RECORD $REPO_ARG --reason completed`) or leave it open for a
@@ -1256,10 +1244,9 @@ Report concisely, in the run-discipline skill's layout:
 - **Never write `docs/`.** `docs/` is permanent human artifacts only. An old-contract epic's
   record stays in its committed queue entry.
 - **An asset is a picture of a decision, never a substitute for its why.** With `--assets` the
-  body still carries every rationale in prose. The files are published to the declared store only
-  after the Phase 3.5 checkpoint is answered with an approval, each reference pins the commit that
-  published it, and no local path reaches the record; the Phase 3.6 assertion fails the run on one.
-  A repository with no declared store files the record without them and says so once.
+  body still carries every rationale in prose. The files become issue artifacts on the record only
+  after the Phase 3.5 checkpoint is answered with an approval, and the Phase 4 attach step replaces
+  every local path before the record can be approved.
 - **Labels are created before they are applied**, and this stage writes only the **epic's** labels
   and its **record sub-issue**. It never touches a story issue.
 - **The stage never edits the text of the epic issue or of any story issue**, on any path: drafting,
