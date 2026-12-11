@@ -399,6 +399,11 @@ newest trusted verdict for the head has no open Critical or High item and a pass
 for that head. Medium items start no fix round and do not keep the loop running; they stay on the
 verdict, and the finished run status names them for you to decide. Low items are never fixed.
 
+A fix round reads every decision and guarantee of the record that governs the code it changes, not
+only the ones an item cites. An item whose fix would contradict the record, is architectural, or
+would force a choice between two designs is an escalation: the round changes no code for it, and
+the run stops and names it so you can decide or revise the record.
+
 ## Running the test suite at a pull request's head
 
 `nexus implement` needs a declared test command. Name it with `--test-command <cmd>` or declare it

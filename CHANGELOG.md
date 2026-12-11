@@ -18,6 +18,12 @@ behaviour says so.
   lead to decide. A fix round works only the open Critical and High items, and a round counts as
   progress only when the set of open Critical and High items changed. A ready pull request still
   needs a passing test run for its head.
+- **A `nexus implement` fix round escalates a record conflict in the round that finds it.** The
+  fix agent now reads every decision and guarantee of the record that governs the code it changes,
+  not only the ones an item cites. An item whose fix would force a choice between two designs, one
+  it would otherwise record in a decision stub, is an escalation: it gets no code change and the
+  run stops naming it. Before, such an item was fixed the way analyze suggested and came back on
+  the next verdict as a departure.
 
 ## 1.28.0
 

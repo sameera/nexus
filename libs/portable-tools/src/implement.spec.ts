@@ -656,12 +656,11 @@ describe("the work list holds only Critical and High items (story #930: G10, G11
         expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze"]);
     });
 
-    it("gives a fix round each item's text and tells it not to read the epic or record end to end", async () => {
+    it("gives a fix round each item's text and where it points", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "high", { location: { file: "src/x.ts", line: 4 } })), judged()] }));
         const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 is wrong");
         expect(fix).toContain("src/x.ts:4");
-        expect(fix).toMatch(/Do not read the epic or the decision record end to end/);
     });
 
     it("stops on a departure the verdict marks as superseding, with no fix round spent", async () => {
@@ -2613,5 +2612,34 @@ describe("the loop ends at analyze's own gate: no open Critical or High item (ep
         expect(code).toBe(1);
         expect(err.join("\n")).toMatch(/stopped at finish: .*elsewhere/);
         expect(h.log).not.toContain("ready");
+    });
+});
+
+describe("a fix round reads every record decision and guarantee that governs its change (epic #1151, story #1154, D3)", () => {
+    const fixOf = async (): Promise<string> => promptText(sessionOf(await run(world({ verdicts: [judged(finding("F1", "high", { about: "D2" })), judged()] })), "fix"));
+
+    it("tells the fixer to read every decision and guarantee that governs the code it changes, not only the one an item cites (1151:G8)", async () => {
+        const fix = await fixOf();
+        expect(fix).toMatch(/every decision \(D<n>\) and guarantee \(G<n>\) of the decision record that governs the code/);
+        expect(fix).toMatch(/not only the ones an item cites/);
+    });
+
+    it("no longer tells the fixer to read only what an item cites (1151:G8)", async () => {
+        const fix = await fixOf();
+        expect(fix).not.toMatch(/Read only what an item cites/i);
+        expect(fix).not.toMatch(/Do not read the epic or the decision record end to end/);
+    });
+
+    it("makes an item whose fix needs a choice between designs an escalation that changes no code (1151:G9)", async () => {
+        const fix = await fixOf();
+        expect(fix).toMatch(/escalation when its fix would make you choose between two viable designs/);
+        expect(fix).toMatch(/decision stub/);
+        expect(fix).toMatch(/change no code for an escalation/i);
+    });
+
+    it("keeps the record conflict and the architectural fix as escalations (1151:G9)", async () => {
+        const fix = await fixOf();
+        expect(fix).toMatch(/escalation when its fix would contradict a decision or guarantee the record states/);
+        expect(fix).toMatch(/escalation when the fix is architectural/);
     });
 });

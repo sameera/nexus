@@ -742,7 +742,11 @@ function describeItem(i: Item): string {
     return [`- ${i.id} (${i.severity}, ${about}): ${i.summary}`, `  Where: ${where}`, ...(i.fix === undefined ? [] : [`  Fix: ${i.fix}`])].join("\n");
 }
 
-/** A fix round's goal: the listed items only, and the text each one cites. */
+/**
+ * A fix round's goal: the listed items only. The fixer reads every record decision and guarantee
+ * that governs the code it changes, not only what an item cites, and an item whose fix needs a
+ * choice between designs is an escalation (epic #1151, D3).
+ */
 export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number, ref: ResolvedRef): string {
     return [
         "/goal Either (a) every item on this round's work list is fixed in the code on this branch, or left alone with the reason in the final message, the fixes are committed, and the full test suite passes, " +
@@ -757,9 +761,13 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
         "",
         resolvedEpicParagraph(epic, ref),
         "",
-        "Read only what an item cites: the acceptance criterion, the record guarantee (G<n>) or decision (D<n>), and the files it points at. Do not read the epic or the decision record end to end, and do not run /nxs.analyze — the calling command runs it the moment you stop.",
+        "Read what each item cites: its acceptance criterion, the record guarantee (G<n>) or decision (D<n>), and the files it points at. " +
+            "Then read every decision (D<n>) and guarantee (G<n>) of the decision record that governs the code your fixes will change, not only the ones an item cites, " +
+            "including those under 'Existing behaviour to preserve'. Do not run /nxs.analyze — the calling command runs it the moment you stop.",
         "",
-        "Sort every item before you edit anything. An item is an escalation when its fix would contradict a decision or guarantee the record states, or would meet a guarantee only by changing its wording. It is also an escalation when the fix is architectural: it adds a dependency, changes an interface or data format that another component or stage reads, or moves a responsibility between components the record names. Every other item is fixable.",
+        "Sort every item before you edit anything. An item is an escalation when its fix would contradict a decision or guarantee the record states, or would meet a guarantee only by changing its wording. It is also an escalation when the fix is architectural: it adds a dependency, changes an interface or data format that another component or stage reads, or moves a responsibility between components the record names. " +
+            "It is also an escalation when its fix would make you choose between two viable designs that the record does not settle, a choice you would otherwise write down in a decision stub: write no stub, because the lead makes that choice. " +
+            "Change no code for an escalation. Every other item is fixable.",
         "",
         `If any item is an escalation, change nothing and commit nothing. End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason, and stop. The lead revises the record; the calling command stops the run.`,
         "",
