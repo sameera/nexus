@@ -10,7 +10,8 @@
  * High item; Medium items stay on the verdict for the lead (epic #1151, D2). It marks the pull
  * request ready only on such a verdict for its current head.
  * Once a trusted verdict is on the pull request, every analyze round runs in the scoped mode
- * (`--resolve`), which judges only what changed (epic #1151, D1).
+ * (`--resolve`), which judges only what changed (epic #1151, D1). Before any agent runs, the
+ * preflight runs the test command at the base commit (epic #1151, D5).
  *
  * Every decision the command makes reads git, the issue graph, the published verdict, or the
  * fixed-prefix lines of a stage's final message (D12). Each stage's prompt is written once and the
@@ -43,7 +44,7 @@ import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdict
 import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
-import { REPORT_ENV, isTestRunResultBody, isTrustedResult, runTestRun, testRunDeps, prComments } from "./test-run.js";
+import { REPORT_ENV, isTestRunResultBody, isTrustedResult, parseJunitReport, runTestRun, testRunDeps, prComments, type TestCaseOutcome } from "./test-run.js";
 import { claudeOffersAuto, onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -202,9 +203,12 @@ export interface ImplementDeps {
     changes(cwd: string): string[] | null;
     /**
      * Run the declared test command in the checkout, as it stands, and post nothing (epic #1099, D4):
-     * its exit status, or null when it did not finish.
+     * its exit status, or null when it did not finish, and every test case of the report it wrote to
+     * the path in `NEXUS_TEST_REPORT`, or null when it wrote none (epic #1151, D5).
      */
-    runTests(cwd: string, command: string): Outcome<{ exitStatus: number | null }>;
+    runTests(cwd: string, command: string): Outcome<{ exitStatus: number | null; report: TestCaseOutcome[] | null }>;
+    /** The files that differ between commits `from` and `to`, or null when they cannot be read. */
+    changedFiles(cwd: string, from: string, to: string): string[] | null;
     /**
      * Set the work a rejected story left aside (epic #1099, D7): commit any uncommitted changes onto the
      * local `branch`, point `ref` at its tip, and move the local `branch` back to `to`. Whether anything
@@ -782,6 +786,38 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
     ].join("\n");
 }
 
+const normalPath = (f: string): string => f.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+
+/** Whether a test report's file and a changed path name the same file, one possibly relative to a subfolder. */
+function sameFile(reported: string, changed: string): boolean {
+    const a = normalPath(reported);
+    const b = normalPath(changed);
+    return a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
+}
+
+/**
+ * The failing tests of an untouched-file failure (epic #1151, D5, G15, G16): every failing test in
+ * the report is filed under a file the story's commit does not change. Null when the failure is not
+ * one: there is no report, the report names no failing test, a failing test is filed under no file,
+ * or one is filed under a file the commit changes.
+ */
+export function untouchedFailure(report: readonly TestCaseOutcome[] | null, changed: readonly string[]): TestCaseOutcome[] | null {
+    if (report === null) return null;
+    const failing = report.filter((t) => t.outcome === "failed");
+    if (failing.length === 0) return null;
+    if (failing.some((t) => normalPath(t.file) === "" || changed.some((c) => sameFile(t.file, c)))) return null;
+    return failing;
+}
+
+/** The most failing tests a stop message names. */
+const FAILING_NAMED = 10;
+
+/** The failing tests a stop message names, each with its file. */
+export function failingTestList(tests: readonly TestCaseOutcome[]): string {
+    const shown = tests.slice(0, FAILING_NAMED).map((t) => (t.file === "" ? t.name : `${t.name} (${t.file})`));
+    return shown.join("; ") + (tests.length > FAILING_NAMED ? `; and ${tests.length - FAILING_NAMED} more` : "");
+}
+
 /** One answer line per comment, as `<url>\t<id>\t<verb>\t<reason>`, so an edit changes a row (G14). */
 function answerRows(answers: readonly PrAnswer[]): Set<string> {
     return new Set(answers.map((a) => [a.url, a.id, a.verb, a.reason].join("\t")));
@@ -1006,6 +1042,32 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         }
         say(`implement: epic #${epic} on ${branch} off ${base} | harness ${harness} | permission mode ${mode} | test command ${testCommand}`);
 
+        // Base test (epic #1151, D5, G13, G14): the fixed test command at the commit the run branch starts
+        // from, before any agent session, so a suite that already fails on untouched code costs no story.
+        {
+            let baseFailure: string | null = null;
+            const at = deps.detach(cwd, baseSha);
+            if (!at.ok) baseFailure = `the checkout could not be moved to the base commit ${baseSha} to run the test command: ${at.message}`;
+            else {
+                const t = deps.runTests(cwd, testCommand);
+                if (!t.ok) baseFailure = `the test command \`${testCommand}\` could not be run at the base commit ${baseSha}: ${t.message}`;
+                else if (t.value.exitStatus !== 0) {
+                    const failing = (t.value.report ?? []).filter((c) => c.outcome === "failed");
+                    baseFailure =
+                        `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at the base commit ${baseSha}, before any story's change` +
+                        `${failing.length === 0 ? "" : `; failing: ${failingTestList(failing)}`}. Make the base pass the test command, or re-run if the failure is flaky. No agent session ran.`;
+                } else {
+                    const left = deps.changes(cwd);
+                    if (left === null) baseFailure = `the working tree could not be read after the test command ran at the base commit ${baseSha}.`;
+                    else if (left.length > 0) baseFailure = `the test command \`${testCommand}\` left changes in the checkout at the base commit ${baseSha} (${left.join(", ")}).`;
+                }
+            }
+            const back = deps.switchBranch(cwd, branch);
+            if (!back.ok) fail("preflight", `${baseFailure ?? "The base commit passed the test command."} The checkout could not be switched back to ${branch}: ${back.message}`);
+            if (baseFailure !== null) fail("preflight", baseFailure);
+            say(`implement: the test command passed at the base commit ${baseSha}.`);
+        }
+
         // 1c. Resume check (epic #1099, D4, D7): a commit only the local copy holds was never published after
         // a passing story check, as a run stopped during its suite leaves one. It counts as built only once it
         // passes the story check here, before any agent runs; a failure sets the work aside as D7 does.
@@ -1147,7 +1209,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
          * left uncommitted, and with the declared test command exiting 0 at that commit. The suite runs
          * locally and posts nothing, so the ready rule and the run before analyze are unchanged.
          */
-        const checkStory = (story: number, since: string): { ok: true; tip: string; all: Commit[] } | { ok: false; condition: string } => {
+        const checkStory = (story: number, since: string): { ok: true; tip: string; all: Commit[] } | { ok: false; condition: string; untouched?: TestCaseOutcome[] } => {
             const no = (condition: string): { ok: false; condition: string } => ({ ok: false, condition });
             const on = deps.currentBranch(cwd);
             if (on !== branch) return no(`the session left the checkout on ${on ?? "an unreadable branch"}, not ${branch}; the command pushes only that branch.`);
@@ -1173,7 +1235,13 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (left.length > 0) return no(`the session left uncommitted changes (${left.join(", ")}); the story's one commit must hold all of its work.`);
             const t = deps.runTests(cwd, testCommand);
             if (!t.ok) return no(`the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`);
-            if (t.value.exitStatus !== 0) return no(`the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`);
+            if (t.value.exitStatus !== 0) {
+                const condition = `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`;
+                // Epic #1151, D5: a suite that finished and fails only in tests of files the commit did not change keeps the commit.
+                const changed = t.value.exitStatus === null ? null : deps.changedFiles(cwd, since, tip);
+                const untouched = changed === null ? null : untouchedFailure(t.value.report, changed);
+                return untouched === null ? no(condition) : { ok: false, condition, untouched };
+            }
             return { ok: true, tip, all };
         };
         const onBranch = (stage: string): void => {
@@ -1276,6 +1344,14 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 if (end.exitCode !== 0 || end.error !== null) reject(stage, `the session failed: ${end.error ?? `exit ${end.exitCode}`}${codeModel === null ? "" : modelNote(codeModel, implementingModel)}.`);
                 // D4, G10: the command, not the agent, decides whether the story is done.
                 const checked = checkStory(story, lastChecked);
+                // G15, G22: a re-check stop keeps the commit on the local branch, unpushed; a re-run checks it again first.
+                if (!checked.ok && checked.untouched !== undefined) {
+                    fail(
+                        "story-commit-check",
+                        `${checked.condition} Every failing test belongs to a file story #${story}'s commit does not change: ${failingTestList(checked.untouched)}. ` +
+                            `The commit is kept on the local ${branch}, unpushed, for a re-check: re-run nexus implement, which runs the test command at it again before any session starts.`,
+                    );
+                }
                 if (!checked.ok) reject("story-commit-check", checked.condition);
                 const tip = checked.ok ? checked.tip : lastChecked;
                 lastChecked = tip;
@@ -1646,7 +1722,10 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
                 return { ok: false, message: e instanceof Error ? e.message : String(e) };
             }
             try {
-                return ok({ exitStatus: t.runCommand(cwd, command, { [REPORT_ENV]: path.join(dir, "report.xml") }) });
+                const file = path.join(dir, "report.xml");
+                const exitStatus = t.runCommand(cwd, command, { [REPORT_ENV]: file });
+                const text = t.readReport(file);
+                return ok({ exitStatus, report: text === null ? null : parseJunitReport(text) });
             } finally {
                 fs.rmSync(dir, { recursive: true, force: true });
             }
@@ -1670,6 +1749,10 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             if (keep.status !== 0) return err(keep, "git update-ref");
             const back = on ? run("git", ["reset", "--hard", "-q", to], { cwd }) : run("git", ["update-ref", `refs/heads/${branch}`, to], { cwd });
             return back.status === 0 ? ok({ kept: true }) : err(back, "git");
+        },
+        changedFiles: (cwd, from, to) => {
+            const r = run("git", ["diff", "--name-only", "--no-renames", from, to], { cwd });
+            return r.status === 0 ? r.stdout.split(/\r?\n/).filter((l) => l.trim() !== "") : null;
         },
         changes: (cwd) => {
             const r = run("git", ["status", "--porcelain"], { cwd });

@@ -7,3 +7,13 @@
 - **Choice:** After a fix round with escalations and new commits, the command runs today's post-fix checks (session exit status, checkout on the run branch), pushes, and stops; it runs neither the head wait nor `nexus test-run` for that head.
 - **Why:** The record's D4 and mechanism step 7 name only "the post-fix checks it runs today" and the push, and the head wait (D6) is tied to a test run that follows the push.
 - **Refuted alternative:** Run the test run on the pushed head before stopping, so the stop names a tested head.
+
+## 2026-12-11 — A report file and a changed path match by path suffix
+- **Choice:** A failing test "belongs to" a changed file when the report's file and the changed path are equal or one ends with the other on a folder boundary; any such match counts the failure as touched.
+- **Why:** A runner in a subproject reports paths relative to that subproject, and a loose match errs toward rejecting the story as today, never toward keeping a commit that broke its own tests.
+- **Refuted alternative:** Exact path equality, which would keep a commit whose own test failed whenever the runner reports a subproject-relative path.
+
+## 2026-12-11 — The base test leaves nothing behind and refuses on a dirty checkout
+- **Choice:** The base test detaches at the base commit, runs the suite, refuses when the suite leaves changes, and always switches back to the run branch, the way the resume check treats an unpublished commit.
+- **Why:** G14 needs the checkout clean and on the run branch afterwards, and the first story session must start on a clean tree for its story check.
+- **Refuted alternative:** Run the suite on the run branch itself without detaching, which for a re-run would test the branch tip, not the base commit.

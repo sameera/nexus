@@ -412,6 +412,15 @@ pushed head yet; the next run's first analyze does. A round with only escalation
 once as `test-command` in the `github:` block of `.nexus/config/settings.yml`. With neither, the
 command refuses before any agent runs; the implementation agent never picks a suite.
 
+Before any agent session starts, `nexus implement` runs that command once at the commit the run
+branch starts from: the base branch's tip on a new branch, or the branch's fork point on a re-run.
+If it fails there, the command refuses and shows the failing tests, so a suite that already fails on
+untouched code costs no story. When a story's own check fails only in tests that the test report
+files under files the story did not change, the command keeps that commit on the local run branch,
+unpushed, and stops for a re-check; a re-run runs the test command at it again before any session.
+Any other failed check, a check with no test report, or a failing test the report files under no
+file is rejected as before.
+
 Nexus runs that command itself with `nexus test-run --pr <N>`, which runs no model. It refuses
 unless your checkout is clean and at the pull request's head. Without `--command` it reads the test
 command from the base branch's committed settings, never from the pull request. `nexus implement`

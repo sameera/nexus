@@ -11,9 +11,10 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { decideAnswerMode } from "@nexus/epic-verdicts/answer-scope";
+import { type TestCaseOutcome } from "./test-run.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
 
@@ -203,6 +204,10 @@ interface World {
     priorVerdict?: { judgments: Judgments | null };
     /** The fix rounds (counted from 1) whose session commits nothing. */
     fixCommitsNothing?: number[];
+    /** The test report the command's own local suite run writes at each commit; none when absent. */
+    localReports?: Record<string, TestCaseOutcome[]>;
+    /** The files each commit changes; `src/a.ts` when absent. */
+    commitFiles?: Record<string, string[]>;
 }
 
 function world(over: Partial<World> = {}): World {
@@ -356,9 +361,13 @@ function harness(w: World) {
         runTests: (_c, command) => {
             const tip = detached ?? tipNow() ?? "none";
             log.push(`local-test ${command} ${tip}`);
-            if ((w.localTestHangs ?? []).includes(tip)) return { ok: true, value: { exitStatus: null } };
+            if ((w.localTestHangs ?? []).includes(tip)) return { ok: true, value: { exitStatus: null, report: null } };
             if ((w.localTestDirties ?? []).includes(tip)) dirty = ["coverage/index.html"];
-            return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0 } };
+            return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0, report: w.localReports?.[tip] ?? null } };
+        },
+        changedFiles: (_c, from, to) => {
+            log.push(`changed ${from} ${to}`);
+            return w.commitFiles?.[to] ?? ["src/a.ts"];
         },
         rejectWork: (_c, branch, to, ref) => {
             log.push(`reject ${branch} ${to} ${ref}`);
@@ -1533,7 +1542,8 @@ describe("a re-run checks the commits it never published before it builds on the
     it("runs no extra suite when the local copy matches the remote", async () => {
         const r = await run(ahead({ remote: "tip", ancestry: [] }));
         expect(r.code).toBe(0);
-        expect(r.log.slice(0, r.log.indexOf("session 0")).some((l) => l.startsWith("local-test"))).toBe(false);
+        // Only the base test runs before the first session (epic #1151, D5).
+        expect(r.log.slice(0, r.log.indexOf("session 0")).filter((l) => l.startsWith("local-test"))).toEqual(["local-test npm test fork"]);
     });
 });
 
@@ -2713,5 +2723,93 @@ describe("a fix round fixes the fixable items when one escalates (epic #1151, st
         const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
         expect(code).toBe(1);
         expect(err.join("\n")).toMatch(/stopped at push: network is unreachable.*F3 needs a choice between D2 and D4/);
+    });
+});
+
+describe("the preflight runs the test command at the base commit, and a failure only in untouched files keeps the story (epic #1151, story #1156, D5)", () => {
+    const failed = (name: string, file: string): TestCaseOutcome => ({ name, file, outcome: "failed" });
+    const passed = (name: string, file: string): TestCaseOutcome => ({ name, file, outcome: "passed" });
+
+    it("refuses before any agent session when the base commit fails the test command, and shows the failing result (1151:G13)", async () => {
+        const r = await run(world({ localTestFails: ["base"], localReports: { base: [failed("flaky clock", "src/clock.spec.ts"), passed("fine", "src/a.spec.ts")] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: the test command `npm test` exited 1 at the base commit base/);
+        expect(r.err).toMatch(/flaky clock \(src\/clock\.spec\.ts\)/);
+        expect(r.err).not.toMatch(/fine \(src/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toHaveLength(0);
+    });
+
+    it("refuses a re-run whose fork point fails the test command, before any session (1151:G13)", async () => {
+        const all = [storyCommit(1)];
+        const r = await run(world({ local: "tip", existing: all, commits: all, localTestFails: ["fork"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*at the base commit fork/);
+        expect(r.sessions).toHaveLength(0);
+    });
+
+    it("runs the base test before the first session and continues on the run branch when it passes (1151:G14)", async () => {
+        const r = await run(world());
+        expect(r.code).toBe(0);
+        const at = r.log.indexOf("local-test npm test base");
+        expect(at).toBeGreaterThan(r.log.indexOf("detach base"));
+        expect(r.log.indexOf("switch nxs/epic-7", at)).toBeGreaterThan(at);
+        expect(r.log.indexOf("switch nxs/epic-7", at)).toBeLessThan(r.log.indexOf("session 0"));
+        expect(kindOf(r.sessions[0])).toBe("story 1");
+    });
+
+    it("refuses when the base test leaves changes in the checkout (1151:G14)", async () => {
+        const r = await run(world({ localTestDirties: ["base"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*left changes in the checkout at the base commit/);
+        expect(r.sessions).toHaveLength(0);
+    });
+
+    it("keeps a story commit unpushed and stops for a re-check when it fails only in tests of files it did not change (1151:G15, 1151:G22)", async () => {
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: [failed("times out", "src/other.spec.ts")] }, commitFiles: { sha1: ["src/a.ts", "src/a.spec.ts"] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: .*times out \(src\/other\.spec\.ts\)/);
+        expect(r.err).toMatch(/kept on the local nxs\/epic-7, unpushed/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+        expect(r.pushed).not.toContain("sha1");
+        expect(r.sessions.map(kindOf)).toEqual(["story 1"]);
+    });
+
+    it.each<[string, Partial<World>]>([
+        ["a failing test in a file the story changed", { localReports: { sha1: [failed("breaks", "src/a.spec.ts"), failed("times out", "src/other.spec.ts")] }, commitFiles: { sha1: ["src/a.spec.ts"] } }],
+        ["no test report", { commitFiles: { sha1: ["src/a.ts"] } }],
+        ["a failing test the report files under no file", { localReports: { sha1: [failed("anonymous", "")] } }],
+        ["a report that names no failing test", { localReports: { sha1: [passed("fine", "src/x.spec.ts")] } }],
+    ])("rejects the story as today on %s (1151:G16)", async (_name, over) => {
+        const r = await run(world({ localTestFails: ["sha1"], ...over }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: the test command `npm test` exited 1 at commit sha1\./);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+        expect(r.pushed).not.toContain("sha1");
+    });
+
+    it("rejects a story whose suite did not finish, whatever the report says (1151:G16)", async () => {
+        const r = await run(world({ localTestHangs: ["sha1"], localReports: { sha1: [failed("times out", "src/other.spec.ts")] } }));
+        expect(r.err).toMatch(/did not finish at commit sha1/);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+    });
+
+    it("property: an untouched-file failure needs a failing test, each filed under a file the commit did not change (1151:G15, 1151:G16)", () => {
+        let seed = 1156;
+        const rand = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+        const files = ["src/a.spec.ts", "src/b.spec.ts", "libs/x/src/c.spec.ts", "c.spec.ts", ""];
+        for (let trial = 0; trial < 300; trial++) {
+            const report = rand(5) === 0 ? null : Array.from({ length: rand(5) }, (_, i): TestCaseOutcome => ({ name: `t${i}`, file: files[rand(files.length)], outcome: rand(2) === 0 ? "failed" : "passed" }));
+            const changed = files.filter((f) => f !== "" && rand(3) === 0);
+            const got = untouchedFailure(report, changed);
+            const failing = (report ?? []).filter((t) => t.outcome === "failed");
+            const touches = (f: string): boolean => changed.some((c) => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`));
+            const expected = report !== null && failing.length > 0 && failing.every((t) => t.file !== "" && !touches(t.file));
+            expect(got !== null).toBe(expected);
+            if (got !== null) expect(got).toEqual(failing);
+        }
     });
 });

@@ -95,10 +95,31 @@ describe("the local suite run of the story check (epic #1099, story #1103)", () 
 
     it("reports the command's exit status and gives it a report path outside the checkout (1099:G10)", () => {
         const { cwd } = repo();
-        expect(deps.runTests(cwd, "exit 0")).toEqual({ ok: true, value: { exitStatus: 0 } });
-        expect(deps.runTests(cwd, "exit 3")).toEqual({ ok: true, value: { exitStatus: 3 } });
-        expect(deps.runTests(cwd, 'case "$NEXUS_TEST_REPORT" in "$PWD"*) exit 9;; "") exit 8;; *) exit 0;; esac')).toEqual({ ok: true, value: { exitStatus: 0 } });
+        expect(deps.runTests(cwd, "exit 0")).toEqual({ ok: true, value: { exitStatus: 0, report: null } });
+        expect(deps.runTests(cwd, "exit 3")).toEqual({ ok: true, value: { exitStatus: 3, report: null } });
+        expect(deps.runTests(cwd, 'case "$NEXUS_TEST_REPORT" in "$PWD"*) exit 9;; "") exit 8;; *) exit 0;; esac')).toEqual({ ok: true, value: { exitStatus: 0, report: null } });
         expect(sh(cwd, "status", "--porcelain")).toBe("");
+    });
+
+    it("reads every test case of the report the command writes, with the file each is filed under (1151:G15)", () => {
+        const { cwd } = repo();
+        const xml = '<testsuites><testsuite><testcase classname="src/a.spec.ts" name="works"/><testcase classname="src/b.spec.ts" name="breaks"><failure/></testcase></testsuite></testsuites>';
+        const r = deps.runTests(cwd, `printf '%s' '${xml}' > "$NEXUS_TEST_REPORT"; exit 1`);
+        expect(r).toEqual({
+            ok: true,
+            value: {
+                exitStatus: 1,
+                report: [
+                    { name: "works", file: "src/a.spec.ts", outcome: "passed" },
+                    { name: "breaks", file: "src/b.spec.ts", outcome: "failed" },
+                ],
+            },
+        });
+    });
+
+    it("names the files a commit changes (1151:G15)", () => {
+        const { cwd, checked, unchecked } = repo();
+        expect(deps.changedFiles(cwd, checked, unchecked)).toEqual(["b.txt"]);
     });
 });
 
@@ -180,7 +201,7 @@ describe("checking a commit the remote does not hold in a real checkout (epic #1
     it("runs the suite at an older commit of the run branch without moving the branch, then returns to it (1099:G10)", () => {
         const { cwd, checked, unchecked } = repo();
         expect(deps.detach(cwd, checked)).toEqual({ ok: true, value: null });
-        expect(deps.runTests(cwd, "test ! -e b.txt")).toEqual({ ok: true, value: { exitStatus: 0 } });
+        expect(deps.runTests(cwd, "test ! -e b.txt")).toEqual({ ok: true, value: { exitStatus: 0, report: null } });
         expect(sh(cwd, "rev-parse", "nxs/epic-7")).toBe(unchecked);
         expect(deps.switchBranch(cwd, "nxs/epic-7")).toEqual({ ok: true, value: null });
         expect(sh(cwd, "rev-parse", "--abbrev-ref", "HEAD")).toBe("nxs/epic-7");

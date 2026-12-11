@@ -29,6 +29,13 @@ behaviour says so.
   pushes those fixes, then stops and names every escalation with its reason. The pushed head has
   no verdict yet; the next run's first analyze judges it. A round with only escalations commits and
   pushes nothing, as before.
+- **`nexus implement` runs the test command at the base commit before any agent starts.** If the
+  suite fails on the commit the run branch starts from, the command refuses and shows the failing
+  tests, instead of building a story and then rejecting it. Every run, re-runs included, pays for
+  this one extra suite run. A story whose check fails only in tests that the test report files under
+  files the story did not change now keeps its commit on the local run branch, unpushed, and the
+  run stops for a re-check; the re-run checks that commit again before any session. Any other
+  failed check is rejected as before.
 
 ## 1.28.0
 
