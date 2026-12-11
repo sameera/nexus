@@ -1,8 +1,8 @@
 ---
 title: "Approvable Decision Record"
 aliases: ["decision record", "record sub-issue", "record approval", "needs-design gate"]
-touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "issue-asset-store", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision"]
-last_updated_by: "#1041"
+touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-artifact-assets"]
+last_updated_by: "#1149"
 status: active
 verification: verified
 ---
@@ -44,7 +44,6 @@ The design-warrant is read from the issue graph, never remembered: a medium-or-l
 
 - [design-warrant](design-warrant.md) — the rule that decides which epics must have one of these at all.
 - [razor-enforcement](razor-enforcement.md) — this stage has no gate agent of its own, which is what settles where a shared check must live.
-- [issue-asset-store](issue-asset-store.md) — pictures a record may carry, published only on its checkpoint's approval; a revision's new files are new commits, so a superseded body still resolves.
 - [pinned-sources](pinned-sources.md) — pinned for every workbook teaching the epic when the design stage closes this record, and again when a revision re-closes it.
 - [reading-list](reading-list.md) — the pages the record is designed against, and the source of its declared concept-store changes.
 - [approval-brief](approval-brief.md) — the record's opening section, which places each ADDRESS risk in one group by who delivers its mitigation.
@@ -53,6 +52,7 @@ The design-warrant is read from the issue graph, never remembered: a medium-or-l
 - [release-template-lookup](release-template-lookup.md) — supplies the template every record is drafted from; the stage stops when the lookup fails.
 - [record-revision](record-revision.md) — how an approved record changes afterwards: reopen and revise before implementation, or one advisory comment from close.
 - [retroactive-implementation](retroactive-implementation.md) — the only caller of the as-built mode, which files and approves a record with no gate stops.
+- [issue-artifact-assets](issue-artifact-assets.md) — assets are attached while the record is open, before approval, so the approved and hashed body already holds artifact addresses.
 
 ## Decision Log
 
@@ -129,3 +129,7 @@ Mechanical reciprocity fan-out. The decision-record stage now drafts from the te
 ### 2026-11-22 — #1041 — Add an as-built mode chosen only by naming the run's pull request
 
 The stage gains an as-built mode that the retroactive implement run selects with a switch naming its pull request. In that mode the stage answers its own clarifications from what was built, writes that a reason was not recorded where the run left none, skips the pre-filing checkpoint, and files and closes the record. The record opens by stating that the run decided and approved it. A draft with anything only the owner can accept is not filed. Run by hand, the stage stops at every gate as before. The close is recorded under the lead's account, because the run has none, so the opening statement is the only honest attribution. Refuted alternative: detect a headless run and answer the gates automatically. It needs no new switch. It lost because it silently changes the stage for anyone running it headless for another reason, and the record would carry no link to a run. The change took the page's own content over its word cap, so how an approved record changes afterwards moved to record-revision: reopen-and-revise, close's advisory comment, and the invariant that governs both. A task that files or approves a record does not need those rules, and a task that revises or amends one does not need the drafting and checkpoint rules.
+
+### 2026-12-11 — #1149 — Reciprocal link from issue-artifact-assets
+
+Mechanical reciprocity fan-out: the asset store is retired, so its edge is removed, and issue-artifact-assets declares the interaction that replaces it. Nothing else about this concept changed.

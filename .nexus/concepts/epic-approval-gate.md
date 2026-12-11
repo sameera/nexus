@@ -1,8 +1,8 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "issue-asset-store", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context"]
-last_updated_by: "#850"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets"]
+last_updated_by: "#1149"
 status: active
 verification: verified
 ---
@@ -44,13 +44,13 @@ The epic stage takes a capability description directly, with no separate brief. 
 
 - [citation-check](citation-check.md) — the evidence rule behind every `asked` label this gate renders and checks.
 - [razor-enforcement](razor-enforcement.md) — the shared checker this gate invokes, and the source of the observations its digest carries.
-- [issue-asset-store](issue-asset-store.md) — approval here also publishes this run's files, so the digest names the store and its visibility; a revise publishes nothing.
 - [planning-run-folder](planning-run-folder.md) — where the draft lives, named before the right-size gate, and the path this gate reports beside its digest.
 - [reading-list](reading-list.md) — its proposed pages appear in the digest's selection, and the approved list is filed with the epic.
 - [approved-set-filing](approved-set-filing.md) — what approval files and in what order; split from this page.
 - [initiative](initiative.md) — the parent this gate offers to file a decomposition's stubs under, with the objective the lead accepts or declines.
 - [stub-promotion](stub-promotion.md) — how a planned stub re-enters this gate, and why its successors are offered only the flat filing.
 - [initiative-context](initiative-context.md) — the consent choice also shows the split reasoning, the deferred scope and the context summary, so every kept sentence was seen.
+- [issue-artifact-assets](issue-artifact-assets.md) — the digest names the files that become issue artifacts; they are attached only after approval, once the issues are filed.
 
 ## Decision Log
 
@@ -121,3 +121,7 @@ When oversized scope splits into two or more goals, the consent choice now offer
 ### 2026-11-09 — #850 — Reciprocal link from initiative-context
 
 Mechanical reciprocity fan-out: the consent choice that proposes an initiative now also shows the split reasoning, the deferred scope, the context summary and any attached plan's name, because the kept context may hold only text the lead saw.
+
+### 2026-12-11 — #1149 — Reciprocal link from issue-artifact-assets
+
+Mechanical reciprocity fan-out: the asset store is retired, so its edge is removed, and issue-artifact-assets declares the interaction that replaces it. Nothing else about this concept changed.

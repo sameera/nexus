@@ -1,9 +1,9 @@
 ---
 title: "Borrowed Reader Access"
 aliases: ["reader's own access", "access equivalence", "read the store as the reader", "discovered visibility", "no access rule of its own"]
-touches: ["cookie-carried-session", "non-disclosing-refusal", "issue-asset-store"]
-last_updated_by: "#614"
-status: active
+touches: []
+last_updated_by: "#1149"
+status: deprecated
 verification: verified
 ---
 
@@ -29,12 +29,14 @@ The configured list of stores the renderer will serve stays, and it is checked b
 
 ## Integration Points
 
-- [cookie-carried-session](cookie-carried-session.md) — where the borrowed credential lives between requests, and the only place it lives.
-- [non-disclosing-refusal](non-disclosing-refusal.md) — the answer given when the borrow fails, which must not say whether the file exists.
-- [issue-asset-store](issue-asset-store.md) — the store being read; its references ignore visibility on purpose, and visibility is answered here instead, per reader and per request.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
 ### 2026-09-18 — #614 — The renderer reads the store as the reader rather than holding access of its own
 
 A rule of the renderer's own about who may see a mockup would be a second answer to a question the store's host already owns, and the two would disagree the moment someone's access changed. Borrowing the reader's access also removes per-reader administration entirely: there is one-time setup per store, and after that nobody is ever administered. Visibility is discovered from the host's refusal rather than configured, which keeps a public store servable without a sign-in by construction. Caching is cut at "a credential was involved" rather than at "the store is private", because the renderer deliberately does not know which stores are private; a shared cache keys on the address and not on the reader, so the wrong line would serve one reader's content to the next without the renderer ever being asked. Refuted alternative: name each store's visibility in the renderer's configuration. It answers a genuinely missing file in a public store at once, where discovery sends that reader through a sign-in first, but that cost is paid once by someone who followed a broken link and corrects itself, while a stale visibility value fails silently for every reader of a repository that changed.
+
+### 2026-12-11 — #1149 — Retired: the renderer is removed
+
+Filed issues now carry their mockups as the hosting platform's own issue artifacts, which open as pages and are read with each reader's own access to the issue. The renderer that served mockups from the asset store is removed, and with it this behaviour. Nothing replaces it, because the platform now answers who may see an asset.

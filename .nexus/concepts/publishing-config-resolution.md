@@ -1,8 +1,8 @@
 ---
 title: "Publishing Config Resolution"
 aliases: ["github publishing config", "delivery config resolver", "classification mode", "project target", "issues-repo targeting", "publishing precedence chain"]
-touches: ["workspace-resolution", "hub-settings-layer", "config-write-back", "epic-approval-gate", "nexus-setup-cli", "decision-record", "pr-worktree", "backlog-stub", "target-root-convention", "toolkit-location", "settings-key-catalogue", "resumable-batch-filing", "epic-issue-filing", "issue-kind-classification", "issue-asset-store", "initiative", "filing-preflight", "unattended-epic-implementation", "feature-issue-migration", "harness-model-selection", "feature-listing"]
-last_updated_by: "#1000"
+touches: ["workspace-resolution", "hub-settings-layer", "config-write-back", "epic-approval-gate", "nexus-setup-cli", "decision-record", "pr-worktree", "backlog-stub", "target-root-convention", "toolkit-location", "settings-key-catalogue", "resumable-batch-filing", "epic-issue-filing", "issue-kind-classification", "initiative", "filing-preflight", "unattended-epic-implementation", "feature-issue-migration", "harness-model-selection", "feature-listing"]
+last_updated_by: "#1149"
 status: active
 verification: verified
 ---
@@ -45,7 +45,6 @@ Classification is an explicit issue-type mode, an explicit label mode, or the de
 - [resumable-batch-filing](resumable-batch-filing.md) — the batch path resolving every key here before its first issue, its own sources checked for holding no second copy.
 - [epic-issue-filing](epic-issue-filing.md) — the single-issue filing path resolving classification, project target and repository through this same resolver.
 - [issue-kind-classification](issue-kind-classification.md) — reads what an issue is from the mode and the marker names only this resolver supplies.
-- [issue-asset-store](issue-asset-store.md) — one more key on this chain, hub layer included, and the one target that deliberately has no built-in fallback.
 - [initiative](initiative.md) — the initiative label and issue type are two more keys this resolver supplies; the issue type has no built-in.
 - [filing-preflight](filing-preflight.md) — resolves the unplanned label and the initiative marker here before it checks a stub's parent.
 - [unattended-epic-implementation](unattended-epic-implementation.md) — more keys on this chain are read only by this command: the test command, and each harness's planning and implementing models, declared in a section named for the harness.
@@ -126,3 +125,7 @@ A separate features setting chooses how features are recorded: the docs tree, as
 ### 2026-11-24 — #1076 — The features-as-issues switch is removed
 
 The older features-as-issues switch is gone, so the features setting is the only one that decides how features are recorded. A settings file that still declares the switch is refused, naming it as an unknown key, as is any other key the github block does not support. A features value outside docs, types and labels stops every reader, never falling back to the docs tree. Refuted alternative: ignore the retired switch silently. A repository that relied on it would lose its feature issues with no warning.
+
+### 2026-12-11 — #1149 — Reciprocal link removed: issue-asset-store retired
+
+Mechanical reciprocity fan-out: the asset store is retired and its settings keys are removed, so the edge is removed here. A leftover key now fails as an unknown key. Nothing else about this concept changed.

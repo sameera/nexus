@@ -1,9 +1,9 @@
 ---
 title: "Issue Asset Store"
 aliases: ["asset store", "issue assets", "pinned asset reference", "asset size cap", "assets unsupported", "publish an asset"]
-touches: ["publishing-config-resolution", "settings-key-catalogue", "epic-approval-gate", "decision-record", "derived-filing-body", "borrowed-reader-access", "hld-build-input"]
-last_updated_by: "#971"
-status: active
+touches: []
+last_updated_by: "#1149"
+status: deprecated
 verification: verified
 ---
 
@@ -29,13 +29,7 @@ Publication goes through the hosting platform's file-contents call rather than a
 
 ## Integration Points
 
-- [publishing-config-resolution](publishing-config-resolution.md) — the chain the store and its size cap resolve through, hub layer included, which is what let the store be one more key rather than a settings section of its own.
-- [settings-key-catalogue](settings-key-catalogue.md) — where both keys are declared once; the store is the row that deliberately carries no built-in, so absence means unsupported rather than the current repository.
-- [epic-approval-gate](epic-approval-gate.md) — the gate whose approval publishes this run's files and whose digest names the store and its visibility; a revise there publishes nothing.
-- [decision-record](decision-record.md) — the other stage that carries assets, gated the same way at its own checkpoint; a revision's new files are new commits, so a superseded body still resolves.
-- [derived-filing-body](derived-filing-body.md) — where each local path is replaced by its published reference, and where a survivor fails the run before any issue exists.
-- [borrowed-reader-access](borrowed-reader-access.md) — a private store's mockups are read under each reader's own access at view time, which is where visibility is answered now that a reference form never depends on it.
-- [hld-build-input](hld-build-input.md) — reads a design page back from the store at the commit its pinned link names, under the lead's own login.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
@@ -50,3 +44,7 @@ Mechanical reciprocity fan-out: the renderer now reads a store as the reader who
 ### 2026-11-05 — #971 — Reciprocal link from hld-build-input
 
 Mechanical reciprocity fan-out: the unattended implement command reads a published design page back at the commit its link pins. It turns the link back into the store, commit and path by the inverse of the address a publish returns, so a change to that address fails a test. Nothing about publishing changed.
+
+### 2026-12-11 — #1149 — Retired: issue artifacts replace the asset store
+
+Filed issues now carry their assets as the hosting platform's own issue artifacts, described on the issue-artifact-assets page. The store, its settings keys and its size cap are removed, so a leftover store key now fails as an unknown key instead of being silently ignored. Refuted alternative: keep the store beside the artifacts for teams already using it. Two ways to carry one file would need two sets of rules, and the store's only remaining advantage, a pinned commit, is matched by the rule that an artifact is never edited or deleted.

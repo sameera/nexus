@@ -1,8 +1,8 @@
 ---
 title: "Settings Key Catalogue"
 aliases: ["key catalogue", "github-block key catalogue", "the key map", "one declaration per key", "derived inverse", "catalogue membership"]
-touches: ["publishing-config-resolution", "config-write-back", "issue-asset-store", "hub-settings-layer", "harness-model-selection"]
-last_updated_by: "#1041"
+touches: ["publishing-config-resolution", "config-write-back", "hub-settings-layer", "harness-model-selection"]
+last_updated_by: "#1149"
 status: active
 verification: verified
 ---
@@ -34,7 +34,6 @@ Keys carrying a built-in the general precedence path does not know about are row
 
 - [publishing-config-resolution](publishing-config-resolution.md) — the precedence chain this catalogue supplies keys and built-ins to; that concept owns what a key resolves to, this one which keys exist at all.
 - [config-write-back](config-write-back.md) — its two producers write through this catalogue's derived inverse, so a key they can resolve is a key they can seed.
-- [issue-asset-store](issue-asset-store.md) — two rows added here: the store, declared with no built-in, and its per-file size cap, which carries one.
 - [hub-settings-layer](hub-settings-layer.md) — drops every row marked repository-specific, so the test command never crosses from the hub.
 - [harness-model-selection](harness-model-selection.md) — the four model keys, the first rows that live in a section other than the publishing block.
 
@@ -55,3 +54,7 @@ A member now takes publishing keys from the hub's own settings, and the test com
 ### 2026-11-22 — #1041 — Let a row name the settings section it lives in
 
 The four harness model keys live in a section named for each harness, not in the publishing block, so the summary no longer says every key is a publishing key. A row now records its section, so the same one table still drives reading, layering, lookup and writing, and no second list of model keys exists. A declared empty model value is kept rather than dropped, so the implement command can refuse it and name its layer. Refuted alternative: a separate model-key table beside this one. It would keep publishing rows untouched. It lost because the hub layer, the name lookup and the writer would each need a second derivation, the drift this table exists to prevent.
+
+### 2026-12-11 — #1149 — Reciprocal link removed: issue-asset-store retired
+
+Mechanical reciprocity fan-out: the asset store is retired and its settings keys are removed, so the edge is removed here. A leftover key now fails as an unknown key. Nothing else about this concept changed.
