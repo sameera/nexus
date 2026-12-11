@@ -1,6 +1,6 @@
 ---
 name: nxs.hld
-description: Render one planned epic's approved design as a high-level design document (HLD), a Markdown page whose architecture, flow, data and delivery diagrams are Mermaid blocks, so people read it rendered by GitHub and an implementing agent reads the same text, and check that design against the epic. Reads the epic, its stories and its decision record, derives the design from the record's decisions and guarantees, and reports every acceptance criterion as achievable or not, every decision and guarantee as kept or violated, every conflict between the record and the code, and every choice the record left open. Shows the page to the lead before any write, then publishes it to the team's asset store through `nexus assets publish` and references it from the decision record with a dated comment, whether the record is open or approved, so the hashed record body never changes. Never edits the record's body, never edits the epic or a story, never writes a decision of its own into the record. Refuses to be the first design step: it stops while the epic has no record or still carries the needs-design label. Invoke as `/nxs.hld <epic-issue-number>`.
+description: Render one planned epic's approved design as a high-level design document (HLD), a Markdown page whose architecture, flow, data and delivery diagrams are Mermaid blocks, so people read it rendered by GitHub and an implementing agent reads the same text, and check that design against the epic. Reads the epic, its stories and its decision record, derives the design from the record's decisions and guarantees, and reports every acceptance criterion as achievable or not, every decision and guarantee as kept or violated, every conflict between the record and the code, and every choice the record left open. Shows the page to the lead before any write, then attaches it to the decision record as a GitHub issue artifact through `nexus assets add` and references it from the record with a dated comment, whether the record is open or approved, so the hashed record body never changes. Never edits the record's body, never edits the epic or a story, never writes a decision of its own into the record. Refuses to be the first design step: it stops while the epic has no record or still carries the needs-design label. Invoke as `/nxs.hld <epic-issue-number>`.
 ---
 
 # nxs.hld
@@ -25,8 +25,8 @@ only once the lead promotes it with `/nxs.decision-record --revise`. So it is ne
 of a design. It refuses while the epic has no record, or while the epic still carries the
 needs-design label, which `/nxs.decision-record` removes when it files the record.
 
-**Finish line:** the Markdown page published to the asset store and referenced from the decision
-record, with the completion report; or the page left local when the lead chose that; or a refusal
+**Finish line:** the Markdown page attached to the decision record as an issue artifact and
+referenced from a comment on it, with the completion report; or the page left local when the lead chose that; or a refusal
 that names what is missing.
 
 Load the `nxs-run-discipline` skill at the start. It governs when this run stops and the layout
@@ -48,8 +48,8 @@ for the epic issue number; the resolver takes a bare number only.
 A run reads GitHub and the workspace's checkouts. Its working files go under the gitignored
 `.nexus/tmp/`: the materialized `epic.md`, the record body and the Markdown page are written there
 before the preview gate in Phase 4, and the reference block after it. Outside `.nexus/tmp/`
-it writes exactly two things, both after the preview gate: one file in the asset store, and one
-reference in the decision record. It edits no epic, no story and no code. It never
+it writes exactly two things, both after the preview gate, both on the decision record: one issue
+artifact holding the page, and one reference comment. It edits no epic, no story and no code. It never
 reopens or closes an issue, never changes a label, and never writes a decision into the record.
 
 # Phase 0 — Resolve the epic, the record and the repositories
@@ -278,9 +278,9 @@ a Mermaid block states every edge and every message in order as text.
   Phase 2: the reference comment names section 13, *Choices the record left open*.
 - **Header first.** The header's epic, record, state and digest are the first lines under the title.
 - **Issue references** inside the page are the qualified form `owner/repo#N`, because the page is
-  published into the store repository, where a bare `#N` would point at the wrong issue.
-- **Size.** Stay well under the team's `asset-size-cap` (default 5 MB). A Markdown page with every
-  diagram is normally under 100 KB.
+  also downloaded and read outside GitHub (`nexus implement` copies it into the checkout), where a
+  bare `#N` resolves against nothing.
+- **Size.** Keep it small. A Markdown page with every diagram is normally under 100 KB.
 
 ## Diagram rules
 
@@ -314,9 +314,7 @@ quotes: `skill["/nxs.hld"]`.
 
 ```bash
 nexus mermaid-check --file <page> --root "<targetRoot>"
-wc -c < <page>
-nexus config resolve asset-size-cap --root "<targetRoot>"
-nexus assets check --asset <page> --root "<targetRoot>"
+nexus assets check --asset <page>
 ```
 
 The first parses every Mermaid block with Mermaid's own parser. Its `state` decides:
@@ -330,23 +328,9 @@ The first parses every Mermaid block with Mermaid's own parser. Its `state` deci
   install, or under the target root. Go on, and say at the preview that the diagrams were not
   parsed, with the check's `reason`, so the lead checks them in GitHub's rendering instead.
 
-The second and third compare the page's size in bytes with the team's `asset-size-cap`. A page
-over the cap cannot be published: shrink it before going on. `nexus assets check` does not check
-the size; only `nexus assets publish` enforces it, and it does so after the lead has approved.
-
-The fourth reads the store at the epic's target root once: its visibility. A non-zero exit stops
-the run with its diagnostic. `{ "state": "unsupported" }` means no asset store is declared: say so
-once, and go to the preview knowing the page can only stay local.
-
-## The feature slug
-
-Settle the feature the page will be published under now, so a name the store refuses cannot stop
-the run after the lead has approved. Take the last segment of the epic's `feature_path` when the
-materialized frontmatter carries it, else the epic's `slug`, else `epic-<N>`. Normalize it:
-lower-case it, replace every run of characters other than `a-z` and `0-9` with one `-`, and trim
-`-` from both ends. The result must match `^[a-z0-9][a-z0-9-]*$`, the form `nexus assets publish`
-accepts; when nothing is left, use `epic-<N>`. Keep it as `<feature-slug>` and say at the preview
-which source it came from and whether it was changed.
+The second confirms `gh` offers issue artifacts. A non-zero exit (`artifacts-unavailable`) means
+the page cannot be attached: say so once, and go to the preview knowing the page can only stay
+local.
 
 # Phase 4 — Preview gate (MANDATORY STOP)
 
@@ -363,14 +347,12 @@ Before any write outside `.nexus/tmp/`, show the lead the page and the verdict:
 5. Each conflict with the record, in one line each.
 6. Each open question with its recommended answer.
 7. Each choice the record left open, in one line each.
-8. The store line: the store and its visibility, and the `<feature-slug>` the page goes under. The reference will be the plain link to the page's
-   blob at the publish commit; `asset-renderer` applies only to HTML and plays no part. A private
-   store means only people and agents with read access to it can open the page: say so, so the
-   lead decides before approving.
+8. The attach line: the page becomes an issue artifact on the record `#<RECORD>`, readable by
+   everyone who can read the record.
 
-Then ask, through `AskUserQuestion`. When the check in Phase 3 returned `unsupported`, there is no
-store to publish to: leave out **Publish and reference it from the record**, and say in the
-question that the page can only stay local.
+Then ask, through `AskUserQuestion`. When the check in Phase 3 failed, the page cannot be
+attached: leave out **Publish and reference it from the record**, and say in the question that the
+page can only stay local.
 
 - **Publish and reference it from the record** — continue to Phase 5.
 - **Revise** — the lead's notes are applied to the page, the checks in Phase 3 run again, and
@@ -384,8 +366,7 @@ the page as a conforming design.
 
 # Phase 5 — Publish and reference
 
-Load the `nxs-assets` skill. The store and the size cap are team settings; this skill reads them
-and never falls back to another repository.
+Load the `nxs-assets` skill.
 
 1. **Read the record again.** The lead may have spent any length of time at the preview gate, and
    the record may have changed in that time. Before anything is published, read it again through
@@ -412,20 +393,18 @@ and never falls back to another repository.
       the lead the record was approved during the run, and go on.
     - Otherwise the record is as Phase 0 read it. Go on.
 
-2. **Publish** under the `<feature-slug>` settled in Phase 3.
+2. **Attach the page to the record** as an issue artifact. The record body is not edited:
 
     ```bash
-    nexus assets publish --file <page> --feature "<feature-slug>" --root "<targetRoot>" --json
+    nexus assets add --issue <RECORD> --file <page> ${ISSUES_REPO:+--repo $ISSUES_REPO}
     ```
 
-    Keep `url`, `commit` and `markdown` from the output. The reference pins the commit the publish
-    created, so a later run that publishes the same file name makes a new commit and never changes
-    what an earlier reference shows. For a Markdown page the reference is always the plain link to
-    `https://github.com/<store>/blob/<commit>/features/<feature-slug>/<file>`, which GitHub renders
-    with its diagrams; the publish prints no renderer line. That pinned link is also how an agent
-    finds the page: it takes the store, the path and the commit from it and reads the raw text
-    through GitHub's contents API at that commit, which works for a private store. A non-zero exit stops the run with its diagnostic; nothing is
-    written to the record.
+    Keep `url` from the output: `https://github.com/<repo>/issues/<RECORD>/artifacts/<k>`. GitHub
+    renders the page with its diagrams there, and an agent reads its text from the same address
+    through the GitHub client's artifact view, under the reader's own access to the record. A
+    later run whose page differs makes a new artifact and never changes what an earlier reference
+    shows; a re-run with an identical page reuses the existing one. A non-zero exit stops the run
+    with its diagnostic; nothing is written to the record.
 
 3. **Write the reference block** to `<scratch>/hld-reference.md`, where `<scratch>` is
    `<targetRoot>/.nexus/tmp/hld/`. It is short: the page is the document. The first line marks the
@@ -437,7 +416,7 @@ and never falls back to another repository.
 
     Rendered <YYYY-MM-DD> from this record at digest `<RECORD_DIGEST>`, against <checkout>@<commit>.
 
-    - Design: <markdown reference from the publish output>
+    - Design: [<page file name>](<url from the add output>)
     - Verdict: <the one-line verdict from Phase 4, with the violation count when it is not zero>
     - Choices the record left open: <count>, listed in the page's section 13.
     ```
@@ -458,8 +437,8 @@ and never falls back to another repository.
     The record body is the text its digest is taken over, and it holds no machine comment and
     nothing that churns for a non-design reason, such as a run date. So this skill never edits it,
     even while the record is open. The comment sits on the record's own issue, where the approver
-    sees it beside the record when they close it. An earlier HLD comment is left as it is: an asset
-    reference is frozen once filed, and the newer comment supersedes it.
+    sees it beside the record when they close it. An earlier HLD comment and its artifact are left as
+    they are, and the newer comment supersedes them.
 
     Do not suggest `/nxs.decision-record --revise` to move the link into the body: a revision
     rebuilds the body, reopens the record and blocks the epic until it is approved again, and it
@@ -474,7 +453,7 @@ In the run-discipline layout:
   choice the record left open names the revision that would bind it. When nothing waits, say so and
   name the next step: approve the record by closing it, or implement against it and run
   `/nxs.analyze`.
-- **Changed:** the page's local path, the store path and commit, the pinned link filed, and the link to the comment on the record. Say what was left unwritten: the epic, the stories, the record's decisions.
+- **Changed:** the page's local path, the artifact address on the record, and the link to the comment on the record. Say what was left unwritten: the epic, the stories, the record's decisions.
 - **Found:** the verdict line, the counts (criteria, decisions, guarantees, conflicts, violations,
   open choices), the concept invariants line (the lister's `sentence`), the diagram check (parsed,
   or unchecked and why), the earlier HLD reference this run supersedes if any, and the record's digest the
@@ -499,10 +478,10 @@ In the run-discipline layout:
 - **HLD altitude.** No SQL, no line numbers, no schemas, no test catalogue. An engineer's low-level
   design is theirs to write and never enters Nexus through this skill.
 - **Nothing is written before the preview gate**, except the working files under the gitignored
-  `.nexus/tmp/`. The lead sees the page and the verdict before the store or the record changes.
-- **Publishing goes only through `nexus assets publish`**, into the declared store, under the
-  epic's feature. No store declared means no publish and no reference: the page stays local and
-  the report says so.
+  `.nexus/tmp/`. The lead sees the page and the verdict before the record changes.
+- **Publishing goes only through `nexus assets add`**, as an issue artifact on the record. A `gh`
+  without issue artifacts means no publish and no reference: the page stays local and the report
+  says so.
 - **The record's body is never edited and the record is never reopened or closed by this skill.**
   The reference goes in a comment, open or closed, and the revision path belongs to
   `/nxs.decision-record --revise`.

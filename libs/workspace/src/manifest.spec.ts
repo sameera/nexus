@@ -153,10 +153,11 @@ describe("parseAndValidateManifest — github defaults (STORY-121.05)", () => {
         expect(ws.github).toEqual({ "worktree-path": "/srv/nexus-worktrees" });
     });
 
-    it("accepts a hub-declared asset-store default (epic #594)", () => {
-        const raw = VALID + `github:\n  asset-store: acme/assets@media\n`;
-        const ws = asOk(parseAndValidateManifest(raw, FILE, HUB));
-        expect(ws.github).toEqual({ "asset-store": "acme/assets@media" });
+    it("rejects the retired asset-store keys as unknown, since assets are now issue artifacts", () => {
+        for (const key of ["asset-store: acme/assets", "asset-size-cap: 5242880", 'asset-renderer: "https://p.example/?url={url}"']) {
+            const err = asError(parseAndValidateManifest(VALID + `github:\n  ${key}\n`, FILE, HUB));
+            expect(err.problem).toBe("unknown-key");
+        }
     });
 
     it("rejects the retired features-as-issues key as unknown", () => {

@@ -7,6 +7,28 @@ behaviour says so.
 
 ## 1.29.0
 
+- **Breaking: `epic` and `decision-record` attach `--assets` files as GitHub issue artifacts, not
+  into an asset store.** No setup is needed. The issue is filed with each local path in its body,
+  then `nexus assets attach` creates one artifact per file and edits the body once to point at
+  them. An HTML mockup opens as a page on GitHub with no renderer to host. A picture becomes a
+  document carrying it, and an inline image becomes a link to that document. A file an issue
+  artifact cannot carry, such as a `.zip`, stops the run before drafting. So does a `gh` without
+  `gh issue artifact`. A decision record gets its artifacts while it is still open, before it can
+  be approved. A revised file with an unchanged name gets a new artifact, so a superseded record
+  still links to what its approver saw. If attaching fails after filing, the body keeps its local
+  paths. Re-run the printed command; it reuses artifacts already made.
+- A link title survives the path rewrite: `![f](a/flow.png "Flow")` becomes `[f](<artifact address> "Flow")`.
+- **Breaking: `asset-store`, `asset-size-cap` and `asset-renderer` are removed.** A `settings.yml`
+  or hub `workspace.yml` that still declares one stops every stage that reads the settings, naming
+  it as an unknown key. Delete the keys. Issues filed earlier keep their links into the old store;
+  no stage rewrites them. The self-hosted HTML renderer is gone; a team running one can retire it
+  once nothing links to it.
+- **Breaking: `nexus assets resolve`, `publish`, `visibility` and `rewrite` are removed.** Use
+  `nexus assets check`, `attach` and `add`.
+- **`/nxs.hld` attaches its page to the decision record as an issue artifact** and links it from
+  the same dated comment. It no longer needs an asset store. `nexus implement` reads the page from
+  that artifact; an HLD comment that still links to a store page is reported as unreadable, and
+  `--record-only` or a fresh `/nxs.hld` run gets past it.
 - **`nexus implement` judges only what changed after the first verdict.** Every analyze round
   after a fix round now runs `/nxs.analyze --pr <N> --resolve`, so it carries the open items of
   files the fix did not touch instead of drawing new ones from them. A re-run's first analyze does

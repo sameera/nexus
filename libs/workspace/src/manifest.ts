@@ -114,15 +114,6 @@ const GITHUB_DEFAULT_KEYS = [
     // bookkeeping — the allowlist rejects unlisted keys outright, so without it a hub declaring the
     // key fails validation and the workspace-wide default can never be expressed at all.
     "worktree-path",
-    // Epic #594: the asset store the filing stages publish into. Same reason as above — a key
-    // absent from this allowlist cannot be declared on a hub at all, and the store is meant to be
-    // declared once for the whole workspace.
-    "asset-store",
-    "asset-size-cap",
-    // Epic #613: the renderer template an HTML asset's reference is built through. Registered here
-    // for the same reason as the store — a key absent from this allowlist cannot be declared on a
-    // hub at all, and a workspace names one renderer for every member.
-    "asset-renderer",
     // Decision record #1061, D1: how features are recorded (docs, types or labels). Registered for
     // the same reason — a workspace sets it once for every member.
     "features",
