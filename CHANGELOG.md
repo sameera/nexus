@@ -12,6 +12,12 @@ behaviour says so.
   files the fix did not touch instead of drawing new ones from them. A re-run's first analyze does
   the same when a trusted verdict is already on the pull request; with none it is a full run, as
   before. A revised decision record still makes analyze judge the whole pull request.
+- **`nexus implement` marks the pull request ready once no Critical or High item is open.** The
+  loop now ends where analyze's own gate ends. Medium items no longer get a fix round and no longer
+  keep the loop running: they stay on the verdict, and the finished run status names them for the
+  lead to decide. A fix round works only the open Critical and High items, and a round counts as
+  progress only when the set of open Critical and High items changed. A ready pull request still
+  needs a passing test run for its head.
 
 ## 1.28.0
 

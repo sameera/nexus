@@ -394,6 +394,11 @@ every round after a fix round, and a re-run's first round when an earlier run le
 no trusted verdict the round judges the whole pull request. A revised decision record still makes
 analyze judge in full.
 
+The loop ends where analyze's own gate ends. The command marks the pull request ready when the
+newest trusted verdict for the head has no open Critical or High item and a passing test run exists
+for that head. Medium items start no fix round and do not keep the loop running; they stay on the
+verdict, and the finished run status names them for you to decide. Low items are never fixed.
+
 ## Running the test suite at a pull request's head
 
 `nexus implement` needs a declared test command. Name it with `--test-command <cmd>` or declare it

@@ -6,8 +6,9 @@
  * session, in blocked-by order (epic #1099, D3). After each session it checks that story's commit
  * and pushes it before the next story starts, and the first push opens a draft pull request that
  * claims every live story. It then runs analyze
- * against the pull request and fix rounds until the newest trusted verdict has no open Critical,
- * High or Medium item. It marks the pull request ready only on such a verdict for its current head.
+ * against the pull request and fix rounds until the newest trusted verdict has no open Critical or
+ * High item; Medium items stay on the verdict for the lead (epic #1151, D2). It marks the pull
+ * request ready only on such a verdict for its current head.
  * Once a trusted verdict is on the pull request, every analyze round runs in the scoped mode
  * (`--resolve`), which judges only what changed (epic #1151, D1).
  *
@@ -712,14 +713,20 @@ export function prBody(epic: number, stories: readonly number[], issuesRepo: str
 
 type Item = Departure | Finding;
 
-const BLOCKING: ReadonlySet<string> = new Set(["critical", "high", "medium"]);
+/** The severities that make analyze's headline say blocked (epic #1151, D2). */
+const BLOCKING: ReadonlySet<string> = new Set(["critical", "high"]);
 
-/** The open Critical, High and Medium items of a verdict. */
+/** The open Critical and High items of a verdict: the blocking items. */
 export function openBlocking(judgments: Judgments | null): Item[] {
     return judgments === null ? [] : openItems(judgments).filter((i) => BLOCKING.has(i.severity));
 }
 
-/** The work list (D6): the open Critical, High and Medium items. A Low item is never on it. */
+/** The open Medium items, which stay on the verdict for the lead and never start a fix round (epic #1151, D2). */
+export function openMedium(judgments: Judgments | null): Item[] {
+    return judgments === null ? [] : openItems(judgments).filter((i) => i.severity === "medium");
+}
+
+/** The work list (D6; epic #1151, D2): the open Critical and High items. A Medium or Low item is never on it. */
 export function workList(judgments: Judgments | null): Item[] {
     return openBlocking(judgments);
 }
@@ -1399,10 +1406,12 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 8. Loop end.
             const open = openBlocking(v.judgments);
             if (open.length === 0) {
-                // 9. Finish (D10): only a verdict for the current head with nothing open.
+                // 9. Finish (D10; epic #1151, D2): only a verdict for the current head with no open Critical or High item.
                 if (v.head !== v.prHead) fail("finish", `the newest verdict is for ${v.head}, but PR #${prNum}'s head is ${v.prHead}.`);
                 if (passedHead !== v.head) fail("finish", `no passing test-run result exists for the newest verdict's head ${v.head}.`);
-                if (!setStatus(`finished. The newest verdict, for ${v.head}, has no open Critical, High or Medium item (${testNote}).`)) {
+                const medium = openMedium(v.judgments);
+                const forLead = medium.length === 0 ? "" : ` Medium items left for the lead: ${medium.map((i) => i.id).join(", ")}.`;
+                if (!setStatus(`finished. The newest verdict, for ${v.head}, has no open Critical or High item (${testNote}).${forLead}`)) {
                     io.stderr(`implement could not update the status section of PR #${prNum}.`);
                 }
                 if (!deps.markReady(cwd, prNum)) fail("finish", `PR #${prNum} could not be marked ready for review.`);
@@ -1419,7 +1428,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                     `escalation, for the lead to revise the record: ${superseding.map((d) => `${d.id} supersedes ${d.supersedes?.decision ?? "a record decision"} (${d.supersedes?.instead ?? d.summary})`).join("; ")}.`,
                 );
             }
-            // D8: progress is the set of open Critical, High and Medium item IDs, never a count.
+            // D8 (epic #1151, D2): progress is the set of open Critical and High item IDs, never a count.
             const idSet = work
                 .map((i) => i.id)
                 .sort()

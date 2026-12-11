@@ -639,14 +639,14 @@ describe("fix loop (G9, G13)", () => {
     });
 });
 
-describe("the work list holds only Critical, High and Medium items (story #930: G10, G11, G12, G13)", () => {
-    it("gives a fix round the Critical, High and Medium items and never a Low one", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "critical"), finding("F2", "high"), finding("F3", "medium"), finding("F4", "low")), judged(finding("F4", "low"))] }));
+describe("the work list holds only Critical and High items (story #930: G10, G11, G12, G13; epic #1151, story #1153)", () => {
+    it("gives a fix round the Critical and High items and never a Medium or Low one (1151:G5, 1151:G19)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "critical"), finding("F2", "high"), finding("F3", "medium"), finding("F4", "low")), judged(finding("F3", "medium"), finding("F4", "low"))] }));
         expect(r.code).toBe(0);
         const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 (critical");
         expect(fix).toContain("F2 (high");
-        expect(fix).toContain("F3 (medium");
+        expect(fix).not.toContain("F3");
         expect(fix).not.toContain("F4");
     });
 
@@ -657,7 +657,7 @@ describe("the work list holds only Critical, High and Medium items (story #930: 
     });
 
     it("gives a fix round each item's text and tells it not to read the epic or record end to end", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "medium", { location: { file: "src/x.ts", line: 4 } })), judged()] }));
+        const r = await run(world({ verdicts: [judged(finding("F1", "high", { location: { file: "src/x.ts", line: 4 } })), judged()] }));
         const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 is wrong");
         expect(fix).toContain("src/x.ts:4");
@@ -2568,5 +2568,50 @@ describe("every analyze round after the first verdict runs in the scoped mode (e
         expect(code).toBe(1);
         expect(err.join("\n")).toMatch(/stopped at analyze: .*HTTP 502/);
         expect(h.sessions.map(kindOf)).not.toContain("analyze");
+    });
+});
+
+describe("the loop ends at analyze's own gate: no open Critical or High item (epic #1151, story #1153, D2)", () => {
+    it("marks the pull request ready with Medium items open when no Critical or High item is and the head's test run passed (1151:G4, 1151:G20)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "medium"), finding("F2", "low"))] }));
+        expect(r.code).toBe(0);
+        expect(r.log[r.log.length - 1]).toBe("ready");
+        expect(r.log.indexOf("ready")).toBeGreaterThan(r.log.lastIndexOf("test-run 5 npm test head0"));
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/finished\. .*no open Critical or High item/);
+    });
+
+    it("runs no fix round for Medium items and names them for the lead in the finished status (1151:G7)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "medium"), finding("F2", "medium"))] }));
+        expect(r.code).toBe(0);
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze"]);
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/Medium items left for the lead: F1, F2/);
+    });
+
+    it("still fixes a High item open beside Medium items, then finishes once only Medium items are open (1151:G4, 1151:G5)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"), finding("F2", "medium")), judged(finding("F2", "medium"))] }));
+        expect(r.code).toBe(0);
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze", "fix", "analyze"]);
+        expect(r.log).toContain("ready");
+    });
+
+    it("counts a round that only changes Medium items as no progress (1151:G6, 1151:G23)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"), finding("F2", "medium")), judged(finding("F1", "high"), finding("F3", "medium"))] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/round 1 left the same items open: F1 \(high\)\./);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("never marks the pull request ready on a verdict for another head than the pull request's (1151:G20)", async () => {
+        const h = harness(world({ verdicts: [judged(finding("F1", "medium"))] }));
+        const read = h.deps.readVerdict;
+        h.deps.readVerdict = (...a) => {
+            const v = read(...a);
+            return v.ok && v.found ? { ...v, prHead: "elsewhere" } : v;
+        };
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at finish: .*elsewhere/);
+        expect(h.log).not.toContain("ready");
     });
 });
