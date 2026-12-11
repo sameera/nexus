@@ -38,7 +38,7 @@ interface Artifact {
 }
 
 /** A GitHub stand-in holding one issue's body and artifacts, recording every request. */
-function fakeGitHub(body: string, options: { available?: boolean; failCreate?: boolean; existing?: Artifact[] } = {}) {
+function fakeGitHub(body: string, options: { available?: boolean; failCreate?: boolean; opaqueBodies?: boolean; existing?: Artifact[] } = {}) {
     const calls: string[][] = [];
     const artifacts: Artifact[] = [...(options.existing ?? [])];
     const state = { body };
@@ -48,7 +48,7 @@ function fakeGitHub(body: string, options: { available?: boolean; failCreate?: b
         if (args[0] !== "issue") return { status: 1, stdout: "", stderr: "unexpected" };
         if (args[1] === "artifact") {
             if (options.available === false) return { status: 1, stdout: "", stderr: 'unknown command "artifact" for "gh issue"' };
-            if (args[2] === "list") return ok(JSON.stringify(artifacts));
+            if (args[2] === "list") return ok(JSON.stringify(options.opaqueBodies ? artifacts.map((a) => ({ ...a, body: "" })) : artifacts));
             if (args[2] === "create") {
                 if (options.failCreate) return { status: 1, stdout: "", stderr: "HTTP 403: Resource not accessible" };
                 const nameAt: number = args.indexOf("--name");
@@ -115,6 +115,15 @@ describe("the intake check, before the draft is written", () => {
 
 describe("attaching after the issue is filed", () => {
     const BODY = "See ![the flow](a/flow.png) and [the mockup](a/mock.html).\n";
+
+    it("still swaps the path when GitHub lists a page's body in another form than the file", () => {
+        const root: string = workspace({ "a/mock.html": "<p>y</p>\n" });
+        const gh = fakeGitHub("See [the mockup](a/mock.html).\n", { opaqueBodies: true });
+        const code: number = runAssets(["attach", "--issue", "42", "--asset", "a/mock.html"], recordingIo(root), gh.run);
+        expect(code).toBe(0);
+        expect(gh.creates()).toHaveLength(1);
+        expect(gh.state.body).toContain("[the mockup](https://github.com/acme/app/issues/42/artifacts/1)");
+    });
 
     it("creates one artifact per referenced asset and swaps every local path for its address", () => {
         const root: string = workspace({ "a/flow.png": "x", "a/mock.html": "y", "a/unused.md": "z" });

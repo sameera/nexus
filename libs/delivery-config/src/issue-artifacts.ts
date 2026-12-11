@@ -213,7 +213,12 @@ function holds(artifact: ListedArtifact, asset: DeclaredAsset): boolean {
         const url: string | undefined = /^URL=(.*)$/m.exec(content)?.[1]?.trim();
         return url !== undefined && artifact.body.trim() === url;
     }
-    return artifact.body.trim() === content.trim();
+    return sameText(artifact.body, content);
+}
+
+function sameText(a: string, b: string): boolean {
+    const normal = (text: string): string => text.replace(/\r\n/g, "\n").trim();
+    return normal(a) === normal(b);
 }
 
 function createArgs(issue: string, asset: DeclaredAsset): string[] {
@@ -247,6 +252,7 @@ function ensureArtifacts(gh: Gh, issue: string, assets: DeclaredAsset[]): { ok: 
     };
     const before = list();
     if (!Array.isArray(before)) return { ok: false, message: githubError(before, `cannot list the artifacts of issue ${issue}`) };
+    const knownBefore: Set<number> = new Set(before.map((a) => a.number));
     for (const asset of assets) {
         if (before.some((a) => holds(a, asset))) continue;
         const created: RunResult = gh(createArgs(issue, asset));
@@ -257,7 +263,11 @@ function ensureArtifacts(gh: Gh, issue: string, assets: DeclaredAsset[]): { ok: 
     const found: ListedArtifact[] = [];
     for (const asset of assets) {
         // The newest artifact holding this content wins.
-        const match: ListedArtifact | undefined = [...after].reverse().find((a) => holds(a, asset));
+        // GitHub may list a file-backed page's body in another form than the file; an artifact of that
+        // name made by this run is then the one we created.
+        const match: ListedArtifact | undefined =
+            [...after].reverse().find((a) => holds(a, asset)) ??
+            [...after].reverse().find((a) => !knownBefore.has(a.number) && a.name === asset.filename);
         if (match === undefined) return { ok: false, message: `issue ${issue} lists no artifact named ${asset.filename} after creating it` };
         found.push(match);
     }
