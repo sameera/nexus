@@ -35,7 +35,10 @@ behaviour says so.
   this one extra suite run. A story whose check fails only in tests that the test report files under
   files the story did not change now keeps its commit on the local run branch, unpushed, and the
   run stops for a re-check; the re-run checks that commit again before any session. Any other
-  failed check is rejected as before.
+  failed check is rejected as before. The file a failing test is filed under is the test case's
+  `file` attribute, then its `classname`, and only a name that is a source-file path counts: a
+  dotted module name such as pytest's, a describe title such as jest-junit's, or a package path
+  files the test under no file, so the story is rejected.
 - **`nexus implement` waits for GitHub to report the pushed head before each test run.** Right
   after a push GitHub can still report the old head, and the test run then refused and stopped the
   run. The command now polls the pull request head after every push, the push after a fix round

@@ -22,3 +22,8 @@
 - **Choice:** The head wait runs right before each `nexus test-run`, against the commit the command last pushed, with a 180-second timeout and a 5-second poll; a failed head read counts as "not yet" and is named if the timeout ends.
 - **Why:** The epic's assumption caps the timeout at a few minutes, and every test run in the loop follows a push, so one wait at the test run covers the push before review and every push after a fix round.
 - **Refuted alternative:** Wait right after each push call, including story pushes that no test run follows, which adds waits the record does not ask for.
+
+## 2026-12-11 — A report's file counts only when it is a source-file path
+- **Choice:** A failing test's file is read from the testcase's `file` attribute, then `classname`, and counts as a file only when it has no whitespace and its last segment ends in a known source-file extension (ts, py, go, java and the like); anything else is filed under no file, so the story is rejected.
+- **Why:** pytest's dotted `classname`, jest-junit's describe title and go-junit-report's package path never match a changed file, so treating them as files kept commits that broke their own tests; a closed extension list errs toward rejecting, never toward keeping.
+- **Refuted alternative:** Any name with a path separator or any dotted suffix, which still reads `tests.test_foo.TestFoo` or `github.com/acme/app/foo` as a file and keeps the broken commit.

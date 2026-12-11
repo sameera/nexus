@@ -808,17 +808,32 @@ function sameFile(reported: string, changed: string): boolean {
     return a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
 }
 
+/** The extensions of the source files a test report names; a name ending in any other is no file. */
+const SOURCE_EXTENSIONS = new Set(["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "py", "rb", "go", "java", "kt", "kts", "scala", "groovy", "cs", "fs", "vb", "rs", "php", "swift", "dart", "ex", "exs", "erl", "clj", "lua", "c", "cc", "cpp", "cxx", "h", "hpp", "sh", "vue", "svelte"]);
+
+/**
+ * Whether a test report's file is a file path: no whitespace, and a last segment with a name and a
+ * source-file extension. A dotted module name (pytest's `tests.test_foo.TestFoo`), a describe title
+ * (jest-junit's default) and a package path are not, so their failures count as filed under no file.
+ */
+function isFilePath(reported: string): boolean {
+    const f = normalPath(reported);
+    if (f === "" || /\s/.test(f)) return false;
+    const m = /[^/.][^/]*\.([A-Za-z0-9]+)$/.exec(f.slice(f.lastIndexOf("/") + 1));
+    return m !== null && SOURCE_EXTENSIONS.has(m[1].toLowerCase());
+}
+
 /**
  * The failing tests of an untouched-file failure (epic #1151, D5, G15, G16): every failing test in
  * the report is filed under a file the story's commit does not change. Null when the failure is not
- * one: there is no report, the report names no failing test, a failing test is filed under no file,
- * or one is filed under a file the commit changes.
+ * one: there is no report, the report names no failing test, a failing test is filed under no file
+ * (or under a name that is not a file path), or one is filed under a file the commit changes.
  */
 export function untouchedFailure(report: readonly TestCaseOutcome[] | null, changed: readonly string[]): TestCaseOutcome[] | null {
     if (report === null) return null;
     const failing = report.filter((t) => t.outcome === "failed");
     if (failing.length === 0) return null;
-    if (failing.some((t) => normalPath(t.file) === "" || changed.some((c) => sameFile(t.file, c)))) return null;
+    if (failing.some((t) => !isFilePath(t.file) || changed.some((c) => sameFile(t.file, c)))) return null;
     return failing;
 }
 

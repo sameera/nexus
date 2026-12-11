@@ -14,7 +14,7 @@ import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, comme
 import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { decideAnswerMode } from "@nexus/epic-verdicts/answer-scope";
-import { type TestCaseOutcome } from "./test-run.js";
+import { parseJunitReport, type TestCaseOutcome } from "./test-run.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
 
@@ -2804,6 +2804,37 @@ describe("the preflight runs the test command at the base commit, and a failure 
         expect(r.err).toMatch(/stopped at story-commit-check: the test command `npm test` exited 1 at commit sha1\./);
         expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
         expect(r.pushed).not.toContain("sha1");
+    });
+
+    // A runner's own JUnit report, read the way the command reads it: each case is filed under what the report names.
+    const reportOf = (xml: string): TestCaseOutcome[] => parseJunitReport(`<testsuites><testsuite>${xml}</testsuite></testsuites>`) ?? [];
+
+    it.each<[string, string]>([
+        ["a pytest report, which names a dotted module and class", '<testcase classname="tests.test_foo.TestFoo" name="test_bar"><failure/></testcase>'],
+        ["a jest-junit report, which names the describe title", '<testcase classname="Foo computes bar" name="Foo computes bar returns 2"><failure/></testcase>'],
+        ["a report that names a package path with no file", '<testcase classname="github.com/acme/app/foo" name="TestBar"><failure/></testcase>'],
+    ])("rejects a story whose own test fails in %s (1151:G16)", async (_name, xml) => {
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: reportOf(xml) }, commitFiles: { sha1: ["foo.py", "tests/test_foo.py"] } }));
+        expect(r.code).toBe(1);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+        expect(r.err).not.toMatch(/kept on the local/);
+        expect(r.pushed).not.toContain("sha1");
+    });
+
+    it.each<[string, string]>([
+        ["a classname that is the file's path, as vitest writes it", '<testcase classname="src/other.spec.ts" name="times out"><failure/></testcase>'],
+        ["a file attribute beside a dotted classname, as pytest's xunit1 report writes it", '<testcase classname="tests.test_other.TestOther" file="tests/test_other.py" name="test_times_out"><failure/></testcase>'],
+    ])("still keeps a story whose failing test is filed under an unchanged file by %s (1151:G15)", async (_name, xml) => {
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: reportOf(xml) }, commitFiles: { sha1: ["foo.py", "tests/test_foo.py", "src/a.ts"] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/kept on the local nxs\/epic-7, unpushed/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+    });
+
+    it("rejects a story whose report files its failing test under a changed file by the file attribute (1151:G16)", async () => {
+        const xml = '<testcase classname="tests.test_other.TestOther" file="tests/test_foo.py" name="test_bar"><failure/></testcase>';
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: reportOf(xml) }, commitFiles: { sha1: ["foo.py", "tests/test_foo.py"] } }));
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
     });
 
     it("rejects a story whose suite did not finish, whatever the report says (1151:G16)", async () => {
