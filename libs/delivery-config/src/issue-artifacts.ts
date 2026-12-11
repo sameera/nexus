@@ -116,9 +116,12 @@ export function bodyReferences(body: string, asset: DeclaredAsset): boolean {
  * becomes a link named after the file.
  */
 export function rewriteAssetPath(body: string, asset: DeclaredAsset, url: string): string {
-    const target = new RegExp(`!?(\\[[^\\]\\n]*\\])\\(${escapeRegExp(asset.declared)}\\)`, "g");
-    const inTargets: string = body.replace(target, `$1(${url})`);
-    return inTargets.replace(declaredPathPattern(asset.declared), `[${asset.filename}](${url})`);
+    const title: string = `(\\s+(?:"[^"\\n]*"|'[^'\\n]*'|\\([^)\\n]*\\)))?`;
+    const target = new RegExp(`!?(\\[[^\\]\\n]*\\])\\(${escapeRegExp(asset.declared)}${title}\\)`, "g");
+    const inTargets: string = body.replace(target, (_m: string, label: string, linkTitle: string | undefined) => `${label}(${url}${linkTitle ?? ""})`);
+    // A path left inside a link target (one the pass above did not match) is not a bare path.
+    const bare = new RegExp(`(?<!\\]\\(\\s*)${declaredPathPattern(asset.declared).source}`, "g");
+    return inTargets.replace(bare, `[${asset.filename}](${url})`);
 }
 
 /** Whether the GitHub client offers issue artifacts. */

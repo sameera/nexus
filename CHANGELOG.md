@@ -17,6 +17,7 @@ behaviour says so.
   be approved. A revised file with an unchanged name gets a new artifact, so a superseded record
   still links to what its approver saw. If attaching fails after filing, the body keeps its local
   paths. Re-run the printed command; it reuses artifacts already made.
+- A link title survives the path rewrite: `![f](a/flow.png "Flow")` becomes `[f](<artifact address> "Flow")`.
 - **Breaking: `asset-store`, `asset-size-cap` and `asset-renderer` are removed.** A `settings.yml`
   or hub `workspace.yml` that still declares one stops every stage that reads the settings, naming
   it as an unknown key. Delete the keys. Issues filed earlier keep their links into the old store;

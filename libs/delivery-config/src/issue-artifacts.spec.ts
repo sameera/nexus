@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runAssets } from "./assets-cli";
 import { type GhRunner, type RunResult } from "./gh";
-import { parseArtifactUrl } from "./issue-artifacts";
+import { type DeclaredAsset, parseArtifactUrl, rewriteAssetPath } from "./issue-artifacts";
 import { type ToolkitIo } from "./io";
 
 function recordingIo(cwd: string): ToolkitIo & { out: string[]; err: string[] } {
@@ -305,5 +305,24 @@ describe("reading an artifact address", () => {
 
     it("refuses any other address", () => {
         expect(parseArtifactUrl("https://github.com/acme/app/blob/abc/x.md")).toBeNull();
+    });
+});
+
+describe("rewriting a local path in a body", () => {
+    const asset: DeclaredAsset = { declared: "a/flow.png", file: "/x/a/flow.png", filename: "flow.png", kind: "image" };
+    const url: string = "https://github.com/o/r/issues/1/artifacts/2";
+
+    it("keeps a link title", () => {
+        expect(rewriteAssetPath('![f](a/flow.png "Flow")', asset, url)).toBe(`[f](${url} "Flow")`);
+        expect(rewriteAssetPath("[f](a/flow.png 'Flow')", asset, url)).toBe(`[f](${url} 'Flow')`);
+        expect(rewriteAssetPath("[f](a/flow.png (Flow))", asset, url)).toBe(`[f](${url} (Flow))`);
+    });
+
+    it("rewrites a plain link and a bare path", () => {
+        expect(rewriteAssetPath("![f](a/flow.png) and a/flow.png", asset, url)).toBe(`[f](${url}) and [flow.png](${url})`);
+    });
+
+    it("leaves a path inside an unmatched link target alone", () => {
+        expect(rewriteAssetPath("[f](a/flow.png#top)", asset, url)).toBe("[f](a/flow.png#top)");
     });
 });
