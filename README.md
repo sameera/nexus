@@ -388,16 +388,46 @@ model. On Claude Code these default to Sonnet and Opus; set `implementing-model`
 in the `claude` or `codex` section of `.nexus/config/settings.yml`, or pass `--implementing-model` or
 `--planning-model` for one run. Codex has no default model.
 
+Once a trusted verdict is on the pull request, every analyze round runs as `/nxs.analyze --pr <N>
+--resolve`, so it judges only what changed and carries the other open items forward. That covers
+every round after a fix round, and a re-run's first round when an earlier run left a verdict. With
+no trusted verdict the round judges the whole pull request. A revised decision record still makes
+analyze judge in full.
+
+The loop ends where analyze's own gate ends. The command marks the pull request ready when the
+newest trusted verdict for the head has no open Critical or High item and a passing test run exists
+for that head. Medium items start no fix round and do not keep the loop running; they stay on the
+verdict, and the finished run status names them for you to decide. Low items are never fixed.
+
+A fix round reads every decision and guarantee of the record that governs the code it changes, not
+only the ones an item cites. An item whose fix would contradict the record, is architectural, or
+would force a choice between two designs is an escalation: the round changes no code for it. The
+round still fixes and commits every other item, and the command pushes those fixes before it stops
+and names each escalation, so you can decide it or revise the record. No verdict has judged that
+pushed head yet; the next run's first analyze does. A round with only escalations pushes nothing.
+
 ## Running the test suite at a pull request's head
 
 `nexus implement` needs a declared test command. Name it with `--test-command <cmd>` or declare it
 once as `test-command` in the `github:` block of `.nexus/config/settings.yml`. With neither, the
 command refuses before any agent runs; the implementation agent never picks a suite.
 
+Before any agent session starts, `nexus implement` runs that command once at the commit the run
+branch starts from: the base branch's tip on a new branch, or the branch's fork point on a re-run.
+If it fails there, the command refuses and shows the failing tests, so a suite that already fails on
+untouched code costs no story. When a story's own check fails only in tests that the test report
+files under files the story did not change, the command keeps that commit on the local run branch,
+unpushed, and stops for a re-check; a re-run runs the test command at it again before any session.
+Any other failed check, a check with no test report, or a failing test the report files under no
+file is rejected as before.
+
 Nexus runs that command itself with `nexus test-run --pr <N>`, which runs no model. It refuses
 unless your checkout is clean and at the pull request's head. Without `--command` it reads the test
 command from the base branch's committed settings, never from the pull request. `nexus implement`
 calls it before every analyze round, stops on a failing suite and leaves the pull request a draft.
+Before each of those test runs it waits until GitHub reports the commit it just pushed as the pull
+request head, for up to 3 minutes. If the head never matches, the run stops and names the pushed
+commit, the head GitHub reported and the timeout.
 On a pull request you built by hand, run it from your own checkout before `/nxs.analyze --pr <N>`.
 
 Each run sets the environment variable `NEXUS_TEST_REPORT` to a file in a fresh folder outside the

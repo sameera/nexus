@@ -5,6 +5,47 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.30.0
+
+- **`nexus implement` judges only what changed after the first verdict.** Every analyze round
+  after a fix round now runs `/nxs.analyze --pr <N> --resolve`, so it carries the open items of
+  files the fix did not touch instead of drawing new ones from them. A re-run's first analyze does
+  the same when a trusted verdict is already on the pull request; with none it is a full run, as
+  before. A revised decision record still makes analyze judge the whole pull request.
+- **`nexus implement` marks the pull request ready once no Critical or High item is open.** The
+  loop now ends where analyze's own gate ends. Medium items no longer get a fix round and no longer
+  keep the loop running: they stay on the verdict, and the finished run status names them for the
+  lead to decide. A fix round works only the open Critical and High items, and a round counts as
+  progress only when the set of open Critical and High items changed. A ready pull request still
+  needs a passing test run for its head.
+- **A `nexus implement` fix round escalates a record conflict in the round that finds it.** The
+  fix agent now reads every decision and guarantee of the record that governs the code it changes,
+  not only the ones an item cites. An item whose fix would force a choice between two designs, one
+  it would otherwise record in a decision stub, is an escalation: it gets no code change and the
+  run stops naming it. Before, such an item was fixed the way analyze suggested and came back on
+  the next verdict as a departure.
+- **One escalation no longer holds back a `nexus implement` fix round's other items.** The fix
+  agent fixes and commits every fixable item even when another item escalates. The run checks and
+  pushes those fixes, then stops and names every escalation with its reason. The pushed head has
+  no verdict yet; the next run's first analyze judges it. A round with only escalations commits and
+  pushes nothing, as before.
+- **`nexus implement` runs the test command at the base commit before any agent starts.** If the
+  suite fails on the commit the run branch starts from, the command refuses and shows the failing
+  tests, instead of building a story and then rejecting it. Every run, re-runs included, pays for
+  this one extra suite run. A story whose check fails only in tests that the test report files under
+  files the story did not change now keeps its commit on the local run branch, unpushed, and the
+  run stops for a re-check; the re-run checks that commit again before any session. Any other
+  failed check is rejected as before. The file a failing test is filed under is the test case's
+  `file` attribute, then its `classname`, and only a name that is a source-file path counts: a
+  dotted module name such as pytest's, a describe title such as jest-junit's, or a package path
+  files the test under no file, so the story is rejected.
+- **`nexus implement` waits for GitHub to report the pushed head before each test run.** Right
+  after a push GitHub can still report the old head, and the test run then refused and stopped the
+  run. The command now polls the pull request head after every push, the push after a fix round
+  included, and starts the test run once the head is the pushed commit. If that does not happen
+  within 3 minutes, the run stops and names the pushed commit, the head GitHub reported and the
+  timeout.
+
 ## 1.29.0
 
 - **Breaking: `epic` and `decision-record` attach `--assets` files as GitHub issue artifacts, not
