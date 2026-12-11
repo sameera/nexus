@@ -425,6 +425,9 @@ Nexus runs that command itself with `nexus test-run --pr <N>`, which runs no mod
 unless your checkout is clean and at the pull request's head. Without `--command` it reads the test
 command from the base branch's committed settings, never from the pull request. `nexus implement`
 calls it before every analyze round, stops on a failing suite and leaves the pull request a draft.
+Before each of those test runs it waits until GitHub reports the commit it just pushed as the pull
+request head, for up to 3 minutes. If the head never matches, the run stops and names the pushed
+commit, the head GitHub reported and the timeout.
 On a pull request you built by hand, run it from your own checkout before `/nxs.analyze --pr <N>`.
 
 Each run sets the environment variable `NEXUS_TEST_REPORT` to a file in a fresh folder outside the

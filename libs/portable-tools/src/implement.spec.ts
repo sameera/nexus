@@ -208,6 +208,10 @@ interface World {
     localReports?: Record<string, TestCaseOutcome[]>;
     /** The files each commit changes; `src/a.ts` when absent. */
     commitFiles?: Record<string, string[]>;
+    /** How many head reads after each push still report the head from before it. */
+    prHeadLag?: number;
+    /** Whether GitHub never reports a pushed commit as the pull request head. */
+    prHeadNever?: boolean;
 }
 
 function world(over: Partial<World> = {}): World {
@@ -260,6 +264,8 @@ function harness(w: World) {
     let head = 0;
     let analyzeRuns = 0;
     let fixRounds = 0;
+    let readsSincePush = 0;
+    let clock = 0;
     let lastPublished: { head: string; judgments: Judgments | null } | null = w.priorVerdict === undefined ? null : { head: "earlier", judgments: w.priorVerdict.judgments };
     const asBuiltRan = (): boolean => sessions.some((s) => s.args.some((a) => a.includes("--as-built")));
     let checkout = w.checkout;
@@ -383,7 +389,19 @@ function harness(w: World) {
             dirty = [];
             return { ok: true, value: { kept } };
         },
+        prHead: () => {
+            const reported = w.prHeadNever === true ? "stale" : readsSincePush < (w.prHeadLag ?? 0) ? `before-${head}` : `head${head}`;
+            readsSincePush++;
+            log.push(`pr-head ${reported}`);
+            return { ok: true, value: reported };
+        },
+        now: () => clock,
+        sleep: async (ms) => {
+            log.push(`sleep ${ms}`);
+            clock += ms;
+        },
         push: (_c, branch, sha) => {
+            readsSincePush = 0;
             log.push(`push ${branch}`);
             pushed.push(sha ?? branch);
             if (pushFailures > 0) {
@@ -2811,5 +2829,54 @@ describe("the preflight runs the test command at the base commit, and a failure 
             expect(got !== null).toBe(expected);
             if (got !== null) expect(got).toEqual(failing);
         }
+    });
+});
+
+describe("the command waits for the pushed head before every test run (epic #1151, story #1157, D6)", () => {
+    const highThenClean = [judged(finding("F1", "high")), judged()];
+
+    it("reads the pull request head until it is the pushed commit before every test run, the one after a fix round included (1151:G17)", async () => {
+        const r = await run(world({ verdicts: highThenClean }));
+        expect(r.code).toBe(0);
+        for (const [h, n] of [["head0", 0], ["head1", 1]] as const) {
+            const testRun = r.log.indexOf(`test-run 5 npm test ${h}`);
+            const match = r.log.lastIndexOf(`pr-head ${h}`, testRun);
+            const push = r.log.filter((l, i) => l === "push nxs/epic-7" && i < match).length;
+            expect(match).toBeGreaterThan(-1);
+            expect(match).toBeLessThan(testRun);
+            // Two story pushes, the push before review, then one per fix round.
+            expect(push).toBe(3 + n);
+        }
+    });
+
+    it("starts the test run once GitHub reports the new head within the timeout, and the run does not stop (1151:G17)", async () => {
+        const r = await run(world({ verdicts: highThenClean, prHeadLag: 2 }));
+        expect(r.code).toBe(0);
+        const testRun = r.log.indexOf("test-run 5 npm test head1");
+        const fixAt = r.log.indexOf("session 3");
+        const between = r.log.slice(fixAt, testRun);
+        expect(between.filter((l) => l === "pr-head before-1")).toHaveLength(2);
+        expect(between.filter((l) => l.startsWith("sleep "))).toHaveLength(2);
+        expect(r.log).toContain("ready");
+    });
+
+    it("stops naming the pushed commit, the head GitHub reported and the timeout when the head never matches (1151:G18)", async () => {
+        const r = await run(world({ prHeadNever: true }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at head-wait: .*pushed commit head0.*PR #5.*within 180 seconds.*reported stale/);
+        expect(r.log.some((l) => l.startsWith("test-run"))).toBe(false);
+        expect(r.sessions.map(kindOf)).not.toContain("analyze");
+        expect(r.log).not.toContain("ready");
+        const slept = r.log.filter((l) => l.startsWith("sleep ")).reduce((t, l) => t + Number(l.split(" ")[1]), 0);
+        expect(slept).toBe(180000);
+    });
+
+    it("keeps waiting through a head read that fails, and names it when the timeout ends (1151:G18)", async () => {
+        const h = harness(world());
+        h.deps.prHead = () => ({ ok: false, message: "HTTP 502" });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at head-wait: .*HTTP 502/);
     });
 });

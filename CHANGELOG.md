@@ -36,6 +36,12 @@ behaviour says so.
   files the story did not change now keeps its commit on the local run branch, unpushed, and the
   run stops for a re-check; the re-run checks that commit again before any session. Any other
   failed check is rejected as before.
+- **`nexus implement` waits for GitHub to report the pushed head before each test run.** Right
+  after a push GitHub can still report the old head, and the test run then refused and stopped the
+  run. The command now polls the pull request head after every push, the push after a fix round
+  included, and starts the test run once the head is the pushed commit. If that does not happen
+  within 3 minutes, the run stops and names the pushed commit, the head GitHub reported and the
+  timeout.
 
 ## 1.28.0
 

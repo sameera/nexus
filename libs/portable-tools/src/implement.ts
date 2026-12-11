@@ -11,7 +11,8 @@
  * request ready only on such a verdict for its current head.
  * Once a trusted verdict is on the pull request, every analyze round runs in the scoped mode
  * (`--resolve`), which judges only what changed (epic #1151, D1). Before any agent runs, the
- * preflight runs the test command at the base commit (epic #1151, D5).
+ * preflight runs the test command at the base commit (epic #1151, D5), and every test run that
+ * follows a push waits until GitHub reports the pushed commit as the head (epic #1151, D6).
  *
  * Every decision the command makes reads git, the issue graph, the published verdict, or the
  * fixed-prefix lines of a stage's final message (D12). Each stage's prompt is written once and the
@@ -68,6 +69,12 @@ export const DEFAULT_PERMISSION_MODE: Record<Harness, string> = {
 export const DEFAULT_TURNS = 40;
 export const DEFAULT_FIX_TURNS = 30;
 export const DEFAULT_ROUNDS = 5;
+
+/** How long the command waits for GitHub to report a pushed commit as the pull request head (epic #1151, D6). */
+export const HEAD_WAIT_MS = 180_000;
+
+/** How long the command waits between two reads of the pull request head. */
+export const HEAD_POLL_MS = 5_000;
 
 /** The settings key the test command is read from, through the shared resolver (D14, G21). */
 export const TEST_COMMAND_KEY = "test-command";
@@ -228,6 +235,12 @@ export interface ImplementDeps {
      * posted on the pull request whether it passed or failed.
      */
     testRun(cwd: string, pr: number, command: string): Outcome<{ head: string; passed: boolean; exitStatus: number | null }>;
+    /** The head commit GitHub reports for pull request `pr` (epic #1151, D6). */
+    prHead(cwd: string, pr: number): Outcome<string>;
+    /** The current time in milliseconds. */
+    now(): number;
+    /** Wait `ms` milliseconds. */
+    sleep(ms: number): Promise<void>;
     /** Every test-run result comment on the pull request, one row each, so a new one is caught (G13). */
     testRunResults(cwd: string, pr: number): Outcome<string[]>;
     /** The newest trusted verdict, read the way close and the merge pre-check read it (G9, G24). */
@@ -1373,6 +1386,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         if (bad !== null) fail("story-commit-check", bad);
         const pushed = deps.push(cwd, branch);
         if (!pushed.ok) fail("push", pushed.message);
+        // Epic #1151, D6: the commit the next test run must find as the pull request head.
+        let pushedHead = deps.headSha(cwd);
         const repo = deps.prRepo(cwd);
         if (repo === null) return fail("pull-request", "the pull request's repository could not be read.");
         prRepo = repo;
@@ -1399,6 +1414,25 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const end = await runStage(stage, prompt, model, args, setting);
             duringStage(prNum, stage, answersBefore, resultsBefore);
             return end;
+        };
+
+        /** Poll the head GitHub reports until it is `sha`, or stop once the head-wait timeout ends (epic #1151, D6). */
+        const waitForHead = async (sha: string | null): Promise<void> => {
+            if (sha === null) return fail("head-wait", "the commit just pushed could not be read from the checkout.");
+            const started = deps.now();
+            let reported = "no head yet";
+            for (;;) {
+                const h = deps.prHead(cwd, prNum);
+                if (h.ok && h.value === sha) return;
+                reported = h.ok ? h.value : `no readable head (${h.message})`;
+                if (deps.now() - started >= HEAD_WAIT_MS) {
+                    return fail(
+                        "head-wait",
+                        `GitHub did not report the pushed commit ${sha} as the head of PR #${prNum} within ${HEAD_WAIT_MS / 1000} seconds; it last reported ${reported}. The test run did not start.`,
+                    );
+                }
+                await deps.sleep(HEAD_POLL_MS);
+            }
         };
 
         // D8: an item that already has a trusted answer on the pull request, whoever wrote it, gets no inferred answer.
@@ -1457,7 +1491,9 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 say(`implement: as-built decision record #${rec.number} filed and approved by the run.`);
             }
 
-            // 3c. Test run (epic #1087, D3, D10): Nexus runs the fixed command at the head before every analyze round.
+            // 3c. Head wait (epic #1151, D6, G17, G18): GitHub reports the pushed commit as the head before the test run.
+            await waitForHead(pushedHead);
+            // 3d. Test run (epic #1087, D3, D10): Nexus runs the fixed command at the head before every analyze round.
             const tr = deps.testRun(cwd, prNum, testCommand);
             if (!tr.ok) return fail("test-run", `the test command could not be run for PR #${prNum}: ${tr.message}`);
             if (!tr.value.passed) {
@@ -1542,6 +1578,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             if (escalated !== "" && !committedFixes) fail(fixStage, `${escalated} The round committed nothing, and nothing was pushed.`);
             const again = deps.push(cwd, branch);
             if (!again.ok) fail("push", `${again.message}${alsoEscalated}`);
+            pushedHead = fixedHead;
             // G10, G11: the fixes reach the pull request before the run stops on the escalations.
             if (escalated !== "") fail(fixStage, `${escalated} The round's fixes for the other items were committed and pushed (head ${fixedHead ?? "unreadable"}); no verdict has judged them yet.`);
         }
@@ -1645,6 +1682,12 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             if (!r.posted) return { ok: false, message: "the result could not be posted on the pull request" };
             return ok({ head: r.result.head, passed: r.code === 0, exitStatus: r.result.exitStatus });
         },
+        prHead: (cwd, pr) => {
+            const r = run("gh", ["pr", "view", String(pr), "--json", "headRefOid", "--jq", ".headRefOid"], { cwd });
+            return r.status === 0 && r.stdout.trim() !== "" ? ok(r.stdout.trim()) : err(r, "gh pr view");
+        },
+        now: () => Date.now(),
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         testRunResults: (cwd, pr) => {
             const c = prComments(run, cwd, pr);
             return c.ok ? ok(c.value.filter((x) => isTestRunResultBody(x.body)).map((x) => `${x.url}\t${x.updatedAt ?? x.createdAt}\t${isTrustedResult(x) ? "trusted" : "untrusted"}`)) : c;

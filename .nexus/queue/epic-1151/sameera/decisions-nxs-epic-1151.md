@@ -17,3 +17,8 @@
 - **Choice:** The base test detaches at the base commit, runs the suite, refuses when the suite leaves changes, and always switches back to the run branch, the way the resume check treats an unpublished commit.
 - **Why:** G14 needs the checkout clean and on the run branch afterwards, and the first story session must start on a clean tree for its story check.
 - **Refuted alternative:** Run the suite on the run branch itself without detaching, which for a re-run would test the branch tip, not the base commit.
+
+## 2026-12-11 — Head wait of 3 minutes, polled every 5 seconds, before each test run
+- **Choice:** The head wait runs right before each `nexus test-run`, against the commit the command last pushed, with a 180-second timeout and a 5-second poll; a failed head read counts as "not yet" and is named if the timeout ends.
+- **Why:** The epic's assumption caps the timeout at a few minutes, and every test run in the loop follows a push, so one wait at the test run covers the push before review and every push after a fix round.
+- **Refuted alternative:** Wait right after each push call, including story pushes that no test run follows, which adds waits the record does not ask for.
