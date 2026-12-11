@@ -13,6 +13,7 @@ import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
 import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
+import { decideAnswerMode } from "@nexus/epic-verdicts/answer-scope";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
 
@@ -198,6 +199,8 @@ interface World {
     resultsDuring?: Record<number, number>;
     /** How many open-pull-request lookups fail before one succeeds. */
     openPrFailures?: number;
+    /** A trusted verdict already on the pull request when the run starts; null judgments when it carries none. */
+    priorVerdict?: { judgments: Judgments | null };
 }
 
 function world(over: Partial<World> = {}): World {
@@ -249,7 +252,7 @@ function harness(w: World) {
     let answers: PrAnswer[] = [...(w.priorAnswers ?? [])];
     let head = 0;
     let analyzeRuns = 0;
-    let lastPublished: { head: string; judgments: Judgments } | null = null;
+    let lastPublished: { head: string; judgments: Judgments | null } | null = w.priorVerdict === undefined ? null : { head: "earlier", judgments: w.priorVerdict.judgments };
     const asBuiltRan = (): boolean => sessions.some((s) => s.args.some((a) => a.includes("--as-built")));
     let checkout = w.checkout;
     // A small model of the run branch: the commits it held at the start, and those story sessions add.
@@ -2515,5 +2518,55 @@ describe("a Claude goal stays inside the harness's limit", () => {
         const r = await run(world(), { harness: "codex" });
         expect(r.writes).toEqual({});
         expect(promptText(r.launched[0])).toMatch(/Build only story #1/);
+    });
+});
+
+describe("every analyze round after the first verdict runs in the scoped mode (epic #1151, story #1152, D1)", () => {
+    const all = [storyCommit(1), storyCommit(2)];
+    const resumed = (over: Partial<World> = {}): World => world({ local: "tip", existing: all, commits: all, openPr: 5, ...over });
+    const analyzePrompts = (r: { sessions: SessionSpec[] }): string[] => r.sessions.filter((s) => kindOf(s) === "analyze").map(promptText);
+
+    it("runs the analyze round after a fix round in the scoped mode, so it carries the open items of unchanged files (1151:G1)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged(finding("F2", "high")), judged()] }));
+        expect(r.code).toBe(0);
+        const [first, ...later] = analyzePrompts(r);
+        expect(first).toMatch(/^\/nxs\.analyze --pr 5\n/);
+        expect(later).toHaveLength(2);
+        for (const p of later) expect(p).toMatch(/^\/nxs\.analyze --pr 5 --resolve\n/);
+    });
+
+    it("runs a re-run's first analyze round in the scoped mode when a trusted verdict is already on the pull request (1151:G2)", async () => {
+        const r = await run(resumed({ priorVerdict: { judgments: judged(finding("F1", "high")) } }));
+        expect(r.code).toBe(0);
+        expect(analyzePrompts(r)[0]).toMatch(/^\/nxs\.analyze --pr 5 --resolve\n/);
+    });
+
+    it("runs a re-run's first analyze round in full when the pull request has no trusted verdict (1151:G2)", async () => {
+        const r = await run(resumed());
+        expect(analyzePrompts(r)[0]).toMatch(/^\/nxs\.analyze --pr 5\n/);
+    });
+
+    it("runs the first round in full when the verdict on the pull request carries no judgments to carry forward (1151:G2)", async () => {
+        const r = await run(resumed({ priorVerdict: { judgments: null } }));
+        expect(analyzePrompts(r)[0]).toMatch(/^\/nxs\.analyze --pr 5\n/);
+    });
+
+    it("leaves the full-or-scoped choice to analyze's scope, which judges in full after a record revision (1151:G3)", async () => {
+        // The command only asks for the scoped mode; the scope decides from the stamped record digest.
+        const j: Judgments = { ...judged(finding("F1", "high")), results: [], epicLevel: "skip" };
+        const earlierVerdict = { head: "h1", at: "2026-12-01T00:00:00Z", stories: [1, 2], recordHash: "a".repeat(64), judgments: j };
+        expect(decideAnswerMode(earlierVerdict, { head: "h2", stories: [1, 2], recordHash: "b".repeat(64), epicLevel: "skip" })).toEqual({ mode: "full", reason: "record-revised" });
+        const r = await run(resumed({ priorVerdict: { judgments: j } }));
+        expect(analyzePrompts(r)[0]).toContain("--resolve");
+    });
+
+    it("stops before any analyze round when the verdict already on the pull request cannot be read", async () => {
+        const h = harness(resumed());
+        h.deps.readVerdict = () => ({ ok: false, message: "gh-failed: HTTP 502" });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at analyze: .*HTTP 502/);
+        expect(h.sessions.map(kindOf)).not.toContain("analyze");
     });
 });

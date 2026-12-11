@@ -8,6 +8,8 @@
  * claims every live story. It then runs analyze
  * against the pull request and fix rounds until the newest trusted verdict has no open Critical,
  * High or Medium item. It marks the pull request ready only on such a verdict for its current head.
+ * Once a trusted verdict is on the pull request, every analyze round runs in the scoped mode
+ * (`--resolve`), which judges only what changed (epic #1151, D1).
  *
  * Every decision the command makes reads git, the issue graph, the published verdict, or the
  * fixed-prefix lines of a stage's final message (D12). Each stage's prompt is written once and the
@@ -1312,7 +1314,12 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         let asBuiltDone = false;
         let round = 0;
         let lastIds: string | null = null;
-        let resolveNext = false;
+        // Epic #1151, D1: analyze judges only what changed once a trusted verdict with judgments is on the
+        // pull request, a re-run's earlier one included; with none, the round is a full run. The scoped mode
+        // itself judges in full when the record was revised or the story set changed (G3).
+        const onPr = deps.readVerdict(cwd, prNum, prRepo, facts.issuesRepo);
+        if (!onPr.ok) return fail("analyze", `the verdict already on PR #${prNum} could not be read: ${onPr.message}`);
+        let scoped = onPr.found && onPr.judgments !== null;
         // G7: the head the newest passing test-run result was posted for.
         let passedHead: string | null = null;
         for (;;) {
@@ -1370,14 +1377,15 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
             // G2: the analyze session is told the resolved epic and its record too, and keeps its stage's live read.
-            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${resolveNext ? " --resolve" : ""}\n\n${resolvedEpicFacts(epic, resolvedRef())}`);
-            resolveNext = false;
+            const end = await guarded(stage, `/nxs.analyze --pr ${prNum}${scoped ? " --resolve" : ""}\n\n${resolvedEpicFacts(epic, resolvedRef())}`);
             const head = deps.headSha(cwd);
             const v = deps.readVerdict(cwd, prNum, prRepo, facts.issuesRepo);
             if (!v.ok) return fail(stage, `the verdict on PR #${prNum} could not be read: ${v.message}`);
             if (!v.found || v.head !== head) {
                 return fail(stage, `analyze published no verdict for ${head ?? "the head"}${end.error !== null ? ` (${end.error})` : ""}.`);
             }
+            // G1: every later round, after a fix round or after posted answers, carries this verdict forward.
+            scoped = v.judgments !== null;
 
             // 5. Answers the command can infer (D9).
             const answers = inferredAnswers(v.judgments, (p) => deps.fileAt(cwd, baseSha, p), posted);
@@ -1385,7 +1393,6 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 if (!deps.postComment(cwd, prNum, answers.map((a) => a.line).join("\n"))) fail("answers", `the inferred answers could not be posted on PR #${prNum}.`);
                 for (const a of answers) posted.add(a.id);
                 say(`implement: posted inferred answers for ${answers.map((a) => a.id).join(", ")}`);
-                resolveNext = true;
                 continue;
             }
 

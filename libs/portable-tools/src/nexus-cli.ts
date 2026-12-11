@@ -201,6 +201,8 @@ const IMPLEMENT_USAGE: string = [
     "      local branch back to the last checked commit and keeps the rejected work under",
     "      refs/nexus/rejected/epic-<N>/story-<S>. It then runs /nxs.analyze --pr and fix rounds",
     "      until the newest verdict has no open Critical, High or Medium item, and marks the pull request ready.",
+    "      Once a trusted verdict is on the pull request (after a fix round, or from an earlier run), analyze runs",
+    "      with --resolve and judges only what changed; it still judges in full when the record was revised.",
     "      The test command comes from --test-command, then the test-command setting; with neither, the run refuses",
     "      before any agent runs. Before every analyze round the run calls nexus test-run with that command at the",
     "      pushed head; a failing suite stops the run and leaves the pull request a draft. Claude stages run in auto",

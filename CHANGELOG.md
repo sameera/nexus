@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.29.0
+
+- **`nexus implement` judges only what changed after the first verdict.** Every analyze round
+  after a fix round now runs `/nxs.analyze --pr <N> --resolve`, so it carries the open items of
+  files the fix did not touch instead of drawing new ones from them. A re-run's first analyze does
+  the same when a trusted verdict is already on the pull request; with none it is a full run, as
+  before. A revised decision record still makes analyze judge the whole pull request.
+
 ## 1.28.0
 
 - **`/nxs.fix` and `/nxs.intake` record a member's pull request from the hub.** Run from the hub,

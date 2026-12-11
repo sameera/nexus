@@ -18,3 +18,4 @@ Implement a planned epic unattended, from stories to a reviewed pull request, wi
 - **nexus implement builds one story per session from a deterministically resolved epic** — [#1099](https://github.com/sameera/nexus/issues/1099)
 - **nexus implement retries a story that fails its check, and builds stories without /goal** — [#1126](https://github.com/sameera/nexus/issues/1126)
 - **nexus implement reads its agents' instructions from a versioned skill** — [#1143](https://github.com/sameera/nexus/issues/1143)
+- **nexus implement ends a run in a ready pull request without wasted rounds** — [#1151](https://github.com/sameera/nexus/issues/1151)

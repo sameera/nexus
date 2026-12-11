@@ -388,6 +388,12 @@ model. On Claude Code these default to Sonnet and Opus; set `implementing-model`
 in the `claude` or `codex` section of `.nexus/config/settings.yml`, or pass `--implementing-model` or
 `--planning-model` for one run. Codex has no default model.
 
+Once a trusted verdict is on the pull request, every analyze round runs as `/nxs.analyze --pr <N>
+--resolve`, so it judges only what changed and carries the other open items forward. That covers
+every round after a fix round, and a re-run's first round when an earlier run left a verdict. With
+no trusted verdict the round judges the whole pull request. A revised decision record still makes
+analyze judge in full.
+
 ## Running the test suite at a pull request's head
 
 `nexus implement` needs a declared test command. Name it with `--test-command <cmd>` or declare it
