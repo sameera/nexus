@@ -1,135 +1,91 @@
 ---
 name: nxs-assets
-description: The durable asset store contract for filed issues — where a team declares it, how a filing stage publishes a local file into it through `nexus assets publish`, and the pinned reference it gets back. Load from /nxs.epic, /nxs.decision-record and /nxs.hld before handling assets.
+description: The issue-asset contract for filed issues — how a filing stage checks local files before drafting and, after filing, attaches them to the issue as GitHub's native issue artifacts through `nexus assets attach`, which swaps each local path in the body for the artifact's address. Load from /nxs.epic, /nxs.decision-record and /nxs.hld before handling assets.
 ---
 
 # nxs-assets
 
-The durable asset store for filed issues: where a team declares it, how a filing stage
-publishes a local file into it, and what the pinned reference it gets back looks like — including the
-renderer an HTML mockup is referenced through. Load it from
-`/nxs.epic` and `/nxs.decision-record` before handling `--assets`; neither stage addresses the store
-itself.
+How a filing stage carries a local file (a diagram, a screen mockup, a sketch, a Markdown page) onto
+the issue it files. Load it from `/nxs.epic` and `/nxs.decision-record` before handling `--assets`,
+and from `/nxs.hld` before publishing its page. No stage calls `gh issue artifact` itself.
 
 ## Purpose
 
-Nexus files issues from the command line, and GitHub offers no way to attach a file to an issue from
-there. The store is one repository, or one unprotected branch of one, that every member can write to.
-A stage publishes each referenced local file there **after approval** and replaces the local path in
-the body with a reference pinned to the commit the publish created. An image shows inline; an HTML
-page is referenced through the team's configured renderer, so a reviewer opens the mockup rather
-than its markup; every other file is a link at that commit. A later upload to the same path makes a
-new commit and never changes what an earlier issue shows, so file names need no coordination across
-epics and the store is never deleted from.
+GitHub attaches documents, HTML pages and links to an issue as **issue artifacts**
+(`gh issue artifact`). An HTML artifact opens as a page, so a reviewer sees the mockup rather than
+its markup, and an artifact is read with the reader's own access to the issue. Nexus uses these
+directly. There is no store to configure and no renderer to host.
 
-## Configuration
+An artifact can only be created on an issue that already exists. So a stage files the issue with
+each asset named by its local path, then attaches the assets, and `nexus assets attach` edits the
+body once to replace each local path with the artifact's address.
 
-All three keys live in the `github:` block of `.nexus/config/settings.yml` — the same block as
-`issues-repo` — so they ride the same precedence chain and the same hub layer. A hub may declare any
-of them in its `workspace.yml` `github:` defaults; a member that declares none inherits them.
+| Local file | Artifact it becomes |
+| ---------- | ------------------- |
+| `.html`, `.htm` | an HTML page (`embedded_html`) |
+| `.md`, `.markdown`, `.txt` | a Markdown document |
+| `.url` | a link |
+| an image (`png`, `jpg`, `jpeg`, `gif`, `svg`, `webp`) or a video (`mp4`, `mov`, `webm`) | a document named after the file, carrying it as an attachment |
 
-```yaml
-github:
-    asset-store: acme/assets            # or acme/assets@media to write to a named branch
-    asset-size-cap: 5242880             # bytes, per file; this is the default
-    asset-renderer: "https://preview.example.com/?url={url}"   # HTML mockups; no default
-```
-
-- `asset-store` — `owner/repo` or `owner/repo@branch`. **No default.** A repository that declares
-  none at any layer has assets **unsupported**: the stage says so once on the console and files the
-  same issue bodies it filed before, with no failure. Nexus never falls back to the issues repository,
-  because writing files into a repository nobody nominated is a side effect the team never asked for.
-- `asset-size-cap` — the per-file cap, checked against the local file **before any request**. A team
-  property, not an invocation flag, so one lead cannot push a large binary into a store the team can
-  never prune. Default 5 MB.
-- `asset-renderer` — the address template an **HTML** asset's reference is built from. **No default.**
-  It must be an absolute `http`/`https` address carrying exactly one `{url}` slot; the asset's
-  commit-pinned address is substituted into that slot **verbatim**, neither escaped nor
-  percent-encoded, so a template a lead verified in a browser is the value they paste here. A
-  declared value that is not an absolute web address, or that carries no slot, **stops the run at
-  intake** (`assets malformed-renderer:`), before any draft exists. A repository that declares none
-  files the plain link it files today. The choice between the two forms turns on this key alone and
-  never on the store's visibility — a renderer must be able to read the store, so a private store
-  needs a renderer that reads it as the reader.
+Any other file type is refused at intake. An artifact page is not an image source, so an inline
+image `![alt](path)` becomes the link `[alt](<artifact address>)`.
 
 ## Usage
 
 ```bash
-# The one resolution step. Prints one of two JSON shapes, or stops on a malformed value.
-nexus assets resolve [--root <dir>]
-# {"state":"declared","repo":"acme/assets","branch":null}
-# {"state":"unsupported"}
+# Intake, before a draft is written: every path exists, no two share a file name, each is a kind an
+# artifact can carry, and gh offers `gh issue artifact`. Creates nothing.
+nexus assets check --asset <path> [--asset <path> ...]
+# {"state":"available","assets":[{"path":"assets/flow.png","filename":"flow.png","kind":"image"}]}
 
-# One file in, one reference out. Writes features/<slug>/<filename> in the store through GitHub's
-# file-contents endpoint — no clone, no worktree — and prints the address pinned to the new commit.
-nexus assets publish --file <local-path> --feature <slug> [--root <dir>] [--json]
-# https://github.com/acme/assets/blob/<commit>/features/<slug>/<filename>
-# https://preview.example.com/?url=https://github.com/acme/assets/blob/<commit>/features/<slug>/mock.html
+# After the issue is filed: one artifact per asset the issue's live body references, then one body edit.
+nexus assets attach --issue <n> --asset <path> [--asset <path> ...] [--repo <owner/repo>]
+# {"issue":"42","attached":[{"declared":"assets/flow.png","kind":"image","name":"flow.png","url":"https://github.com/acme/app/issues/42/artifacts/1"}],"unreferenced":[],"edited":true}
 ```
-
-`--json` prints `{ path, commit, url, filename, kind, markdown }` instead of the bare address.
 
 ```bash
-# Intake, before a draft is written: every path exists, no two share a file name, the store
-# resolves and its visibility is read once. Publishes nothing.
-nexus assets check --asset <path> [--asset <path> ...] [--root <dir>]
-# {"state":"declared","repo":"acme/assets","branch":null,"visibility":"private","renderer":null,"assets":[{"path":"assets/flow.png","filename":"flow.png","kind":"image"}]}
-# {"state":"unsupported","renderer":null,"assets":[...]}   ← no store: the stage drafts without asset references
-
-# After approval, on the derived filing body: publish every asset a body references, in declared
-# order, and replace each local path with the reference its reader renders.
-nexus assets rewrite --body <file> [--body <file> ...] --asset <path> [--asset <path> ...] --feature <slug> [--root <dir>]
-# {"published":[{"declared":"assets/flow.png","kind":"image","path":"features/<slug>/flow.png","commit":"<sha>","url":"..."}],"unreferenced":[],"rewritten":["<file>"]}
-
-# The clean-body assertion, given this run's declared paths — a survivor fails the run.
-nexus razor-check --draft <file> --assert-clean --asset-path <path> [--asset-path <path> ...]
+# One file onto an issue whose body must not change (the /nxs.hld page on a hashed record).
+nexus assets add --issue <n> --file <path> [--repo <owner/repo>]
+# {"declared":"<path>","kind":"document","name":"hld.md","url":"https://github.com/acme/app/issues/9/artifacts/4"}
 ```
+
+Pass `--repo` whenever the issue lives in a repository other than the current checkout's (the
+resolved epic, story or record repository).
 
 ## How a filing stage uses it
 
-1. **Intake** (`check`), before drafting. A non-zero exit stops the run by name. `unsupported` is
-   said once on the console and the run continues with no asset references at all.
+1. **Intake** (`check`), before drafting. A non-zero exit stops the run by name.
 2. **Draft** with each asset named by its **local path, exactly as declared**, as a Markdown image
-   or link target (`![the flow](assets/flow.png)`). Nothing is published.
-3. **Digest** names the store, its visibility and the `renderer` the intake answer carried, so the
-   lead reads **before approving** which form HTML references will take: the renderer's address when
-   `renderer` is a template, the plain link when it is `null`. A filed reference is frozen, so a
-   lead who wanted the other form aborts here, configures and re-runs. A public store under a
-   private issues repository is a warning the lead decides on, never a refusal — and so is a
-   **private store with a renderer configured**, which only a renderer that reads it as the reader
-   can serve.
-4. **After approval**, on the derived filing body and before the clean-body assertion: `rewrite`,
-   then `razor-check --assert-clean --asset-path …`. A run that published an HTML asset states on
-   the console which form it filed — `assets renderer:` naming the template, or `assets
-   renderer-absent:` saying the plain link was filed. The fallback is never silent, and a run that
-   published no HTML asset says nothing about renderers. Every asset is published before the first issue
-   is created or edited; a revise at the gate leaves the store untouched.
+   or link target (`![the flow](assets/flow.png)`). Nothing is created.
+3. **Digest** lists the files that will become artifacts and on which issue, so the lead approves
+   knowing an artifact is visible to everyone who can read that issue.
+4. **After approval**, file the issue as usual, with the local paths in its body. The clean-body
+   assertion before filing does **not** pass `--asset-path`: the paths are expected there until step 5.
+5. **Attach**, once per filed issue whose body names an asset:
+   `nexus assets attach --issue <n> --asset <path> … [--repo <owner/repo>]`. It reads the live body,
+   creates the artifacts, and edits the body, replacing every whole-token occurrence of each path. A declared asset
+   the body never mentions is reported as `unreferenced` and not created.
 
-A declared path is matched **exactly and as a whole token** in both the rewrite and the assertion,
-so a body's own repository-relative paths are never findings, and the published address of
-`assets/flow.png` under a feature named `issue-assets` is not mistaken for the local path.
+A declared path is matched **exactly and as a whole token**, so a body's own repository-relative
+paths are never touched.
 
 ## Exit codes and diagnostics
 
 | Code | Meaning |
 | ---- | ------- |
 | 0    | Success. |
-| 1    | A named problem, on stderr: `assets unsupported:` (no store declared — nothing written), `assets malformed-store:` / `assets malformed-size-cap:` / `assets malformed-renderer:` (the key and the value, named), `assets missing-asset:` / `assets duplicate-filename:` (the intake stops, naming the paths), `assets store-unreadable:` (GitHub cannot read the store), `assets oversize:` (the file's size and the cap — nothing sent), `assets missing-file:`, `assets unreadable-body:`, or `assets github:` / `assets publish:` carrying GitHub's own error verbatim. |
+| 1    | A named problem on stderr: `assets missing-asset:`, `assets duplicate-filename:`, `assets unsupported-kind:` (intake stops, naming the paths), `assets artifacts-unavailable:` (gh has no `issue artifact` command — upgrade gh), or `assets github:` carrying GitHub's own error (the body was not edited). |
 | 2    | Usage. |
 
 ## Rules the verb keeps
 
-- Nothing is ever deleted from or force-overwritten in the store. A re-publish to an existing path
-  is an update commit carrying the existing blob's sha; the earlier commit still resolves.
-- The reference names the **commit** the publish created, never a branch — inside the renderer's
-  address as much as in a plain link.
-- A reference is frozen when the issue is filed. Changing `asset-renderer` affects only the issues
-  filed afterwards; no stage rewrites a body already filed.
-- The choice between the renderer's address and the plain link turns on whether a renderer is
-  configured, and never on the store's visibility. Visibility feeds the approval digest and nothing
-  else.
-- Only the pinned public address is ever substituted into the template — never a credential, a token,
-  or an expiring raw address.
-- One commit per file, in the order the caller publishes them. A partial failure leaves earlier files
-  published and harmless; a re-run republishes cleanly.
-- No permission or access check of Nexus's own. A rejected write is GitHub's error, reported as such.
+- Every artifact is created before the body is edited. A failure leaves the body exactly as filed,
+  with its local paths, and says so. Re-running the same `attach` reuses the artifacts already made
+  and finishes the edit — it never duplicates one.
+- An existing artifact is reused only when its name **and content** match the local file (a picture
+  is matched by the content hash its document carries). A revised file with the same name gets a
+  new artifact, so a link in an earlier body keeps showing what its approver saw.
+- One body edit per issue. The edit replaces only the declared paths.
+- Nexus never deletes or edits an artifact. Issue artifacts are in preview in gh; a change in gh's
+  output is GitHub's error, reported as such.
+- No permission check of Nexus's own. A rejected create is GitHub's error, reported verbatim.

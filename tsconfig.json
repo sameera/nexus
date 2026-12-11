@@ -34,9 +34,6 @@
       "path": "./libs/release-identity"
     },
     {
-      "path": "./apps/renderer"
-    },
-    {
       "path": "./libs/prose-verify"
     },
     {

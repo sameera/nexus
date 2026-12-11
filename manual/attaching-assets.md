@@ -1,27 +1,21 @@
 # Attach assets to filed issues
 
-Use assets when a diagram, screen mockup, or sketch makes an epic or its decision record easier to review. Nexus publishes the files only after you approve the draft, then replaces their local paths with links pinned to the commit that published them. An image displays inline; other files are linked. A later file with the same name cannot change what an already-filed issue shows.
+Use assets when a diagram, screen mockup, sketch or note makes an epic or its decision record easier to review. Nexus attaches each file to the issue as a GitHub **issue artifact**, after you approve the draft and the issue is filed. An HTML mockup opens as a page, not as source. Readers see an artifact with their own access to the issue.
 
 ## Before you start
 
-Your team needs a GitHub repository or writable branch to hold issue assets. Configure it once in the repository's `.nexus/config/settings.yml`:
+Nothing to configure. You need a `gh` that has the `gh issue artifact` command (issue artifacts are in preview on GitHub). Nexus checks for it before drafting and stops if it is missing.
 
-```yaml
-github:
-  asset-store: acme/issue-assets          # or acme/issue-assets@media
-  asset-size-cap: 5242880                 # optional; bytes per file (5 MB by default)
-```
+Supported files:
 
-`asset-store` must be `owner/repository`, optionally followed by `@branch`. Everyone who files an issue needs permission to write to that location. Nexus does not fall back to the issues repository: if no asset store is configured, it will tell you that assets are unsupported and file the issues without them.
+| Local file | Artifact it becomes |
+| --- | --- |
+| `.html`, `.htm` | HTML page |
+| `.md`, `.markdown`, `.txt` | Markdown document |
+| `.url` | Link |
+| Image (`png`, `jpg`, `jpeg`, `gif`, `svg`, `webp`) or video (`mp4`, `mov`, `webm`) | Document named after the file, carrying it as an attachment |
 
-For HTML mockups, configure the renderer your team hosts:
-
-```yaml
-github:
-  asset-renderer: "https://preview.example.com/?url={url}"
-```
-
-The value must be an absolute `http` or `https` URL with exactly one `{url}` placeholder. Nexus substitutes the mockup's commit-pinned URL into that placeholder. Without this setting, an HTML file is a plain link to its source; GitHub does not render HTML in an issue.
+Any other file type is refused before drafting.
 
 ## Add assets to an epic
 
@@ -31,7 +25,7 @@ Pass one or more local files with `--assets`. The flag may be repeated or take a
 /nxs.epic Add saved-search sharing --assets assets/sharing-flow.png,assets/sharing-mockup.html
 ```
 
-Nexus checks that each file exists, that no two supplied files have the same filename, that each file is within the configured size cap, and that it can read the asset store. This check does not upload anything.
+Nexus checks that each file exists, that no two files share a filename, and that each is a supported type. This check creates nothing.
 
 In the generated draft, place each asset where it helps the reader. Use the local path exactly as you supplied it:
 
@@ -41,50 +35,37 @@ In the generated draft, place each asset where it helps the reader. Use the loca
 [Interactive sharing mockup](assets/sharing-mockup.html)
 ```
 
-Use image Markdown for an image you want shown inline. Use a normal link for a document, video, HTML mockup, or other file. A supplied file that is not referenced in the draft is reported but not uploaded.
-
-Review the approval digest carefully. It identifies the store and its visibility, and tells you whether HTML mockups will use the configured renderer or remain source links. Choose **revise** if the asset placement or HTML behavior is not right; no files are published until you approve.
+A reference in a story's section lands on that story's issue. A reference in an epic-level section lands on the epic issue.
 
 ## Add assets to a decision record
-
-Use the same option when a decision record needs the diagram or sketch that informed a choice:
 
 ```text
 /nxs.decision-record #123 --assets assets/architecture-options.png
 ```
 
-It also works with a record revision:
+A revision can carry new assets too:
 
 ```text
 /nxs.decision-record #123 --revise --assets assets/revised-architecture.png
 ```
 
-The asset illustrates the decision; it does not replace the written rationale. Put it in the draft as Markdown using the exact declared path, then approve the filing checkpoint.
+The asset illustrates the decision; it does not replace the written rationale. Assets are attached while the record is still open, before it can be approved.
 
 ## What happens after approval
 
-Nexus uploads every referenced asset to `features/<epic-slug>/` in the configured store, creating one commit per file. It rewrites the local path before filing or updating any issue:
+1. Nexus files each issue with the local paths still in its body.
+2. For each issue, `nexus assets attach` creates one artifact per file the body names.
+3. It edits the body once, replacing each local path with the artifact's address. An inline image becomes a link to its artifact.
 
-| Asset type | Filed result |
-| --- | --- |
-| Image | Inline image using the commit-pinned file URL |
-| HTML with `asset-renderer` configured | Link to the renderer for the commit-pinned mockup |
-| HTML without a renderer, or any other file | Link to the commit-pinned file URL |
-
-The published URL always names the new commit, never a branch. Reusing a filename creates a later version for a later issue while the earlier issue continues to show its original version.
+A file whose content changed later gets a new artifact, even with the same name. An earlier issue or superseded record keeps pointing at what its reviewers saw.
 
 ## Common problems
 
-- **“assets are unsupported”** — add an `asset-store` setting at the repository or workspace level, then start a new run.
-- **Missing asset or duplicate filename** — correct the path, or rename one of the files. Two different directories with the same filename still conflict because they would have the same destination.
-- **File is too large** — reduce the file size or have the team raise `asset-size-cap`; the limit is a team setting, not a per-command override.
-- **Store cannot be read or upload fails** — confirm the configured repository/branch and your GitHub access. Nexus reports GitHub's error without attempting another storage location.
-- **HTML opens as source rather than a mockup** — configure a valid `asset-renderer`. The renderer must be able to serve the configured store, including a private store, using the reader's GitHub access.
+- **`artifacts-unavailable`** — upgrade `gh` to a version with `gh issue artifact`.
+- **Missing asset or duplicate filename** — correct the path, or rename one of the files.
+- **`unsupported-kind`** — convert the file to a supported type, for example export a PDF page as PNG.
+- **Attach failed after filing** — the issue keeps its local paths. Fix the cause (usually GitHub access) and re-run the `nexus assets attach` command Nexus printed. Artifacts already created are reused, not duplicated.
 
-For a quick configuration check, run:
+## Upgrading from the asset store
 
-```bash
-nexus assets resolve
-```
-
-It prints the declared store and branch, or reports that no asset store is configured.
+Earlier versions published assets to an `asset-store` repository and served HTML through an `asset-renderer`. Both are gone. Remove `asset-store`, `asset-size-cap` and `asset-renderer` from `.nexus/config/settings.yml` and from a hub's `workspace.yml`. Nexus now refuses them as unknown keys. Issues filed earlier keep their links into the old store; Nexus does not rewrite them.

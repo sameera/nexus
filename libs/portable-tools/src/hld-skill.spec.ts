@@ -5,9 +5,9 @@
  * The page derives from the record and never replaces it: a choice the record left open is listed
  * for the lead, a decision the design cannot keep is a violation written in full. The page is one
  * Markdown file whose diagrams are Mermaid blocks, so people read it rendered by GitHub and an
- * implementing agent reads the same text. It is shown to the lead before any write, published only
- * through `nexus assets publish`, and referenced from the record by a comment, in either state, so
- * the hashed record body never changes.
+ * implementing agent reads the same text. It is shown to the lead before any write, attached to the
+ * record only as an issue artifact through `nexus assets add`, and referenced from the record by a
+ * comment, in either state, so the hashed record body never changes.
  */
 
 import * as fs from "node:fs";
@@ -190,7 +190,7 @@ describe("/nxs.hld renders one Markdown page whose diagrams are Mermaid blocks",
         expect(render).toMatch(/No picture decorates/);
     });
 
-    it("writes issue references in the qualified form, because the page lives in the store", () => {
+    it("writes issue references in the qualified form, because the page is read outside GitHub too", () => {
         expect(render).toMatch(/`owner\/repo#N`/);
     });
 
@@ -199,10 +199,10 @@ describe("/nxs.hld renders one Markdown page whose diagrams are Mermaid blocks",
         expect(render).not.toMatch(/prefers-color-scheme|prefers-reduced-motion|\*Play\* control/);
     });
 
-    it("checks every Mermaid block parses, the size cap and the store, before the preview", () => {
+    it("checks every Mermaid block parses and that issue artifacts are available, before the preview", () => {
         expect(render).toMatch(/nexus mermaid-check --file <page> --root "<targetRoot>"/);
-        expect(render).toMatch(/nexus assets check --asset <page> --root "<targetRoot>"/);
-        expect(render).toMatch(/nexus config resolve asset-size-cap --root "<targetRoot>"/);
+        expect(render).toMatch(/nexus assets check --asset <page>/);
+        expect(render).not.toMatch(/asset-size-cap/);
     });
 
     it("fixes an invalid block before the preview, and says so at the preview when the parser is not installed", () => {
@@ -230,14 +230,13 @@ describe("/nxs.hld shows the page to the lead before any write outside .nexus/tm
         expect(gate).toMatch(/\*\*Keep it local\*\*/);
     });
 
-    it("offers no publish when no asset store is declared", () => {
-        expect(gate).toMatch(/`unsupported`.{0,200}leave out \*\*Publish and reference it from the record\*\*/);
+    it("offers no publish when issue artifacts are unavailable", () => {
+        expect(gate).toMatch(/check in Phase 3 failed.{0,200}leave out \*\*Publish and reference it from the record\*\*/);
     });
 
-    it("names the store and its visibility, and says the reference is the plain link, before the lead approves", () => {
-        expect(gate).toMatch(/the store and its visibility/);
-        expect(gate).toMatch(/plain link/);
-        expect(gate).not.toMatch(/HTML renderer/);
+    it("says before the lead approves that the page becomes an artifact everyone who reads the record can read", () => {
+        expect(gate).toMatch(/issue artifact on the record/);
+        expect(gate).not.toMatch(/HTML renderer|visibility/);
     });
 
     it("says at the gate when the diagrams were not checked", () => {
@@ -248,14 +247,14 @@ describe("/nxs.hld shows the page to the lead before any write outside .nexus/tm
 describe("/nxs.hld publishes only through nexus assets and references the record by its state", () => {
     const publish: string = section("# Phase 5 — Publish and reference");
 
-    it("publishes through nexus assets publish under the epic's feature", () => {
-        expect(publish).toMatch(/nexus assets publish --file <page> --feature "<feature-slug>" --root "<targetRoot>" --json/);
-        expect(publish).toMatch(/pins the commit the publish created/);
+    it("attaches the page to the record as an issue artifact, leaving the body untouched", () => {
+        expect(publish).toMatch(/nexus assets add --issue <RECORD> --file <page>/);
+        expect(publish).toMatch(/The record body is not edited/);
+        expect(publish).not.toMatch(/nexus assets publish/);
     });
 
-    it("files the plain link to the pinned blob, which GitHub renders with its diagrams", () => {
-        expect(publish).toMatch(/plain link/);
-        expect(publish).not.toMatch(/`assets renderer:`/);
+    it("never changes what an earlier reference shows", () => {
+        expect(publish).toMatch(/new artifact and never changes what an earlier reference shows/);
     });
 
     it("never edits the record body, in either state", () => {
@@ -268,7 +267,7 @@ describe("/nxs.hld publishes only through nexus assets and references the record
     it("reads the record again after the gate, before anything is published", () => {
         const reread: number = publish.indexOf("nexus record-digest");
         expect(reread).toBeGreaterThan(-1);
-        expect(reread).toBeLessThan(publish.indexOf("nexus assets publish"));
+        expect(reread).toBeLessThan(publish.indexOf("nexus assets add"));
     });
 
     it("stops before publishing when the record was withdrawn during the run", () => {
@@ -299,12 +298,6 @@ describe("/nxs.hld publishes only through nexus assets and references the record
 
     it("reads the record once after the gate and not again after the comment", () => {
         expect(publish.split("nexus record-digest").length - 1).toBe(1);
-    });
-
-    it("settles a feature slug the store accepts before the lead approves", () => {
-        const render: string = section("# Phase 3 — Render the page");
-        expect(render).toMatch(/`\^\[a-z0-9\]\[a-z0-9-\]\*\$`/);
-        expect(publish).toMatch(/`<feature-slug>` settled in Phase 3/);
     });
 
     it("states in the constraints that the epic and the stories are never edited", () => {
