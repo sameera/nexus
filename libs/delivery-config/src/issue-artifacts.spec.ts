@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runAssets } from "./assets-cli";
 import { type GhRunner, type RunResult } from "./gh";
-import { type DeclaredAsset, parseArtifactUrl, rewriteAssetPath } from "./issue-artifacts";
+import { bodyReferences, type DeclaredAsset, parseArtifactUrl, rewriteAssetPath } from "./issue-artifacts";
 import { type ToolkitIo } from "./io";
 
 function recordingIo(cwd: string): ToolkitIo & { out: string[]; err: string[] } {
@@ -335,5 +335,20 @@ describe("rewriting a local path in a body", () => {
         expect(rewriteAssetPath("see [a/flow.png](a/flow.png) then a/flow.png now", asset, url)).toBe(
             `see [a/flow.png](${url}) then [flow.png](${url}) now`,
         );
+    });
+
+    it("rewrites an angle-bracket target and keeps its title", () => {
+        expect(rewriteAssetPath("![f](<a/flow.png>)", asset, url)).toBe(`[f](${url})`);
+        expect(rewriteAssetPath('[f](<a/flow.png> "Flow")', asset, url)).toBe(`[f](${url} "Flow")`);
+    });
+
+    it("rewrites a path that ends a sentence but not one with a suffix", () => {
+        expect(rewriteAssetPath("See a/flow.png.", asset, url)).toBe(`See [flow.png](${url}).`);
+        expect(rewriteAssetPath("See a/flow.png.bak", asset, url)).toBe("See a/flow.png.bak");
+    });
+
+    it("counts a sentence-ending path as referenced", () => {
+        expect(bodyReferences("See a/flow.png.", asset)).toBe(true);
+        expect(bodyReferences("See a/flow.png.bak", asset)).toBe(false);
     });
 });

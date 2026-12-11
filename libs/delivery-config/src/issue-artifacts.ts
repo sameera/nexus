@@ -103,7 +103,7 @@ export function checkAssetList(declared: string[], cwd: string): AssetListCheck 
  * `a/flow.png` does not match inside `docs/a/flow.png.bak`.
  */
 export function declaredPathPattern(declared: string): RegExp {
-    return new RegExp(`(?<![A-Za-z0-9_./~-])${escapeRegExp(declared)}(?![A-Za-z0-9_./-])`, "g");
+    return new RegExp(`(?<![A-Za-z0-9_./~-])${escapeRegExp(declared)}(?!\\.?[A-Za-z0-9_/-])`, "g");
 }
 
 export function bodyReferences(body: string, asset: DeclaredAsset): boolean {
@@ -120,7 +120,7 @@ export function rewriteAssetPath(body: string, asset: DeclaredAsset, url: string
     // One pass over the original text. Alternatives, in order: a link to the asset (the whole link is
     // consumed, label included), any other link (kept as written), a bare path.
     const pattern = new RegExp(
-        `!?(\\[[^\\]\\n]*\\])\\(${escapeRegExp(asset.declared)}${title}\\)` +
+        `!?(\\[[^\\]\\n]*\\])\\((?:<${escapeRegExp(asset.declared)}>|${escapeRegExp(asset.declared)})${title}\\)` +
             `|!?\\[[^\\]\\n]*\\]\\([^)\\n]*\\)` +
             `|${declaredPathPattern(asset.declared).source}`,
         "g",
