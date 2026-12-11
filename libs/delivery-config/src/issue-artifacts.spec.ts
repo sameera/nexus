@@ -325,4 +325,15 @@ describe("rewriting a local path in a body", () => {
     it("leaves a path inside an unmatched link target alone", () => {
         expect(rewriteAssetPath("[f](a/flow.png#top)", asset, url)).toBe("[f](a/flow.png#top)");
     });
+
+    it("leaves a path in a link label alone", () => {
+        expect(rewriteAssetPath("[a/flow.png](a/flow.png)", asset, url)).toBe(`[a/flow.png](${url})`);
+        expect(rewriteAssetPath("[a/flow.png](other.md)", asset, url)).toBe("[a/flow.png](other.md)");
+    });
+
+    it("rewrites a link and a bare path in one body", () => {
+        expect(rewriteAssetPath("see [a/flow.png](a/flow.png) then a/flow.png now", asset, url)).toBe(
+            `see [a/flow.png](${url}) then [flow.png](${url}) now`,
+        );
+    });
 });

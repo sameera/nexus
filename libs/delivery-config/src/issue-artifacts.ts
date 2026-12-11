@@ -117,11 +117,19 @@ export function bodyReferences(body: string, asset: DeclaredAsset): boolean {
  */
 export function rewriteAssetPath(body: string, asset: DeclaredAsset, url: string): string {
     const title: string = `(\\s+(?:"[^"\\n]*"|'[^'\\n]*'|\\([^)\\n]*\\)))?`;
-    const target = new RegExp(`!?(\\[[^\\]\\n]*\\])\\(${escapeRegExp(asset.declared)}${title}\\)`, "g");
-    const inTargets: string = body.replace(target, (_m: string, label: string, linkTitle: string | undefined) => `${label}(${url}${linkTitle ?? ""})`);
-    // A path left inside a link target (one the pass above did not match) is not a bare path.
-    const bare = new RegExp(`(?<!\\]\\(\\s*)${declaredPathPattern(asset.declared).source}`, "g");
-    return inTargets.replace(bare, `[${asset.filename}](${url})`);
+    // One pass over the original text. Alternatives, in order: a link to the asset (the whole link is
+    // consumed, label included), any other link (kept as written), a bare path.
+    const pattern = new RegExp(
+        `!?(\\[[^\\]\\n]*\\])\\(${escapeRegExp(asset.declared)}${title}\\)` +
+            `|!?\\[[^\\]\\n]*\\]\\([^)\\n]*\\)` +
+            `|${declaredPathPattern(asset.declared).source}`,
+        "g",
+    );
+    return body.replace(pattern, (match: string, label: string | undefined, linkTitle: string | undefined) => {
+        if (label !== undefined) return `${label}(${url}${linkTitle ?? ""})`;
+        if (/^!?\[/.test(match)) return match;
+        return `[${asset.filename}](${url})`;
+    });
 }
 
 /** Whether the GitHub client offers issue artifacts. */
