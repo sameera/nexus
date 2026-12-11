@@ -749,8 +749,9 @@ function describeItem(i: Item): string {
  */
 export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number, ref: ResolvedRef): string {
     return [
-        "/goal Either (a) every item on this round's work list is fixed in the code on this branch, or left alone with the reason in the final message, the fixes are committed, and the full test suite passes, " +
-            `or (b) the session has changed nothing and its final message ends with one line per escalation, each beginning exactly '${ESCALATION_PREFIX}'. ` +
+        "/goal Either (a) every item on this round's work list is fixed in the code on this branch, named as an escalation, or left alone with the reason in the final message, " +
+            `the fixes are committed, the full test suite passes, and the final message ends with one line per escalation, each beginning exactly '${ESCALATION_PREFIX}', ` +
+            `or (b) every item is an escalation, the session has changed nothing, and its final message ends with one line per escalation, each beginning exactly '${ESCALATION_PREFIX}'. ` +
             `This is round ${round} of ${rounds} on epic #${epic}. Stop after ${fixTurns} turns.`,
         "",
         `The full test suite is \`${testCommand}\`.`,
@@ -769,9 +770,11 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
             "It is also an escalation when its fix would make you choose between two viable designs that the record does not settle, a choice you would otherwise write down in a decision stub: write no stub, because the lead makes that choice. " +
             "Change no code for an escalation. Every other item is fixable.",
         "",
-        `If any item is an escalation, change nothing and commit nothing. End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason, and stop. The lead revises the record; the calling command stops the run.`,
+        "Fix and commit every fixable item even when another item is an escalation: an escalation never holds back a fixable item. " +
+            `End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason. ` +
+            "When every item is an escalation, change nothing and commit nothing. The calling command pushes your fixes, then stops the run so the lead can decide each escalation.",
         "",
-        "Otherwise fix each item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
+        "Fix each fixable item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
         "",
         "Never answer a departure, a finding or a deferred-scope proposal. Post no comment on the pull request, and above all no answer line (`<ID> — accepted: <reason>`, `<ID> — waived: <reason>`, `<ID> — approved`). The calling command stops the run if an answer line appears or changes during this round.",
         "",
@@ -1450,15 +1453,21 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const fixStage = `fix (round ${round})`;
             const headBefore = deps.headSha(cwd);
             const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), fixModel, input.harnessArgs, fixOn);
+            // Epic #1151, D4: the round's fixable items are fixed and committed even when another item escalates.
             const escalations = prefixedLines(fix.finalMessage, ESCALATION_PREFIX);
-            if (escalations.length > 0) {
-                const committed = deps.headSha(cwd) !== headBefore ? " The stage committed despite the escalation; nothing was pushed." : "";
-                fail(fixStage, `escalation, for the lead to revise the record: ${escalations.join("; ")}.${committed}`);
-            }
-            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${fixModel === null ? "" : modelNote(fixModel, fixOn)}`);
+            const escalated = escalations.length === 0 ? "" : `escalation, for the lead to decide or to revise the record: ${escalations.join("; ")}.`;
+            const alsoEscalated = escalated === "" ? "" : ` It also named an ${escalated}`;
+            // A failed session is never pushed, whatever it committed.
+            if (fix.exitCode !== 0 || fix.error !== null) fail(fixStage, `the stage failed: ${fix.error ?? `exit ${fix.exitCode}`}${fixModel === null ? "" : modelNote(fixModel, fixOn)}.${alsoEscalated}`);
             onBranch(fixStage);
+            const fixedHead = deps.headSha(cwd);
+            const committedFixes = fixedHead !== headBefore;
+            // G12: a round with only escalations committed nothing, so nothing is pushed.
+            if (escalated !== "" && !committedFixes) fail(fixStage, `${escalated} The round committed nothing, and nothing was pushed.`);
             const again = deps.push(cwd, branch);
-            if (!again.ok) fail("push", again.message);
+            if (!again.ok) fail("push", `${again.message}${alsoEscalated}`);
+            // G10, G11: the fixes reach the pull request before the run stops on the escalations.
+            if (escalated !== "") fail(fixStage, `${escalated} The round's fixes for the other items were committed and pushed (head ${fixedHead ?? "unreadable"}); no verdict has judged them yet.`);
         }
     } catch (e) {
         if (e instanceof RunStop) return stop(e);

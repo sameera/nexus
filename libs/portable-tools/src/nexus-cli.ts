@@ -202,6 +202,8 @@ const IMPLEMENT_USAGE: string = [
     "      refs/nexus/rejected/epic-<N>/story-<S>. It then runs /nxs.analyze --pr and fix rounds",
     "      until the newest verdict has no open Critical or High item, and marks the pull request ready. Medium",
     "      items start no fix round: they stay on the verdict, and the finished status names them for the lead.",
+    "      A fix round that names an escalation still commits its other fixes; the run pushes them, then stops",
+    "      naming every escalation. A round with only escalations pushes nothing.",
     "      Once a trusted verdict is on the pull request (after a fix round, or from an earlier run), analyze runs",
     "      with --resolve and judges only what changed; it still judges in full when the record was revised.",
     "      The test command comes from --test-command, then the test-command setting; with neither, the run refuses",

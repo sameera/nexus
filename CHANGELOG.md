@@ -24,6 +24,11 @@ behaviour says so.
   it would otherwise record in a decision stub, is an escalation: it gets no code change and the
   run stops naming it. Before, such an item was fixed the way analyze suggested and came back on
   the next verdict as a departure.
+- **One escalation no longer holds back a `nexus implement` fix round's other items.** The fix
+  agent fixes and commits every fixable item even when another item escalates. The run checks and
+  pushes those fixes, then stops and names every escalation with its reason. The pushed head has
+  no verdict yet; the next run's first analyze judges it. A round with only escalations commits and
+  pushes nothing, as before.
 
 ## 1.28.0
 

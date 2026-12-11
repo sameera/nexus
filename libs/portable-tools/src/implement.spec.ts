@@ -201,6 +201,8 @@ interface World {
     openPrFailures?: number;
     /** A trusted verdict already on the pull request when the run starts; null judgments when it carries none. */
     priorVerdict?: { judgments: Judgments | null };
+    /** The fix rounds (counted from 1) whose session commits nothing. */
+    fixCommitsNothing?: number[];
 }
 
 function world(over: Partial<World> = {}): World {
@@ -252,6 +254,7 @@ function harness(w: World) {
     let answers: PrAnswer[] = [...(w.priorAnswers ?? [])];
     let head = 0;
     let analyzeRuns = 0;
+    let fixRounds = 0;
     let lastPublished: { head: string; judgments: Judgments | null } | null = w.priorVerdict === undefined ? null : { head: "earlier", judgments: w.priorVerdict.judgments };
     const asBuiltRan = (): boolean => sessions.some((s) => s.args.some((a) => a.includes("--as-built")));
     let checkout = w.checkout;
@@ -467,7 +470,8 @@ function harness(w: World) {
                 analyzeRuns++;
                 if (j !== null) lastPublished = { head: `head${head}`, judgments: j };
             } else if (text.includes("This is round")) {
-                head++;
+                fixRounds++;
+                if (!(w.fixCommitsNothing ?? []).includes(fixRounds)) head++;
             }
             return { started: true, exitCode: 0, error: null, finalMessage: final };
         },
@@ -671,8 +675,8 @@ describe("the work list holds only Critical and High items (story #930: G10, G11
         expect(r.sessions.map(kindOf)).not.toContain("fix");
     });
 
-    it("stops on an escalation the fix round names, pushing nothing for it", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "high"))], finals: ["done", "done", "done", `sorted\n${ESCALATION_PREFIX} F1 needs G6 reworded`] }));
+    it("stops on an escalation the fix round names, pushing nothing when the round committed nothing (1151:G12)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"))], finals: ["done", "done", "done", `sorted\n${ESCALATION_PREFIX} F1 needs G6 reworded`], fixCommitsNothing: [1] }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/fix \(round 1\): escalation.*F1 needs G6 reworded/);
         expect(r.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(3);
@@ -2641,5 +2645,73 @@ describe("a fix round reads every record decision and guarantee that governs its
         const fix = await fixOf();
         expect(fix).toMatch(/escalation when its fix would contradict a decision or guarantee the record states/);
         expect(fix).toMatch(/escalation when the fix is architectural/);
+    });
+});
+
+describe("a fix round fixes the fixable items when one escalates (epic #1151, story #1155, D4)", () => {
+    const three = judged(finding("F1", "high"), finding("F2", "high"), finding("F3", "critical"));
+    const final = `F1 fixed\nF2 fixed\n${ESCALATION_PREFIX} F3 needs a choice between D2 and D4`;
+    const pushes = (r: { log: string[] }): number => r.log.filter((l) => l === "push nxs/epic-7").length;
+
+    it("tells the fixer to fix and commit every fixable item even when another item escalates (1151:G10)", async () => {
+        const fix = promptText(sessionOf(await run(world({ verdicts: [three, judged()] })), "fix"));
+        expect(fix).toMatch(/Fix and commit every fixable item even when another item is an escalation/);
+        expect(fix).toMatch(/When every item is an escalation, change nothing and commit nothing/);
+        expect(fix).not.toMatch(/If any item is an escalation, change nothing/);
+    });
+
+    it("lets the fix goal end with fixes committed and escalation lines both (1151:G10)", async () => {
+        const r = await run(world({ verdicts: [three, judged()] }));
+        const goal = r.launched.map((sp) => sp.args[1]).find((a) => a.includes("This is round")) ?? "";
+        expect(goal).toMatch(/the fixes are committed, the full test suite passes, and the final message ends with one line per escalation/);
+    });
+
+    it("pushes the round's committed fixes, then stops naming the escalation, with no analyze or test run after it (1151:G10, 1151:G11)", async () => {
+        const r = await run(world({ verdicts: [three], finals: ["done", "done", "done", final] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at fix \(round 1\): escalation.*F3 needs a choice between D2 and D4/);
+        expect(r.err).toMatch(/fixes .* were committed and pushed/);
+        // One push per story, one before review, one for the round's fixes.
+        expect(pushes(r)).toBe(4);
+        expect(r.log.indexOf("push nxs/epic-7", r.log.indexOf("session 3"))).toBeGreaterThan(r.log.indexOf("session 3"));
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze", "fix"]);
+        expect(r.log.filter((l) => l.startsWith("test-run"))).toHaveLength(1);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("names every escalation with its reason in the stop report and the status section (1151:G11)", async () => {
+        const two = `F1 fixed\n${ESCALATION_PREFIX} F2 contradicts G6\n${ESCALATION_PREFIX} F3 needs a choice between D2 and D4`;
+        const r = await run(world({ verdicts: [three], finals: ["done", "done", "done", two] }));
+        expect(r.err).toMatch(/F2 contradicts G6; F3 needs a choice between D2 and D4/);
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/stopped at fix \(round 1\)\. .*F2 contradicts G6; F3 needs a choice between D2 and D4/);
+    });
+
+    it("stops with no commit and no push when the round holds only escalations (1151:G12)", async () => {
+        const r = await run(world({ verdicts: [three], finals: ["done", "done", "done", `${ESCALATION_PREFIX} F1 x\n${ESCALATION_PREFIX} F2 y\n${ESCALATION_PREFIX} F3 z`], fixCommitsNothing: [1] }));
+        expect(r.code).toBe(1);
+        expect(pushes(r)).toBe(3);
+        expect(r.err).toMatch(/F1 x; F2 y; F3 z\. The round committed nothing, and nothing was pushed\./);
+    });
+
+    it("pushes nothing from a failed fix session and still names its escalations", async () => {
+        const h = harness(world({ verdicts: [three], finals: ["done", "done", "done", final] }));
+        const session = h.deps.session;
+        h.deps.session = async (spec, line) => ({ ...(await session(spec, line)), exitCode: kindOf(spec) === "fix" ? 1 : 0 });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at fix \(round 1\): the stage failed: exit 1.*F3 needs a choice between D2 and D4/);
+        expect(h.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(3);
+    });
+
+    it("stops naming the push and the escalation when the round's fixes cannot be pushed", async () => {
+        const h = harness(world({ verdicts: [three], finals: ["done", "done", "done", final] }));
+        const push = h.deps.push;
+        let n = 0;
+        h.deps.push = (...a) => (++n === 4 ? { ok: false, message: "network is unreachable" } : push(...a));
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at push: network is unreachable.*F3 needs a choice between D2 and D4/);
     });
 });

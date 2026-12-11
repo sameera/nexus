@@ -401,8 +401,10 @@ verdict, and the finished run status names them for you to decide. Low items are
 
 A fix round reads every decision and guarantee of the record that governs the code it changes, not
 only the ones an item cites. An item whose fix would contradict the record, is architectural, or
-would force a choice between two designs is an escalation: the round changes no code for it, and
-the run stops and names it so you can decide or revise the record.
+would force a choice between two designs is an escalation: the round changes no code for it. The
+round still fixes and commits every other item, and the command pushes those fixes before it stops
+and names each escalation, so you can decide it or revise the record. No verdict has judged that
+pushed head yet; the next run's first analyze does. A round with only escalations pushes nothing.
 
 ## Running the test suite at a pull request's head
 
