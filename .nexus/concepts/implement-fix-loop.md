@@ -1,27 +1,27 @@
 ---
 title: "Implement Fix Loop"
-aliases: ["implement-epic fix loop", "implement fix loop", "analyze and fix rounds", "fix round", "implement ready rule"]
-touches: ["unattended-epic-implementation", "pr-verdict-answers", "published-verdict-selection", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
-last_updated_by: "#1099"
+aliases: ["implement-epic fix loop", "implement fix loop", "analyze and fix rounds", "implement ready rule", "scoped analyze round", "head wait"]
+touches: ["unattended-epic-implementation", "pr-verdict-answers", "published-verdict-selection", "retroactive-implementation", "harness-model-selection", "guarantee-evidence", "implement-fix-round"]
+last_updated_by: "#1151"
 status: active
 verification: verified
 ---
 
 # Implement Fix Loop
 
-After the unattended implement command opens its draft pull request, it repeats analyze and fix rounds until no Critical, High or Medium item is open. It then marks the pull request ready. Each round reads its open items from the newest trusted verdict on the pull request.
+After the unattended implement command opens its draft pull request, it repeats analyze and fix rounds until no Critical or High item is open. It then marks the pull request ready. Each round reads its open items from the newest trusted verdict on the pull request.
 
 ## How It Works
 
-Before each round's analyze, the command runs the declared test suite at the head through the test-run command. A failing suite stops the run and leaves the pull request a draft. Each round runs analyze against the pull request and publishes a verdict. The command reads the open items from the newest trusted verdict. A fix agent then works only the Critical, High and Medium items. The command posts an answer only when a person's earlier text implies it. The fix agent's instructions do not change when the story sessions built from a high-level design page. The planning model runs every fix round; analyze gets no model from the command. A fix that would contradict a record decision or guarantee still stops the run. A re-run reuses the open pull request. Its first round is always a full analyze on the head it just pushed. An item that already has a trusted answer line on the pull request counts as answered, whoever wrote it, and gets no posted answer. The round cap and the progress tracking start fresh on each run.
+Before each round's analyze, the command waits for GitHub to report the pushed commit as the pull request head. It then runs the declared test suite at the head through the test-run command. A failing suite stops the run and leaves the pull request a draft. Each round runs analyze against the pull request and publishes a verdict. The command reads the open items from the newest trusted verdict. A fix agent then works only the Critical and High items; Medium items stay on the verdict for the lead. The command posts an answer only when a person's earlier text implies it. Analyze gets no model from the command. A re-run reuses the open pull request. Its first round runs analyze in the scoped mode when a trusted verdict is already on the pull request, and a full analyze when there is none; every round after a fix round is scoped, and a revised record still makes analyze judge in full. An item that already has a trusted answer line on the pull request counts as answered, whoever wrote it, and gets no posted answer. The round cap and the progress tracking start fresh on each run.
 
 ## Key Invariants
 
-1. A fix round sorts every item before it edits. If any item would contradict a record decision or guarantee, or is architectural, the round changes nothing and the run stops with each reason.
+1. When the pull request head does not equal the pushed commit within three minutes, the run stops and names the pushed commit, the reported head and the timeout.
 2. Low items are never fixed.
-3. Progress is a change in the set of open Critical, High and Medium item IDs. A round that leaves the set unchanged, the round cap, or an analyze run with no verdict stops the run.
+3. Progress is a change in the set of open Critical and High item IDs. A round that leaves the set unchanged, the round cap, or an analyze run with no verdict stops the run.
 4. Only the command posts answers, only from text written before the run, and each names its source. An answer line or a test-run result that appears during an agent stage, every story session included, stops the run.
-5. The pull request is marked ready only on a trusted verdict for its current head with nothing open, and a passing test-run result for that same head.
+5. The pull request is marked ready only on a trusted verdict for its current head with no Critical or High item open, and a passing test-run result for that same head.
 
 ## Integration Points
 
@@ -31,6 +31,7 @@ Before each round's analyze, the command runs the declared test suite at the hea
 - [retroactive-implementation](retroactive-implementation.md) — files and approves an as-built record before the first round, so every round checks against an approved record.
 - [harness-model-selection](harness-model-selection.md) — supplies the planning model each fix round runs on.
 - [guarantee-evidence](guarantee-evidence.md) — the test-run result each round needs for its head, and the passing run the ready rule requires.
+- [implement-fix-round](implement-fix-round.md) — what one fix round does with the work list this loop gives it, and the escalations that stop the loop.
 
 ## Decision Log
 
@@ -53,3 +54,9 @@ Every fix round moves the head, so the command now runs the suite before each ro
 ### 2026-11-29 — #1099 — Fix rounds run on the planning model
 
 Each fix round now runs on the planning model instead of the implementing model, because a fix round judges what an analyze item asks and whether a fix would contradict the record. A weaker fixer that misreads an item spends rounds against the cap. Every fix prompt also receives the resolved epic's location and the record number from the preflight, so no fix session resolves the epic itself. The answer-line and test-run stop now covers every story session, since the single build stage was replaced by one session per story. This reverses the #1041 entry on this page. Refuted alternative: keep fix rounds on the implementing model, as #1041 decided. It is cheaper per round, and it lost for the reason above.
+
+### 2026-12-11 — #1151 — Scoped analyze, a ready rule at analyze's gate, a head wait, and the fix round moves to its own page
+
+On epic #263 in another repository the command took three runs and eight agent sessions and did not finish. Four changes on this page answer that. First, every analyze round is scoped once a trusted verdict is on the pull request. A full second analyze had drawn seven new items, four of them from files the fix did not touch, and the progress check passed because the set of open IDs had changed. This reverses the 2026-11-22 #991 entry on this page, which started every re-run with a full analyze because the record may have been revised. The scoped mode already judges in full when the record was revised, so that reason no longer holds. A defect that an earlier verdict missed in an unchanged file now stays missed until a full run. Refuted alternative: keep the always-full analyze that #991 decided. Second, the loop ends where analyze's own gate ends. Medium items start no fix round and stay on the verdict, and the finished status names them for the lead. A Medium item had drawn a fix round on a verdict that was already clear to merge. Refuted alternative: keep Medium items in the loop. It gives a cleaner pull request with no lead step. It lost because it spends rounds and risk on items the gate does not block. Third, the command waits up to 180 seconds, reading the head every 5 seconds, for the platform to report the pushed commit as the head before each test run. The test run had refused on a head that was only out of date. Refuted alternative: retry the test run when it refuses on a head mismatch. It lost because a real mismatch, such as a wrong checkout, would hide behind the retries. Fourth, the command passes the scoped mode whenever the trusted verdict carries judgments, which replaces the separate rule for a round after posted answers. A verdict without judgments would leave a scoped round nothing to carry. Refuted alternative: scope only after a fix round and on a re-run, and keep the answers rule as a second path.
+
+The record's rewrites took this page over its word cap, so the fix round's own rules moved to the implement-fix-round page: what the fix agent reads, how it sorts items, what an escalation is, and the model the round runs on. The old first invariant moved there with its new wording, and so did the sentence that a fix which would contradict the record or need a choice between designs stops the run. The head-wait rule took the first invariant's place. A task that changes the fix agent's instructions does not need the ready rule or the analyze scope. A task that changes when the loop ends does not need the fix agent's reading rules. The "fix round" alias now finds that page.
