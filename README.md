@@ -264,9 +264,10 @@ Verify from a directory that is not a Nexus checkout:
 nexus version
 ```
 
-Nexus checks npm for new releases in the background at most once a day. After the check
-finds an update, subsequent commands print the installed version, latest version, and
-update command to stderr. `nexus version` reports the installed version as JSON on stdout.
+Nexus checks npm for new releases in the background. A successful check is good for 12 hours,
+and a failed check is retried after 1 hour. After a check finds an update, subsequent commands
+print the installed version, latest version, and both update steps to stderr: update the package
+with `npm install -g`, then run `nexus install`. `nexus version` reports the installed version as JSON on stdout.
 
 If the shell cannot find it, the global binary directory is missing from `PATH` — `npm prefix -g`
 names it.
