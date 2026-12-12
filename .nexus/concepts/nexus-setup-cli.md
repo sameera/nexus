@@ -1,8 +1,8 @@
 ---
 title: "Nexus Setup CLI"
 aliases: ["nexus cli", "nexus install", "nexus uninstall", "migrate-components", "nexus deploy", "component-deploy primitive", "workspace init", "workspace add-repo", "workspace writer"]
-touches: ["workspace-resolution", "portable-tooling", "publishing-config-resolution", "verb-reachability", "environment-guard", "install-location", "component-mirror", "release-template-lookup"]
-last_updated_by: "#1028"
+touches: ["workspace-resolution", "portable-tooling", "publishing-config-resolution", "verb-reachability", "environment-guard", "install-location", "component-mirror", "release-template-lookup", "update-notice"]
+last_updated_by: "#1162"
 status: active
 verification: verified
 ---
@@ -37,6 +37,7 @@ Deploy is an overwrite-to-match mirror over an explicit managed set: it refreshe
 - [install-location](install-location.md) — the account-scoped destination this CLI's install and removal verbs act on, replacing per-repository placement.
 - [component-mirror](component-mirror.md) — the one operation behind every one of this CLI's component verbs, install, removal and migration alike.
 - [release-template-lookup](release-template-lookup.md) — hosts the lookup verb stages ask for a template, and keeps the retired seeding verb as a refusal naming it.
+- [update-notice](update-notice.md) — names this CLI's install verb as the second update step, after the package itself is updated.
 
 ## Decision Log
 
@@ -67,3 +68,7 @@ Placing the templates a project's stages read is structural work, so it belongs 
 ### 2026-11-14 — #1028 — Template seeding retired; the CLI gains a template lookup and writes into no repository
 
 The stages now read their templates from the installed release, so the one repo-bound verb this CLI had lost its purpose. It is not deleted. It keeps its name and refuses: with or without arguments it writes nothing, says where templates come from now, and exits non-zero, following the precedent of earlier retired verbs. An unknown verb would read as a broken install, and a verb that exits zero would tell a script that a step which does nothing is still required. A new lookup verb prints where the installed release keeps a named template, and like the other read-outs it changes nothing. Refuted: a refusal that exits zero, which keeps old scripts working but hides from them that the step no longer does anything.
+
+### 2026-12-12 — #1162 — Reciprocal link from update-notice
+
+Mechanical reciprocity fan-out: the update notice tells the user to run the install verb after updating the package.
