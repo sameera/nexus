@@ -1,15 +1,15 @@
 ---
 title: "Published Package"
 aliases: ["one package", "published manifest", "release package", "release tree", "one binary", "install from the registry", "files allowlist"]
-touches: ["release-identity", "shipped-payload", "portable-tooling", "release-changelog", "release-gate", "toolkit-location", "environment-guard", "install-location", "delegating-port", "inert-declaration-removal", "additive-surface-fold"]
-last_updated_by: "#354"
+touches: ["release-identity", "shipped-payload", "portable-tooling", "release-changelog", "release-gate", "toolkit-location", "environment-guard", "install-location", "delegating-port", "inert-declaration-removal", "additive-surface-fold", "update-notice"]
+last_updated_by: "#1162"
 status: active
 verification: verified
 ---
 
 # Published Package
 
-Nexus reaches an adopter as one package on the public registry, carrying the executable and the component payload together under a single version. The repository's own root manifest is the published manifest: the release is not a separate artifact assembled beside the project, it is the project. Nothing is fetched after install, and the package declares no runtime dependencies at all. Installing the package places no component set; an explicit verb does that.
+Nexus reaches an adopter as one package on the public registry, carrying the executable and the component payload together under a single version. The repository's own root manifest is the published manifest: the release is not a separate artifact assembled beside the project, it is the project. No part arrives after install, and the package declares no runtime dependencies at all. Installing the package places no component set; an explicit verb does that.
 
 ## How It Works
 
@@ -44,6 +44,7 @@ An entry point decides whether it was run directly by comparing fully resolved r
 - [delegating-port](delegating-port.md) — carries the new entry point and the retained one together, which is what lets a delegating row resolve at all.
 - [inert-declaration-removal](inert-declaration-removal.md) — the runtime floor this manifest declared was deleted rather than relaxed, having never had enforcement to lose.
 - [additive-surface-fold](additive-surface-fold.md) — the binary names this manifest declares are what a fold adds to and a withdrawal removes from, one release apart.
+- [update-notice](update-notice.md) — asks the registry for this package's latest release, and tells a user whose installed one is behind.
 
 ## Decision Log
 
@@ -63,3 +64,7 @@ Delegation only resolves if the package ships both halves, so the retained entry
 ### 2026-08-31 — #354 — One binary and one runtime floor, both reduced by deletion
 
 The second binary name and the second runtime's floor were removed outright rather than left in place as inert manifest keys. Leaving them is what a competent engineer might choose, since a published manifest's shape is something adopters' tooling diffs and neither key cost anything to keep — and it was refuted because inertness is the problem rather than the mitigation: a declared engine floor is read by humans and by supply-chain tooling as a real requirement, and a declared binary name promises a command the release no longer installs. The surviving floor's stated version was carried across untouched: the block is reduced by deletion, never re-derived or re-tightened while it is open. The published permission grant tracked the binary count down with it, held byte-identical across the install verb, the install documentation and the upgrade notes by the check that already fails the build on divergence.
+
+### 2026-12-12 — #1162 — The installed executable now contacts the registry, to ask and not to fetch
+
+This page said nothing is fetched after install. Every command can now start a background check that asks the registry for the latest release number, so the sentence was narrowed to what is still true: no part of the release arrives after install. The notice only tells the user to update. Updating automatically was out of the epic's scope.
