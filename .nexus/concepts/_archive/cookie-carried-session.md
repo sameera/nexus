@@ -1,9 +1,9 @@
 ---
 title: "Cookie-Carried Session"
 aliases: ["sealed session", "no session store", "session lives in the browser", "reader session", "sealing key"]
-touches: ["borrowed-reader-access", "navigation-marked-credential", "rebuilt-return-address"]
-last_updated_by: "#614"
-status: active
+touches: []
+last_updated_by: "#1149"
+status: deprecated
 verification: verified
 ---
 
@@ -31,9 +31,7 @@ The credential carries its own end. The session's life is taken from the life th
 
 ## Integration Points
 
-- [borrowed-reader-access](borrowed-reader-access.md) — the credential this session carries, and the fetch it is spent on.
-- [navigation-marked-credential](navigation-marked-credential.md) — the condition under which the cookie is read at all; on any other request it is treated as absent.
-- [rebuilt-return-address](rebuilt-return-address.md) — the second, short-lived cookie of the same shape, which carries a sign-in in progress.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
@@ -48,3 +46,7 @@ The deployment question the entry above left open is answered: the renderer is h
 The cookie is the one part that translation must handle itself. This host delivers a request's cookies in a field of their own rather than in the single header the renderer reads, so the translation puts them back into that header. It also takes what a response sets on the browser from a field of its own, so the header the response would otherwise carry them in is removed before the answer is returned. Leaving both in place would set every cookie twice.
 
 What an instance takes from its environment is now assembled in one place, so the listener a developer starts and the deployed function are handed the same instance. The refusal to start without a sealing key is therefore the same refusal in both, rather than one written twice.
+
+### 2026-12-11 — #1149 — Retired: the renderer is removed
+
+Filed issues now carry their mockups as the hosting platform's own issue artifacts, which open as pages and are read with each reader's own access to the issue. The renderer that served mockups from the asset store is removed, and with it this behaviour. Nothing replaces it, because the platform now answers who may see an asset.

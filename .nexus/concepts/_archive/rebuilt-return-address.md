@@ -1,9 +1,9 @@
 ---
 title: "Rebuilt Return Address"
 aliases: ["open redirect closure", "return address rebuilt from parsed parts", "flow cookie", "sign-in state matching", "no address taken from a request"]
-touches: ["cookie-carried-session", "navigation-marked-credential"]
-last_updated_by: "#614"
-status: active
+touches: []
+last_updated_by: "#1149"
+status: deprecated
 verification: verified
 ---
 
@@ -28,11 +28,14 @@ The random value does a separate job. It goes into the flow cookie and into the 
 
 ## Integration Points
 
-- [cookie-carried-session](cookie-carried-session.md) — what a completed flow leaves behind; the flow cookie is sealed the same way and cleared as the session cookie is set.
-- [navigation-marked-credential](navigation-marked-credential.md) — the returning endpoint requires the navigation marking as well, and the matching random value is its second factor.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
 ### 2026-09-18 — #614 — The return address is rebuilt from validated parts and never taken from a request
 
 Rebuilding the address makes the set of addresses the renderer can emit exactly "its own content endpoint", so there is nothing to point elsewhere; the alternative is a filter on a supplied address, which can be wrong. Matching the random value is a separate job from the address, and it closes a different hole: it proves the return belongs to the browser that started the flow, which is what stops a sign-in being completed into someone else's browser under the attacker's own account. Refuted alternative: carry the return address in the echoed state alone and check it on return against a list of the renderer's own addresses. It is one cookie fewer, but it loses twice. The echoed value passes through the host and into referrer and log paths, so the address of a private file travels further than it needs to, and a check on a supplied address has to stay right forever where building one cannot be wrong.
+
+### 2026-12-11 — #1149 — Retired: the renderer is removed
+
+Filed issues now carry their mockups as the hosting platform's own issue artifacts, which open as pages and are read with each reader's own access to the issue. The renderer that served mockups from the asset store is removed, and with it this behaviour. Nothing replaces it, because the platform now answers who may see an asset.

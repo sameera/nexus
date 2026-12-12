@@ -1,9 +1,9 @@
 ---
 title: "Navigation-Marked Credential"
 aliases: ["credential criterion", "navigation marker", "top-level navigation check", "read the session only on a navigation"]
-touches: ["cookie-carried-session", "rebuilt-return-address"]
-last_updated_by: "#614"
-status: active
+touches: []
+last_updated_by: "#1149"
+status: deprecated
 verification: verified
 ---
 
@@ -30,11 +30,14 @@ Beginning a sign-in inherits the same condition, because a sign-in is the start 
 
 ## Integration Points
 
-- [cookie-carried-session](cookie-carried-session.md) — the cookie this condition gates; unmarked, it is treated as though it never arrived.
-- [rebuilt-return-address](rebuilt-return-address.md) — the returning endpoint, which requires this marking and the matching random value together.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
 ### 2026-09-18 — #614 — The browser's own navigation markers carry the credential criterion
 
 An endpoint that handles a credential is required to demand something a caller from another origin cannot send, and the usual answer is not available on an endpoint reached by a navigation. The browser's navigation markers are the exception that fits, because the browser sets them, script cannot, and they tell a navigation apart from a background request exactly. Ignoring the credential rather than refusing the request is the deliberate half of the decision: it keeps the renderer from quietly narrowing the audience it served before it held any credential at all. Refuted alternative: refuse outright when the markers are absent. It is better at bluntness, being one rule with no conditional path, but absence is also what an older browser looks like, so refusing turns a missing header into a broken renderer for readers who are not the threat.
+
+### 2026-12-11 — #1149 — Retired: the renderer is removed
+
+Filed issues now carry their mockups as the hosting platform's own issue artifacts, which open as pages and are read with each reader's own access to the issue. The renderer that served mockups from the asset store is removed, and with it this behaviour. Nothing replaces it, because the platform now answers who may see an asset.

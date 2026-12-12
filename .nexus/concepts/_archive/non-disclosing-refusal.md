@@ -1,9 +1,9 @@
 ---
 title: "Non-Disclosing Refusal"
 aliases: ["refusal discloses nothing", "missing and inaccessible alike", "leaked link probing", "one refusal for both", "store not set up for rendering"]
-touches: ["borrowed-reader-access"]
-last_updated_by: "#614"
-status: active
+touches: []
+last_updated_by: "#1149"
+status: deprecated
 verification: verified
 ---
 
@@ -29,10 +29,14 @@ The store nobody finished setting up is the single exception. It concedes that t
 
 ## Integration Points
 
-- [borrowed-reader-access](borrowed-reader-access.md) — the fetch whose turning-away this answers, and the reason the answer cannot depend on what the reader was allowed to see.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
 ### 2026-09-18 — #614 — One refusal covers missing and inaccessible, and it covers the uncredentialed path too
 
 A mockup address names the file it points at, so telling "no such file" apart from "not yours" would make a leaked link a way to probe a private store. The separate "no such file" answer was therefore removed outright rather than only for signed-in readers, which goes further than the approved design said: the requirement has to hold on every path that reaches a refusal, and keeping a second refusal that differs only in wording is how the two drift apart. The misconfigured store is told apart on the opposite reasoning — it is a fact about the store, the reader has done nothing wrong, and folding it in would hide the team's own mistake from them. Refuted alternative: keep the separate "no such file" answer for readers who carry no credential. It loses because that is exactly the reader a leaked link reaches.
+
+### 2026-12-11 — #1149 — Retired: the renderer is removed
+
+Filed issues now carry their mockups as the hosting platform's own issue artifacts, which open as pages and are read with each reader's own access to the issue. The renderer that served mockups from the asset store is removed, and with it this behaviour. Nothing replaces it, because the platform now answers who may see an asset.
