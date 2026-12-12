@@ -1,8 +1,8 @@
 ---
 title: "Verb Reachability"
 aliases: ["component-invoked capability", "verb registry", "one executable many verbs", "reachability rather than size", "process-boundary hoisting", "migration-axis parity"]
-touches: ["component-invocation-gate", "portable-tooling", "nexus-setup-cli", "pr-worktree", "record-digest", "distiller", "issue-sourced-planning", "target-root-convention", "toolkit-location", "release-identity", "environment-guard", "delegating-port", "additive-surface-fold", "prose-verification"]
-last_updated_by: "#215"
+touches: ["component-invocation-gate", "portable-tooling", "nexus-setup-cli", "pr-worktree", "record-digest", "distiller", "issue-sourced-planning", "target-root-convention", "toolkit-location", "release-identity", "environment-guard", "delegating-port", "additive-surface-fold", "prose-verification", "update-notice"]
+last_updated_by: "#1162"
 status: active
 verification: verified
 ---
@@ -41,6 +41,7 @@ Every reachable capability is declared once in one registry, mapping a name to i
 - [delegating-port](delegating-port.md) — a row here whose runnable delegates to a retained entry point on another runtime, so porting needs no second registry.
 - [additive-surface-fold](additive-surface-fold.md) — rows added here while a second name still declared the same capabilities, which is what let the caller rewrite ship separately from the withdrawal.
 - [prose-verification](prose-verification.md) — a shipped component body invokes the translation check by name, so it earns a declared verb over a library.
+- [update-notice](update-notice.md) — its background check reruns this executable through an internal argument, not a declared verb, because no component body invokes it.
 
 ## Decision Log
 
@@ -84,3 +85,7 @@ Recorded the fan-out from the prose-verification page. A shipped component body 
 ### 2026-09-11 — #215 — Reciprocal link removed: close-entry-migration retired
 
 Mechanical reciprocity fan-out: the migration capability that held a row here is retired, so the edge is removed. The retired name still answers, refusing and naming the hub close as its replacement, until the next minor release drops both.
+
+### 2026-12-12 — #1162 — Reciprocal link from update-notice
+
+Mechanical reciprocity fan-out: the update notice's background check runs on this executable without a row in the registry, because no component body invokes it.
