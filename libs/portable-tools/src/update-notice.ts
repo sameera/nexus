@@ -6,13 +6,17 @@ import * as path from "node:path";
 import { RELEASE_PACKAGE_NAME } from "@nexus/release-identity/release";
 
 export const UPDATE_WORKER_ARG = "--internal-update-check";
-const DAY_MS = 24 * 60 * 60 * 1000;
+const SUCCESS_TTL_MS = 12 * 60 * 60 * 1000;
+const FAILURE_TTL_MS = 60 * 60 * 1000;
+const STALE_LOCK_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
 const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 interface UpdateCache {
     checkedAt: number;
     latest: string | null;
+    // False for a claimed attempt that has not finished, and for a failed one.
+    succeeded: boolean;
 }
 
 function cachePath(): string {
@@ -31,15 +35,17 @@ function readCache(file: string): UpdateCache {
         return {
             checkedAt: Number.isFinite(value?.checkedAt) ? value.checkedAt : 0,
             latest: stableVersion(value?.latest),
+            // A cache from 1.31.0 has no success field. Treat it as unsuccessful so it is rechecked in an hour.
+            succeeded: value?.succeeded === true,
         };
     } catch {
-        return { checkedAt: 0, latest: null };
+        return { checkedAt: 0, latest: null, succeeded: false };
     }
 }
 
 function isFresh(cache: UpdateCache): boolean {
     const age = Date.now() - cache.checkedAt;
-    return age >= 0 && age < DAY_MS;
+    return age >= 0 && age < (cache.succeeded ? SUCCESS_TTL_MS : FAILURE_TTL_MS);
 }
 
 function isNewer(latest: string, installed: string): boolean {
@@ -65,7 +71,8 @@ export function reportReleaseUpdate(installed: string | null, stderr: (line: str
         if (cache.latest && isNewer(cache.latest, installed)) {
             stderr(
                 `Nexus ${installed} is older than the latest release (${cache.latest}). ` +
-                    `Update with npm install -g ${RELEASE_PACKAGE_NAME}@latest`,
+                    `Update the package with npm install -g ${RELEASE_PACKAGE_NAME}@latest, ` +
+                    `then run nexus install to update the pipeline components.`,
             );
         }
     } catch {
@@ -86,23 +93,55 @@ function writeCache(file: string, cache: UpdateCache): void {
     }
 }
 
+// A lock older than a minute belongs to a dead worker. The stale directory is renamed to a name
+// no other worker uses, so only one worker clears it, then every worker races on mkdir again.
+// If the rename took a live lock instead (another worker replaced it first), this worker backs off.
+function acquireLock(lock: string): boolean {
+    try {
+        fs.mkdirSync(lock);
+        return true;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
+    }
+    const lockedAt = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+    if (lockedAt === undefined || Date.now() - lockedAt <= STALE_LOCK_MS) return false;
+    const graveyard = `${lock}.${randomUUID()}.stale`;
+    try {
+        fs.renameSync(lock, graveyard);
+    } catch {
+        return false;
+    }
+    const removedAt = fs.statSync(graveyard, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    fs.rmSync(graveyard, { recursive: true, force: true });
+    if (Date.now() - removedAt <= STALE_LOCK_MS) return false;
+    try {
+        fs.mkdirSync(lock);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export async function refreshReleaseUpdate(): Promise<void> {
     try {
         const file = cachePath();
         const lock = `${file}.lock`;
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        // The lock covers only the synchronous claim. Recover if a worker died holding it.
-        const lockedAt = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
-        if (lockedAt !== undefined && Date.now() - lockedAt > DAY_MS) fs.rmdirSync(lock);
-        fs.mkdirSync(lock);
+        // The lock covers only the synchronous claim.
+        if (!acquireLock(lock)) return;
         let attempt: UpdateCache;
         try {
             const cache = readCache(file);
             if (isFresh(cache)) return;
-            attempt = { ...cache, checkedAt: Date.now() };
+            // Claim before asking, as an unfinished attempt, so a killed worker counts as a failure.
+            attempt = {
+                latest: cache.latest,
+                checkedAt: Date.now(),
+                succeeded: false,
+            };
             writeCache(file, attempt);
         } finally {
-            fs.rmdirSync(lock);
+            fs.rmSync(lock, { recursive: true, force: true });
         }
 
         const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(RELEASE_PACKAGE_NAME)}/latest`, {
@@ -112,9 +151,13 @@ export async function refreshReleaseUpdate(): Promise<void> {
         const release = (await response.json()) as { version?: unknown } | null;
         const latest = stableVersion(release?.version);
         if (latest && readCache(file).checkedAt === attempt.checkedAt) {
-            writeCache(file, { ...attempt, latest });
+            writeCache(file, {
+                checkedAt: attempt.checkedAt,
+                latest,
+                succeeded: true,
+            });
         }
     } catch {
-        // A failed lookup keeps the previous result and the daily retry schedule.
+        // A failed lookup keeps the previous result and stays marked as a failed attempt.
     }
 }

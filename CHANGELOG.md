@@ -5,6 +5,15 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.31.1
+
+- **The update notice appears sooner and names both update steps.** Nexus now rechecks npm 12
+  hours after a successful check, and 1 hour after a failed one, instead of once a day. The notice
+  tells you to update the package with npm and then run `nexus install`, so the pipeline stages
+  are updated too. A failed check keeps the last version it found, and a check left unfinished by
+  a killed process no longer blocks later checks for a day.
+- No change to how any pipeline stage behaves.
+
 ## 1.31.0
 
 - **Nexus reports available updates on standard error.** Any command can show the installed version,
