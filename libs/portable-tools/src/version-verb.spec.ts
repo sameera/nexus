@@ -7,23 +7,18 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { runNexusCli, type CliIo } from "./nexus-cli";
 import { RELEASE_MANIFEST_FILE, RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/release";
 import { authoredComponentRoot, AUTHORED_ROOT_DIRNAME, hashComponentTree } from "./vendor-components";
 
 let tmpDirs: string[] = [];
-beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ tag_name: `v${releaseVersion()}` })));
-});
-
 function makeTmpDir(prefix: string): string {
     const dir: string = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
     tmpDirs.push(dir);
     return dir;
 }
 afterEach(() => {
-    vi.unstubAllGlobals();
     for (const dir of tmpDirs) {
         fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -53,45 +48,6 @@ function makeIo(cwd: string): CapturedIo {
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
 
 describe("nexus version", () => {
-    it("warns on stderr when the Nexus repository has a newer release", async () => {
-        const [major, minor] = releaseVersion()!.split(".").map(Number);
-        const latest = `${major}.${minor + 1}.0`;
-        vi.mocked(fetch).mockResolvedValueOnce(Response.json({ tag_name: `v${latest}` }));
-        const io = makeIo(REPO_ROOT);
-
-        expect(await runNexusCli(["version"], io)).toBe(0);
-        expect(fetch).toHaveBeenCalledWith(
-            "https://api.github.com/repos/sameera/nexus/releases/latest",
-            expect.objectContaining({ signal: expect.any(AbortSignal) }),
-        );
-        expect(io.out).toHaveLength(1);
-        expect(JSON.parse(io.out[0]).version).toBe(releaseVersion());
-        expect(io.err.join("\n")).toContain(latest);
-        expect(io.err.join("\n")).toContain(`npm install -g ${RELEASE_PACKAGE_NAME}`);
-    });
-
-    it.each([
-        ["an older release", () => Response.json({ tag_name: "v0.0.0" })],
-        ["an unexpected tag", () => Response.json({ tag_name: "nightly" })],
-        ["a rate limit", () => new Response(null, { status: 429 })],
-    ] as const)("reports the installed version quietly with %s", async (_, response) => {
-        vi.mocked(fetch).mockResolvedValueOnce(response());
-        const io = makeIo(REPO_ROOT);
-
-        expect(await runNexusCli(["version"], io)).toBe(0);
-        expect(JSON.parse(io.out[0]).version).toBe(releaseVersion());
-        expect(io.err).toEqual([]);
-    });
-
-    it("reports the installed version when the release check fails", async () => {
-        vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
-        const io = makeIo(REPO_ROOT);
-
-        expect(await runNexusCli(["version"], io)).toBe(0);
-        expect(JSON.parse(io.out[0]).version).toBe(releaseVersion());
-        expect(io.err).toEqual([]);
-    });
-
     it("prints exactly one JSON object carrying the release, the payload fingerprint and the install location", async () => {
         const io: CapturedIo = makeIo(REPO_ROOT);
         const code: number = await runNexusCli(["version"], io);

@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.31.0
+
+- **Nexus reports available updates on standard error.** Any command can show the installed version,
+  the latest published version, and the npm command to update. Nexus checks npm in the background
+  at most once a day and uses the cached result on later invocations.
+- No change to how any pipeline stage behaves.
+
 ## 1.30.0
 
 - **`nexus implement` judges only what changed after the first verdict.** Every analyze round
