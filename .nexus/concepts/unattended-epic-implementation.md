@@ -2,14 +2,14 @@
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
 touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
-last_updated_by: "#1124"
+last_updated_by: "#1151"
 status: active
 verification: verified
 ---
 
 # Unattended Epic Implementation
 
-An optional command implements an approved epic with no one watching. It builds each story in its own commit, opens a draft pull request, and repeats analyze and fix rounds until no Critical, High or Medium item is open. It then marks the pull request ready. The lead chooses to run it. No pipeline stage runs it or writes code.
+An optional command implements an approved epic with no one watching. It builds each story in its own commit, opens a draft pull request, and repeats analyze and fix rounds until no Critical or High item is open. It then marks the pull request ready. The lead chooses to run it. No pipeline stage runs it or writes code.
 
 ## How It Works
 
@@ -70,3 +70,7 @@ The command now runs the build as a sequence of story sessions, one per missing 
 ### 2026-12-04 — #1124 — A Claude Code goal holds only the finish condition, and the rest is read from a file
 
 Claude Code refuses a goal condition over 4,000 characters. The command sent a story's whole prompt as the condition, so a run could stop at its first story. On Claude Code the goal now holds only the finish condition, the ways the session may stop and the turn cap. The session reads its other instructions from a file that git ignores, beside the resolved epic. Codex still gets its whole text inline. The goal names every allowed way to stop, because the goal check sees only the condition and the conversation, and a blocked or escalated session must be able to meet the condition. A session that ran no turn is now reported as failed with the harness's reason, in the distill command too. Before, this command said only that the session made no commit. Refuted alternative: pass the instructions as an appended system prompt. It lost because a lead can pass that option too, and the two could conflict.
+
+### 2026-12-11 — #1151 — The run ends at analyze's gate, and the preflight tests the base commit
+
+On epic #263 in another repository the command took three runs and eight agent sessions and did not finish. Each run found its blocker late and paid a full story or round to find it. The command now marks the pull request ready once no Critical or High item is open, which is the condition analyze's own headline calls clear to merge. Medium items stay on the verdict for the lead. The preflight also runs the declared test command at the commit the run branch starts from, so a suite that already fails on untouched code costs no story. This page had no room under its word cap for that refusal, so the implement-run-branch page states it. Refuted alternative: run the test command only after each story. It costs no extra suite run. It lost because the failure is then found only after a full story build that is thrown away. Every run now pays for one more suite run. The loop's new rules are on the implement-fix-loop page, the fix round's on the implement-fix-round page, and the base test and the kept commit on the implement-run-branch page.

@@ -1,8 +1,8 @@
 ---
 title: "Harness Model Selection"
 aliases: ["planning model", "implementing model", "harness section", "per-harness models", "model settings"]
-touches: ["unattended-epic-implementation", "retroactive-implementation", "publishing-config-resolution", "settings-key-catalogue", "hub-settings-layer", "implement-fix-loop", "stage-session-command"]
-last_updated_by: "#1099"
+touches: ["unattended-epic-implementation", "retroactive-implementation", "publishing-config-resolution", "settings-key-catalogue", "hub-settings-layer", "implement-fix-loop", "stage-session-command", "implement-fix-round"]
+last_updated_by: "#1151"
 status: active
 verification: verified
 ---
@@ -33,6 +33,7 @@ The four model keys are rows in the one key catalogue, each recording its sectio
 - [hub-settings-layer](hub-settings-layer.md) — a member takes an unset model from the hub's own settings, never from the manifest defaults.
 - [implement-fix-loop](implement-fix-loop.md) — each fix round runs on the planning model; analyze rounds get none from the command.
 - [stage-session-command](stage-session-command.md) — the epic, decision-record and analyze commands start their session on the planning model.
+- [implement-fix-round](implement-fix-round.md) — the fix round that runs on the planning model this page resolves.
 
 ## Decision Log
 
@@ -47,3 +48,7 @@ The stage commands for the epic, decision-record and analyze stages read the pla
 ### 2026-11-29 — #1099 — Story sessions run on the implementing model, fix rounds on the planning model
 
 Claude Code's implementing model now has a built-in beside the planning model's, each an alias that tracks the newest model of its line, held in the one key catalogue. Story sessions run on the implementing model. Fix rounds move to the planning model, because a fix round has to judge what an analyze item really asks and whether fixing it would contradict the record, so it goes with judgment. The planning-model option no longer needs the retroactive option, because it now reaches fix rounds. A Claude Code run with nothing set now passes models it did not pass before, which ends the old invariant 3 for Claude Code. When the harness resolves no planning model, fix rounds fall back to the implementing model as planning does, so a Codex run that sets only an implementing model runs its fix rounds on it; the lead accepted this departure and follow-up #1109 tracks it. This reverses the #1041 reasoning that a team which sets an implementing model expects it on every stage that writes code. Refuted alternative: keep fix rounds on the implementing model. It is cheaper per round. It lost because a weaker fixer that misreads an item spends rounds against the cap.
+
+### 2026-12-11 — #1151 — Reciprocal link from implement-fix-round
+
+Epic #1151 split the fix round's own rules out of the implement-fix-loop page into the implement-fix-round page. That page states that the planning model runs every fix round, so this page now links to it. The link to implement-fix-loop stays, because that page still states that analyze gets no model from the command.

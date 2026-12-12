@@ -2,7 +2,7 @@
 title: "Implement Run Branch"
 aliases: ["run branch", "implement resume", "resume an implement run", "story commit push"]
 touches: ["unattended-epic-implementation"]
-last_updated_by: "#1132"
+last_updated_by: "#1151"
 status: active
 verification: verified
 ---
@@ -13,14 +13,14 @@ The unattended implement command builds on one branch named for the epic. A late
 
 ## How It Works
 
-The command reads the run branch from the remote and the local copy. A missing branch is created, and an existing branch is continued, and the first output line says the run is resuming. A remote-only branch is copied down, and a local copy behind the remote is brought up to date. Stories that already have their own commit on the branch count as built, so only the remaining stories get a story session. Before any session, a re-run checks every commit the local branch holds and the remote does not, running the declared test command at each, and pushes the commits that pass.
+The command reads the run branch from the remote and the local copy. A missing branch is created, and an existing branch is continued, and the first output line says the run is resuming. A remote-only branch is copied down, and a local copy behind the remote is brought up to date. Stories that already have their own commit on the branch count as built, so only the remaining stories get a story session. Before any session, a re-run checks every commit the local branch holds and the remote does not, running the declared test command at each, and pushes the commits that pass. The preflight also runs the declared test command once at the commit the branch starts from: the remote base tip for a new branch, the fork point for an existing one. That run leaves the checkout clean and on the run branch.
 
 ## Key Invariants
 
 1. A story commit is pushed only after it passes the story check: exactly one new commit since the last checked one, a Closes line naming that story and no other, a clean working tree, and the declared test command passing at that commit. A failed check stops the run.
 2. Pushed commits are never rewritten. Every push is a plain push, and a run branch that no longer descends from its last checked commit stops the run.
 3. A checked story is on the remote before the next story session starts. A stop after that keeps every story already published.
-4. A failed check, or any stop between a story session's end and a passing check, moves the local branch back to the last checked commit. The rejected work, uncommitted edits included, is kept under a named local reference that is never pushed, and the stop message names it. A story session that pushes the run branch itself stops the run.
+4. A failed check, or any stop between a story session's end and a passing check, moves the local branch back to the last checked commit, except a check that fails only in tests filed under files the story's commit did not change, which keeps the commit on the local branch, unpushed, for the re-run's resume check. The rejected work, uncommitted edits included, is kept under a named local reference that is never pushed, and the stop message names it. A story session that pushes the run branch itself stops the run.
 
 ## Integration Points
 
@@ -39,3 +39,7 @@ A story now counts as done only when the command has seen exactly one new commit
 ### 2026-12-05 — #1132 — A local run branch with no commits of its own is not published before the first story
 
 A run branch can already exist locally at the base tip, with no commits and no remote copy. A workspace tool can create one. The command took that branch for unpublished work, because its local tip differed from the absent remote copy. Before the first story session it pushed the empty branch and tried to open the draft pull request. The platform refused a pull request with no commits, so the run stopped and built no story. The command now publishes before the first story only when the re-run check finds at least one commit that the remote does not hold. A branch with none goes straight to the first story session, and the draft pull request opens at the first checked story commit. A branch with real unpublished commits is still checked and pushed before the first session.
+
+### 2026-12-11 — #1151 — A base test in the preflight, and a failure outside the story's files keeps the commit
+
+On one run a flaky test failed on the untouched base. The story was fully built, then rejected, and the next run built it again. The preflight now runs the declared test command at the commit the branch starts from, and the command refuses with the failing tests before any agent session. The base test moves the checkout to that commit, refuses on a dirty tree, and always switches back to the run branch. Refuted alternative: run the suite on the run branch tip. It lost because the tip of a continued branch already holds story commits. When a story check fails only in tests that the test report files under files the story's commit did not change, the commit stays on the local branch, unpushed, and the run stops and names those tests. The re-run checks that commit again before any session. Every other failed check is rejected as before. That includes a check with no test report and a failing test the report files under no file. A reported file counts only when it is a source-file path, so a dotted module name, a test-group title or a package path files the test under no file. A reported file and a changed file match when one path ends with the other on a folder boundary, because a test runner in a subproject reports relative paths. Both rules err toward rejecting. Refuted alternative: run the test command only after each story. It costs no extra suite run. It lost because a failure on untouched code is then found only after a full story build that is thrown away. Every run now pays for one more suite run, and a flaky base blocks the run before any work starts.

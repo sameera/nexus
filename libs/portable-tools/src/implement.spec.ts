@@ -11,8 +11,10 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
+import { decideAnswerMode } from "@nexus/epic-verdicts/answer-scope";
+import { parseJunitReport, type TestCaseOutcome } from "./test-run.js";
 import { type HarnessModels } from "@nexus/delivery-config/harness-models";
 import { AS_BUILT_OPENING, asBuiltPrompt, asBuiltStatement, claimedStories, planFilePath, planningPrompt, PLANNING_MARK, quoteForBody } from "./implement.js";
 
@@ -198,6 +200,18 @@ interface World {
     resultsDuring?: Record<number, number>;
     /** How many open-pull-request lookups fail before one succeeds. */
     openPrFailures?: number;
+    /** A trusted verdict already on the pull request when the run starts; null judgments when it carries none. */
+    priorVerdict?: { judgments: Judgments | null };
+    /** The fix rounds (counted from 1) whose session commits nothing. */
+    fixCommitsNothing?: number[];
+    /** The test report the command's own local suite run writes at each commit; none when absent. */
+    localReports?: Record<string, TestCaseOutcome[]>;
+    /** The files each commit changes; `src/a.ts` when absent. */
+    commitFiles?: Record<string, string[]>;
+    /** How many head reads after each push still report the head from before it. */
+    prHeadLag?: number;
+    /** Whether GitHub never reports a pushed commit as the pull request head. */
+    prHeadNever?: boolean;
 }
 
 function world(over: Partial<World> = {}): World {
@@ -249,7 +263,10 @@ function harness(w: World) {
     let answers: PrAnswer[] = [...(w.priorAnswers ?? [])];
     let head = 0;
     let analyzeRuns = 0;
-    let lastPublished: { head: string; judgments: Judgments } | null = null;
+    let fixRounds = 0;
+    let readsSincePush = 0;
+    let clock = 0;
+    let lastPublished: { head: string; judgments: Judgments | null } | null = w.priorVerdict === undefined ? null : { head: "earlier", judgments: w.priorVerdict.judgments };
     const asBuiltRan = (): boolean => sessions.some((s) => s.args.some((a) => a.includes("--as-built")));
     let checkout = w.checkout;
     // A small model of the run branch: the commits it held at the start, and those story sessions add.
@@ -350,9 +367,13 @@ function harness(w: World) {
         runTests: (_c, command) => {
             const tip = detached ?? tipNow() ?? "none";
             log.push(`local-test ${command} ${tip}`);
-            if ((w.localTestHangs ?? []).includes(tip)) return { ok: true, value: { exitStatus: null } };
+            if ((w.localTestHangs ?? []).includes(tip)) return { ok: true, value: { exitStatus: null, report: null } };
             if ((w.localTestDirties ?? []).includes(tip)) dirty = ["coverage/index.html"];
-            return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0 } };
+            return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0, report: w.localReports?.[tip] ?? null } };
+        },
+        changedFiles: (_c, from, to) => {
+            log.push(`changed ${from} ${to}`);
+            return w.commitFiles?.[to] ?? ["src/a.ts"];
         },
         rejectWork: (_c, branch, to, ref) => {
             log.push(`reject ${branch} ${to} ${ref}`);
@@ -368,7 +389,19 @@ function harness(w: World) {
             dirty = [];
             return { ok: true, value: { kept } };
         },
+        prHead: () => {
+            const reported = w.prHeadNever === true ? "stale" : readsSincePush < (w.prHeadLag ?? 0) ? `before-${head}` : `head${head}`;
+            readsSincePush++;
+            log.push(`pr-head ${reported}`);
+            return { ok: true, value: reported };
+        },
+        now: () => clock,
+        sleep: async (ms) => {
+            log.push(`sleep ${ms}`);
+            clock += ms;
+        },
         push: (_c, branch, sha) => {
+            readsSincePush = 0;
             log.push(`push ${branch}`);
             pushed.push(sha ?? branch);
             if (pushFailures > 0) {
@@ -464,7 +497,8 @@ function harness(w: World) {
                 analyzeRuns++;
                 if (j !== null) lastPublished = { head: `head${head}`, judgments: j };
             } else if (text.includes("This is round")) {
-                head++;
+                fixRounds++;
+                if (!(w.fixCommitsNothing ?? []).includes(fixRounds)) head++;
             }
             return { started: true, exitCode: 0, error: null, finalMessage: final };
         },
@@ -636,14 +670,14 @@ describe("fix loop (G9, G13)", () => {
     });
 });
 
-describe("the work list holds only Critical, High and Medium items (story #930: G10, G11, G12, G13)", () => {
-    it("gives a fix round the Critical, High and Medium items and never a Low one", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "critical"), finding("F2", "high"), finding("F3", "medium"), finding("F4", "low")), judged(finding("F4", "low"))] }));
+describe("the work list holds only Critical and High items (story #930: G10, G11, G12, G13; epic #1151, story #1153)", () => {
+    it("gives a fix round the Critical and High items and never a Medium or Low one (1151:G5, 1151:G19)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "critical"), finding("F2", "high"), finding("F3", "medium"), finding("F4", "low")), judged(finding("F3", "medium"), finding("F4", "low"))] }));
         expect(r.code).toBe(0);
         const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 (critical");
         expect(fix).toContain("F2 (high");
-        expect(fix).toContain("F3 (medium");
+        expect(fix).not.toContain("F3");
         expect(fix).not.toContain("F4");
     });
 
@@ -653,12 +687,11 @@ describe("the work list holds only Critical, High and Medium items (story #930: 
         expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze"]);
     });
 
-    it("gives a fix round each item's text and tells it not to read the epic or record end to end", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "medium", { location: { file: "src/x.ts", line: 4 } })), judged()] }));
+    it("gives a fix round each item's text and where it points", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high", { location: { file: "src/x.ts", line: 4 } })), judged()] }));
         const fix = promptText(sessionOf(r, "fix"));
         expect(fix).toContain("F1 is wrong");
         expect(fix).toContain("src/x.ts:4");
-        expect(fix).toMatch(/Do not read the epic or the decision record end to end/);
     });
 
     it("stops on a departure the verdict marks as superseding, with no fix round spent", async () => {
@@ -669,8 +702,8 @@ describe("the work list holds only Critical, High and Medium items (story #930: 
         expect(r.sessions.map(kindOf)).not.toContain("fix");
     });
 
-    it("stops on an escalation the fix round names, pushing nothing for it", async () => {
-        const r = await run(world({ verdicts: [judged(finding("F1", "high"))], finals: ["done", "done", "done", `sorted\n${ESCALATION_PREFIX} F1 needs G6 reworded`] }));
+    it("stops on an escalation the fix round names, pushing nothing when the round committed nothing (1151:G12)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"))], finals: ["done", "done", "done", `sorted\n${ESCALATION_PREFIX} F1 needs G6 reworded`], fixCommitsNothing: [1] }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/fix \(round 1\): escalation.*F1 needs G6 reworded/);
         expect(r.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(3);
@@ -1527,7 +1560,8 @@ describe("a re-run checks the commits it never published before it builds on the
     it("runs no extra suite when the local copy matches the remote", async () => {
         const r = await run(ahead({ remote: "tip", ancestry: [] }));
         expect(r.code).toBe(0);
-        expect(r.log.slice(0, r.log.indexOf("session 0")).some((l) => l.startsWith("local-test"))).toBe(false);
+        // Only the base test runs before the first session (epic #1151, D5).
+        expect(r.log.slice(0, r.log.indexOf("session 0")).filter((l) => l.startsWith("local-test"))).toEqual(["local-test npm test fork"]);
     });
 });
 
@@ -2515,5 +2549,365 @@ describe("a Claude goal stays inside the harness's limit", () => {
         const r = await run(world(), { harness: "codex" });
         expect(r.writes).toEqual({});
         expect(promptText(r.launched[0])).toMatch(/Build only story #1/);
+    });
+});
+
+describe("every analyze round after the first verdict runs in the scoped mode (epic #1151, story #1152, D1)", () => {
+    const all = [storyCommit(1), storyCommit(2)];
+    const resumed = (over: Partial<World> = {}): World => world({ local: "tip", existing: all, commits: all, openPr: 5, ...over });
+    const analyzePrompts = (r: { sessions: SessionSpec[] }): string[] => r.sessions.filter((s) => kindOf(s) === "analyze").map(promptText);
+
+    it("runs the analyze round after a fix round in the scoped mode, so it carries the open items of unchanged files (1151:G1)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high")), judged(finding("F2", "high")), judged()] }));
+        expect(r.code).toBe(0);
+        const [first, ...later] = analyzePrompts(r);
+        expect(first).toMatch(/^\/nxs\.analyze --pr 5\n/);
+        expect(later).toHaveLength(2);
+        for (const p of later) expect(p).toMatch(/^\/nxs\.analyze --pr 5 --resolve\n/);
+    });
+
+    it("runs a re-run's first analyze round in the scoped mode when a trusted verdict is already on the pull request (1151:G2)", async () => {
+        const r = await run(resumed({ priorVerdict: { judgments: judged(finding("F1", "high")) } }));
+        expect(r.code).toBe(0);
+        expect(analyzePrompts(r)[0]).toMatch(/^\/nxs\.analyze --pr 5 --resolve\n/);
+    });
+
+    it("runs a re-run's first analyze round in full when the pull request has no trusted verdict (1151:G2)", async () => {
+        const r = await run(resumed());
+        expect(analyzePrompts(r)[0]).toMatch(/^\/nxs\.analyze --pr 5\n/);
+    });
+
+    it("runs the first round in full when the verdict on the pull request carries no judgments to carry forward (1151:G2)", async () => {
+        const r = await run(resumed({ priorVerdict: { judgments: null } }));
+        expect(analyzePrompts(r)[0]).toMatch(/^\/nxs\.analyze --pr 5\n/);
+    });
+
+    it("leaves the full-or-scoped choice to analyze's scope, which judges in full after a record revision (1151:G3)", async () => {
+        // The command only asks for the scoped mode; the scope decides from the stamped record digest.
+        const j: Judgments = { ...judged(finding("F1", "high")), results: [], epicLevel: "skip" };
+        const earlierVerdict = { head: "h1", at: "2026-12-01T00:00:00Z", stories: [1, 2], recordHash: "a".repeat(64), judgments: j };
+        expect(decideAnswerMode(earlierVerdict, { head: "h2", stories: [1, 2], recordHash: "b".repeat(64), epicLevel: "skip" })).toEqual({ mode: "full", reason: "record-revised" });
+        const r = await run(resumed({ priorVerdict: { judgments: j } }));
+        expect(analyzePrompts(r)[0]).toContain("--resolve");
+    });
+
+    it("stops before any analyze round when the verdict already on the pull request cannot be read", async () => {
+        const h = harness(resumed());
+        h.deps.readVerdict = () => ({ ok: false, message: "gh-failed: HTTP 502" });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at analyze: .*HTTP 502/);
+        expect(h.sessions.map(kindOf)).not.toContain("analyze");
+    });
+});
+
+describe("the loop ends at analyze's own gate: no open Critical or High item (epic #1151, story #1153, D2)", () => {
+    it("marks the pull request ready with Medium items open when no Critical or High item is and the head's test run passed (1151:G4, 1151:G20)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "medium"), finding("F2", "low"))] }));
+        expect(r.code).toBe(0);
+        expect(r.log[r.log.length - 1]).toBe("ready");
+        expect(r.log.indexOf("ready")).toBeGreaterThan(r.log.lastIndexOf("test-run 5 npm test head0"));
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/finished\. .*no open Critical or High item/);
+    });
+
+    it("runs no fix round for Medium items and names them for the lead in the finished status (1151:G7)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "medium"), finding("F2", "medium"))] }));
+        expect(r.code).toBe(0);
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze"]);
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/Medium items left for the lead: F1, F2/);
+    });
+
+    it("still fixes a High item open beside Medium items, then finishes once only Medium items are open (1151:G4, 1151:G5)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"), finding("F2", "medium")), judged(finding("F2", "medium"))] }));
+        expect(r.code).toBe(0);
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze", "fix", "analyze"]);
+        expect(r.log).toContain("ready");
+    });
+
+    it("counts a round that only changes Medium items as no progress (1151:G6, 1151:G23)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"), finding("F2", "medium")), judged(finding("F1", "high"), finding("F3", "medium"))] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/round 1 left the same items open: F1 \(high\)\./);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("never marks the pull request ready on a verdict for another head than the pull request's (1151:G20)", async () => {
+        const h = harness(world({ verdicts: [judged(finding("F1", "medium"))] }));
+        const read = h.deps.readVerdict;
+        h.deps.readVerdict = (...a) => {
+            const v = read(...a);
+            return v.ok && v.found ? { ...v, prHead: "elsewhere" } : v;
+        };
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at finish: .*elsewhere/);
+        expect(h.log).not.toContain("ready");
+    });
+});
+
+describe("a fix round reads every record decision and guarantee that governs its change (epic #1151, story #1154, D3)", () => {
+    const fixOf = async (): Promise<string> => promptText(sessionOf(await run(world({ verdicts: [judged(finding("F1", "high", { about: "D2" })), judged()] })), "fix"));
+
+    it("tells the fixer to read every decision and guarantee that governs the code it changes, not only the one an item cites (1151:G8)", async () => {
+        const fix = await fixOf();
+        expect(fix).toMatch(/every decision \(D<n>\) and guarantee \(G<n>\) of the decision record that governs the code/);
+        expect(fix).toMatch(/not only the ones an item cites/);
+    });
+
+    it("no longer tells the fixer to read only what an item cites (1151:G8)", async () => {
+        const fix = await fixOf();
+        expect(fix).not.toMatch(/Read only what an item cites/i);
+        expect(fix).not.toMatch(/Do not read the epic or the decision record end to end/);
+    });
+
+    it("makes an item whose fix needs a choice between designs an escalation that changes no code (1151:G9)", async () => {
+        const fix = await fixOf();
+        expect(fix).toMatch(/escalation when its fix would make you choose between two viable designs/);
+        expect(fix).toMatch(/decision stub/);
+        expect(fix).toMatch(/change no code for an escalation/i);
+    });
+
+    it("keeps the record conflict and the architectural fix as escalations (1151:G9)", async () => {
+        const fix = await fixOf();
+        expect(fix).toMatch(/escalation when its fix would contradict a decision or guarantee the record states/);
+        expect(fix).toMatch(/escalation when the fix is architectural/);
+    });
+});
+
+describe("a fix round fixes the fixable items when one escalates (epic #1151, story #1155, D4)", () => {
+    const three = judged(finding("F1", "high"), finding("F2", "high"), finding("F3", "critical"));
+    const final = `F1 fixed\nF2 fixed\n${ESCALATION_PREFIX} F3 needs a choice between D2 and D4`;
+    const pushes = (r: { log: string[] }): number => r.log.filter((l) => l === "push nxs/epic-7").length;
+
+    it("tells the fixer to fix and commit every fixable item even when another item escalates (1151:G10)", async () => {
+        const fix = promptText(sessionOf(await run(world({ verdicts: [three, judged()] })), "fix"));
+        expect(fix).toMatch(/Fix and commit every fixable item even when another item is an escalation/);
+        expect(fix).toMatch(/When every item is an escalation, change nothing and commit nothing/);
+        expect(fix).not.toMatch(/If any item is an escalation, change nothing/);
+    });
+
+    it("lets the fix goal end with fixes committed and escalation lines both (1151:G10)", async () => {
+        const r = await run(world({ verdicts: [three, judged()] }));
+        const goal = r.launched.map((sp) => sp.args[1]).find((a) => a.includes("This is round")) ?? "";
+        expect(goal).toMatch(/the fixes are committed, the full test suite passes, and the final message ends with one line per escalation/);
+    });
+
+    it("pushes the round's committed fixes, then stops naming the escalation, with no analyze or test run after it (1151:G10, 1151:G11)", async () => {
+        const r = await run(world({ verdicts: [three], finals: ["done", "done", "done", final] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at fix \(round 1\): escalation.*F3 needs a choice between D2 and D4/);
+        expect(r.err).toMatch(/fixes .* were committed and pushed/);
+        // One push per story, one before review, one for the round's fixes.
+        expect(pushes(r)).toBe(4);
+        expect(r.log.indexOf("push nxs/epic-7", r.log.indexOf("session 3"))).toBeGreaterThan(r.log.indexOf("session 3"));
+        expect(r.sessions.map(kindOf)).toEqual(["story 1", "story 2", "analyze", "fix"]);
+        expect(r.log.filter((l) => l.startsWith("test-run"))).toHaveLength(1);
+        expect(r.log).not.toContain("ready");
+    });
+
+    it("names every escalation with its reason in the stop report and the status section (1151:G11)", async () => {
+        const two = `F1 fixed\n${ESCALATION_PREFIX} F2 contradicts G6\n${ESCALATION_PREFIX} F3 needs a choice between D2 and D4`;
+        const r = await run(world({ verdicts: [three], finals: ["done", "done", "done", two] }));
+        expect(r.err).toMatch(/F2 contradicts G6; F3 needs a choice between D2 and D4/);
+        expect(r.bodies[r.bodies.length - 1]).toMatch(/stopped at fix \(round 1\)\. .*F2 contradicts G6; F3 needs a choice between D2 and D4/);
+    });
+
+    it("stops with no commit and no push when the round holds only escalations (1151:G12)", async () => {
+        const r = await run(world({ verdicts: [three], finals: ["done", "done", "done", `${ESCALATION_PREFIX} F1 x\n${ESCALATION_PREFIX} F2 y\n${ESCALATION_PREFIX} F3 z`], fixCommitsNothing: [1] }));
+        expect(r.code).toBe(1);
+        expect(pushes(r)).toBe(3);
+        expect(r.err).toMatch(/F1 x; F2 y; F3 z\. The round committed nothing, and nothing was pushed\./);
+    });
+
+    it("pushes nothing from a failed fix session and still names its escalations", async () => {
+        const h = harness(world({ verdicts: [three], finals: ["done", "done", "done", final] }));
+        const session = h.deps.session;
+        h.deps.session = async (spec, line) => ({ ...(await session(spec, line)), exitCode: kindOf(spec) === "fix" ? 1 : 0 });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at fix \(round 1\): the stage failed: exit 1.*F3 needs a choice between D2 and D4/);
+        expect(h.log.filter((l) => l === "push nxs/epic-7")).toHaveLength(3);
+    });
+
+    it("stops naming the push and the escalation when the round's fixes cannot be pushed", async () => {
+        const h = harness(world({ verdicts: [three], finals: ["done", "done", "done", final] }));
+        const push = h.deps.push;
+        let n = 0;
+        h.deps.push = (...a) => (++n === 4 ? { ok: false, message: "network is unreachable" } : push(...a));
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at push: network is unreachable.*F3 needs a choice between D2 and D4/);
+    });
+});
+
+describe("the preflight runs the test command at the base commit, and a failure only in untouched files keeps the story (epic #1151, story #1156, D5)", () => {
+    const failed = (name: string, file: string): TestCaseOutcome => ({ name, file, outcome: "failed" });
+    const passed = (name: string, file: string): TestCaseOutcome => ({ name, file, outcome: "passed" });
+
+    it("refuses before any agent session when the base commit fails the test command, and shows the failing result (1151:G13)", async () => {
+        const r = await run(world({ localTestFails: ["base"], localReports: { base: [failed("flaky clock", "src/clock.spec.ts"), passed("fine", "src/a.spec.ts")] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: the test command `npm test` exited 1 at the base commit base/);
+        expect(r.err).toMatch(/flaky clock \(src\/clock\.spec\.ts\)/);
+        expect(r.err).not.toMatch(/fine \(src/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toHaveLength(0);
+    });
+
+    it("refuses a re-run whose fork point fails the test command, before any session (1151:G13)", async () => {
+        const all = [storyCommit(1)];
+        const r = await run(world({ local: "tip", existing: all, commits: all, localTestFails: ["fork"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*at the base commit fork/);
+        expect(r.sessions).toHaveLength(0);
+    });
+
+    it("runs the base test before the first session and continues on the run branch when it passes (1151:G14)", async () => {
+        const r = await run(world());
+        expect(r.code).toBe(0);
+        const at = r.log.indexOf("local-test npm test base");
+        expect(at).toBeGreaterThan(r.log.indexOf("detach base"));
+        expect(r.log.indexOf("switch nxs/epic-7", at)).toBeGreaterThan(at);
+        expect(r.log.indexOf("switch nxs/epic-7", at)).toBeLessThan(r.log.indexOf("session 0"));
+        expect(kindOf(r.sessions[0])).toBe("story 1");
+    });
+
+    it("refuses when the base test leaves changes in the checkout (1151:G14)", async () => {
+        const r = await run(world({ localTestDirties: ["base"] }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*left changes in the checkout at the base commit/);
+        expect(r.sessions).toHaveLength(0);
+    });
+
+    it("keeps a story commit unpushed and stops for a re-check when it fails only in tests of files it did not change (1151:G15, 1151:G22)", async () => {
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: [failed("times out", "src/other.spec.ts")] }, commitFiles: { sha1: ["src/a.ts", "src/a.spec.ts"] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: .*times out \(src\/other\.spec\.ts\)/);
+        expect(r.err).toMatch(/kept on the local nxs\/epic-7, unpushed/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+        expect(r.pushed).not.toContain("sha1");
+        expect(r.sessions.map(kindOf)).toEqual(["story 1"]);
+    });
+
+    it.each<[string, Partial<World>]>([
+        ["a failing test in a file the story changed", { localReports: { sha1: [failed("breaks", "src/a.spec.ts"), failed("times out", "src/other.spec.ts")] }, commitFiles: { sha1: ["src/a.spec.ts"] } }],
+        ["no test report", { commitFiles: { sha1: ["src/a.ts"] } }],
+        ["a failing test the report files under no file", { localReports: { sha1: [failed("anonymous", "")] } }],
+        ["a report that names no failing test", { localReports: { sha1: [passed("fine", "src/x.spec.ts")] } }],
+    ])("rejects the story as today on %s (1151:G16)", async (_name, over) => {
+        const r = await run(world({ localTestFails: ["sha1"], ...over }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: the test command `npm test` exited 1 at commit sha1\./);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+        expect(r.pushed).not.toContain("sha1");
+    });
+
+    // A runner's own JUnit report, read the way the command reads it: each case is filed under what the report names.
+    const reportOf = (xml: string): TestCaseOutcome[] => parseJunitReport(`<testsuites><testsuite>${xml}</testsuite></testsuites>`) ?? [];
+
+    it.each<[string, string]>([
+        ["a pytest report, which names a dotted module and class", '<testcase classname="tests.test_foo.TestFoo" name="test_bar"><failure/></testcase>'],
+        ["a jest-junit report, which names the describe title", '<testcase classname="Foo computes bar" name="Foo computes bar returns 2"><failure/></testcase>'],
+        ["a report that names a package path with no file", '<testcase classname="github.com/acme/app/foo" name="TestBar"><failure/></testcase>'],
+    ])("rejects a story whose own test fails in %s (1151:G16)", async (_name, xml) => {
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: reportOf(xml) }, commitFiles: { sha1: ["foo.py", "tests/test_foo.py"] } }));
+        expect(r.code).toBe(1);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+        expect(r.err).not.toMatch(/kept on the local/);
+        expect(r.pushed).not.toContain("sha1");
+    });
+
+    it.each<[string, string]>([
+        ["a classname that is the file's path, as vitest writes it", '<testcase classname="src/other.spec.ts" name="times out"><failure/></testcase>'],
+        ["a file attribute beside a dotted classname, as pytest's xunit1 report writes it", '<testcase classname="tests.test_other.TestOther" file="tests/test_other.py" name="test_times_out"><failure/></testcase>'],
+    ])("still keeps a story whose failing test is filed under an unchanged file by %s (1151:G15)", async (_name, xml) => {
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: reportOf(xml) }, commitFiles: { sha1: ["foo.py", "tests/test_foo.py", "src/a.ts"] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/kept on the local nxs\/epic-7, unpushed/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+    });
+
+    it("rejects a story whose report files its failing test under a changed file by the file attribute (1151:G16)", async () => {
+        const xml = '<testcase classname="tests.test_other.TestOther" file="tests/test_foo.py" name="test_bar"><failure/></testcase>';
+        const r = await run(world({ localTestFails: ["sha1"], localReports: { sha1: reportOf(xml) }, commitFiles: { sha1: ["foo.py", "tests/test_foo.py"] } }));
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+    });
+
+    it("rejects a story whose suite did not finish, whatever the report says (1151:G16)", async () => {
+        const r = await run(world({ localTestHangs: ["sha1"], localReports: { sha1: [failed("times out", "src/other.spec.ts")] } }));
+        expect(r.err).toMatch(/did not finish at commit sha1/);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+    });
+
+    it("property: an untouched-file failure needs a failing test, each filed under a file the commit did not change (1151:G15, 1151:G16)", () => {
+        let seed = 1156;
+        const rand = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+        const files = ["src/a.spec.ts", "src/b.spec.ts", "libs/x/src/c.spec.ts", "c.spec.ts", ""];
+        for (let trial = 0; trial < 300; trial++) {
+            const report = rand(5) === 0 ? null : Array.from({ length: rand(5) }, (_, i): TestCaseOutcome => ({ name: `t${i}`, file: files[rand(files.length)], outcome: rand(2) === 0 ? "failed" : "passed" }));
+            const changed = files.filter((f) => f !== "" && rand(3) === 0);
+            const got = untouchedFailure(report, changed);
+            const failing = (report ?? []).filter((t) => t.outcome === "failed");
+            const touches = (f: string): boolean => changed.some((c) => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`));
+            const expected = report !== null && failing.length > 0 && failing.every((t) => t.file !== "" && !touches(t.file));
+            expect(got !== null).toBe(expected);
+            if (got !== null) expect(got).toEqual(failing);
+        }
+    });
+});
+
+describe("the command waits for the pushed head before every test run (epic #1151, story #1157, D6)", () => {
+    const highThenClean = [judged(finding("F1", "high")), judged()];
+
+    it("reads the pull request head until it is the pushed commit before every test run, the one after a fix round included (1151:G17)", async () => {
+        const r = await run(world({ verdicts: highThenClean }));
+        expect(r.code).toBe(0);
+        for (const [h, n] of [["head0", 0], ["head1", 1]] as const) {
+            const testRun = r.log.indexOf(`test-run 5 npm test ${h}`);
+            const match = r.log.lastIndexOf(`pr-head ${h}`, testRun);
+            const push = r.log.filter((l, i) => l === "push nxs/epic-7" && i < match).length;
+            expect(match).toBeGreaterThan(-1);
+            expect(match).toBeLessThan(testRun);
+            // Two story pushes, the push before review, then one per fix round.
+            expect(push).toBe(3 + n);
+        }
+    });
+
+    it("starts the test run once GitHub reports the new head within the timeout, and the run does not stop (1151:G17)", async () => {
+        const r = await run(world({ verdicts: highThenClean, prHeadLag: 2 }));
+        expect(r.code).toBe(0);
+        const testRun = r.log.indexOf("test-run 5 npm test head1");
+        const fixAt = r.log.indexOf("session 3");
+        const between = r.log.slice(fixAt, testRun);
+        expect(between.filter((l) => l === "pr-head before-1")).toHaveLength(2);
+        expect(between.filter((l) => l.startsWith("sleep "))).toHaveLength(2);
+        expect(r.log).toContain("ready");
+    });
+
+    it("stops naming the pushed commit, the head GitHub reported and the timeout when the head never matches (1151:G18)", async () => {
+        const r = await run(world({ prHeadNever: true }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/stopped at head-wait: .*pushed commit head0.*PR #5.*within 180 seconds.*reported stale/);
+        expect(r.log.some((l) => l.startsWith("test-run"))).toBe(false);
+        expect(r.sessions.map(kindOf)).not.toContain("analyze");
+        expect(r.log).not.toContain("ready");
+        const slept = r.log.filter((l) => l.startsWith("sleep ")).reduce((t, l) => t + Number(l.split(" ")[1]), 0);
+        expect(slept).toBe(180000);
+    });
+
+    it("keeps waiting through a head read that fails, and names it when the timeout ends (1151:G18)", async () => {
+        const h = harness(world());
+        h.deps.prHead = () => ({ ok: false, message: "HTTP 502" });
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at head-wait: .*HTTP 502/);
     });
 });

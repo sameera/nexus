@@ -86,6 +86,7 @@ import { localDocsRoot, resolveWorkspace, type ResolveResult } from "@nexus/work
 import { renderWorkspaceStatus } from "@nexus/workspace/status";
 import { takeTargetRoot } from "@nexus/workspace/target-root";
 import { isDirectRun } from "./entry-point.js";
+import { refreshReleaseUpdate, reportReleaseUpdate, UPDATE_WORKER_ARG } from "./update-notice.js";
 import { allowlistNoticeLines } from "./allowlist.js";
 import { deployComponents, EMPTY_PAYLOAD, payloadDirectory, type DeployResult } from "./deploy-components.js";
 import { deployCodexComponents } from "./codex-components.js";
@@ -199,12 +200,22 @@ const IMPLEMENT_USAGE: string = [
     "      in the checkout. Only then does it push the commit, before the next story starts; the first push opens",
     "      a draft pull request claiming every story. A blocked session or a failed check stops the run, moves the",
     "      local branch back to the last checked commit and keeps the rejected work under",
-    "      refs/nexus/rejected/epic-<N>/story-<S>. It then runs /nxs.analyze --pr and fix rounds",
-    "      until the newest verdict has no open Critical, High or Medium item, and marks the pull request ready.",
-    "      The test command comes from --test-command, then the test-command setting; with neither, the run refuses",
-    "      before any agent runs. Before every analyze round the run calls nexus test-run with that command at the",
-    "      pushed head; a failing suite stops the run and leaves the pull request a draft. Claude stages run in auto",
-    "      permission mode unless --permission-mode names another; codex stages in a workspace-write sandbox.",
+    "      refs/nexus/rejected/epic-<N>/story-<S>. A check whose suite fails only in tests the test report files",
+    "      under files the story did not change keeps the commit on the local branch, unpushed, and stops for a",
+    "      re-check: the re-run runs the test command at it again first. It then runs /nxs.analyze --pr and fix",
+    "      rounds until the newest verdict has no open Critical or High item, and marks the pull request ready.",
+    "      Medium items start no fix round: they stay on the verdict, and the finished status names them for the",
+    "      lead. A fix round that names an escalation still commits its other fixes; the run pushes them, then stops",
+    "      naming every escalation. A round with only escalations pushes nothing. Once a trusted verdict is on the",
+    "      pull request (after a fix round, or from an earlier run), analyze runs with --resolve and judges only what",
+    "      changed; it still judges in full when the record was revised. The test command comes from --test-command,",
+    "      then the test-command setting; with neither, the run refuses before any agent runs. The preflight runs it",
+    "      once at the commit the run branch starts from and refuses, showing the failing tests, when it fails there.",
+    "      Before every analyze round the run waits up to 3 minutes for GitHub to report the pushed commit as the",
+    "      pull request head, stopping with the pushed and reported heads if it never does, then calls nexus test-run",
+    "      with that command at that head; a failing suite stops the run and leaves the pull request a draft. Claude",
+    "      stages run in auto permission mode unless --permission-mode names another; codex stages in a",
+    "      workspace-write sandbox.",
     "      Every stop exits 1, names the stage and the reason, and rewrites the pull request's run status section.",
     "      When the decision record's newest trusted /nxs.hld comment is current, the run builds from that page and",
     "      stops before its branch exists if the page cannot be read; --record-only skips the page and builds from",
@@ -1450,40 +1461,6 @@ function reportedInstallLocation(harness: Harness): {
     };
 }
 
-async function warnAboutNewerRelease(installed: string | null, io: CliIo): Promise<void> {
-    const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-    const current = installed?.match(stableVersion);
-    if (!current) return;
-
-    let latestVersion: string;
-    try {
-        const response = await fetch("https://api.github.com/repos/sameera/nexus/releases/latest", {
-            signal: AbortSignal.timeout(1500),
-        });
-        if (!response.ok) return;
-        const release = (await response.json()) as { tag_name?: unknown } | null;
-        const tag = release?.tag_name;
-        if (typeof tag !== "string" || !tag.startsWith("v")) return;
-        latestVersion = tag.slice(1);
-    } catch {
-        return;
-    }
-
-    const latest = latestVersion.match(stableVersion);
-    if (!latest) return;
-    for (let part = 1; part <= 3; part++) {
-        const difference = BigInt(latest[part]) - BigInt(current[part]);
-        if (difference === 0n) continue;
-        if (difference > 0n) {
-            io.stderr(
-                `Warning: Nexus ${installed} is older than the latest release (${latestVersion}). ` +
-                    `Update with npm install -g ${RELEASE_PACKAGE_NAME}`,
-            );
-        }
-        return;
-    }
-}
-
 /**
  * `nexus version` — the release identity as one JSON object on standard output, the existing
  * verb contract. Never non-zero for an environment defect (AC3); only a usage error.
@@ -1505,7 +1482,6 @@ async function runVersion(argv: string[], io: CliIo): Promise<number> {
             installLocation: reportedInstallLocation(harness),
         }),
     );
-    await warnAboutNewerRelease(version, io);
     return 0;
 }
 
@@ -3894,7 +3870,9 @@ async function main(): Promise<void> {
             process.stderr.write(line + "\n");
         },
     };
-    io.stderr(`\u001b[90mnexus v${releaseVersion() ?? "unknown"}\u001b[0m`);
+    const version = releaseVersion();
+    io.stderr(`\u001b[90mnexus v${version ?? "unknown"}\u001b[0m`);
+    reportReleaseUpdate(version, io.stderr);
     try {
         process.exit(await runNexusCli(process.argv.slice(2), io));
     } catch (error) {
@@ -3904,5 +3882,9 @@ async function main(): Promise<void> {
 }
 
 if (isDirectRun(import.meta.url, process.argv[1])) {
-    main();
+    if (process.argv.length === 3 && process.argv[2] === UPDATE_WORKER_ARG) {
+        void refreshReleaseUpdate();
+    } else {
+        void main();
+    }
 }

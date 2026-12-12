@@ -94,7 +94,7 @@ export function parseJunitReport(xml: string): TestCaseOutcome[] | null {
         const open = `<testcase${m[1]}>`;
         const inner = m[3] ?? "";
         const outcome: TestOutcome = /<(failure|error)\b/.test(inner) ? "failed" : /<skipped\b/.test(inner) ? "skipped" : "passed";
-        out.push({ name: attr(open, "name") ?? "", file: attr(open, "classname") ?? attr(open, "file") ?? "", outcome });
+        out.push({ name: attr(open, "name") ?? "", file: attr(open, "file") ?? attr(open, "classname") ?? "", outcome });
     }
     return out;
 }

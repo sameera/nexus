@@ -24,6 +24,7 @@ How Nexus components and their tooling are packaged, installed, and addressed ou
 - **Retire the Python runtime and fold the toolkit into one executable** — [#354](https://github.com/sameera/nexus/issues/354)
 - **Run Nexus on native Windows** — [#697](https://github.com/sameera/nexus/issues/697)
 - **Read stage templates from the installed release instead of per-repository copies** — [#1028](https://github.com/sameera/nexus/issues/1028)
+- **Tell the user when a newer Nexus release is published** — [#1162](https://github.com/sameera/nexus/issues/1162)
 
 ## Running a verb from source
 
