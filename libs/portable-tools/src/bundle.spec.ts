@@ -203,13 +203,18 @@ describe("AC1 — atlas bundle parity", () => {
 });
 
 describe("AC2 — validator bundle parity", () => {
+    /** The CLI prints a `nexus v<version>` banner to stderr; the version differs between a source run and a bundle in a temp dir, so parity ignores it. */
+    function stripBanner(stderr: string): string {
+        return (stderr ?? "").replace(/^(?:\u001b\[\d+m)?nexus v[^\n]*\n/, "");
+    }
+
     function runSource(args: string[], cwd: string): { status: number; stdout: string; stderr: string } {
         try {
             const stdout: string = execFileSync(TSX_BIN, [NEXUS_CLI_SRC, "validate-concepts", ...args], { cwd, encoding: "utf8" });
             return { status: 0, stdout, stderr: "" };
         } catch (error) {
             const err = error as { status: number; stdout: string; stderr: string };
-            return { status: err.status, stdout: err.stdout, stderr: err.stderr };
+            return { status: err.status, stdout: err.stdout, stderr: stripBanner(err.stderr) };
         }
     }
 
@@ -219,7 +224,7 @@ describe("AC2 — validator bundle parity", () => {
             return { status: 0, stdout, stderr: "" };
         } catch (error) {
             const err = error as { status: number; stdout: string; stderr: string };
-            return { status: err.status, stdout: err.stdout, stderr: err.stderr };
+            return { status: err.status, stdout: err.stdout, stderr: stripBanner(err.stderr) };
         }
     }
 
