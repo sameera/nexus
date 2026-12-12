@@ -264,9 +264,9 @@ Verify from a directory that is not a Nexus checkout:
 nexus version
 ```
 
-If the Nexus GitHub repository has a newer release, `nexus version` prints an upgrade
-warning to stderr. The installed version is still reported as JSON, including when GitHub
-is unreachable.
+Nexus checks npm for new releases in the background at most once a day. After the check
+finds an update, subsequent commands print the installed version, latest version, and
+update command to stderr. `nexus version` reports the installed version as JSON on stdout.
 
 If the shell cannot find it, the global binary directory is missing from `PATH` — `npm prefix -g`
 names it.
