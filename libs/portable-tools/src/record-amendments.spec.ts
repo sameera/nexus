@@ -258,3 +258,51 @@ describe("nexus record-amendments fails closed", () => {
         expect(r.err).toMatch(/usage: nexus record-amendments --draft <path>/);
     });
 });
+
+function story(old: string, nw: string, status: string = "pending"): string {
+    return `- **Epic commitment affected:** #1170. Old: "${old}". New: "${nw}". Status: ${status}.`;
+}
+
+const IDS_BODY: string = "#### Acceptance Criteria\n\n- [ ] AC1: a\n- [ ] AC2: b\n- ~~AC3: c~~ (removed)\n";
+
+describe("the amendment check reports a breach of the criterion-ID rules without writing anything", () => {
+    async function problems(entries: string[], body: string): Promise<{ r: Captured; calls: string[][]; kinds: string[][] }> {
+        const dir: string = draftDir(...entries);
+        const { run, calls } = fakeGh({ [`${HERE}#1170`]: body });
+        const r: Captured = await check(["--draft", "record-body.labelled.md"], dir, run);
+        const kinds: string[][] = (JSON.parse(r.out) as { amendments: Array<{ idProblems: Array<{ kind: string }> }> }).amendments.map((a) => a.idProblems.map((p) => p.kind));
+        return { r, calls, kinds };
+    }
+
+    it("reports a reword that drops the ID, and accepts one that keeps it (1095:G8)", async () => {
+        const kept = await problems([entry("D1", story("- [ ] AC2: b", "- [ ] AC2: b2"))], IDS_BODY);
+        expect(kept.kinds).toEqual([[]]);
+        const dropped = await problems([entry("D1", story("- [ ] AC2: b", "- [ ] b2"))], IDS_BODY);
+        expect(dropped.r.code).toBe(0);
+        expect(dropped.kinds).toEqual([["id-dropped"]]);
+    });
+
+    it("reports an addition at or below a number the issue carries, removed lines included (1095:G9)", async () => {
+        expect((await problems([entry("D1", story("", "- [ ] AC4: d"))], IDS_BODY)).kinds).toEqual([[]]);
+        expect((await problems([entry("D1", story("", "- [ ] AC3: d"))], IDS_BODY)).kinds).toEqual([["id-not-above-highest"]]);
+    });
+
+    it("reports two additions to one story that share a number (1095:G9)", async () => {
+        const two = await problems([entry("D1", story("", "- [ ] AC4: d")), entry("D2", story("", "- [ ] AC4: e"))], IDS_BODY);
+        expect(two.kinds).toEqual([[], ["id-duplicate"]]);
+    });
+
+    it("reports a removal that drops the ID or stays a checklist item (1095:G10)", async () => {
+        const ok = await problems([entry("D1", story("- [ ] AC2: b", "- ~~AC2: b~~ (removed)"))], IDS_BODY);
+        expect(ok.kinds).toEqual([[]]);
+        const dropped = await problems([entry("D1", story("- [ ] AC2: b", "- ~~b~~ (removed)"))], IDS_BODY);
+        expect(dropped.kinds).toEqual([["id-dropped"]]);
+        const checklist = await problems([entry("D1", story("- [ ] AC2: b", "- [ ] ~~AC2: b~~ (removed)"))], IDS_BODY);
+        expect(checklist.kinds).toEqual([["removal-still-checklist"]]);
+    });
+
+    it("only reads the issue, whatever it reports (1095:G17)", async () => {
+        const { calls } = await problems([entry("D1", story("- [ ] AC2: b", "- [ ] b2"))], IDS_BODY);
+        expect(calls.every((c) => c[0] === "gh" && c[1] === "api" && c.length === 3)).toBe(true);
+    });
+});

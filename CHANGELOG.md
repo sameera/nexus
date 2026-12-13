@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.33.0
+
+- **`/nxs.decision-record` checks the criterion-ID rules in an amendment.** When a decision
+  rewords, adds or removes a story's acceptance criterion, the amendment check now reports wording
+  that breaks the ID rules: a reword or removal that drops the criterion's `AC<k>:` ID, an
+  addition numbered at or below a number the story already used, two additions sharing a number,
+  or a removal still written as a checklist item. A removed criterion stays on the story as a
+  struck-out line that keeps its ID, such as `- ~~AC2: …~~ (removed)`, so its number is never
+  reused. The stage still never edits a story issue; you apply the wording.
+
 ## 1.32.0
 
 - **`/nxs.epic` gives every acceptance criterion a stable ID.** When the epic is filed, each

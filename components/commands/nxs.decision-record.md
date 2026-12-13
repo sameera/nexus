@@ -719,6 +719,15 @@ the stage writes each result into the labelled draft:
   sub-bullet. `saysToday` quotes the old wording when the issue still carries it. When the issue
   carries neither the old nor the new wording, it says so. That usually means the record quotes the
   old wording wrongly, so check the decision's Old text against the issue before approval.
+- **`idProblems`** (any result, `amended` or `pending`) → the wording breaks a criterion-ID rule:
+  a reword or removal whose new wording drops the old criterion's `AC<k>:` ID, a removal still
+  written as a checklist item, an addition that does not take a number above every number the
+  story issue carries (struck-out removed lines included), or two additions to one story sharing a
+  number. Treat it as a missing amendment: add a **BLOCKER** risk as for `pending`, naming the
+  decision and each problem's `message`, and list it first under "Resolve before approval". The
+  fix is in the wording, not the issue: a reword keeps its ID, an addition takes one more than the
+  highest number the story has ever used, and a removal is a struck-out line with no checkbox that
+  keeps its ID, such as `- ~~AC2: <text>~~ (removed)`.
 - **`unresolved`** → leave the line as written. The command does not read the issue for it, and it
   stays under "Resolve before approval" as Phase 3 listed it.
 
