@@ -30,6 +30,8 @@ export interface LandedChangeResult {
     feature?: string;
     /** The feature page, repo-relative, when one matched. */
     page?: string;
+    /** The feature issue a change comment goes to, in issue mode. */
+    issue?: number;
     /** The change key, `owner/repo#n`. */
     key?: string;
     /** The line written, or the line that would be written. */
@@ -60,7 +62,7 @@ export function changeKey(reference: string, home: HomeRepo): string | null {
     return local === null ? null : `${home.owner}/${home.name}#${local[1]}`;
 }
 
-function keyUrl(key: string): string {
+export function keyUrl(key: string): string {
     const m = /^(.+)\/(.+)#(\d+)$/.exec(key) as RegExpExecArray;
     return `https://github.com/${m[1]}/${m[2]}/issues/${m[3]}`;
 }
@@ -99,7 +101,7 @@ function unquote(value: string): string {
     return v.replace(/^["']|["']$/g, "");
 }
 
-function readFrontmatter(text: string): Map<string, string> {
+export function readFrontmatter(text: string): Map<string, string> {
     const fields: Map<string, string> = new Map();
     const block: RegExpExecArray | null = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
     if (block === null) return fields;

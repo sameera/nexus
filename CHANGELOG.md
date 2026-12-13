@@ -5,6 +5,20 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.36.0
+
+- **`/nxs.distill` shows a landed change on its feature issue.** In a repository that records features
+  as GitHub issues, a drained fix or intake entry that names an existing feature gets one comment on
+  that feature issue: the change's title and a link to the reference the entry recorded, written in
+  full as owner, repository and number. The comment is posted only after the distillation PR is open,
+  so a declined or stopped run changes no feature issue. The issue's text and its open or closed state
+  are never changed, and no feature page is created. Running distill again for the same change posts
+  nothing; nothing is posted either when the issue's comments cannot all be read. When the feature
+  issue cannot be found or updated, the report names the change and the feature, gives the command that
+  repeats only that post, and the distillation PR is still opened. The PR description lists each change
+  and the feature issue it is due on.
+- `nexus landed-change` gains `post`, which does the lookup, the repeat check and the comment.
+
 ## 1.35.0
 
 - **`/nxs.distill` lists a landed change on its feature page.** When a drained fix or intake entry
