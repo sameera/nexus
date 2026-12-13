@@ -3,6 +3,10 @@ cross-ref:
 
 github:
   classification: labels
+  features: types
+  feature-type: Feature
+  epic-repo: sameera/nexus
   unplanned-label: needs-refinement
   worktree-path: ~/.worktrees/nexus
   test-command: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit="$NEXUS_TEST_REPORT"
+  project: none

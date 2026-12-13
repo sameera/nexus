@@ -4,6 +4,8 @@ feature: "Scope Discipline"
 
 # Scope Discipline
 
+> Feature issue: #1223. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1223`.
+
 Keeping planning artifacts to the scope someone actually asked for.
 
 ## Epics
