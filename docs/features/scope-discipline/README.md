@@ -16,3 +16,5 @@ Keeping planning artifacts to the scope someone actually asked for.
 - **An Initiative Carries the Planning Context of Its Epics** — [#850](https://github.com/sameera/nexus/issues/850)
 - **An Initiative Keeps Its Planning Context on Its Own Issue** — [#1011](https://github.com/sameera/nexus/issues/1011)
 - **A New Dependency the Decision Record Does Not Name Is a Departure** — [#1137](https://github.com/sameera/nexus/issues/1137)
+- **The Planning Checklist Can Be Clicked** — [#1182](https://github.com/sameera/nexus/issues/1182)
+- **The Record Checkpoint Offers to Apply the Changes That Block It** — [#1188](https://github.com/sameera/nexus/issues/1188)
