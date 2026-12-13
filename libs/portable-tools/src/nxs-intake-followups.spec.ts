@@ -49,10 +49,11 @@ describe("intake follow-ups name their feature (story #1196, epic #1192)", () =>
         expect(flatten(phase)).toMatch(/not `owner\/repo#N`|never `owner\/repo#N`/);
     });
 
-    it("writes a Meta line the stub reader parses back to the feature issue number (1192:G18)", () => {
-        const line: RegExpMatchArray | null = phase65().match(/^\s*- \*\*feature issue:\*\* (#N)\b/m);
+    it("writes a Meta line the stub reader parses back to the feature issue number, exactly as the template shows it (1192:G18)", () => {
+        const line: RegExpMatchArray | null = phase65().match(/^[ \t]*(- \*\*feature issue:\*\*[^\n]*)$/m);
         expect(line).not.toBeNull();
-        const meta: string = `## Meta\n\n- **feature:** docs/features/x\n- **feature issue:** ${line![1].replace("N", "42")}\n`;
+        const written: string = line![1].replace("#N", "#42");
+        const meta: string = `## Meta\n\n- **feature:** docs/features/x\n${written}\n`;
         expect(namedFeatureIssue(meta)).toBe(42);
     });
 

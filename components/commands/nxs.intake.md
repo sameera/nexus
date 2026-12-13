@@ -288,7 +288,7 @@ deferred-scope stubs.
     ## Meta
 
     - **feature:** <feature-path>
-    - **feature issue:** #N                      <!-- only when the settled feature has a feature issue -->
+    - **feature issue:** #N
     ```
 
    The `feature` line holds the feature's recorded path, not its name: the listed feature's
@@ -299,7 +299,9 @@ deferred-scope stubs.
    issue in the epic repository, always written `#N`, never `owner/repo#N`, even when that repository
    is not this checkout's own: the filer and the stub readers resolve a bare `#N` against the epic
    repository. This is not the entry's `feature_issue` form (Phase 7), which may be `owner/repo#N`.
-   Put the `feature issue` line directly under the `feature` line.
+   Put the `feature issue` line directly under the `feature` line. Write it only when the settled feature
+   has a feature issue, and put nothing after the number: no comment, no note, no trailing text, since
+   the stub reader reads the line to its end.
    When the lead left the feature empty, write no feature line and no feature issue line, in the
    frontmatter or the Meta. Never make the feature issue a `parent:`: the filer links it itself, as a
    relates-to link. Planning does not change: `/nxs.epic` reads the feature from this Meta when it

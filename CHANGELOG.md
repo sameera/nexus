@@ -11,10 +11,15 @@ behaviour says so.
   title built from pieces that join once characters are stripped, such as a split web address or a
   split `www.` prefix, no longer rebuilds a live link in the change line. A title that names an
   issue as `GH-12` no longer becomes an issue link in a comment. Ordinary titles read the same,
-  and a word such as `LENGTH-2` is left alone.
+  and a word such as `LENGTH-2` is left alone. A run of seven or more hex digits, such as a commit
+  SHA, is split into groups of six or fewer so a comment does not link it to a commit, and invisible
+  characters (tag characters, soft hyphens, variation selectors, fillers, control characters) are
+  removed.
 - **`/nxs.intake` names a follow-up's feature issue the way `/nxs.epic` does.** The follow-up stub
   it files always carries the feature issue as a bare `#N`, even when the epic repository is not the
-  checkout's own. It no longer writes `owner/repo#N`, which the stub readers rejected.
+  checkout's own. It no longer writes `owner/repo#N`, which the stub readers rejected. The
+  `feature issue` line it writes ends at the number, with no trailing comment, so the stub readers
+  parse it as written.
 
 ## 1.39.1
 

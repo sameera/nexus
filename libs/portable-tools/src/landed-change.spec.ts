@@ -175,7 +175,7 @@ describe("what is written is plain, one-line text (1192:G13)", () => {
     it("cannot notify, link or hide content, for any title (1192:G13)", () => {
         let seed = 11;
         const next = (n: number): number => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "\r", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "b", "fix", "‮", "​", "!", ":/", "/", ":", "w", "ww.", "w.", "~", "\\", "GH-1", "gh-", "1", "-"];
+        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "\r", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "b", "fix", "‮", "​", "!", ":/", "/", ":", "w", "ww.", "w.", "~", "\\", "GH-1", "gh-", "1", "-", "deadbeef", "1234567", "ABCDEF0", "\u{E0041}", "\u061C", "\u00AD", "\uFE0F", "\u034F", "\u115F", "\u3164", "\uFFA0", "\u2800", "\u0000", "\u0085", "\t"];
         for (let i = 0; i < 3000; i++) {
             const title: string = Array.from({ length: 1 + next(16) }, () => pool[next(pool.length)]).join("");
             const plain: string = plainTitle(title);
@@ -184,6 +184,8 @@ describe("what is written is plain, one-line text (1192:G13)", () => {
             expect(plain).not.toMatch(/\\|~/);
             expect(plainTitle(plain)).toBe(plain);
             expect(plain).not.toMatch(/[​-‏‪-‮⁦-⁩]/);
+            expect(plain).not.toMatch(/[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\u2800]/u);
+            expect(plain).not.toMatch(/\b[0-9a-f]{7,}\b/i);
             expect(changeLine(title, "o/r#1").split("\n")).toHaveLength(1);
         }
     });
@@ -225,6 +227,57 @@ describe("a title cannot rejoin into a link or reference (1192:G13)", () => {
         plainTitle("w".repeat(200000) + ".");
         plainTitle(":/".repeat(100000));
         expect(Date.now() - start).toBeLessThan(2000);
+    });
+});
+
+describe("a title carries no commit link and no invisible character (1192:G13)", () => {
+    it("breaks a commit-sized hex run so GitHub cannot link it (1192:G13)", () => {
+        expect(plainTitle("Revert 71620a91")).toBe("Revert 71620a 91");
+        expect(plainTitle("Revert 1234567")).toBe("Revert 123456 7");
+        expect(plainTitle("Revert abcdefa")).toBe("Revert abcdef a");
+        expect(plainTitle("Revert ABCDEF0")).toBe("Revert ABCDEF 0");
+        expect(plainTitle("a".repeat(13))).toBe("aaaaaa aaaaaa a");
+        expect(plainTitle("see abcdef and 123456")).toBe("see abcdef and 123456");
+    });
+
+    it("leaves a hex-looking run inside a longer word alone, and every group at most six long (1192:G13)", () => {
+        expect(plainTitle("deadbeefs")).toBe("deadbeefs");
+        for (const word of ["0123456789abcdef", "f".repeat(40), "A1B2C3D4E5"]) {
+            for (const group of plainTitle(word).split(" ")) expect(group.length).toBeLessThanOrEqual(6);
+        }
+    });
+
+    it.each([
+        ["GH-1234567", "GH"],
+        ["www.1234567", "1234567"],
+        ["http://1234567", "1234567"],
+        ["wwwdeadbeef.1234567", "1234567"],
+        ["GH-abcdef0", "GH"],
+    ])("breaking the run in %j creates and hides no link or reference", (title: string) => {
+        const plain: string = plainTitle(title);
+        expect(plain).not.toMatch(/:\/\/|www\.|\bGH-\d/i);
+        expect(plain).not.toMatch(/\b[0-9a-f]{7,}\b/i);
+        expect(plainTitle(plain)).toBe(plain);
+    });
+
+    it("strips tag characters, format characters, variation selectors, fillers and braille blank (1192:G13)", () => {
+        for (const c of ["\u{E0041}", "\u{E007F}", "\u061C", "\u00AD", "\uFE0F", "\u{E0100}", "\u034F", "\u115F", "\u1160", "\u3164", "\uFFA0", "\u2800", "\u200B", "\u202E"]) {
+            expect(plainTitle(`a${c}b`)).toBe("ab");
+        }
+        expect(plainTitle("ht\u{E0041}tp:\u00AD//x")).not.toMatch(/:\/\//);
+        expect(plainTitle("1234\u00AD567")).toBe("123456 7");
+    });
+
+    it("strips non-whitespace control characters but turns whitespace controls into a space (1192:G13)", () => {
+        expect(plainTitle("a\u0000b\u001Bc\u007Fd\u009Fe")).toBe("abcde");
+        expect(plainTitle("a\tb\nc\vd\fe\rf\u0085g")).toBe("a b c d e f g");
+    });
+
+    it("leaves ordinary titles unchanged (1192:G13)", () => {
+        for (const title of ["feat: add x", "Raise LENGTH-2 limit", "Fix 123 crash", "Café résumé naïve", "日本語のタイトル", "Ship it 🚀 now", "deadbeefs"]) {
+            expect(plainTitle(title)).toBe(title);
+        }
+        expect(plainTitle("fix #123 now")).toBe("fix 123 now");
     });
 });
 
