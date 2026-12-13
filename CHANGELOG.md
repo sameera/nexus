@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.37.0
+
+- **`/nxs.intake` settles which feature a change belongs to.** At its one approval gate, intake
+  states the feature the pull request identifies as a fact with its source, which the lead can
+  correct. With features as GitHub issues, a feature is identified when exactly one issue the pull
+  request links is a listed feature, the rule `/nxs.fix` already uses. With features in the docs
+  tree, it is identified when the pull request description or a linked issue names the feature's
+  folder or exact name. When no single feature is identified, the lead can name one or leave it
+  empty, and an empty answer never blocks approval. The entry records the feature as settled, and
+  its feature issue when there is one, so `/nxs.distill` has a feature to record the change on.
+  Intake never infers a feature from the diff.
+
 ## 1.36.0
 
 - **`/nxs.distill` shows a landed change on its feature issue.** In a repository that records features
