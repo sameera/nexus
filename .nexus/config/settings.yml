@@ -4,6 +4,5 @@ cross-ref:
 github:
   classification: labels
   unplanned-label: needs-refinement
-  project: Nexus
   worktree-path: ~/.worktrees/nexus
   test-command: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit="$NEXUS_TEST_REPORT"
