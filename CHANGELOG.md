@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.35.0
+
+- **`/nxs.distill` lists a landed change on its feature page.** When a drained fix or intake entry
+  names a feature kept in the docs tree, the distillation PR adds one line under that page's
+  `## Changes`: the change's title and a link to the reference the entry recorded, written in
+  full as owner, repository and number. Draining the same change again adds no second line, even
+  under a new title. An entry that names no feature drains as before. An entry whose feature
+  matches no page, or more than one, is named with that feature at the checkpoint, in the pull
+  request description and in the report; no page is created and the drain goes on.
+- New `nexus landed-change record` command does the lookup, the repeat check and the write.
+  Repositories that record features as GitHub issues are not changed by this release.
+
 ## 1.34.0
 
 - **`/nxs.analyze` names criteria by their ID.** In a story whose criteria carry IDs, every
