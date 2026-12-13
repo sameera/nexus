@@ -175,15 +175,56 @@ describe("what is written is plain, one-line text (1192:G13)", () => {
     it("cannot notify, link or hide content, for any title (1192:G13)", () => {
         let seed = 11;
         const next = (n: number): number => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "\r", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "b", "fix", "‮", "​", "!"];
-        for (let i = 0; i < 300; i++) {
-            const title: string = Array.from({ length: 1 + next(12) }, () => pool[next(pool.length)]).join("");
+        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "\r", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "b", "fix", "‮", "​", "!", ":/", "/", ":", "w", "ww.", "w.", "~", "\\", "GH-1", "gh-", "1", "-"];
+        for (let i = 0; i < 3000; i++) {
+            const title: string = Array.from({ length: 1 + next(16) }, () => pool[next(pool.length)]).join("");
             const plain: string = plainTitle(title);
             expect(plain).not.toMatch(/[\n\r@#[\]()<>`*_|!&]/);
-            expect(plain).not.toMatch(/:\/\/|www\./i);
+            expect(plain).not.toMatch(/:\/\/|www\.|\bGH-\d/i);
+            expect(plain).not.toMatch(/\\|~/);
+            expect(plainTitle(plain)).toBe(plain);
             expect(plain).not.toMatch(/[​-‏‪-‮⁦-⁩]/);
             expect(changeLine(title, "o/r#1").split("\n")).toHaveLength(1);
         }
+    });
+});
+
+describe("a title cannot rejoin into a link or reference (1192:G13)", () => {
+    const hostile: string[] = [
+        "https:/~/example.com",
+        "w~ww.example.com",
+        "wwwww.w.example.com",
+        "WWWWW.W.example.com",
+        "hxxp:/\\/x.io",
+        "ht:/ /tp",
+        "w@ww.x.io",
+        "ww(w.x.io",
+        "w w w.x.io",
+        "wwwwwwww....w.w.w.x",
+        ":/:/:///",
+        "GH-12",
+        "gh-12",
+        "fix GH-12 now",
+        "G~H-12",
+        "GH#-12",
+        "GGH-12H-12",
+        "GH-GH-1",
+    ];
+    it.each(hostile)("neutralises %j and is stable", (title: string) => {
+        const plain: string = plainTitle(title);
+        expect(plain).not.toMatch(/:\/\/|www\.|\bGH-\d/i);
+        expect(plainTitle(plain)).toBe(plain);
+    });
+
+    it("leaves words that merely contain GH- alone", () => {
+        expect(plainTitle("Raise LENGTH-2 limit")).toBe("Raise LENGTH-2 limit");
+    });
+
+    it("stays fast on long hostile input", () => {
+        const start: number = Date.now();
+        plainTitle("w".repeat(200000) + ".");
+        plainTitle(":/".repeat(100000));
+        expect(Date.now() - start).toBeLessThan(2000);
     });
 });
 

@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.39.2
+
+- **`/nxs.distill` writes a landed change's title as plain text that cannot turn into a link.** A
+  title built from pieces that join once characters are stripped, such as a split web address or a
+  split `www.` prefix, no longer rebuilds a live link in the change line. A title that names an
+  issue as `GH-12` no longer becomes an issue link in a comment. Ordinary titles read the same,
+  and a word such as `LENGTH-2` is left alone.
+
 ## 1.39.1
 
 - **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written

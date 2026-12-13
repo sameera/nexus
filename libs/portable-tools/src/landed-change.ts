@@ -74,12 +74,13 @@ export function keyUrl(key: string): string {
  * character, and no URL.
  */
 export function plainTitle(title: string): string {
+    // Strip first, so nothing stripped later can join two halves of a match. Then replace each
+    // match with a space: a space is in no pattern, so a replacement cannot create a new match,
+    // and the whitespace collapse and trim that follow cannot either.
     return title
         .replace(/[​-‏‪-‮⁠-⁩﻿]/g, "")
-        .replace(/[\r\n\t]+/g, " ")
-        .replace(/:\/\//g, " ")
-        .replace(/www\./gi, "")
         .replace(/[@#[\]()<>`*_|!&\\~]/g, "")
+        .replace(/:\/\/|www\.|\bGH-(?=\d)/gi, (m: string): string => (/^gh-/i.test(m) ? `${m.slice(0, 2)} ` : " "))
         .replace(/\s+/g, " ")
         .trim();
 }
