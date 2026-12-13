@@ -5,6 +5,63 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.39.1
+
+- **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written
+  for a drained fix or intake change is now staged with that entry's pages, so the PR carries it
+  instead of leaving it uncommitted in the checkout.
+- **`/nxs.distill` records a fix by its bare issue number when no epic repository is declared.**
+  A fix entry whose reference is a bare number now resolves against the checkout's own repository,
+  so its line is written on the feature page, or its comment posted on the feature issue, instead of
+  the recorder failing. When the checkout names no repository either, the change is reported as not
+  recorded and the drain goes on.
+
+## 1.39.0
+
+- **`/nxs.intake` follow-ups name their feature.** Each follow-up intake files as an epic stub now
+  names the feature settled at the approval gate, in the form a stub filed by `/nxs.epic` has: the
+  feature's recorded path, and its feature issue when there is one. All follow-ups of one intake get
+  the same feature, and a follow-up from an intake with no feature carries no feature line.
+  Planning such a stub with `/nxs.epic` uses that feature without asking for one.
+
+## 1.38.0
+
+- **`/nxs.intake` settles which feature a change belongs to.** At its one approval gate, intake
+  states the feature the pull request identifies as a fact with its source, which the lead can
+  correct. With features as GitHub issues, a feature is identified when exactly one issue the pull
+  request links is a listed feature, the rule `/nxs.fix` already uses. With features in the docs
+  tree, it is identified when the pull request description or a linked issue names the feature's
+  folder or exact name. When no single feature is identified, the lead can name one or leave it
+  empty, and an empty answer never blocks approval. The entry records the feature as settled, and
+  its feature issue when there is one, so `/nxs.distill` has a feature to record the change on.
+  Intake never infers a feature from the diff.
+
+## 1.37.0
+
+- **`/nxs.distill` shows a landed change on its feature issue.** In a repository that records features
+  as GitHub issues, a drained fix or intake entry that names an existing feature gets one comment on
+  that feature issue: the change's title and a link to the reference the entry recorded, written in
+  full as owner, repository and number. The comment is posted only after the distillation PR is open,
+  so a declined or stopped run changes no feature issue. The issue's text and its open or closed state
+  are never changed, and no feature page is created. Running distill again for the same change posts
+  nothing; nothing is posted either when the issue's comments cannot all be read. When the feature
+  issue cannot be found or updated, the report names the change and the feature, gives the command that
+  repeats only that post, and the distillation PR is still opened. The PR description lists each change
+  and the feature issue it is due on.
+- `nexus landed-change` gains `post`, which does the lookup, the repeat check and the comment.
+
+## 1.36.0
+
+- **`/nxs.distill` lists a landed change on its feature page.** When a drained fix or intake entry
+  names a feature kept in the docs tree, the distillation PR adds one line under that page's
+  `## Changes`: the change's title and a link to the reference the entry recorded, written in
+  full as owner, repository and number. Draining the same change again adds no second line, even
+  under a new title. An entry that names no feature drains as before. An entry whose feature
+  matches no page, or more than one, is named with that feature at the checkpoint, in the pull
+  request description and in the report; no page is created and the drain goes on.
+- New `nexus landed-change record` command does the lookup, the repeat check and the write.
+  Repositories that record features as GitHub issues are not changed by this release.
+
 ## 1.35.0
 
 - **`nexus implement` sessions run only the affected tests while they work.** Story sessions and fix

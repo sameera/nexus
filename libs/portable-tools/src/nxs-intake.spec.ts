@@ -251,3 +251,50 @@ describe("the other stages point at the landed-change lane (story #489)", () => 
         expect(DISTILL).toMatch(/Drained queue entries:.*<n> epic, <n> fix, <n> intake/);
     });
 });
+
+describe("/nxs.intake settles the feature at its approval gate (story #1195, epic #1192)", () => {
+    const flat: string = INTAKE.replace(/\s+/g, " ");
+
+    it("states the one feature the pull request identifies, with its source, as a fact the lead can correct (1192:G15)", () => {
+        expect(flat).toMatch(/exactly one[\s\S]{0,200}states it as a fact[\s\S]{0,100}source/i);
+        expect(INTAKE).toMatch(/Feature: <.*> \(source: /);
+        expect(flat).toMatch(/lead can correct it/i);
+        expect(flat).toMatch(/matches none/i);
+    });
+
+    it("identifies features with the rule /nxs.fix uses in issue mode and by folder or exact name in docs mode (1192:G14, 1192:G15)", () => {
+        expect(INTAKE).toContain("nexus feature-issue features");
+        expect(flat).toMatch(/exactly one of the issues the pull request links is a listed feature/i);
+        expect(flat).toMatch(/folder or its exact name/i);
+        expect(flat).toMatch(/offers? (only )?those/i);
+    });
+
+    it("lets the lead name a feature or leave it empty when none is identified, and an empty answer never blocks (1192:G16)", () => {
+        expect(flat).toMatch(/identifies no single feature[\s\S]{0,300}name one or leave it empty/i);
+        expect(flat).toMatch(/empty answer never blocks approval/i);
+        expect(flat).toMatch(/listing (fails|exits non-zero)[\s\S]{0,200}never stops the run/i);
+    });
+
+    it("keeps the feature question inside the one approval gate, never a second stop (1192:G15, 1192:G16)", () => {
+        expect(flat).toMatch(/same checkpoint question set|no second stop|not a second stop/i);
+    });
+
+    it("never infers a feature from the diff or lets pull request text set one beyond selecting an existing feature (1192:G14)", () => {
+        expect(flat).toMatch(/never infer a feature from the diff/i);
+        expect(flat).toMatch(/can only select among existing features/i);
+        expect(flat).toMatch(/comes from that feature's own record or from the lead/i);
+    });
+
+    it("writes the feature as settled at approval, with its feature issue when there is one, and neither when left empty (1192:G17)", () => {
+        expect(INTAKE).toMatch(/feature_issue: "<#N or owner\/repo#N>"/);
+        expect(flat).toMatch(/as it stood at approval/i);
+        expect(flat).toMatch(/omit both keys[\s\S]{0,80}left the feature empty|left the feature empty[\s\S]{0,120}omit both/i);
+        expect(flat).toMatch(/omit this key entirely when/i);
+    });
+
+    it("reads features and writes nothing to GitHub or disk before the one approval gate (1192:G20)", () => {
+        expect(flat).toMatch(/read-only[\s\S]{0,200}writes? nothing/i);
+        expect(INTAKE).toMatch(/STOP AND WAIT\.\*\* Nothing above has been written yet/);
+        expect(INTAKE).toMatch(/\*\*decline\*\* — stop; \*\*write nothing at all\.\*\*/);
+    });
+});

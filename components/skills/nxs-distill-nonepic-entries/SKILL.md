@@ -121,12 +121,71 @@ missing file: report that the installed toolkit predates the append-only mode an
 remedy is to update the install. An undrained fix can be recovered; a fix merged without the razor
 cannot, because the log entry cannot be unwritten.
 
-## Phase 6 — the two run-summary values these kinds add
+## Phase 5.6 — record the change on the feature it names
+
+A fix or intake entry's `epic.md` may carry a `feature`. Before the entry is removed and committed,
+run the feature recorder once for it, on the distill branch, so the line lands in the same commit
+as that entry's pages:
+
+```bash
+nexus landed-change record --entry "<entry-dir>"
+```
+
+It prints `{ outcome, entry, feature, page, line, reason }` and exits 0 for every outcome of a
+readable entry. It finds the feature, checks whether the change is already listed, and writes one
+line under `## Changes` on the feature page: the change's title and a link to the reference the entry
+recorded, never another issue or pull request. Never edit a feature page, or decide a repeat, by hand.
+
+- `none` → the entry names no feature. Nothing changes and the drain goes on as it does today.
+- `recorded` → stage the page it printed, `git add "<page>"`, before the entry's commit. The
+  stage's commit step stages only the concept store, the anchors and the atlas, so an unstaged line
+  would be left out of the distillation PR.
+- `already-there` → nothing more to do.
+- `not-recorded` → keep its `entry`, `feature` and `reason`. No page is created, and the drain
+  goes on. When the command is missing from the installed toolkit, treat every feature-naming
+  entry as `not-recorded`, with the reason that the toolkit predates `nexus landed-change record`.
+
+Run `nexus landed-change record --entry "<entry-dir>" --check` for every entry before the checkpoint
+to learn each outcome without writing; its `will-record` means the line will be written. The
+`feature_records` value (Phase 6) carries what the lookups found. This phase writes nothing outside the
+distill branch, and it never stops the run.
+
+### Features recorded as GitHub issues
+
+When the repository records features as GitHub issues (`nexus feature-issue features` prints
+`state: "on"`), `record` writes no page; it reports `not-recorded`. Use `post` instead. It finds the
+listed feature issue the entry names (its `feature_issue` number when the listing holds it, else the
+single listed feature of that name), checks the issue's comments for the change, and adds one comment
+with the change's title and a link to the reference the entry recorded. It never edits the issue's text
+or reopens it, and it never comments on an issue that is not a listed feature.
+
+1. Before the checkpoint, for every entry that names a feature, run
+   `nexus landed-change post --entry "<entry-dir>" --check`. It posts nothing. Its `will-record` means
+   the comment is due after the PR opens; `already-there` and `not-recorded` read as in Phase 6.
+2. A declined or stopped run, or one whose PR did not open, posts nothing. **Run `post` only after
+   `gh pr create` (Phase 7) has returned the PR's URL**, once per entry, without `--check`:
+
+   ```bash
+   nexus landed-change post --entry "<entry-dir>"
+   ```
+
+3. `recorded` or `already-there` → done. `not-recorded` → keep `entry`, `feature` and `reason`; the PR
+   stays open and the run goes on. When the command is missing from the installed toolkit, treat every
+   feature-naming entry as `not-recorded`, with the reason that the toolkit predates
+   `nexus landed-change post`.
+
+The entry is deleted when the PR merges, and no later run retries. The PR body therefore lists, for
+every `will-record` entry, the change and the feature issue it is due on, so the reviewer can check
+before merging. A run killed after the PR opens leaves a change unposted with no report; repeating the
+same `post` command is safe and adds nothing already shown.
+
+## Phase 6 — the run-summary values these kinds add
 
 | Value | Rendered as | Omission rule |
 |---|---|---|
 | `fix_entries` | per fix entry: the page it changes and the heading it appends | the block is absent when no fix entry drained this run |
 | `intake_entries` | per intake entry: every page created, every page whose assertions changed, every invariant retired | the block is absent when no intake entry drained this run |
+| `feature_records` | per fix or intake entry that names a feature: the feature, the page or the feature issue, and the outcome (`will-record`, `already-there`, or `not-recorded` with its reason) | the block is absent when no drained entry names a feature |
 
 The checkpoint renders them between the delta digest and the taxonomy line:
 
@@ -139,6 +198,17 @@ retired:
 - <intake local-id> (<provenance ref>) — created: <slugs, or none> — assertions changed: <slugs,
   or none> — invariants retired: <slugs, or none>
 ```
+
+```
+Feature records — where each change is recorded, or why it is not:
+- <local-id> — <feature> — <page, "will be listed" | "already listed" | "not recorded: <reason>">
+- <local-id> — <feature> — <feature issue #N, "a comment will be posted after the PR opens" | "already shown" | "not recorded: <reason>">
+```
+
+The pull request body (Phase 7) carries the same `feature_records` block under `## Run summary`, and
+the report (Phase 8) adds one `Feature records:` line per entry with its final outcome, naming the
+entry and the feature of every `not-recorded` one so the lead can add it by hand. For a feature issue the
+line also gives the `nexus landed-change post --entry "<entry-dir>"` command that repeats only that post.
 
 ## Phase 7 — flag an intake entry's deltas in the PR body
 

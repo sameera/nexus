@@ -242,7 +242,7 @@ function listingFailed(reader: GhReader, io: FeatureIssueIo): number {
     return 1;
 }
 
-function featureFilter(setting: Extract<FeatureSetting, { state: "on" }>): string {
+export function featureFilter(setting: Extract<FeatureSetting, { state: "on" }>): string {
     return featureClassification(setting) === "types" ? `type=${encodeURIComponent(setting.type)}` : `labels=${encodeURIComponent(setting.label)}`;
 }
 
@@ -326,7 +326,7 @@ function runWorkItem(flags: Map<string, string>, io: FeatureIssueIo): number {
     return 0;
 }
 
-interface RestIssue {
+export interface RestIssue {
     number: number;
     title?: string;
     state: string;
@@ -337,7 +337,7 @@ interface RestIssue {
 }
 
 /** Reads issues through the REST API, which filters by label or type without the search index (D5). */
-class GhReader {
+export class GhReader {
     failure: string | null = null;
     readonly repo: string;
 
@@ -382,6 +382,23 @@ class GhReader {
         if (issue === null) return false;
         if (issue.state === "closed") return true;
         return this.run("gh", ["api", "-X", "PATCH", `repos/${this.repo}/issues/${number}`, "-f", "state=closed"], { cwd: this.root }).status === 0;
+    }
+
+    /** Every comment on one issue, with its author's association. Null when not all of them could be read. */
+    comments(number: number): { body: string; association: string }[] | null {
+        const pages = this.api<{ body?: string | null; author_association?: string }[][]>(["--paginate", "--slurp", `repos/${this.repo}/issues/${number}/comments?per_page=100`], true);
+        if (pages === null) return null;
+        return (pages as unknown[]).flat().map((c) => {
+            const comment = c as { body?: string | null; author_association?: string };
+            return { body: comment.body ?? "", association: comment.author_association ?? "" };
+        });
+    }
+
+    /** Add one comment to an issue. The issue's text and state are never touched. */
+    postComment(number: number, body: string): boolean {
+        const result = this.run("gh", ["api", "-X", "POST", `repos/${this.repo}/issues/${number}/comments`, "-f", `body=${body}`], { cwd: this.root });
+        if (result.status !== 0) this.failure = result.stderr.trim() || `gh api exited ${result.status}`;
+        return result.status === 0;
     }
 
     /** Every issue matching `filter`, open and closed, pull requests left out. Null when unanswered. */

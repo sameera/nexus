@@ -114,6 +114,7 @@ import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
 import { distillDeps, runDetachedFromEnv, runDistillCommand, type DistillHarness, type DistillTarget } from "./distill-command.js";
 import { EXCLUDED_STORES, excludePathspecs } from "@nexus/workspace/pipeline-stores";
+import { LANDED_CHANGE_SUBVERBS, LANDED_CHANGE_USAGE, runLandedChange } from "./landed-change-cli.js";
 import { FEATURE_ISSUE_SUBVERBS, FEATURE_ISSUE_USAGE, runFeatureIssue } from "./feature-issue-cli.js";
 import { DISCOVER_SUBVERBS, DISCOVER_USAGE, runDiscover } from "./discovery-graph-cli.js";
 import { INITIATIVE_CONTEXT_SUBVERBS, INITIATIVE_CONTEXT_USAGE, runInitiativeContext } from "./initiative-context-cli.js";
@@ -895,6 +896,12 @@ const REGISTRY: Record<string, VerbEntry> = {
         usage: FEATURE_ISSUE_USAGE,
         subverbs: FEATURE_ISSUE_SUBVERBS,
         run: (argv, io) => runFeatureIssue(argv, io),
+    },
+    "landed-change": {
+        summary: "Record a drained fix or intake change on the feature page its entry names.",
+        usage: LANDED_CHANGE_USAGE,
+        subverbs: LANDED_CHANGE_SUBVERBS,
+        run: runLandedChange,
     },
     discover: {
         summary: "Draw a discovery as one graph and read the resume choice, without a model.",
