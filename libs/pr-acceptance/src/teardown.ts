@@ -24,13 +24,12 @@
  */
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { builtinWorktreeBase, legacyBuiltinWorktreeBase } from "@nexus/pr-worktree/worktree";
 import { resolveAuth } from "./capability.js";
 import { type Result, fail, ok } from "./diagnostic.js";
 import { verifyDeleteGuard } from "./guard.js";
-import { cloneDir, evidenceDir, scratchIdentity } from "./names.js";
+import { cloneDir, evidenceDir, harnessRoot, legacyHarnessRoot, scratchIdentity } from "./names.js";
 import { remoteState } from "./provision.js";
 import { type Runner, git } from "./run.js";
 import { HARNESS_BRANCH_PREFIX, type ResidueVerdict, verifyResidue } from "./verify.js";
@@ -43,12 +42,12 @@ import { HARNESS_BRANCH_PREFIX, type ResidueVerdict, verifyResidue } from "./ver
  * registered under the old base, and teardown must still find them or they are left behind.
  */
 export function harnessTempRoots(): string[] {
-    return [path.join(os.tmpdir(), "nexus-pr-acceptance"), builtinWorktreeBase(), legacyBuiltinWorktreeBase()];
+    return [harnessRoot(), legacyHarnessRoot(), builtinWorktreeBase(), legacyBuiltinWorktreeBase()];
 }
 
-function isHarnessOwned(wtPath: string): boolean {
+function isHarnessOwned(wtPath: string, extraRoots: string[] = []): boolean {
     const resolved = path.resolve(wtPath);
-    return harnessTempRoots().some((root) => resolved === root || resolved.startsWith(root + path.sep));
+    return [...harnessTempRoots(), ...extraRoots.map((r) => path.resolve(r))].some((root) => resolved === root || resolved.startsWith(root + path.sep));
 }
 
 function registeredWorktrees(run: Runner, repoDir: string): string[] {
@@ -72,6 +71,8 @@ export interface TeardownOptions {
      * for a reason the caller must announce rather than merely report.
      */
     manualTeardown?: boolean;
+    /** Additional temp roots whose registered worktrees count as harness-owned. */
+    extraTempRoots?: string[];
 }
 
 /** What became of the remote repository. `remoteDeleted` is the "deleted" case alone. */
@@ -91,7 +92,7 @@ export interface TeardownReport {
     residue: ResidueVerdict;
 }
 
-function removeLocalResidue(run: Runner, sourceRepoRoot: string, clonePath: string): string[] {
+function removeLocalResidue(run: Runner, sourceRepoRoot: string, clonePath: string, extraRoots: string[] = []): string[] {
     const removed: string[] = [];
 
     // The clone's own worktrees first — close and distill leave one behind by design.
@@ -106,7 +107,7 @@ function removeLocalResidue(run: Runner, sourceRepoRoot: string, clonePath: stri
     // Stray registrations in the Nexus checkout, but only ones under the harness's roots.
     if (fs.existsSync(path.join(sourceRepoRoot, ".git"))) {
         for (const wt of registeredWorktrees(run, sourceRepoRoot)) {
-            if (!isHarnessOwned(wt)) continue;
+            if (!isHarnessOwned(wt, extraRoots)) continue;
             run("git", ["-C", sourceRepoRoot, "worktree", "remove", "--force", wt], { cwd: sourceRepoRoot });
             removed.push(wt);
         }
@@ -135,7 +136,7 @@ export function teardown(run: Runner, o: TeardownOptions): Result<TeardownReport
     const clonePath = o.cloneDir ?? cloneDir(auth.value.login);
 
     // Local first, unconditionally — this is the part that must never be skipped.
-    const removedLocal = removeLocalResidue(run, o.sourceRepoRoot, clonePath);
+    const removedLocal = removeLocalResidue(run, o.sourceRepoRoot, clonePath, o.extraTempRoots);
 
     const state = remoteState(run, o.sourceRepoRoot, id.nameWithOwner);
     if (!state.ok) return state;
@@ -168,7 +169,7 @@ export function teardown(run: Runner, o: TeardownOptions): Result<TeardownReport
         remoteDisposition = "deleted";
     }
 
-    const residue = verifyResidue(run, o.sourceRepoRoot, clonePath);
+    const residue = verifyResidue(run, o.sourceRepoRoot, clonePath, o.extraTempRoots);
     if (!residue.ok) return residue;
 
     return ok({

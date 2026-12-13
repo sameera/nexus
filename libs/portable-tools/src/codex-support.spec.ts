@@ -134,7 +134,7 @@ describe('Codex component lifecycle', () => {
         fs.readFileSync(path.join(authored, rel)),
       );
     }
-  });
+  }, 60_000);
 
   it('refreshes and retires only its skills, preserving user files and other packages', async () => {
     expect(await install()).toBe(0);

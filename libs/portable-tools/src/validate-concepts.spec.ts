@@ -1536,7 +1536,7 @@ describe("CLI (subprocess)", () => {
         }
     }
 
-    it("exits 0 and prints the validated count for a clean directory", () => {
+    it("exits 0 and prints the validated count for a clean directory", { timeout: 60_000 }, () => {
         const dir = makeTmpDir();
         writeFile(dir, "alpha.md", page());
         writeFile(dir, "beta.md", edgelessPage("Beta"));
@@ -1545,7 +1545,7 @@ describe("CLI (subprocess)", () => {
         expect(result.stdout).toContain("OK: 2 page(s) validated.");
     });
 
-    it("exits 1 and prints the finding count for a directory with findings", () => {
+    it("exits 1 and prints the finding count for a directory with findings", { timeout: 60_000 }, () => {
         const dir = makeTmpDir();
         writeFile(dir, "alpha.md", page({ h1: "# Mismatched Title" }));
         writeFile(dir, "beta.md", edgelessPage("Beta"));

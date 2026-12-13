@@ -41,6 +41,7 @@ nexus config backlog-query --form exclude
 | [Concept Store Capacity](concept-store-capacity/README.md)                 | Keeping concept pages cheap to load and their touches graph growable.             |
 | [Concept Store Read-Back](concept-read-back/README.md)                     | Planning and conformance stages read the concept pages relevant to an epic, so recorded reasoning informs new work. |
 | [Component Distribution](component-distribution/README.md)                 | Packaging, installing, and addressing Nexus components outside the target repo.   |
+| [Executable Evidence](executable-evidence/README.md)                       | Analyze shows which guarantees and criteria rest on tests Nexus ran, and which rest only on model judgment. |
 | [Issue Assets](issue-assets/README.md)                                     | Graphics and mockups filed alongside epic and decision-record issues.            |
 | [Issue-Sourced Planning](issue-sourced-planning/README.md)                 | Planning surfaces on GitHub issues rather than committed files.                   |
 | [Landed Change Intake](landed-change-intake/README.md)                     | Recording work that landed outside planning, so its reasoning still reaches the concept store. |
