@@ -1,8 +1,8 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets"]
-last_updated_by: "#1149"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id"]
+last_updated_by: "#1095"
 status: active
 verification: verified
 ---
@@ -51,6 +51,7 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [stub-promotion](stub-promotion.md) — how a planned stub re-enters this gate, and why its successors are offered only the flat filing.
 - [initiative-context](initiative-context.md) — the consent choice also shows the split reasoning, the deferred scope and the context summary, so every kept sentence was seen.
 - [issue-artifact-assets](issue-artifact-assets.md) — the digest names the files that become issue artifacts; they are attached only after approval, once the issues are filed.
+- [criterion-id](criterion-id.md) — files every story with criterion IDs already in its text, so the approved story body never changes to add one.
 
 ## Decision Log
 
@@ -125,3 +126,7 @@ Mechanical reciprocity fan-out: the consent choice that proposes an initiative n
 ### 2026-12-11 — #1149 — Reciprocal link from issue-artifact-assets
 
 Mechanical reciprocity fan-out: the asset store is retired, so its edge is removed, and issue-artifact-assets declares the interaction that replaces it. Nothing else about this concept changed.
+
+### 2026-12-13 — #1095 — Reciprocal link from criterion-id
+
+Criterion IDs are assigned when the epic is filed and stay in each story's text, so a reader of this gate learns where a story's criterion IDs come from and that no story body changes after approval to add one.
