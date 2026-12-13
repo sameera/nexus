@@ -4,6 +4,8 @@ feature: "Unattended Epic Implementation"
 
 # Unattended Epic Implementation
 
+> Feature issue: #1225. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1225`.
+
 Implement a planned epic unattended, from stories to a reviewed pull request, with one `nexus` command.
 
 ## Epics

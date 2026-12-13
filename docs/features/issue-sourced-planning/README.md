@@ -4,6 +4,8 @@ feature: "Issue-Sourced Planning"
 
 # Issue-Sourced Planning
 
+> Feature issue: #1214. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1214`.
+
 Planning surfaces live on GitHub issues rather than committed files — the backlog included.
 
 How the epic resolver rebuilds an epic from its issues, and why: [The epic resolver](epic-resolver.md).

@@ -4,6 +4,8 @@ feature: "Landed Change Intake"
 
 # Landed Change Intake
 
+> Feature issue: #1215. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1215`.
+
 Lanes that record work which has already landed, so its reasoning reaches the concept store without a retroactive plan.
 
 ## Epics

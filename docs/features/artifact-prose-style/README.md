@@ -4,6 +4,8 @@ feature: "Artifact Prose Style"
 
 # Artifact Prose Style
 
+> Feature issue: #1206. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1206`.
+
 Plain-language rules for every human-facing Nexus artifact, enforced without keeping the rulebook resident in the authoring context.
 
 ## Epics
