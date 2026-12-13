@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { itemText } from "./document.js";
-import { criterionIdFindings, numberCriteria, stripCriterionId } from "./criterion-ids.js";
+import { criterionIdFindings, numberCriteria, readStoryCriteria, stripCriterionId } from "./criterion-ids.js";
 import { deriveFilingBody } from "./labels.js";
 
 const DRAFT: string = [
@@ -199,5 +199,23 @@ describe("tests carry only guarantee tags", () => {
         );
         expect(names.length).toBeGreaterThan(10);
         for (const name of names) expect(name.replace(/1095:G\d+/g, "")).not.toMatch(/\bAC\d+\b/);
+    });
+});
+
+describe("reading a story's live criteria (1095:G13)", () => {
+    it("skips struck-out removed lines and numbers positions among the live criteria (1095:G13)", () => {
+        const body: string = ["## Acceptance Criteria", "", "- [ ] AC1: a", "- ~~AC2: b~~ (removed)", "- [x] AC3: c", "- [ ] d"].join("\n");
+        const read = readStoryCriteria(body);
+        expect(read.live).toEqual([
+            { position: 1, id: 1 },
+            { position: 2, id: 3 },
+            { position: 3, id: undefined },
+        ]);
+        expect(read.removed).toEqual([2]);
+    });
+
+    it("treats an ID two live criteria share as no ID at all (1095:G13)", () => {
+        const body: string = ["## Acceptance Criteria", "", "- [ ] AC1: a", "- [ ] AC1: b", "- [ ] AC2: c"].join("\n");
+        expect(readStoryCriteria(body).live.map((c) => c.id)).toEqual([undefined, undefined, 2]);
     });
 });

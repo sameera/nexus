@@ -86,3 +86,48 @@ export function criterionIdFindings(body: string): CriterionIdFinding[] {
     }
     return findings;
 }
+
+/** One live criterion of a story as analyze reads it: its place among the live criteria and its usable ID. */
+export interface LiveCriterion {
+    /** One-based place among the story's live criteria; removed lines are not counted. */
+    position: number;
+    /** The criterion's usable ID: well formed as `AC<k>` and carried by no other live criterion. */
+    id: number | undefined;
+}
+
+export interface StoryCriteria {
+    live: LiveCriterion[];
+    /** The numbers of removed lines: struck-out, no longer checklist items, never judged. */
+    removed: number[];
+}
+
+const REMOVED_LINE: RegExp = /^[-*][ \t]+~~[ \t]*AC(\d+):/;
+
+/**
+ * The criteria of one story issue body, read for analyze (epic #1095, story #1171; D4). Removed
+ * lines are reported apart and take no position. An ID two live criteria share is not usable, so
+ * each of them reads as a criterion without one.
+ */
+export function readStoryCriteria(body: string): StoryCriteria {
+    const live: LiveCriterion[] = [];
+    const removed: number[] = [];
+    let inCriteria: boolean = false;
+    for (const line of body.split("\n")) {
+        if (/^#{1,6}[ \t]/.test(line)) {
+            inCriteria = ACCEPTANCE_HEADING.test(line);
+            continue;
+        }
+        if (!inCriteria) continue;
+        const gone: RegExpMatchArray | null = line.match(REMOVED_LINE);
+        if (gone !== null) {
+            removed.push(Number(gone[1]));
+            continue;
+        }
+        const match: RegExpMatchArray | null = line.match(CRITERION);
+        if (match === null) continue;
+        live.push({ position: live.length + 1, id: match[2] === undefined ? undefined : Number(match[2]) });
+    }
+    const counts: Map<number, number> = new Map();
+    for (const c of live) if (c.id !== undefined) counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
+    return { live: live.map((c: LiveCriterion) => (c.id !== undefined && (counts.get(c.id) ?? 0) > 1 ? { position: c.position, id: undefined } : c)), removed };
+}

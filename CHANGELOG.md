@@ -5,6 +5,17 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.34.0
+
+- **`/nxs.analyze` names criteria by their ID.** In a story whose criteria carry IDs, every
+  finding, unconfirmed item and check by hand names the criterion as `<story>:AC<k>`, such as
+  `1171:AC2`, so it still points at the same criterion after the story is amended. A criterion
+  with no ID in such a story is named `#<story> position <k>` and listed as a check by hand. A
+  removed (struck-out) line is never judged. Stories with no IDs keep `AC<k>` by position.
+- `nexus verdict-check` now reads each story the verdict cites and refuses to publish when an ID
+  names no live criterion, when a criterion with an ID is named by its position, or when a story
+  cannot be read. Nothing is applied or carried forward for an unknown ID.
+
 ## 1.33.0
 
 - **`/nxs.decision-record` checks the criterion-ID rules in an amendment.** When a decision
