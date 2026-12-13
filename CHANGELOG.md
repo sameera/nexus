@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.35.0
+
+- **`nexus implement` sessions run only the affected tests while they work.** Story sessions and fix
+  rounds are now told to run the tests their changes affect between edits, and the full test command
+  before they commit. This saves time in a repository with a slow suite. The command's own suite
+  runs are unchanged: at the base commit, at each story's commit and before each analyze round.
+
 ## 1.34.0
 
 - **`/nxs.analyze` names criteria by their ID.** In a story whose criteria carry IDs, every
