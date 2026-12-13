@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.38.0
+
+- **`/nxs.intake` follow-ups name their feature.** Each follow-up intake files as an epic stub now
+  names the feature settled at the approval gate, in the form a stub filed by `/nxs.epic` has: the
+  feature's recorded path, and its feature issue when there is one. All follow-ups of one intake get
+  the same feature, and a follow-up from an intake with no feature carries no feature line.
+  Planning such a stub with `/nxs.epic` uses that feature without asking for one.
+
 ## 1.37.0
 
 - **`/nxs.intake` settles which feature a change belongs to.** At its one approval gate, intake

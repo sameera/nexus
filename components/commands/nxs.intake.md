@@ -277,6 +277,31 @@ deferred-scope stubs.
    close-filed stub's `source` line points at its epic — the qualified pull request reference, not
    the epic this feature itself belongs to.
 
+   **Name the settled feature in each stub, in the form an epic stub already has.** Every kept
+   follow-up gets the same feature: the one settled at the gate. Add these to each work-item:
+
+    ```markdown
+    ---
+    feature_issue: "<#N or owner/repo#N>"        # only when the settled feature has a feature issue
+    ---
+
+    ## Meta
+
+    - **feature:** <feature-path>
+    - **feature issue:** <#N or owner/repo#N>    <!-- only when the settled feature has a feature issue -->
+    ```
+
+   The `feature` line holds the feature's recorded path, not its name: the listed feature's
+   `featurePath` in issue mode, its folder `<docs-root>/features/<slug>` in docs mode. When the
+   settled name matches no existing feature, form the path the way `/nxs.epic` forms it for a new
+   feature, `<docs-root>/features/<slug>` (`features/<slug>` when the docs root is `.`), with `<slug>` the
+   kebab-case of the name, and write no feature issue. The `feature_issue` value is the `feature_issue`
+   Phase 7 writes into the entry. Put the `feature issue` line directly under the `feature` line.
+   When the lead left the feature empty, write no feature line and no feature issue line, in the
+   frontmatter or the Meta. Never make the feature issue a `parent:`: the filer links it itself, as a
+   relates-to link. Planning does not change: `/nxs.epic` reads the feature from this Meta when it
+   promotes the stub, and does not ask for one.
+
 3. **File the batch**, classified as an epic rather than a story, exactly as `/nxs.close` already
    does:
 
