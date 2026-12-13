@@ -128,6 +128,7 @@ import { runCli as runValidateConcepts } from "./validate-concepts.js";
 import { RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/release";
 import { authoredComponentRoot, checkoutComponentRoot, COMPONENT_PAYLOAD_DIRNAME, hashComponentTree } from "./vendor-components.js";
 import { runRecordAmendments } from "./record-amendments.js";
+import { runRecordServes } from "./record-serves.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
@@ -643,6 +644,20 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      read or a commitment line it cannot parse, naming it; 2 on a usage error.",
         ].join("\n"),
         run: (argv, io) => runRecordAmendments(argv, io),
+    },
+    "record-serves": {
+        summary: "Check that each guarantee of a drafted decision record states the criteria it serves, against the live stories.",
+        usage: [
+            "  nexus record-serves --draft <path> --epic <epic.md> [--approved <path>] [--root <dir>]",
+            "      Read-only: writes no file and edits no issue. Reads each story the epic lists from",
+            "      GitHub, counts the record's own pending story changes as applied, and checks every",
+            "      guarantee's 'Serves: <story>:AC<k>, ... .' or 'Serves: none.' statement. Applies only",
+            "      when a live criterion of the epic carries an ID. With --approved, a record approved",
+            "      without such statements is not checked (a revision adds none). Prints { command,",
+            "      applies, findings }. Exits 1 naming each guarantee at fault, or a story it cannot read;",
+            "      2 on a usage error.",
+        ].join("\n"),
+        run: (argv, io) => runRecordServes(argv, io),
     },
     "prose-verify": {
         summary: "Prove a translated artifact kept its machine-read regions byte-identical and every tracked item intact.",

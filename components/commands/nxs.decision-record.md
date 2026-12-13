@@ -545,6 +545,18 @@ machine blocks, hashes, label names, shell commands and Given / When / Then line
     - **Guarantees.** The architect's groups, each named for what a reviewer checks. Each
       guarantee ends with the decisions it supports, or sits under "Existing behaviour to
       preserve".
+      **Serves statement (a new record, or a revision of a record that carries them).** When any
+      acceptance criterion of the epic's stories carries an ID (`AC<k>:`), every guarantee carries
+      one more sentence on the same line, placed before its closing decision citation: `Serves:
+      <story>:AC<k>, <story>:AC<k>.` naming each criterion it serves with the story's issue number
+      in front, or `Serves: none.` when it serves none, as a guarantee that keeps existing
+      behaviour usually does. Example: "A refused payment is never retried. Serves: 1203:AC1,
+      1203:AC3. (D2)". A guarantee with no decision citation ends with the statement. Never write
+      both `none` and a reference, and never write more than one statement. A guarantee that
+      serves only a criterion without an ID says `none`. When no criterion of the epic carries an
+      ID, write no statement on any guarantee. A revision of an approved record whose guarantees
+      carry no such statement adds none, in either record format. Cutting a guarantee removes its
+      citations with it.
     - **Risks and dependencies**.
     - **Concept-store changes**, always. Open with the pages-read sentence from Phase 0.6 as a plain
       line, not a list item, so the section reader still lists only declared changes. Then list the
@@ -736,6 +748,21 @@ story issue to make the wording appear. The lead applies the wording on GitHub, 
 decision to the wording the issue already uses, and the check runs again on the next pass through
 this checkpoint. A new BLOCKER risk is model-added, so it appears on the cut list below like any
 other.
+
+**Then check the serves statements** (new format only), after the amendment results are written
+into the draft, because the check counts the record's own pending story changes as applied:
+
+```bash
+nexus record-serves --draft "<scratch>/record-body.labelled.md" --epic "${QDIR}/epic.md" [--approved "<scratch>/approved-body.md"]
+```
+
+On a `--revise` run, save the approved body (`gh issue view <record> $REPO_ARG --json body --jq .body`) to `<scratch>/approved-body.md` and pass it as `--approved`:
+a record approved without serves statements is revised without them, and the check then does not
+apply. The command reads each story of the epic from GitHub as it stands now, and writes nothing.
+**A non-zero exit stops the run: file nothing.** It names every guarantee that has no statement,
+has a malformed one, or cites an ID that names no live criterion of the epic, and it names a story it
+cannot read. Report each line verbatim. Fix the statement in the draft and run the check again; never
+delete a guarantee or invent a statement to get past it. It runs again on the final text, see Phase 3.6.
 
 **Then check the Concept-store changes** (new format only), beside the amendment check:
 
@@ -934,6 +961,15 @@ them. A field whose value says more than `none` is kept.
 created on an issue that exists, so Phase 4 files or edits the record with the declared paths, then
 attaches the assets and replaces each path with its artifact's address, before the record can be
 approved.
+
+**Then check the serves statements on the final text**, because a hand edit after the checkpoint
+can break one, and the as-built mode, which has no checkpoint, meets the check only here:
+
+```bash
+nexus record-serves --draft "<scratch>/record-body.md" --epic "${QDIR}/epic.md" [--approved "<scratch>/approved-body.md"]
+```
+
+**A non-zero exit stops the run: file nothing.** Report each line verbatim.
 
 **Then assert that no drafting-time token survived:**
 

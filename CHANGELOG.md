@@ -5,6 +5,19 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.40.0
+
+- **`/nxs.decision-record` has each guarantee say which criteria it serves.** In an epic whose
+  acceptance criteria carry IDs, every guarantee now ends with a `Serves:` sentence naming the
+  criteria it serves by story and ID, such as `1169:AC2`, or saying `Serves: none.` before its
+  decision citation. The sentence is plain text the lead reads before approving the record.
+- **`/nxs.decision-record` stops filing on a wrong serves statement.** Before the record is created
+  or updated, the stage reads the epic's stories from GitHub and refuses when a guarantee has no
+  statement, has a malformed one, or cites a criterion that is not live. The message names each
+  guarantee at fault. A criterion the record itself promises to add counts as live, and a story that
+  cannot be read stops filing. An epic whose criteria carry no IDs, and a revision of a record
+  approved without these statements, are filed as before.
+
 ## 1.39.1
 
 - **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written

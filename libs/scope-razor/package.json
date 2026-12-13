@@ -64,6 +64,11 @@
             "types": "./src/rollup.ts",
             "import": "./src/rollup.ts",
             "default": "./src/rollup.ts"
+        },
+        "./serves": {
+            "types": "./src/serves.ts",
+            "import": "./src/serves.ts",
+            "default": "./src/serves.ts"
         }
     }
 }
