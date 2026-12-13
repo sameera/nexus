@@ -47,14 +47,34 @@ function escape(text: string): string {
     return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The body without the given wordings, matched as the amendment check matches: whitespace and case folded. */
+/** A wording as a pattern matched the way the amendment check matches: whitespace and case folded. */
+function folded(wording: string): RegExp {
+    return new RegExp(wording.trim().split(/\s+/).map(escape).join("\\s+"), "i");
+}
+
+/** The body without the given wordings, matched as the amendment check matches. */
 function withoutWordings(body: string, wordings: readonly string[]): string {
     let rest: string = body;
-    for (const w of wordings) {
-        const pattern: string = w.trim().split(/\s+/).map(escape).join("\\s+");
-        rest = rest.replace(new RegExp(pattern, "i"), "");
-    }
+    for (const w of wordings) rest = rest.replace(folded(w), "");
     return rest;
+}
+
+/** The one body line the wording matches, or undefined when none or more than one does. */
+function soleLineWith(body: string, wording: string): string | undefined {
+    const pattern: RegExp = folded(wording);
+    const lines: string[] = body.split("\n").filter((l) => pattern.test(l));
+    return lines.length === 1 ? lines[0] : undefined;
+}
+
+/**
+ * The live criterion line as it reads once an amendment whose old wording carries no ID is applied:
+ * the one line holding the old wording with it replaced by the new, or, when the amendment is
+ * already applied, the one line holding the new wording. Undefined when no single line matches.
+ */
+function lineAfterEdit(body: string, w: AmendmentWording): string | undefined {
+    const pending: string | undefined = soleLineWith(body, w.old);
+    if (pending !== undefined) return pending.replace(folded(w.old), () => w.new.trim());
+    return soleLineWith(body, w.new);
 }
 
 /**
@@ -71,7 +91,20 @@ export function criterionAmendmentFindings(wordings: readonly AmendmentWording[]
             continue;
         }
         const before: Line = readLine(w.old);
-        if (before.id === undefined) continue;
+        if (before.id === undefined) {
+            // The old wording quotes the criterion without its ID, so the ID stays on the live line
+            // and only a removal can go wrong there: it leaves the line a checklist item.
+            const after: string | undefined = lineAfterEdit(body, w);
+            const line: Line | undefined = after === undefined ? undefined : readLine(after);
+            if (line?.id !== undefined && line.struck && line.checklist) {
+                findings.push({
+                    decision: w.decision,
+                    kind: "removal-still-checklist",
+                    message: `applied to the issue, this wording leaves AC${line.id} a checklist item; quote the whole line, from its checkbox and AC${line.id}:, as the old wording, and write the new one as a struck-out line with no checkbox`,
+                });
+            }
+            continue;
+        }
         if (now.id !== before.id) {
             findings.push({ decision: w.decision, kind: "id-dropped", message: `the new wording does not start with the criterion's ID AC${before.id}:` });
         } else if (now.struck && now.checklist) {

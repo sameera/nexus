@@ -135,6 +135,34 @@ describe("a removed criterion stays as a struck-out line that keeps its ID (1095
         expect(kinds([{ decision: "D1", old, new: "- [ ] ~~AC2: **Given** d~~ (removed)" }], STORY)).toEqual(["removal-still-checklist"]);
     });
 
+    it("reports a removal whose old wording omits the ID and leaves the live line a checklist item", () => {
+        const w: AmendmentWording = { decision: "D1", old: "**Given** d, **when** e, **then** f", new: "~~**Given** d, **when** e, **then** f~~ (removed)" };
+        expect(kinds([w], STORY)).toEqual(["removal-still-checklist"]);
+    });
+
+    it("reports the same removal once it is applied to the issue", () => {
+        const w: AmendmentWording = { decision: "D1", old: "**Given** d, **when** e, **then** f", new: "~~**Given** d, **when** e, **then** f~~ (removed)" };
+        const applied: string = STORY.replace("**Given** d, **when** e, **then** f", w.new);
+        expect(kinds([w], applied)).toEqual(["removal-still-checklist"]);
+    });
+
+    it("accepts a reword whose wordings omit the ID, before and after it is applied", () => {
+        const w: AmendmentWording = { decision: "D1", old: "**when** e, **then** f", new: "**when** e2, **then** f2" };
+        expect(kinds([w], STORY)).toEqual([]);
+        expect(kinds([w], STORY.replace(w.old, w.new))).toEqual([]);
+    });
+
+    it("says nothing when an old wording without an ID matches more than one criterion", () => {
+        const body: string = `${STORY}- [ ] AC4: **Given** d, **when** e, **then** f\n`;
+        const w: AmendmentWording = { decision: "D1", old: "**Given** d, **when** e, **then** f", new: "~~**Given** d~~ (removed)" };
+        expect(kinds([w], body)).toEqual([]);
+    });
+
+    it("says nothing about a prefix-less removal on a story that never had IDs", () => {
+        const w: AmendmentWording = { decision: "D1", old: "**Given** d", new: "~~**Given** d~~ (removed)" };
+        expect(kinds([w], "- [ ] **Given** d\n")).toEqual([]);
+    });
+
     it("never reuses a removed number: the next addition goes above it", () => {
         const body: string = STORY.replace("- [ ] AC3: **Given** g, **when** h, **then** i", "- ~~AC3: **Given** g~~ (removed)");
         expect(kinds([{ decision: "D1", old: "", new: "- [ ] AC3: **Given** z" }], body)).toEqual(["id-not-above-highest"]);

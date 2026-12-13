@@ -24,7 +24,9 @@ behaviour says so.
   addition numbered at or below a number the story already used, two additions sharing a number,
   or a removal still written as a checklist item. A removed criterion stays on the story as a
   struck-out line that keeps its ID, such as `- ~~AC2: …~~ (removed)`, so its number is never
-  reused. The stage still never edits a story issue; you apply the wording.
+  reused. The stage still never edits a story issue; you apply the wording. A removal whose old
+  wording quotes the criterion without its ID is reported when applying it would leave a checklist
+  item; quote the whole line, from its checkbox and ID, as the old wording.
 
 ## 1.32.0
 
