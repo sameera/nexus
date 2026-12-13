@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { type Runner, defaultRunner } from "@nexus/workspace/run";
+import { canonicalRepoRef } from "@nexus/workspace/canonical-remote";
 import { type HomeRepo, recordLandedChange } from "./landed-change.js";
 import { postLandedChange } from "./landed-change-issue.js";
 
@@ -23,7 +24,7 @@ export const LANDED_CHANGE_USAGE: string = [
     "      feature, page, key, line, reason }: outcome is none (the entry names no feature),",
     "      will-record (--check), recorded, already-there or not-recorded (no page matches, more",
     "      than one does, or features are issues). A page is never created. --repo is the",
-    "      repository a bare #<n> reference belongs to; it defaults to the epic repository.",
+    "      repository a bare #<n> reference belongs to; it defaults to the epic repository, then to the checkout's own remote.",
     "      Exits 0 for every outcome of a readable entry, 2 for a usage error.",
     "  nexus landed-change post --entry <entry-dir|epic.md> [--repo <owner/name>] [--check]",
     "      With features as GitHub issues, show one drained change on the feature issue its entry",
@@ -52,7 +53,18 @@ function checkoutRoot(cwd: string): string {
 
 function homeRepo(declared: string): HomeRepo {
     const parts: string[] = declared.trim().replace(/\.git$/, "").split("/").filter((p) => p !== "");
-    return parts.length === 2 ? { owner: parts[0], name: parts[1] } : { owner: "", name: "" };
+    return parts.length >= 2 ? { owner: parts[parts.length - 2], name: parts[parts.length - 1] } : { owner: "", name: "" };
+}
+
+/**
+ * The repository a bare `#<n>` belongs to: `--repo`, else the declared epic repository, else the
+ * checkout's own remote, read from git so the docs tree still makes no GitHub call. Empty when none
+ * names one, which makes a bare reference not recorded rather than a broken link.
+ */
+function resolveHome(root: string, flag: string | undefined, run: Runner): HomeRepo {
+    const declared: string = flag ?? resolvePublishingKey(root, "epic-repo");
+    if (declared.trim() !== "") return homeRepo(declared);
+    return homeRepo(canonicalRepoRef(run, root) ?? "");
 }
 
 export function runLandedChange(argv: string[], io: LandedChangeIo, run: Runner = defaultRunner): Promise<number> {
@@ -75,7 +87,7 @@ export function runLandedChange(argv: string[], io: LandedChangeIo, run: Runner 
     const entry: string | undefined = flags.get("entry");
     if (entry === undefined) return usage();
     const root: string = checkoutRoot(io.cwd);
-    const home: HomeRepo = homeRepo(flags.get("repo") ?? resolvePublishingKey(root, "epic-repo"));
+    const home: HomeRepo = resolveHome(root, flags.get("repo"), run);
     const input = { root, entryDir: path.resolve(io.cwd, entry), home, write: flags.get("check") === undefined };
     const result = argv[0] === "post" ? postLandedChange({ ...input, run }) : recordLandedChange(input);
     io.stdout(JSON.stringify(result));

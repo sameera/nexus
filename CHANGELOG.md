@@ -5,6 +5,17 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.38.1
+
+- **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written
+  for a drained fix or intake change is now staged with that entry's pages, so the PR carries it
+  instead of leaving it uncommitted in the checkout.
+- **`/nxs.distill` records a fix by its bare issue number when no epic repository is declared.**
+  A fix entry whose reference is a bare number now resolves against the checkout's own repository,
+  so its line is written on the feature page, or its comment posted on the feature issue, instead of
+  the recorder failing. When the checkout names no repository either, the change is reported as not
+  recorded and the drain goes on.
+
 ## 1.38.0
 
 - **`/nxs.intake` follow-ups name their feature.** Each follow-up intake files as an epic stub now

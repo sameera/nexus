@@ -137,7 +137,10 @@ line under `## Changes` on the feature page: the change's title and a link to th
 recorded, never another issue or pull request. Never edit a feature page, or decide a repeat, by hand.
 
 - `none` → the entry names no feature. Nothing changes and the drain goes on as it does today.
-- `recorded` or `already-there` → nothing more to do.
+- `recorded` → stage the page it printed, `git add "<page>"`, before the entry's commit. The
+  stage's commit step stages only the concept store, the anchors and the atlas, so an unstaged line
+  would be left out of the distillation PR.
+- `already-there` → nothing more to do.
 - `not-recorded` → keep its `entry`, `feature` and `reason`. No page is created, and the drain
   goes on. When the command is missing from the installed toolkit, treat every feature-naming
   entry as `not-recorded`, with the reason that the toolkit predates `nexus landed-change record`.

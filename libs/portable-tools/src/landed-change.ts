@@ -50,7 +50,7 @@ export interface RecordInput {
 
 /**
  * The change key: the recorded reference written in full as `owner/repo#n`. Null when the reference
- * names no issue or pull request. Accepts `#n`, `n`, `owner/repo#n` and issue or pull request URLs.
+ * names no issue or pull request, or is a bare number with no home repository to resolve it against. Accepts `#n`, `n`, `owner/repo#n` and issue or pull request URLs.
  */
 export function changeKey(reference: string, home: HomeRepo): string | null {
     const value: string = reference.trim();
@@ -59,7 +59,8 @@ export function changeKey(reference: string, home: HomeRepo): string | null {
     const cross: RegExpExecArray | null = /^([^/\s#]+)\/([^/\s#]+)#(\d+)$/.exec(value);
     if (cross !== null) return `${cross[1]}/${cross[2]}#${cross[3]}`;
     const local: RegExpExecArray | null = /^#?([1-9]\d*)$/.exec(value);
-    return local === null ? null : `${home.owner}/${home.name}#${local[1]}`;
+    if (local === null || home.owner.trim() === "" || home.name.trim() === "") return null;
+    return `${home.owner}/${home.name}#${local[1]}`;
 }
 
 export function keyUrl(key: string): string {
@@ -184,7 +185,7 @@ export function recordLandedChange(input: RecordInput): LandedChangeResult {
     }
 
     const key: string | null = changeKey(fields.get("link") ?? "", input.home);
-    if (key === null) return fail(entry, "the entry's reference names no issue or pull request", named);
+    if (key === null) return fail(entry, "the entry's reference names no issue or pull request in a known repository", named);
     const line: string = changeLine(fields.get("title") ?? fields.get("epic") ?? "", key);
 
     const matches: FeaturePage[] = featurePages(input.root).filter((p) => normalise(p.name) === normalise(feature));

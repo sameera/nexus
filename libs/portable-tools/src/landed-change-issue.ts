@@ -80,7 +80,7 @@ export function postLandedChange(input: PostInput): LandedChangeResult {
     if (setting.state === "off") return fail(entry, "features are kept in the docs tree; no feature issue is written", named);
 
     const key: string | null = changeKey(fields.get("link") ?? "", input.home);
-    if (key === null) return fail(entry, "the entry's reference names no issue or pull request", named);
+    if (key === null) return fail(entry, "the entry's reference names no issue or pull request in a known repository", named);
     const withKey = { ...named, key };
 
     const gh = new GhReader(input.run ?? defaultRunner, input.root, resolvePublishingKey(input.root, "epic-repo"));

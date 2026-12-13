@@ -38,6 +38,8 @@ class FakeGitHub {
     failListing = false;
     failComments = false;
     failPost = false;
+    /** The checkout's own remote, which a git call reads; null for a checkout with none. */
+    remoteUrl: string | null = null;
 
     feature(number: number, title: string, state: "open" | "closed" = "closed", labels: string[] = ["feature"]): FakeIssue {
         const issue: FakeIssue = { number, title, state, body: `One line.\n\n${renderFeatureMeta(`docs/features/${title.toLowerCase().replace(/\s+/g, "-")}`)}`, labels, comments: [] };
@@ -53,9 +55,15 @@ class FakeGitHub {
         return this.calls.filter((c) => c.includes("-X"));
     }
 
-    readonly run: Runner = (_cmd, args): RunResult => {
+    readonly run: Runner = (cmd, args): RunResult => {
+        if (cmd === "git") {
+            if (args[0] === "remote" && args.length === 1) return { status: 0, stdout: this.remoteUrl === null ? "" : "origin\n", stderr: "" };
+            if (args[0] === "remote" && args[1] === "get-url" && this.remoteUrl !== null) return { status: 0, stdout: `${this.remoteUrl}\n`, stderr: "" };
+            return { status: 1, stdout: "", stderr: "" };
+        }
         this.calls.push(args);
-        const path0: string = args.find((a) => a.startsWith("repos/")) ?? "";
+        // `gh api` fills `{owner}/{repo}` from the checkout, which is o/r here.
+        const path0: string = (args.find((a) => a.startsWith("repos/")) ?? "").replace("repos/{owner}/{repo}/", "repos/o/r/");
         const ok = (value: unknown): RunResult => ({ status: 0, stdout: JSON.stringify(value), stderr: "" });
         const fail: RunResult = { status: 1, stdout: "", stderr: "boom" };
         const comments = /^repos\/o\/r\/issues\/(\d+)\/comments/.exec(path0);
@@ -366,5 +374,40 @@ describe("the command (1192:G10)", () => {
         const code: number = await runLandedChange(["post"], { cwd: os.tmpdir(), stdout: () => undefined, stderr: (l) => err.push(l) });
         expect(code).toBe(2);
         expect(err.join("\n")).toContain("usage");
+    });
+});
+
+describe("a bare reference with no epic repository declared", () => {
+    const NO_EPIC_REPO = "github:\n  classification: labels\n  features: labels\n";
+
+    it("shows the change on its feature issue, keyed by the checkout's own repository (1192:G2)", async () => {
+        const gh = new FakeGitHub();
+        gh.remoteUrl = "https://github.com/o/r.git";
+        const issue = gh.feature(40, "Alpha Feature");
+        const root: string = repo(NO_EPIC_REPO);
+        const out: string[] = [];
+        const code: number = await runLandedChange(["post", "--entry", entry(root, FIX)], { cwd: root, stdout: (l) => out.push(l), stderr: () => undefined }, gh.run);
+        expect(code).toBe(0);
+        const result: LandedChangeResult = JSON.parse(out.join("\n"));
+        expect(result.outcome).toBe("recorded");
+        expect(result.key).toBe("o/r#12");
+        expect(issue.comments).toHaveLength(1);
+        expect(issue.comments[0].body).toContain("https://github.com/o/r/issues/12");
+    });
+
+    it("reports not recorded and posts nothing, instead of throwing, when the checkout names no repository either (1192:G2, 1192:G10)", async () => {
+        const gh = new FakeGitHub();
+        const issue = gh.feature(40, "Alpha Feature");
+        const root: string = repo(NO_EPIC_REPO);
+        for (const check of [["--check"], []]) {
+            const out: string[] = [];
+            const code: number = await runLandedChange(["post", "--entry", entry(root, FIX), ...check], { cwd: root, stdout: (l) => out.push(l), stderr: () => undefined }, gh.run);
+            expect(code).toBe(0);
+            const result: LandedChangeResult = JSON.parse(out.join("\n"));
+            expect(result.outcome).toBe("not-recorded");
+            expect(result.feature).toBe("Alpha Feature");
+        }
+        expect(issue.comments).toHaveLength(0);
+        expect(gh.posted).toHaveLength(0);
     });
 });

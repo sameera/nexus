@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { type LandedChangeResult, changeKey, changeLine, plainTitle, recordLandedChange } from "./landed-change.js";
 import { runLandedChange } from "./landed-change-cli.js";
 import { resolveFeatureSetting } from "./feature-issue.js";
+import { authoredComponentRoot } from "./vendor-components.js";
 
 const HOME = { owner: "o", name: "r" };
 
@@ -217,5 +218,63 @@ describe("where the change is recorded", () => {
         record(root, entry(root, FIX));
         const epics: string[] = [...fs.readFileSync(file, "utf8").matchAll(/\[#(\d+)\]\(/g)].map((m) => m[1]);
         expect(epics).toEqual(["5"]);
+    });
+});
+
+describe("a bare reference with no epic repository declared", () => {
+    const remote = (url: string | null) =>
+        (cmd: string, args: string[]): { status: number; stdout: string; stderr: string } => {
+            if (cmd !== "git") return { status: 1, stdout: "", stderr: "no GitHub call expected" };
+            if (args[0] === "remote" && args.length === 1) return url === null ? { status: 0, stdout: "", stderr: "" } : { status: 0, stdout: "origin\n", stderr: "" };
+            if (args[0] === "remote" && args[1] === "get-url" && url !== null) return { status: 0, stdout: `${url}\n`, stderr: "" };
+            return { status: 1, stdout: "", stderr: "" };
+        };
+
+    it("lists the change on its page, keyed by the checkout's own repository (1192:G1, 1192:G24)", async () => {
+        const root: string = repo();
+        const file: string = page(root, "alpha", PAGE);
+        const out: string[] = [];
+        const code: number = await runLandedChange(["record", "--entry", entry(root, FIX)], { cwd: root, stdout: (l) => out.push(l), stderr: () => undefined }, remote("git@github.com:o/r.git"));
+        expect(code).toBe(0);
+        const result: LandedChangeResult = JSON.parse(out.join("\n"));
+        expect(result.outcome).toBe("recorded");
+        expect(result.key).toBe("o/r#12");
+        expect(fs.readFileSync(file, "utf8")).toContain("[o/r#12](https://github.com/o/r/issues/12)");
+    });
+
+    it("reports not recorded instead of throwing when the checkout names no repository either (1192:G10)", async () => {
+        const root: string = repo();
+        const file: string = page(root, "alpha", PAGE);
+        for (const check of [[], ["--check"]]) {
+            const out: string[] = [];
+            const code: number = await runLandedChange(["record", "--entry", entry(root, FIX), ...check], { cwd: root, stdout: (l) => out.push(l), stderr: () => undefined }, remote(null));
+            expect(code).toBe(0);
+            const result: LandedChangeResult = JSON.parse(out.join("\n"));
+            expect(result.outcome).toBe("not-recorded");
+            expect(result.feature).toBe("alpha feature");
+        }
+        expect(fs.readFileSync(file, "utf8")).toBe(PAGE);
+    });
+
+    it("never builds a key without an owner and a repository, for any bare reference (1192:G10)", () => {
+        let seed = 11;
+        const next = (n: number): number => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+        const homes = [{ owner: "", name: "" }, { owner: "o", name: "" }, { owner: "", name: "r" }, { owner: " ", name: "r" }];
+        for (let i = 0; i < 200; i++) {
+            const n: number = 1 + next(5000);
+            const home = homes[next(homes.length)];
+            expect(changeKey(next(2) === 0 ? `#${n}` : `${n}`, home)).toBeNull();
+            expect(changeKey(`a/b#${n}`, home)).toBe(`a/b#${n}`);
+        }
+    });
+});
+
+describe("the distill stage carries the line into its pull request", () => {
+    const NONEPIC: string = fs.readFileSync(path.join(authoredComponentRoot(__dirname), "skills", "nxs-distill-nonepic-entries", "SKILL.md"), "utf8");
+    const phase: string = NONEPIC.slice(NONEPIC.indexOf("## Phase 5.6"), NONEPIC.indexOf("### Features recorded as GitHub issues"));
+
+    it("stages the page the recorder wrote, so the distillation PR adds the line (1192:G1, 1192:G22)", () => {
+        const recorded: string = phase.split("\n- ").find((item) => item.startsWith("`recorded`")) ?? "";
+        expect(recorded).toMatch(/git add "<page>"/);
     });
 });
