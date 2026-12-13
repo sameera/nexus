@@ -183,7 +183,7 @@ describe("nexus record-amendments reads each promised change against the live is
         expect(calls.map((c) => c[2])).toEqual(["repos/acme/docs/issues/791", "repos/acme/other/issues/787"]);
     });
 
-    it("only ever reads: every gh call is a GET of an issue, and no file is written", async () => {
+    it("only ever reads: every gh call is a GET of an issue, and no file is written (1095:G17)", async () => {
         const dir: string = draftDir(entry("D10", D10_LINE), entry("D11", D11_LINE));
         const before: string = fs.readFileSync(path.join(dir, "record-body.labelled.md"), "utf8");
         const { run, calls } = fakeGh({ [`${HERE}#791`]: D10_OLD, [`${HERE}#787`]: D11_OLD });
@@ -200,7 +200,7 @@ describe("nexus record-amendments reads each promised change against the live is
 });
 
 describe("nexus record-amendments fails closed", () => {
-    it("names an issue it cannot fetch and exits non-zero, printing no result", async () => {
+    it("names an issue it cannot fetch and exits non-zero, printing no result (1095:G17)", async () => {
         const dir: string = draftDir(entry("D10", D10_LINE));
         const { run } = fakeGh({}, { [`${HERE}#791`]: "gh: Not Found (HTTP 404)" });
         const r: Captured = await check(["--draft", "record-body.labelled.md"], dir, run);

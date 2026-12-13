@@ -9,6 +9,11 @@
             "import": "./src/labels.ts",
             "default": "./src/labels.ts"
         },
+        "./criterion-ids": {
+            "types": "./src/criterion-ids.ts",
+            "import": "./src/criterion-ids.ts",
+            "default": "./src/criterion-ids.ts"
+        },
         "./render": {
             "types": "./src/render.ts",
             "import": "./src/render.ts",

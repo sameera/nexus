@@ -1712,6 +1712,17 @@ describe("nexus razor-check", () => {
         expect(await runNexusCli(["razor-check", "--draft", "epic.filing.md", "--assert-clean"], io)).toBe(0);
     });
 
+    it("derives numbered criteria and refuses a body whose criterion has no ID before filing (1095:G1, 1095:G20)", async () => {
+        const dir: string = makeTmpDir("cli-razor-check-");
+        fs.writeFileSync(path.join(dir, "epic.md"), "# Epic: A\n\n### Story #1: One\n\n#### Acceptance Criteria\n\n- [ ] first `[inferred]`\n- [ ] second `[inferred]`\n");
+        const io: CapturedIo = makeIo(dir);
+        expect(await runNexusCli(["razor-check", "--draft", "epic.md", "--derive", "epic.filing.md"], io)).toBe(0);
+        expect(fs.readFileSync(path.join(dir, "epic.filing.md"), "utf8")).toContain("- [ ] AC2: second");
+        expect(await runNexusCli(["razor-check", "--draft", "epic.filing.md", "--assert-criterion-ids"], io)).toBe(0);
+        expect(await runNexusCli(["razor-check", "--draft", "epic.md", "--assert-criterion-ids"], io)).toBe(1);
+        expect(io.err.join("\n")).toContain("first");
+    });
+
     it("exits non-zero and names the line when a provenance label survived into the filing body", async () => {
         const dir: string = makeTmpDir("cli-razor-check-");
         fs.writeFileSync(path.join(dir, "epic.filing.md"), "# Epic: A\n\n- The user can log out `[inferred]`\n");

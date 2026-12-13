@@ -5,6 +5,15 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.32.0
+
+- **`/nxs.epic` gives every acceptance criterion a stable ID.** When the epic is filed, each
+  criterion on each story issue starts with `AC1:`, `AC2:` and so on, in list order, numbered
+  after your cuts at the approval digest. The digest shows no ID. Outside its story, cite a
+  criterion with the story's issue number in front, such as `1169:AC2`. Filing stops before any
+  issue is created when a story has a criterion without an ID or two criteria with the same ID.
+- Epics filed before this release get no IDs and are rebuilt as before.
+
 ## 1.31.1
 
 - **The update notice appears sooner and names both update steps.** Nexus now rechecks npm 12
