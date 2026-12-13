@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { namedFeatureIssue } from "./feature-migrate.js";
 import { authoredComponentRoot } from "./vendor-components.js";
 
 const SRC_DIR: string = __dirname;
@@ -33,11 +34,26 @@ describe("intake follow-ups name their feature (story #1196, epic #1192)", () =>
     it("names the settled feature in each follow-up the way an epic stub does: the feature path, and the feature issue line (1192:G18)", () => {
         const phase: string = phase65();
         expect(phase).toMatch(/- \*\*feature:\*\* <feature-path>/);
-        expect(phase).toMatch(/- \*\*feature issue:\*\* <#N or owner\/repo#N>/);
-        expect(phase).toMatch(/feature_issue: "/);
+        expect(phase).toMatch(/- \*\*feature issue:\*\* #N/);
+        expect(phase).toMatch(/feature_issue: "#N"/);
         // Both stub forms carry the same two Meta lines.
         expect(EPIC).toMatch(/- \*\*feature:\*\* <feature-path>/);
         expect(EPIC).toMatch(/- \*\*feature issue:\*\* #<FEATURE_ISSUE>/);
+    });
+
+    it("names the feature issue as a bare #N in both stub lines, never owner/repo#N, as an epic stub does (1192:G18)", () => {
+        const phase: string = phase65();
+        expect(phase).not.toMatch(/- \*\*feature issue:\*\*[^\n]*owner\/repo#N/);
+        expect(phase).not.toMatch(/feature_issue:[^\n]*owner\/repo#N/);
+        expect(flatten(phase)).not.toMatch(/The `feature_issue` value is the `feature_issue` Phase 7 writes/);
+        expect(flatten(phase)).toMatch(/not `owner\/repo#N`|never `owner\/repo#N`/);
+    });
+
+    it("writes a Meta line the stub reader parses back to the feature issue number (1192:G18)", () => {
+        const line: RegExpMatchArray | null = phase65().match(/^\s*- \*\*feature issue:\*\* (#N)\b/m);
+        expect(line).not.toBeNull();
+        const meta: string = `## Meta\n\n- **feature:** docs/features/x\n- **feature issue:** ${line![1].replace("N", "42")}\n`;
+        expect(namedFeatureIssue(meta)).toBe(42);
     });
 
     it("writes the feature's recorded path, not its name, and forms a path for a new feature the way epic planning does (1192:G18)", () => {
