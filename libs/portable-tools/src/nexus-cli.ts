@@ -74,6 +74,7 @@ import { parseIssueRef } from "@nexus/workspace/issue-ref";
 import { renderDiagnostic as renderPrWorktreeDiagnostic } from "@nexus/pr-worktree/render";
 import { openAnalyzeWorktree, openCloseWorktree, removeWorktree } from "@nexus/pr-worktree/worktree";
 import { renderVerifyResult } from "@nexus/prose-verify/render";
+import { criterionIdFindings, type CriterionIdFinding } from "@nexus/scope-razor/criterion-ids";
 import { deriveFilingBody, survivingTokens, type Finding as RazorFinding } from "@nexus/scope-razor/labels";
 import { checkApplied, checkDraft, type RazorFinding as RazorRuleFinding } from "@nexus/scope-razor/check";
 import { renderChecklist, renderCutCitations, renderRazorFindings, renderRecordChecklist, renderSurvivingTokens } from "@nexus/scope-razor/render";
@@ -659,6 +660,7 @@ const REGISTRY: Record<string, VerbEntry> = {
             "  nexus razor-check --draft <path> --filed \"<title>; <title>\"",
             "  nexus razor-check --draft <path> --derive <path> [--cut <G3,R2,...>]",
             "  nexus razor-check --draft <path> --assert-clean [--asset-path <path>]...",
+            "  nexus razor-check --draft <path> --assert-criterion-ids",
             "      Report every unlabelled item, broken counted limit, unresolved asked-citation and",
             "      personas table, exiting 1 when any finding blocks. --record declares the draft a",
             "      decision record, which then also blocks when it reads as neither format: no",
@@ -673,12 +675,14 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      set is closed under its blockers, every name in it is a story, and the complexity",
             "      rollup and the design warrant describe the stories actually filed. With --derive it",
             "      writes the filing body — labels, the ordering block and any field written as `none`",
-            "      removed — and asserts it. --cut names the guarantees and risks the reviewer cut from a",
+            "      removed, and every story's criteria numbered AC1, AC2, … in list order — and asserts it. --cut names the guarantees and risks the reviewer cut from a",
             "      record: when a surviving line still cites one, as a whole token, it names each such",
             "      line, writes nothing and exits 1. With --assert-clean it asserts a body it is given —",
             "      no provenance label, template placeholder token, observation marker, ordering row,",
             "      `none` field or declared local asset path",
             "      (--asset-path, repeatable, matched exactly) — so a drafting-time body is never filed.",
+            "      With --assert-criterion-ids it refuses a body to be filed whose story has a criterion",
+            "      without an AC<k> ID or two criteria sharing one, naming each line, and exits 1.",
         ].join("\n"),
         run: runRazorCheck,
     },
@@ -2839,6 +2843,8 @@ interface RazorCheckFlags {
     draft?: string;
     source?: string;
     assertClean: boolean;
+    /** `--assert-criterion-ids`: refuse a body to be filed with a criterion lacking a usable ID (story #1169, G20). */
+    assertCriterionIds: boolean;
     /** `--filed`: the story titles the reviewer approved, semicolon-separated — the apply-time arm. */
     filed?: string[];
     /** `--derive`: where to write the filing body derived from the draft. */
@@ -2859,11 +2865,12 @@ interface RazorCheckFlags {
 }
 
 function parseRazorCheckFlags(argv: string[]): RazorCheckFlags {
-    const flags: RazorCheckFlags = { assertClean: false, assetPaths: [], record: false };
+    const flags: RazorCheckFlags = { assertClean: false, assertCriterionIds: false, assetPaths: [], record: false };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === "--draft") flags.draft = argv[++i];
         else if (argv[i] === "--source") flags.source = argv[++i];
         else if (argv[i] === "--assert-clean") flags.assertClean = true;
+        else if (argv[i] === "--assert-criterion-ids") flags.assertCriterionIds = true;
         else if (argv[i] === "--asset-path") flags.assetPaths.push(argv[++i] ?? "");
         else if (argv[i] === "--derive") flags.derive = argv[++i];
         else if (argv[i] === "--record") flags.record = true;
@@ -2895,7 +2902,7 @@ function parseRazorCheckFlags(argv: string[]): RazorCheckFlags {
  */
 async function runRazorCheck(argv: string[], io: CliIo): Promise<number> {
     const flags: RazorCheckFlags = parseRazorCheckFlags(argv);
-    const mode: boolean = flags.assertClean || flags.filed !== undefined || flags.derive !== undefined;
+    const mode: boolean = flags.assertClean || flags.assertCriterionIds || flags.filed !== undefined || flags.derive !== undefined;
     if (flags.draft === undefined || (!mode && flags.source === undefined)) {
         io.stderr("usage: nexus razor-check --draft <path> (--source <path> | --filed \"<title>; <title>\" | --derive <path> | --assert-clean)");
         return 2;
@@ -2949,6 +2956,21 @@ async function runRazorCheck(argv: string[], io: CliIo): Promise<number> {
             return 1;
         }
         io.stdout(`razor-check: derived ${flags.derive}; it carries no drafting-time token`);
+        return 0;
+    }
+
+    if (flags.assertCriterionIds) {
+        const findings: CriterionIdFinding[] = criterionIdFindings(body);
+        if (findings.length > 0) {
+            io.stderr(
+                [
+                    `razor-check: ${flags.draft} is not fit to file — ${findings.length} criterion ID problem(s):`,
+                    ...findings.map((f: CriterionIdFinding) => `  line ${f.line}: ${f.kind === "missing" ? "no usable AC<k> ID" : "an AC<k> ID already used in this story"}: ${f.text}`),
+                ].join("\n"),
+            );
+            return 1;
+        }
+        io.stdout(`razor-check: every criterion in ${flags.draft} carries a usable ID`);
         return 0;
     }
 

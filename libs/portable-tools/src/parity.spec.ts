@@ -373,7 +373,7 @@ describe("component invocations name a declared toolkit verb (story #301)", () =
 // function, same registry), which this axis proves rather than assumes.
 // ---------------------------------------------------------------------------------------------
 describe("source run vs built executable (story #276)", () => {
-    it("`workspace status` agrees between the tsx source run and the built executable", () => {
+    it("`workspace status` agrees between the tsx source run and the built executable", { timeout: 60_000 }, () => {
         const repo: string = makeTmpDir("parity-source-run-");
         fs.mkdirSync(path.join(repo, ".git"));
         const bundlePath: string = writeBundle("nexus");

@@ -9,6 +9,16 @@
             "import": "./src/labels.ts",
             "default": "./src/labels.ts"
         },
+        "./criterion-ids": {
+            "types": "./src/criterion-ids.ts",
+            "import": "./src/criterion-ids.ts",
+            "default": "./src/criterion-ids.ts"
+        },
+        "./criterion-amendments": {
+            "types": "./src/criterion-amendments.ts",
+            "import": "./src/criterion-amendments.ts",
+            "default": "./src/criterion-amendments.ts"
+        },
         "./render": {
             "types": "./src/render.ts",
             "import": "./src/render.ts",

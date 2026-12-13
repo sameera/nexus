@@ -947,7 +947,7 @@ The **filed set** is the ticked set after the reviewer's flips are applied: the 
 nexus razor-check --draft "${DRAFT_DIR}/epic.md" --derive "${DRAFT_DIR}/epic.filing.md"
 ```
 
-It writes `epic.filing.md` with every `[asked: "…"]` and `[inferred]` label removed and the whole `## Implementation Order` section removed. **The ordering block dies here**, because the native dependency edges wired in step 4 own the graph once the issues exist. It then asserts that no drafting-time token survived into what it wrote.
+It writes `epic.filing.md` with every `[asked: "…"]` and `[inferred]` label removed and the whole `## Implementation Order` section removed. **It also numbers each story's acceptance criteria** `AC1`, `AC2`, … in list order, writing the ID at the start of the criterion's text after the checkbox as `AC<k>:`. The numbering happens here, after the lead's cuts, so the digest and the labelled draft `epic.md` carry no criterion ID and a cut leaves no gap; deriving again from the same approved draft gives the same IDs. The ID carries no story number: outside its story a criterion is cited with the story's issue number in front, such as `1169:AC2`. **The ordering block dies here**, because the native dependency edges wired in step 4 own the graph once the issues exist. It then asserts that no drafting-time token survived into what it wrote.
 
 A non-zero exit stops the run: **file nothing**, fix the draft, and re-derive. The assertion covers a surviving template placeholder (`{{…}}`) and observation marker (`⚠️ razor:`) as well as a label, so nothing drafting-time reaches an issue. (`--assert-clean` runs the same assertion over a body derived some other way, and every other stage's filing body still goes through it.)
 
@@ -1019,10 +1019,14 @@ Issue creation is **coupled**: the epic issue and its story sub-issues are creat
     **Then assert every work-item, before step 4 files any of them:**
 
     ```bash
+    nexus razor-check --draft "${DRAFT_DIR}/epic.filing.md" --assert-criterion-ids || exit 1
     for item in "${RUN_DIR}"/STORY-*.md; do
         nexus razor-check --draft "$item" --assert-clean || exit 1
+        nexus razor-check --draft "$item" --assert-criterion-ids || exit 1
     done
     ```
+
+    `--assert-criterion-ids` refuses a body whose story has a criterion without an `AC<k>` ID or two criteria sharing one, naming each line. Run it before any issue is created: the story issues are filed with their IDs already in place, and no stage changes a filed story's text afterwards to add one.
 
     A non-zero exit stops the run: **file nothing**, fix the work-item, and re-assert. The epic body was asserted at the top of this phase and each story body is transcribed out of it. But a transcription is a copy made by hand, and for a six-story epic six of the seven bodies that reach GitHub are copies. Clean-by-copying is the remembered-not-checked mode the derived body exists to end, so the copies are checked on the same terms as the original.
 

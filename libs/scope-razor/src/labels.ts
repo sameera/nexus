@@ -15,6 +15,8 @@
  * never a body's to carry, so both are reported for a human to resolve rather than deleted.
  */
 
+import { numberCriteria } from "./criterion-ids.js";
+
 /** Which drafting-time vocabulary a surviving token belongs to. */
 export type TokenKind = "label" | "placeholder" | "observation" | "ordering" | "asset-path" | "none-field";
 
@@ -106,7 +108,7 @@ export function stripLabels(draft: string): string {
  * the digest read, and no durable reader of a filed issue ever does.
  */
 export function deriveFilingBody(draft: string): string {
-    const lines: string[] = stripLabels(draft)
+    const lines: string[] = numberCriteria(stripLabels(draft))
         .split("\n")
         .filter((line: string) => !new RegExp(NONE_FIELD.source, "i").test(line));
     const start: number = lines.findIndex((line: string) => /^##[ \t]+Implementation Order[ \t]*$/i.test(line));

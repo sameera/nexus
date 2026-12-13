@@ -70,6 +70,10 @@ function ghRepo(nameWithOwner: string, seen: string[][] = []): Runner {
         if (cmd === "gh" && args[0] === "repo" && args[1] === "view") {
             return { status: 0, stdout: `${nameWithOwner}\n`, stderr: "" };
         }
+        // A story issue filed before criterion IDs: the check reads it and finds no ID, so positional names stand.
+        if (cmd === "gh" && args[0] === "issue" && args[1] === "view") {
+            return { status: 0, stdout: "## Acceptance Criteria\n\n- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n- [ ] e\n- [ ] f\n", stderr: "" };
+        }
         return { status: 1, stdout: "", stderr: `unexpected: ${cmd} ${args.join(" ")}` };
     };
 }
@@ -439,5 +443,17 @@ describe("checkVerdictPublish — the size budget (epic #829, story #862, D5; G2
         expect(r.error.problem).toBe("verdict-too-large");
         expect(r.error.message).toMatch(/\d+ characters/);
         expect(r.error.message).toContain(String(VERDICT_SIZE_LIMIT));
+    });
+});
+
+describe("checkVerdictPublish — criterion names are checked at the publish boundary (1095:G11, 1095:G12)", () => {
+    it("refuses a verdict that cites an ID no live criterion of its story carries, and publishes nothing (1095:G12)", () => {
+        const unknown: Result = { kind: "criterion", about: "117:AC9", verdict: "unconfirmed", files: [], looked: "src", confirmBy: "a test" };
+        const drafted = fixtureBody({ high: 0, issuesRepo: "geo-nexus/giccp", judgments: renderJudgmentsBlock({ items: [], results: [unknown], keyDecisions: KEY }) });
+        const r = checkVerdictPublish(ghRepo("geo-nexus/giccp"), checkout(), drafted);
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.problem).toBe("criterion-citation");
+        expect(r.error.message).toContain("117:AC9");
     });
 });

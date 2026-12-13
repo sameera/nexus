@@ -481,10 +481,10 @@ function unconfirmed(results: readonly Result[]): Result[] {
     return results.filter((r) => r.kind !== "metric" && (r.verdict === "unconfirmed" || r.verdict === "unverifiable"));
 }
 
-/** The story number a criterion's `about` names (`#<n> AC<k>`), or null. */
+/** The story number a criterion's `about` names (`<n>:AC<k>`, `#<n> AC<k>` or `#<n> position <k>`), or null. */
 function storyOf(about: string): number | null {
-    const m = /#(\d+)/.exec(about);
-    return m === null ? null : Number(m[1]);
+    const m = /#?(\d+):AC\d+|#(\d+)/.exec(about);
+    return m === null ? null : Number(m[1] ?? m[2]);
 }
 
 

@@ -69,6 +69,11 @@
       "import": "./src/publish-check.ts",
       "default": "./src/publish-check.ts"
     },
+    "./criterion-citations": {
+      "types": "./src/criterion-citations.ts",
+      "import": "./src/criterion-citations.ts",
+      "default": "./src/criterion-citations.ts"
+    },
     "./verdict-items": {
       "types": "./src/verdict-items.ts",
       "import": "./src/verdict-items.ts",

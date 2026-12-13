@@ -5,6 +5,38 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.34.0
+
+- **`/nxs.analyze` names criteria by their ID.** In a story whose criteria carry IDs, every
+  finding, unconfirmed item and check by hand names the criterion as `<story>:AC<k>`, such as
+  `1171:AC2`, so it still points at the same criterion after the story is amended. A criterion
+  with no ID in such a story is named `#<story> position <k>` and listed as a check by hand. A
+  removed (struck-out) line is never judged. Stories with no IDs keep `AC<k>` by position.
+- `nexus verdict-check` now reads each story the verdict cites and refuses to publish when an ID
+  names no live criterion, when a criterion with an ID is named by its position, or when a story
+  cannot be read. Nothing is applied or carried forward for an unknown ID.
+
+## 1.33.0
+
+- **`/nxs.decision-record` checks the criterion-ID rules in an amendment.** When a decision
+  rewords, adds or removes a story's acceptance criterion, the amendment check now reports wording
+  that breaks the ID rules: a reword or removal that drops the criterion's `AC<k>:` ID, an
+  addition numbered at or below a number the story already used, two additions sharing a number,
+  or a removal still written as a checklist item. A removed criterion stays on the story as a
+  struck-out line that keeps its ID, such as `- ~~AC2: …~~ (removed)`, so its number is never
+  reused. The stage still never edits a story issue; you apply the wording. A removal whose old
+  wording quotes the criterion without its ID is reported when applying it would leave a checklist
+  item; quote the whole line, from its checkbox and ID, as the old wording.
+
+## 1.32.0
+
+- **`/nxs.epic` gives every acceptance criterion a stable ID.** When the epic is filed, each
+  criterion on each story issue starts with `AC1:`, `AC2:` and so on, in list order, numbered
+  after your cuts at the approval digest. The digest shows no ID. Outside its story, cite a
+  criterion with the story's issue number in front, such as `1169:AC2`. Filing stops before any
+  issue is created when a story has a criterion without an ID or two criteria with the same ID.
+- Epics filed before this release get no IDs and are rebuilt as before.
+
 ## 1.31.1
 
 - **The update notice appears sooner and names both update steps.** Nexus now rechecks npm 12
