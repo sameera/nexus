@@ -20,3 +20,4 @@ Implement a planned epic unattended, from stories to a reviewed pull request, wi
 - **nexus implement reads its agents' instructions from a versioned skill** — [#1143](https://github.com/sameera/nexus/issues/1143)
 - **nexus implement ends a run in a ready pull request without wasted rounds** — [#1151](https://github.com/sameera/nexus/issues/1151)
 - **nexus implement stops before any story session on an unresolved Before implementation item** — [#1176](https://github.com/sameera/nexus/issues/1176)
+- **nexus implement builds an epic that needs no decision record** — [#1199](https://github.com/sameera/nexus/issues/1199)

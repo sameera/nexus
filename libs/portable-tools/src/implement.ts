@@ -324,6 +324,15 @@ export function hldParagraph(page: HldPage): string {
 }
 
 /**
+ * How a session that writes code runs tests between edits. A suite can take minutes, so only the
+ * last run before a commit covers all of it. The command's own suite runs are not affected.
+ */
+export const FOCUSED_TESTS_RULE =
+    "While you work, run only the tests your changes affect, by file or by name. " +
+    "Run the full test suite once those pass, before you commit, and again only if you change code after that run. " +
+    "A focused run never replaces the full run.";
+
+/**
  * How a story session builds its story: test-first, not TDD. The tests for the story come before its
  * code, without a red-green-refactor cycle, and the full suite gates the story's commit.
  */
@@ -402,7 +411,7 @@ export function storyPrompt(epic: number, scope: StoryScope, turns: number, test
               "If the Approval brief lists 'Before implementation' items, make sure each is done before you build; if one is not done and cannot be done from this checkout, end with outcome (b). " +
               "Leave 'Delivered by another epic' and 'Committed follow-up' items and Concept-store changes alone — other issues and /nxs.distill deliver them. " +
               `${namedTestRule(epic)} ${tests}`) +
-        `Before you start, read the story's section of the epic and the decisions it delivers. ${TEST_FIRST_RULE} ` +
+        `Before you start, read the story's section of the epic and the decisions it delivers. ${TEST_FIRST_RULE} ${FOCUSED_TESTS_RULE} ` +
         "Stay on the current branch. Never amend, rebase or reset a commit that was on the branch when this session started, and never use a force operation. " +
         `A fix you find to an earlier story goes in this story's one commit, which carries no other 'Closes', 'Fixes' or 'Resolves' line than 'Closes #${s}': the calling command accepts exactly one new commit, claiming only #${s}. ` +
         "Do not push and do not open a PR: when you stop, the calling command checks your commit and publishes it. " +
@@ -791,7 +800,7 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
             `End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason. ` +
             "When every item is an escalation, change nothing and commit nothing. The calling command pushes your fixes, then stops the run so the lead can decide each escalation.",
         "",
-        "Fix each fixable item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
+        "Fix each fixable item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + FOCUSED_TESTS_RULE + " " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
         "",
         "Never answer a departure, a finding or a deferred-scope proposal. Post no comment on the pull request, and above all no answer line (`<ID> — accepted: <reason>`, `<ID> — waived: <reason>`, `<ID> — approved`). The calling command stops the run if an answer line appears or changes during this round.",
         "",

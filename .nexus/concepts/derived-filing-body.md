@@ -1,8 +1,8 @@
 ---
 title: "Derived Filing Body"
 aliases: ["drafting-time token", "clean body assertion", "label stripping", "placeholder leak", "assertion mode", "derive and assert"]
-touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets"]
-last_updated_by: "#1149"
+touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets", "criterion-id"]
+last_updated_by: "#1095"
 status: active
 verification: verified
 ---
@@ -32,6 +32,7 @@ Deriving the body and asserting that nothing survived are one command rather tha
 - [epic-approval-gate](epic-approval-gate.md) — files the epic and every story body from the derived copy, each asserted before creation.
 - [decision-record](decision-record.md) — derives its body after the checkpoint, so what is filed and hashed is what the reviewer approved.
 - [issue-artifact-assets](issue-artifact-assets.md) — the body is filed with each declared local path still in it, and the attach step replaces those paths afterwards.
+- [criterion-id](criterion-id.md) — numbers each story's criteria in the derive step, and the filing check refuses a missing or duplicate ID.
 
 ## Decision Log
 
@@ -50,3 +51,7 @@ A local file path a run declares as an asset must not reach an issue any more th
 ### 2026-12-11 — #1149 — A local asset path is filed and replaced after filing
 
 An issue artifact can only be created on an issue that already exists, so a declared asset path can no longer be replaced before filing. The body is filed with the path in it, and the attach step replaces the path with the artifact's address afterwards. The assertion therefore no longer treats an asset path as a drafting-time token. Dropped as superseded: the asset path from the summary's list of drafting-time tokens, and from invariants 3 and 4. The edge to the retired asset store is replaced by one to issue-artifact-assets. Refuted alternative: file the issue with no asset references and add them in the edit. It loses because the reviewer then approves a body that does not show where each file belongs.
+
+### 2026-12-13 — #1095 — Reciprocal link from criterion-id
+
+The derive step now numbers each story's criteria, and the filing check refuses a story whose criteria lack usable IDs, so a reader of this page learns which rules the numbering follows.

@@ -5,7 +5,7 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
-## 1.38.1
+## 1.39.1
 
 - **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written
   for a drained fix or intake change is now staged with that entry's pages, so the PR carries it
@@ -16,7 +16,7 @@ behaviour says so.
   the recorder failing. When the checkout names no repository either, the change is reported as not
   recorded and the drain goes on.
 
-## 1.38.0
+## 1.39.0
 
 - **`/nxs.intake` follow-ups name their feature.** Each follow-up intake files as an epic stub now
   names the feature settled at the approval gate, in the form a stub filed by `/nxs.epic` has: the
@@ -24,7 +24,7 @@ behaviour says so.
   the same feature, and a follow-up from an intake with no feature carries no feature line.
   Planning such a stub with `/nxs.epic` uses that feature without asking for one.
 
-## 1.37.0
+## 1.38.0
 
 - **`/nxs.intake` settles which feature a change belongs to.** At its one approval gate, intake
   states the feature the pull request identifies as a fact with its source, which the lead can
@@ -36,7 +36,7 @@ behaviour says so.
   its feature issue when there is one, so `/nxs.distill` has a feature to record the change on.
   Intake never infers a feature from the diff.
 
-## 1.36.0
+## 1.37.0
 
 - **`/nxs.distill` shows a landed change on its feature issue.** In a repository that records features
   as GitHub issues, a drained fix or intake entry that names an existing feature gets one comment on
@@ -50,7 +50,7 @@ behaviour says so.
   and the feature issue it is due on.
 - `nexus landed-change` gains `post`, which does the lookup, the repeat check and the comment.
 
-## 1.35.0
+## 1.36.0
 
 - **`/nxs.distill` lists a landed change on its feature page.** When a drained fix or intake entry
   names a feature kept in the docs tree, the distillation PR adds one line under that page's
@@ -61,6 +61,13 @@ behaviour says so.
   request description and in the report; no page is created and the drain goes on.
 - New `nexus landed-change record` command does the lookup, the repeat check and the write.
   Repositories that record features as GitHub issues are not changed by this release.
+
+## 1.35.0
+
+- **`nexus implement` sessions run only the affected tests while they work.** Story sessions and fix
+  rounds are now told to run the tests their changes affect between edits, and the full test command
+  before they commit. This saves time in a repository with a slow suite. The command's own suite
+  runs are unchanged: at the base commit, at each story's commit and before each analyze round.
 
 ## 1.34.0
 
