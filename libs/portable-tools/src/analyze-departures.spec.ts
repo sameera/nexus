@@ -94,3 +94,12 @@ describe("IDs come from the toolkit's registry, never from the stage (D2; G6–G
         expect(DEPARTURES()).toMatch(/Without a pull request there is no registry: list the departures without IDs/);
     });
 });
+
+describe("criterion marks in the stage's instructions (1096:G8, 1096:G9)", () => {
+    it("tells analyze that the toolkit computes them and that they change no judgment (1096:G8, 1096:G9)", () => {
+        const text: string = section("## 2.2 Guarantee and invariant conformance");
+        expect(text).toMatch(/Criterion marks are the toolkit's too/);
+        expect(text).toMatch(/Never write one into the draft/);
+        expect(text).toMatch(/never changes that judgment and adds no finding or departure/);
+    });
+});

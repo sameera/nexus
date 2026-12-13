@@ -5,6 +5,17 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.41.0
+
+- **`/nxs.analyze` shows each criterion's evidence mark.** On a pull request, for a decision record
+  whose guarantees cite criteria, a criterion that a guarantee cites now shows `tested`, `judged` or
+  `failing` on its row of the evidence section, with the guarantees behind that mark. One failing
+  guarantee makes the criterion `failing`; otherwise one judged guarantee makes it `judged`;
+  otherwise it is `tested`. The mark is worked out by the toolkit on every run from the guarantee
+  marks and the stories as they stand, never by the model. It changes no judgment of whether the
+  criterion is met and adds no finding. A story that cannot be read stops the run. An epic with no
+  record, or a record filed before the `Serves:` statements, shows no criterion mark.
+
 ## 1.40.0
 
 - **`/nxs.decision-record` has each guarantee say which criteria it serves.** In an epic whose

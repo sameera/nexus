@@ -51,6 +51,7 @@ import { mergePrecheck } from "@nexus/epic-verdicts/merge-precheck";
 import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
 import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
+import { coverageFor, ghStoryReader } from "./criterion-coverage.js";
 import { markResults, type Judgments, type RecordKeyDecisions, type TestCheck, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
@@ -2333,6 +2334,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     }
     let record: RecordKeyDecisions | null | undefined;
     let recordIds: string[] | undefined;
+    let recordText: string | undefined;
     if (flags.recordBody !== undefined) {
         let body: string;
         try {
@@ -2342,6 +2344,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
             return 1;
         }
         recordIds = recordGuaranteeIds(body);
+        recordText = body;
         const sections = recordSections(body);
         record = recordKeyDecisions({ digest: (flags.recordHash as string).trim(), format: sections.format, decisions: sections.decisions, body });
     }
@@ -2378,7 +2381,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         }
         mech = parsed;
     }
-    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds }, usage, io);
+    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds, recordText }, usage, io);
     if (flags.draft === undefined || flags.out === undefined) {
         io.stderr(`${usage}\n--draft is the departures analyze judged; --out is where the judgments block is written.`);
         return 2;
@@ -2436,8 +2439,27 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     if (draft.notes !== undefined) judged.notes = draft.notes;
     // Epic #1087, G23, G27: the mark is computed after every field is set; a mark the draft wrote never survives.
     const marked: Judgments = markResults(judged);
+    const coverage = withCriterionMarks(marked, recordText, facts, cwd, repos.repos.issuesRepo);
+    if (!coverage.ok) {
+        io.stderr(`verdict-items story-unreadable: ${coverage.message}`);
+        return 1;
+    }
     const judgedIds = new Set([...marked.items, ...marked.findings].filter((x) => x.found).map((x) => x.id));
     return writeJudgments(marked, comments.value.answers, { pr: flags.pr, out: flags.out, registry: registry.source, facts, judgedIds }, io);
+}
+
+/**
+ * Epic #1096, D4: set the judgments' criterion marks for a citing record, in place. A run with no
+ * facts has no pull request verdict to show them in (D6) and gets none. Never carries an earlier
+ * run's marks: they are worked out again from the stories as they stand.
+ */
+function withCriterionMarks(judgments: Judgments, recordText: string | undefined, facts: VerdictFacts | undefined, cwd: string, issuesRepo: string): { ok: true } | { ok: false; message: string } {
+    delete judgments.coverage;
+    if (facts === undefined) return { ok: true };
+    const made = coverageFor({ recordBody: recordText, covered: facts.stories.map((s) => s.number), judgments, readStory: ghStoryReader(closeMigrationRunner, cwd, issuesRepo) });
+    if (!made.ok) return made;
+    if (made.coverage !== undefined) judgments.coverage = made.coverage;
+    return { ok: true };
 }
 
 /** Apply the answers to `judged`, write the judgments block and print what the stage reports. */
@@ -2509,7 +2531,7 @@ function addCheckFindings(judgments: Judgments, found: readonly { about: string;
 }
 
 function runVerdictItemsScoped(
-    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[] },
+    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[]; recordText?: string },
     usage: string,
     io: CliIo,
 ): number {
@@ -2621,6 +2643,12 @@ function runVerdictItemsScoped(
     }
     addFailingDepartures(merged.judgments);
     merged.judgments = markResults(merged.judgments);
+    // Epic #1096, D4: every run, answer-recording runs included, works the criterion marks out again from the stories as they stand.
+    const coverage = withCriterionMarks(merged.judgments, flags.recordText, flags.facts, cwd, repos.repos.issuesRepo);
+    if (!coverage.ok) {
+        io.stderr(`verdict-items story-unreadable: ${coverage.message}`);
+        return 1;
+    }
     // Only what this run judged again can be refused for a missing field; a carried item is shown as it was (D4).
     const carried = new Set([...earlier.judgments.items, ...earlier.judgments.findings].map((x) => x.id).filter((id) => !scope.scope.rejudge.items.includes(id)));
     const judgedIds =

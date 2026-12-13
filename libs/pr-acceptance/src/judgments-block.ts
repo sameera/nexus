@@ -249,6 +249,63 @@ export function markResults(judgments: Judgments): Judgments {
         }) };
 }
 
+/**
+ * One criterion's mark (epic #1096, D4): the worst mark among the guarantees that cite it, and the
+ * citing guarantees that hold that mark. Computed by the toolkit from the guarantee marks, never
+ * written by the model, and stored beside the results, not on them.
+ */
+export interface CoverageEntry {
+    /** `<story>:AC<k>`. */
+    criterion: string;
+    mark: EvidenceMark;
+    guarantees: string[];
+}
+
+/** One guarantee and the qualified criteria its serves statement cites. */
+export interface Citation {
+    guarantee: string;
+    serves: readonly string[];
+}
+
+const SEVERITY: readonly EvidenceMark[] = ["tested", "judged", "failing"];
+
+/**
+ * The marks of the live criteria of the covered stories that some guarantee cites (D4): `failing`
+ * when any citing guarantee is failing, else `judged` when any is judged, else `tested`. `live`
+ * holds, per covered story, the IDs of its live criteria; a citation to any other criterion has no
+ * effect. A guarantee with no recorded mark reads as judged. Ordered by story, then criterion ID.
+ */
+export function criterionMarks(citations: readonly Citation[], guaranteeMarks: ReadonlyMap<string, EvidenceMark>, live: ReadonlyMap<number, ReadonlySet<number>>): CoverageEntry[] {
+    const byCriterion = new Map<string, { story: number; id: number; guarantees: string[] }>();
+    for (const c of citations) {
+        for (const ref of c.serves) {
+            const m = /^(\d+):AC(\d+)$/.exec(ref);
+            if (m === null) continue;
+            const story = Number(m[1]);
+            const id = Number(m[2]);
+            if (live.get(story)?.has(id) !== true) continue;
+            const key = `${story}:AC${id}`;
+            const entry = byCriterion.get(key) ?? { story, id, guarantees: [] };
+            if (!entry.guarantees.includes(c.guarantee)) entry.guarantees.push(c.guarantee);
+            byCriterion.set(key, entry);
+        }
+    }
+    return [...byCriterion.entries()]
+        .sort(([, a], [, b]) => a.story - b.story || a.id - b.id)
+        .map(([criterion, e]) => {
+            const markOf = (g: string): EvidenceMark => guaranteeMarks.get(g) ?? "judged";
+            const worst = e.guarantees.reduce<EvidenceMark>((w, g) => (SEVERITY.indexOf(markOf(g)) > SEVERITY.indexOf(w) ? markOf(g) : w), "tested");
+            const named = e.guarantees.filter((g) => markOf(g) === worst).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+            return { criterion, mark: worst, guarantees: named };
+        });
+}
+
+/** The mark of every guarantee of the verdict's test check, by the one marking rule, plus any named in `ids` the check does not cover. */
+export function guaranteeMarks(judgments: Judgments, ids: readonly string[]): Map<string, EvidenceMark> {
+    const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
+    return new Map(ids.map((id) => [id, evidenceMark(rows.get(id))]));
+}
+
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */
 export type EpicLevel = "judge" | "not-run" | "skip";
 
@@ -300,6 +357,8 @@ export interface Judgments {
     notes?: string[];
     /** The test check (epic #1087, D7); absent in a block written before it was carried. */
     testCheck?: TestCheck;
+    /** The criterion marks (epic #1096, D4); absent on a record filed before them and in a block written before they were carried. */
+    coverage?: CoverageEntry[];
 }
 
 export type ParsedJudgments = { ok: true; judgments: Judgments | null } | { ok: false; message: string };
@@ -322,6 +381,7 @@ export function renderJudgmentsBlock(judgments: {
     scopeDrift?: readonly string[];
     notes?: readonly string[];
     testCheck?: TestCheck;
+    coverage?: readonly CoverageEntry[];
 }): string {
     const doc: Record<string, unknown> = { schema: SCHEMA, items: [...judgments.items, ...(judgments.findings ?? []), ...(judgments.deferred ?? [])] };
     if (judgments.keyDecisions !== undefined) doc["keyDecisions"] = judgments.keyDecisions;
@@ -331,6 +391,7 @@ export function renderJudgmentsBlock(judgments: {
     if (judgments.scopeDrift !== undefined) doc["scopeDrift"] = judgments.scopeDrift;
     if (judgments.notes !== undefined) doc["notes"] = judgments.notes;
     if (judgments.testCheck !== undefined) doc["testCheck"] = judgments.testCheck;
+    if (judgments.coverage !== undefined) doc["coverage"] = judgments.coverage;
     return `${JUDGMENTS_MARKER}\n${ENCODED_OPEN}${deflateRawSync(JSON.stringify(doc)).toString("base64")} -->\n`;
 }
 
@@ -415,6 +476,14 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
         const list = doc[key];
         if (!Array.isArray(list) || !list.every((x) => typeof x === "string")) return fail(`the judgments block's ${key} is not a list of text`);
         judgments[key] = list as string[];
+    }
+    if (doc["coverage"] !== undefined) {
+        const list = doc["coverage"];
+        const ok =
+            Array.isArray(list) &&
+            list.every((e) => isRecord(e) && typeof e["criterion"] === "string" && MARKS.includes(e["mark"] as string) && Array.isArray(e["guarantees"]) && e["guarantees"].every((g: unknown) => typeof g === "string"));
+        if (!ok) return fail("the judgments block's coverage is not a list of criterion marks");
+        judgments.coverage = list as CoverageEntry[];
     }
     if (doc["testCheck"] !== undefined) {
         const tc = readTestCheck(doc["testCheck"]);
