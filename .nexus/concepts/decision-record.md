@@ -1,8 +1,8 @@
 ---
 title: "Approvable Decision Record"
 aliases: ["decision record", "record sub-issue", "record approval", "needs-design gate"]
-touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-artifact-assets", "criterion-id", "criterion-evidence"]
-last_updated_by: "#1096"
+touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-artifact-assets", "criterion-id", "criterion-evidence", "owner-applied-amendment"]
+last_updated_by: "#1188"
 status: active
 verification: verified
 ---
@@ -55,6 +55,7 @@ The design-warrant is read from the issue graph, never remembered: a medium-or-l
 - [issue-artifact-assets](issue-artifact-assets.md) — assets are attached while the record is open, before approval, so the approved and hashed body already holds artifact addresses.
 - [criterion-id](criterion-id.md) — the ID rules an amendment's wording must keep, which the record stage's amendment check enforces.
 - [criterion-evidence](criterion-evidence.md) — each guarantee states the criteria it serves in a visible sentence, checked against the live stories before filing.
+- [owner-applied-amendment](owner-applied-amendment.md) — the pre-filing checkpoint offers the epic's owner to apply the record's promised changes to the epic and its stories.
 
 ## Decision Log
 
@@ -143,3 +144,7 @@ A record that amends a story must keep, add or strike out criterion IDs by fixed
 ### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
 
 When an epic's criteria carry IDs, every guarantee of a new record ends with a visible sentence naming the criteria it serves, or saying it serves none. Filing stops on a missing, malformed or dead citation. The body is still pure human prose.
+
+### 2026-12-14 — #1188 — Reciprocal link from owner-applied-amendment
+
+The design stage's checkpoint can now apply a record's promised changes to the epic and its stories for the epic's owner, so a reader of this page learns where that edit is described.

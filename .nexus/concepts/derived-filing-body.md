@@ -1,8 +1,8 @@
 ---
 title: "Derived Filing Body"
 aliases: ["drafting-time token", "clean body assertion", "label stripping", "placeholder leak", "assertion mode", "derive and assert"]
-touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets", "criterion-id"]
-last_updated_by: "#1095"
+touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets", "criterion-id", "owner-applied-amendment"]
+last_updated_by: "#1188"
 status: active
 verification: verified
 ---
@@ -33,6 +33,7 @@ Deriving the body and asserting that nothing survived are one command rather tha
 - [decision-record](decision-record.md) — derives its body after the checkpoint, so what is filed and hashed is what the reviewer approved.
 - [issue-artifact-assets](issue-artifact-assets.md) — the body is filed with each declared local path still in it, and the attach step replaces those paths afterwards.
 - [criterion-id](criterion-id.md) — numbers each story's criteria in the derive step, and the filing check refuses a missing or duplicate ID.
+- [owner-applied-amendment](owner-applied-amendment.md) — asserts each edited issue text for drafting-time marks before sending it, and skips an issue that fails.
 
 ## Decision Log
 
@@ -55,3 +56,7 @@ An issue artifact can only be created on an issue that already exists, so a decl
 ### 2026-12-13 — #1095 — Reciprocal link from criterion-id
 
 The derive step now numbers each story's criteria, and the filing check refuses a story whose criteria lack usable IDs, so a reader of this page learns which rules the numbering follows.
+
+### 2026-12-14 — #1188 — Reciprocal link from owner-applied-amendment
+
+Editing an epic or story issue's text at the record checkpoint now runs this page's drafting-time check before each edit is sent.

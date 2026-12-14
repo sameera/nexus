@@ -1,8 +1,8 @@
 ---
 title: "Removal Gate"
 aliases: ["removal convention", "record checkpoint list", "untick to cut", "frozen line", "record-mode checklist"]
-touches: ["cut-gate", "decision-record", "scope-razor", "scope-provenance"]
-last_updated_by: "#722"
+touches: ["cut-gate", "decision-record", "scope-razor", "scope-provenance", "owner-applied-amendment"]
+last_updated_by: "#1188"
 status: active
 verification: verified
 ---
@@ -33,9 +33,14 @@ A cut edits the draft before the filing body is derived, and no floor applies. W
 - [decision-record](decision-record.md) — the stage whose pre-filing checkpoint renders this list, and whose approval is what freezes a line.
 - [scope-razor](scope-razor.md) — the rule set that states this convention and the provenance labels it reads.
 - [scope-provenance](scope-provenance.md) — the labels that decide which invariants and risks are the model's own and so appear on the list.
+- [owner-applied-amendment](owner-applied-amendment.md) — asks its apply offer as a separate question before the four exits, and the checklist is rebuilt after every apply.
 
 ## Decision Log
 
 ### 2026-10-18 — #722 — Split from cut-gate: the record checkpoint lists everything the model added
 
 The design-record stage labelled every invariant and every risk, checked each label's quotation, and then stripped the labels before filing, while its checkpoint listed only the refuted alternatives. So no human ever saw the invariants and risks the model added. The checkpoint now lists all three kinds as one ticked checklist, and a typed number means the same thing as at the planning gate. The shared checker selects, groups and numbers the lines, so an omitted line becomes a test failure instead of a silent gap. This convention moved here from cut-gate, which had reached its word cap, because a task on the record checkpoint does not need the planning gate's rules. Refuted alternative: have the stage render the list by hand from its prompt, as it rendered the alternatives before. That is a much smaller change and needs no checker release, but a hand render cannot be pinned by a test, so a model-added line could still miss the reviewer.
+
+### 2026-12-14 — #1188 — Reciprocal link from owner-applied-amendment
+
+The apply offer is asked before this checkpoint's four-exit question and leaves those exits unchanged, so a reader of this page learns why a second question can appear first.
