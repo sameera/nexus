@@ -69,34 +69,32 @@ export function keyUrl(key: string): string {
 }
 
 /**
- * A title as one line of plain text that cannot notify a person, add a link or hide content: no
- * mention, no issue autolink, no commit link, no markdown or HTML structure, no invisible or
- * direction-changing character, and no URL.
+ * A title cleaned to sit inside one inline code span: nothing inside a code span links or notifies
+ * on GitHub, so only what could break the span, hide content or spoof a raw-text reader is changed.
  *
- * A whole-word run of seven or more hex digits is broken into groups of at most six separated by a
- * space, because GitHub links such a run in a comment when a commit matches it.
+ * - Invisible characters are removed: format, default-ignorable and control characters (whitespace
+ *   controls become a space below) and the braille blank.
+ * - A backtick becomes an apostrophe, since it would close the span.
+ * - `[`, `]`, `<` and `>` become a space. Readers that scan the raw file match `[...](`, short issue
+ *   links and `<!-- nexus:landed-change ... -->` markers, and a title must never spoof one.
+ * - Whitespace, including U+0085, U+2028 and U+2029, collapses to single spaces and the ends are trimmed.
+ *
+ * Every other character is kept. The result is idempotent: later steps only substitute spaces and
+ * apostrophes, which no earlier step matches.
  */
 export function plainTitle(title: string): string {
-    // Strip first, so nothing stripped later can join two halves of a match: every format,
-    // default-ignorable and control character (whitespace controls become a space below, so they
-    // still separate words), plus the braille blank. Every later step only inserts or substitutes
-    // spaces, and a space is in no pattern, so a replacement cannot create a new match, and the
-    // hex-run break, whitespace collapse and trim cannot either. A hex run holds no `G`, `H` or `w`,
-    // and a space inside it only touches hex digits, so it cannot form or hide `GH-<digit>`,
-    // `www.` or `://`.
     return title
         .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]|(?![\t-\r\u0085])\p{Cc}/gu, "")
-        .replace(/[@#[\]()<>`*_|!&\\~]/g, "")
-        .replace(/:\/\/|www\.|\bGH-(?=\d)/gi, (m: string): string => (/^gh-/i.test(m) ? `${m.slice(0, 2)} ` : " "))
-        .replace(/\b[0-9a-f]{7,}\b/gi, (run: string): string => run.match(/.{1,6}/g)!.join(" "))
-        .replace(/[\s\u0085]+/g, " ")
+        .replace(/`/g, "'")
+        .replace(/[[\]<>]/g, " ")
+        .replace(/[\s\u0085\u2028\u2029]+/g, " ")
         .trim();
 }
 
-/** The change line: the title in bold, then a link whose text is the change key. */
+/** The change line: the title in bold as a code span, then a link whose text is the change key. */
 export function changeLine(title: string, key: string): string {
     const plain: string = plainTitle(title);
-    return `- **${plain === "" ? "Landed change" : plain}** — [${key}](${keyUrl(key)})`;
+    return `- **\`${plain === "" ? "Landed change" : plain}\`** — [${key}](${keyUrl(key)})`;
 }
 
 function unquote(value: string): string {

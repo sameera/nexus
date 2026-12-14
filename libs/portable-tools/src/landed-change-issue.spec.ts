@@ -122,7 +122,7 @@ describe("a drained change is shown on its feature issue", () => {
         expect(result.outcome).toBe("recorded");
         expect(result.issue).toBe(40);
         expect(issue.comments).toHaveLength(1);
-        expect(issue.comments[0].body).toContain("**Fix the thing**");
+        expect(issue.comments[0].body).toContain("**`Fix the thing`**");
         expect(issue.comments[0].body).toContain("[o/r#12](https://github.com/o/r/issues/12)");
         expect(issue.body).toBe(before);
         expect(issue.state).toBe("closed");
@@ -339,18 +339,26 @@ describe("a run that stops before its pull request is open has changed no featur
 });
 
 describe("what is written is plain, one-line text (1192:G13)", () => {
-    it("keeps the title one line that cannot notify, link or hide content, for any title", () => {
+    it("shows the title as one code span and the key as the only link, for any title", () => {
         let seed = 3;
         const next = (n: number): number => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "fix", "‮", "​"];
+        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "fix", "‮", "​", "CVE-2021-44228", "GHSA-jfh8-c2jp-5v3q", "$", "0123456789abcdef0123456789abcdef01234567", "<!-- nexus:landed-change o/r#9 -->", "[o/r#9](x)"];
         for (let i = 0; i < 300; i++) {
             const title: string = Array.from({ length: 1 + next(12) }, () => pool[next(pool.length)]).join("");
             const lines: string[] = changeComment(title, "o/r#1").split("\n");
             expect(lines[0]).toMatch(/^<!-- nexus:landed-change o\/r#1 -->$/);
-            expect(lines[1]).not.toMatch(/[@<>`!]|www\./);
-            expect(lines[1].match(/:\/\//g) ?? []).toHaveLength(1);
+            expect(lines[1]).toMatch(/^\*\*`[^`[\]<>]+`\*\* — \[o\/r#1\]\(https:\/\/github\.com\/o\/r\/issues\/1\)$/);
+            expect([...lines.join("\n").matchAll(/<!--\s*nexus:landed-change\s+(\S+)\s*-->/g)].map((m) => m[1])).toEqual(["o/r#1"]);
             expect(lines.slice(2).join("\n")).not.toMatch(/[@<]/);
         }
+    });
+
+    it("still reads a comment written with the earlier bold-only title as showing its change (1192:G5)", () => {
+        const gh = new FakeGitHub();
+        const issue = gh.feature(40, "Alpha Feature");
+        issue.comments.push({ body: "<!-- nexus:landed-change o/r#12 -->\n**Fix the thing** — [o/r#12](https://github.com/o/r/issues/12)\n\nThis change landed without a planned epic.", author_association: "OWNER" });
+        const root: string = repo();
+        expect(post(gh, root, entry(root, FIX), false).outcome).toBe("already-there");
     });
 });
 

@@ -6,6 +6,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readWorkItem } from "../../delivery-config/src/story-filer/frontmatter.js";
+import { parseIssueAt } from "../../delivery-config/src/feature-link.js";
 import { namedFeatureIssue } from "./feature-migrate.js";
 import { authoredComponentRoot } from "./vendor-components.js";
 
@@ -55,6 +57,22 @@ describe("intake follow-ups name their feature (story #1196, epic #1192)", () =>
         const written: string = line![1].replace("#N", "#42");
         const meta: string = `## Meta\n\n- **feature:** docs/features/x\n${written}\n`;
         expect(namedFeatureIssue(meta)).toBe(42);
+    });
+
+    it("writes a frontmatter line the filer reads back to the feature issue, exactly as the template shows it (1192:G18)", () => {
+        const line: RegExpMatchArray | null = phase65().match(/^[ \t]*(feature_issue:[^\n]*)$/m);
+        expect(line).not.toBeNull();
+        const template: string = line![1];
+        expect(template).not.toMatch(/#(?!N")/);
+        const written: string = template.replace("#N", "#42");
+        const item = readWorkItem("STORY-x.md", `---\n${written}\n---\n\n## Meta\n`);
+        expect(parseIssueAt(item.featureIssue, { owner: "o", name: "r" })).toEqual({ owner: "o", name: "r", number: "42" });
+    });
+
+    it("states that nothing follows the value of the key or of the Meta line (1192:G18)", () => {
+        const flat: string = flatten(phase65());
+        expect(flat).toMatch(/`feature_issue` key and the `feature issue` Meta line only when/);
+        expect(flat).toMatch(/nothing after the value in either/);
     });
 
     it("writes the feature's recorded path, not its name, and forms a path for a new feature the way epic planning does (1192:G18)", () => {

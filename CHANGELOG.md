@@ -7,19 +7,19 @@ behaviour says so.
 
 ## 1.39.2
 
-- **`/nxs.distill` writes a landed change's title as plain text that cannot turn into a link.** A
-  title built from pieces that join once characters are stripped, such as a split web address or a
-  split `www.` prefix, no longer rebuilds a live link in the change line. A title that names an
-  issue as `GH-12` no longer becomes an issue link in a comment. Ordinary titles read the same,
-  and a word such as `LENGTH-2` is left alone. A run of seven or more hex digits, such as a commit
-  SHA, is split into groups of six or fewer so a comment does not link it to a commit, and invisible
-  characters (tag characters, soft hyphens, variation selectors, fillers, control characters) are
-  removed.
+- **`/nxs.distill` shows a landed change's title as code text.** The change line on a feature page,
+  and the change comment on a feature issue, now write the title inside an inline code span, so
+  nothing in it links or notifies: a web address, a commit SHA, an issue reference, a CVE or
+  advisory ID, an `@` mention and `$` math all show as typed. Ordinary titles keep their characters.
+  Invisible characters (tag characters, soft hyphens, variation selectors, fillers, control
+  characters) are removed, a backtick becomes an apostrophe, and `[`, `]`, `<` and `>` become a
+  space, so a title cannot close the span or imitate a link or a hidden marker. Lines written
+  earlier with a bold-only title are still recognised, so a change is never listed twice.
 - **`/nxs.intake` names a follow-up's feature issue the way `/nxs.epic` does.** The follow-up stub
   it files always carries the feature issue as a bare `#N`, even when the epic repository is not the
   checkout's own. It no longer writes `owner/repo#N`, which the stub readers rejected. The
-  `feature issue` line it writes ends at the number, with no trailing comment, so the stub readers
-  parse it as written.
+  `feature_issue` key and the `feature issue` line it writes end at their value, with no trailing
+  comment, so the filer and the stub readers parse them as written.
 
 ## 1.39.1
 

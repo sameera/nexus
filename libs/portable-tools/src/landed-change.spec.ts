@@ -57,7 +57,7 @@ describe("a drained change is listed on its feature page", () => {
         const after: string = fs.readFileSync(file, "utf8");
         expect(after.startsWith(PAGE.trimEnd())).toBe(true);
         expect(after.slice(PAGE.length)).toContain("## Changes");
-        expect(after).toContain("- **Fix the thing** — [o/r#12](https://github.com/o/r/issues/12)");
+        expect(after).toContain("- **`Fix the thing`** — [o/r#12](https://github.com/o/r/issues/12)");
         expect(after.split("\n").filter((l) => l.includes("o/r#12"))).toHaveLength(1);
     });
 
@@ -69,7 +69,7 @@ describe("a drained change is listed on its feature page", () => {
         const after: string = fs.readFileSync(file, "utf8");
         const lines: string[] = after.split("\n");
         expect(lines.indexOf("## Notes")).toBeGreaterThan(lines.findIndex((l) => l.includes("o/r#12")));
-        expect(after.replace(/^- \*\*Fix the thing\*\*.*\n/m, "")).toBe(text);
+        expect(after.replace(/^- \*\*`Fix the thing`\*\*.*\n/m, "")).toBe(text);
     });
 
     it("links a pull request or an issue by the full reference the entry recorded (1192:G19)", () => {
@@ -90,6 +90,14 @@ describe("no repeats", () => {
         const again = record(root, entry(root, { ...FIX, title: "A renamed title" }));
         expect(again.outcome).toBe("already-there");
         expect(fs.readFileSync(file, "utf8")).toBe(once);
+    });
+
+    it("recognises a line written with the earlier bold-only title (1192:G4)", () => {
+        const root: string = repo();
+        const text = `${PAGE}\n## Changes\n\n- **Fix the thing** — [o/r#12](https://github.com/o/r/issues/12)\n`;
+        const file: string = page(root, "alpha", text);
+        expect(record(root, entry(root, FIX)).outcome).toBe("already-there");
+        expect(fs.readFileSync(file, "utf8")).toBe(text);
     });
 
     it("never takes number 12 for number 123 (1192:G4)", () => {
@@ -171,113 +179,87 @@ describe("failure never stops the drain", () => {
     });
 });
 
-describe("what is written is plain, one-line text (1192:G13)", () => {
-    it("cannot notify, link or hide content, for any title (1192:G13)", () => {
+/** The one intended link, and every other shape a raw-text reader of the page or comment scans for. */
+const LINE_SHAPE: RegExp = /^- \*\*`([^`]+)`\*\* — \[o\/r#1\]\(https:\/\/github\.com\/o\/r\/issues\/1\)$/;
+
+describe("a title is shown as one code span that cannot notify, link or hide content (1192:G13)", () => {
+    it("writes exactly one code span and one link, for any title (1192:G13)", () => {
         let seed = 11;
         const next = (n: number): number => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "*", "_", "\n", "\r", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "b", "fix", "‮", "​", "!", ":/", "/", ":", "w", "ww.", "w.", "~", "\\", "GH-1", "gh-", "1", "-", "deadbeef", "1234567", "ABCDEF0", "\u{E0041}", "\u061C", "\u00AD", "\uFE0F", "\u034F", "\u115F", "\u3164", "\uFFA0", "\u2800", "\u0000", "\u0085", "\t"];
+        const pool: string[] = ["@", "#", "[", "]", "(", ")", "<", ">", "`", "``", "*", "_", "\n", "\r", "http://x.io", "www.x.io", "<!--", "-->", "&", "|", " ", "a", "b", "fix", "‮", "​", "!", ":/", "/", ":", "~", "\\", "GH-1", "1", "-", "deadbeef", "1234567", "CVE-2021-44228", "GHSA-jfh8-c2jp-5v3q", "$", "$x^2$", "0123456789abcdef0123456789abcdef01234567", "<!-- nexus:landed-change o/r#9 -->", "[o/r#9](x)", "\u{E0041}", "\u061C", "\u00AD", "\uFE0F", "\u2800", "\u0000", "\u0085", "\u2028", "\u2029", "\t"];
         for (let i = 0; i < 3000; i++) {
             const title: string = Array.from({ length: 1 + next(16) }, () => pool[next(pool.length)]).join("");
-            const plain: string = plainTitle(title);
-            expect(plain).not.toMatch(/[\n\r@#[\]()<>`*_|!&]/);
-            expect(plain).not.toMatch(/:\/\/|www\.|\bGH-\d/i);
-            expect(plain).not.toMatch(/\\|~/);
-            expect(plainTitle(plain)).toBe(plain);
-            expect(plain).not.toMatch(/[​-‏‪-‮⁦-⁩]/);
-            expect(plain).not.toMatch(/[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\u2800]/u);
-            expect(plain).not.toMatch(/\b[0-9a-f]{7,}\b/i);
-            expect(changeLine(title, "o/r#1").split("\n")).toHaveLength(1);
+            const line: string = changeLine(title, "o/r#1");
+            const m: RegExpExecArray | null = LINE_SHAPE.exec(line);
+            expect(m).not.toBeNull();
+            const span: string = (m as RegExpExecArray)[1];
+            expect(span).not.toMatch(/[`[\]<>\n\r]/);
+            expect(span).not.toMatch(/[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\u2800\u2028\u2029]/u);
+            expect(span).toBe(span.trim());
+            expect(span).not.toMatch(/\s{2,}/);
+            // the raw readers: listedKeys, the migration's short links, the marker
+            expect([...line.matchAll(/\[([^\]]+)\]\(/g)].map((x) => x[1])).toEqual(["o/r#1"]);
+            expect(line.match(/\[#\d+\]\(/g)).toBeNull();
+            expect(line).not.toMatch(/<!--/);
+            expect(plainTitle(plainTitle(title))).toBe(plainTitle(title));
         }
     });
-});
 
-describe("a title cannot rejoin into a link or reference (1192:G13)", () => {
-    const hostile: string[] = [
-        "https:/~/example.com",
-        "w~ww.example.com",
-        "wwwww.w.example.com",
-        "WWWWW.W.example.com",
-        "hxxp:/\\/x.io",
-        "ht:/ /tp",
-        "w@ww.x.io",
-        "ww(w.x.io",
-        "w w w.x.io",
-        "wwwwwwww....w.w.w.x",
-        ":/:/:///",
-        "GH-12",
-        "gh-12",
-        "fix GH-12 now",
-        "G~H-12",
-        "GH#-12",
-        "GGH-12H-12",
-        "GH-GH-1",
-    ];
-    it.each(hostile)("neutralises %j and is stable", (title: string) => {
-        const plain: string = plainTitle(title);
-        expect(plain).not.toMatch(/:\/\/|www\.|\bGH-\d/i);
-        expect(plainTitle(plain)).toBe(plain);
+    it("keeps an ordinary title's characters as they are (1192:G13)", () => {
+        for (const title of ["feat: add x", "Raise LENGTH-2 limit", "Fix 123 crash", "Café résumé naïve", "日本語のタイトル", "Ship it 🚀 now", "fix(distill): keep foo_bar #12 & 50% *done*", "Revert 71620a91", "see www.x.io and https://x.io, @user GH-12"]) {
+            expect(plainTitle(title)).toBe(title);
+            expect(changeLine(title, "o/r#1")).toBe(`- **\`${title}\`** — [o/r#1](https://github.com/o/r/issues/1)`);
+        }
     });
 
-    it("leaves words that merely contain GH- alone", () => {
-        expect(plainTitle("Raise LENGTH-2 limit")).toBe("Raise LENGTH-2 limit");
+    it("shows a hostile title inside the span, with only brackets and angle brackets changed (1192:G13)", () => {
+        for (const title of ["CVE-2021-44228 and GHSA-jfh8-c2jp-5v3q", "price $5 and $x^2$", "0123456789abcdef0123456789abcdef01234567", "o/r@0123456789abcdef0123456789abcdef01234567", ":smile: &amp; @octocat"]) {
+            expect(changeLine(title, "o/r#1")).toContain(`**\`${title}\`**`);
+        }
+        expect(changeLine("<!-- nexus:landed-change o/r#9 -->", "o/r#1")).toBe("- **`!-- nexus:landed-change o/r#9 --`** — [o/r#1](https://github.com/o/r/issues/1)");
     });
 
-    it("stays fast on long hostile input", () => {
+    it("cannot spoof a marker or a link through a title (1192:G13)", () => {
+        const root: string = repo();
+        const file: string = page(root, "alpha", PAGE);
+        record(root, entry(root, { ...FIX, title: "[o/r#9](x) <!-- nexus:landed-change o/r#9 --> `[o/r#8](y)`" }));
+        const text: string = fs.readFileSync(file, "utf8");
+        expect([...text.matchAll(/\[([^\]]+)\]\(/g)].map((x) => x[1])).toEqual(["#5", "o/r#12"]);
+        expect(text).not.toMatch(/<!--\s*nexus:landed-change/);
+        expect(record(root, entry(root, { ...FIX, link: "#9" })).outcome).toBe("recorded");
+    });
+
+    it("replaces a backtick with an apostrophe and a bracket or angle bracket with a space, without doubling spaces (1192:G13)", () => {
+        expect(plainTitle("fix `foo` bug")).toBe("fix 'foo' bug");
+        expect(plainTitle("[core] fix x")).toBe("core fix x");
+        expect(plainTitle("a<b>c")).toBe("a b c");
+        expect(plainTitle("Vec<T> [wip]")).toBe("Vec T wip");
+    });
+
+    it("shows Landed change for a title that is empty once cleaned, still as a code span (1192:G13)", () => {
+        for (const title of ["", "   ", "\u200B\u2800", "[]<>"]) {
+            expect(changeLine(title, "o/r#1")).toBe("- **`Landed change`** — [o/r#1](https://github.com/o/r/issues/1)");
+        }
+    });
+
+    it("stays fast on long hostile input (1192:G13)", () => {
         const start: number = Date.now();
-        plainTitle("w".repeat(200000) + ".");
-        plainTitle(":/".repeat(100000));
+        plainTitle("[ ".repeat(100000));
+        plainTitle("`".repeat(200000));
         expect(Date.now() - start).toBeLessThan(2000);
     });
 });
 
-describe("a title carries no commit link and no invisible character (1192:G13)", () => {
-    it("breaks a commit-sized hex run so GitHub cannot link it (1192:G13)", () => {
-        expect(plainTitle("Revert 71620a91")).toBe("Revert 71620a 91");
-        expect(plainTitle("Revert 1234567")).toBe("Revert 123456 7");
-        expect(plainTitle("Revert abcdefa")).toBe("Revert abcdef a");
-        expect(plainTitle("Revert ABCDEF0")).toBe("Revert ABCDEF 0");
-        expect(plainTitle("a".repeat(13))).toBe("aaaaaa aaaaaa a");
-        expect(plainTitle("see abcdef and 123456")).toBe("see abcdef and 123456");
-    });
-
-    it("leaves a hex-looking run inside a longer word alone, and every group at most six long (1192:G13)", () => {
-        expect(plainTitle("deadbeefs")).toBe("deadbeefs");
-        for (const word of ["0123456789abcdef", "f".repeat(40), "A1B2C3D4E5"]) {
-            for (const group of plainTitle(word).split(" ")) expect(group.length).toBeLessThanOrEqual(6);
-        }
-    });
-
-    it.each([
-        ["GH-1234567", "GH"],
-        ["www.1234567", "1234567"],
-        ["http://1234567", "1234567"],
-        ["wwwdeadbeef.1234567", "1234567"],
-        ["GH-abcdef0", "GH"],
-    ])("breaking the run in %j creates and hides no link or reference", (title: string) => {
-        const plain: string = plainTitle(title);
-        expect(plain).not.toMatch(/:\/\/|www\.|\bGH-\d/i);
-        expect(plain).not.toMatch(/\b[0-9a-f]{7,}\b/i);
-        expect(plainTitle(plain)).toBe(plain);
-    });
-
+describe("a title carries no invisible character (1192:G13)", () => {
     it("strips tag characters, format characters, variation selectors, fillers and braille blank (1192:G13)", () => {
         for (const c of ["\u{E0041}", "\u{E007F}", "\u061C", "\u00AD", "\uFE0F", "\u{E0100}", "\u034F", "\u115F", "\u1160", "\u3164", "\uFFA0", "\u2800", "\u200B", "\u202E"]) {
             expect(plainTitle(`a${c}b`)).toBe("ab");
         }
-        expect(plainTitle("ht\u{E0041}tp:\u00AD//x")).not.toMatch(/:\/\//);
-        expect(plainTitle("1234\u00AD567")).toBe("123456 7");
     });
 
     it("strips non-whitespace control characters but turns whitespace controls into a space (1192:G13)", () => {
         expect(plainTitle("a\u0000b\u001Bc\u007Fd\u009Fe")).toBe("abcde");
-        expect(plainTitle("a\tb\nc\vd\fe\rf\u0085g")).toBe("a b c d e f g");
-    });
-
-    it("leaves ordinary titles unchanged (1192:G13)", () => {
-        for (const title of ["feat: add x", "Raise LENGTH-2 limit", "Fix 123 crash", "Café résumé naïve", "日本語のタイトル", "Ship it 🚀 now", "deadbeefs"]) {
-            expect(plainTitle(title)).toBe(title);
-        }
-        expect(plainTitle("fix #123 now")).toBe("fix 123 now");
+        expect(plainTitle("a\tb\nc\vd\fe\rf\u0085g\u2028h\u2029i")).toBe("a b c d e f g h i");
     });
 });
 
