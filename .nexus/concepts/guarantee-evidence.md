@@ -1,8 +1,8 @@
 ---
 title: "Guarantee Evidence"
 aliases: ["evidence mark", "tested or judged", "executable evidence", "epic-qualified ID", "named test", "test-run command", "nexus test-run", "test-run result", "test check", "test-fit reviewer"]
-touches: ["conformance-gate", "unattended-epic-implementation", "implement-fix-loop", "durable-close-record", "verdict-layout", "answer-recording-run"]
-last_updated_by: "#1087"
+touches: ["conformance-gate", "unattended-epic-implementation", "implement-fix-loop", "durable-close-record", "verdict-layout", "answer-recording-run", "criterion-evidence"]
+last_updated_by: "#1096"
 status: active
 verification: verified
 ---
@@ -35,9 +35,14 @@ Analyze reads the newest trusted result for the exact head it judges. Its test c
 - [durable-close-record](durable-close-record.md) — carries one evidence line per guarantee, copied from the newest verdict that covered it.
 - [verdict-layout](verdict-layout.md) — shows each mark as a field separate from the code verdict.
 - [answer-recording-run](answer-recording-run.md) — on a moved head, the marks use only a test-run result for the new head.
+- [criterion-evidence](criterion-evidence.md) — the criterion marks worked out from this page's guarantee marks, for the criteria each guarantee cites.
 
 ## Decision Log
 
 ### 2026-11-29 — #1087 — Guarantees get their evidence from tests Nexus runs itself
 
 Analyze decided each guarantee by reading code, and the implement command trusted the agent's report that the tests passed, so an agent could weaken a test and nobody would notice. Now each guarantee is linked to a test named after it, and Nexus runs and checks those tests itself. The tag carries the epic's issue number because guarantee IDs restart at G1 in every record, and a bare ID would credit an old epic's test to a new guarantee. Running the suite is a separate command, so a hand-built pull request gets the same result in the same form. Close records the marks so that the judged list can decide whether formal verification (#1081) is worth doing. Refuted alternative: analyze runs the suite itself in its worktree when no result exists. Every pull request would get a result with no extra step, but that worktree installs no dependencies, so environment failures would become false critical departures that block close.
+
+### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
+
+Each criterion a guarantee cites now gets a mark worked out from the marks of the guarantees that cite it. How a guarantee earns its own mark did not change.
