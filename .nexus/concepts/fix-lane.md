@@ -1,8 +1,8 @@
 ---
 title: "Fix Lane"
 aliases: ["lightweight fix lane", "fix entry", "small-fix lane", "fifth entry point", "recording a small fix"]
-touches: ["fix-razor", "ephemeral-handoff-entry", "distiller", "provenance-reference", "pr-worktree", "nexus-pipeline", "conformance-gate", "intake-lane", "entry-slot-ownership"]
-last_updated_by: "#1083"
+touches: ["fix-razor", "ephemeral-handoff-entry", "distiller", "provenance-reference", "pr-worktree", "nexus-pipeline", "conformance-gate", "intake-lane", "entry-slot-ownership", "landed-change-record"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -36,6 +36,7 @@ The system was gated on epics at two points: the file heading an entry had one p
 - [conformance-gate](conformance-gate.md) — refuses to run against this lane's entries, which carry none of the three things it checks.
 - [intake-lane](intake-lane.md) — the sibling lane for a landed change that would alter what a page asserts, sharing this lane's reference and range resolution rules through one skill.
 - [entry-slot-ownership](entry-slot-ownership.md) — the shared rule this lane loads for both of its pre-write refusals, instead of stating them itself.
+- [landed-change-record](landed-change-record.md) — shows this lane's change on the feature its entry names.
 
 ## Decision Log
 
@@ -54,3 +55,7 @@ The two refusals this lane ran before writing anything were stated only in its o
 ### 2026-11-26 — #1083 — The reason is confirmed from what the pull request already says
 
 The lane asked the developer to type why the change mattered even when the pull request description already said it. The lane now reads the source pull request's description and the referenced issue's body. When either one states why, the lane drafts the reason in one sentence, names where it came from, and asks the developer only to confirm or correct it. When neither does, it asks the open question as before. The reason still never comes from the diff, and a rejected draft with no replacement is still an empty answer. When features are recorded as issues and exactly one linked issue is a listed feature, the lane records that feature and its issue, and states it as a fact the developer can correct.
+
+### 2026-12-14 — #1192 — Reciprocal link from landed-change-record
+
+Mechanical reciprocity fan-out: the feature this lane optionally records is now where the drain shows the change. Nothing this page already asserted has changed.
