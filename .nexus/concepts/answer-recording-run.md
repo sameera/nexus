@@ -1,8 +1,8 @@
 ---
 title: "Answer-Recording Run"
 aliases: ["answer-recording run", "judge in full"]
-touches: ["pr-verdict-answers", "guarantee-evidence"]
-last_updated_by: "#1087"
+touches: ["pr-verdict-answers", "guarantee-evidence", "criterion-evidence"]
+last_updated_by: "#1096"
 status: active
 verification: verified
 ---
@@ -26,6 +26,7 @@ The answer-recording run reads no code when the head, the record and the story s
 
 - [pr-verdict-answers](pr-verdict-answers.md) — the item IDs and answer lines this run reads and records.
 - [guarantee-evidence](guarantee-evidence.md) — on a moved head, the marks use only a test-run result for the new head; without one, every mark is judged.
+- [criterion-evidence](criterion-evidence.md) — this run computes the criterion marks and gaps again, on an unchanged head too.
 
 ## Decision Log
 
@@ -35,3 +36,7 @@ The verdict-answers page passed its own-content cap when a concept invariant bec
 ### 2026-11-29 — #1087 — Reciprocal link from guarantee-evidence
 
 Mechanical reciprocity fan-out. The new guarantee-evidence page touches this page, so this page mirrors the edge.
+
+### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
+
+An answer-recording run now computes the criterion marks and coverage gaps again, on an unchanged head as well as a moved one.

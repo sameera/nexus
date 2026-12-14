@@ -1,8 +1,8 @@
 ---
 title: "Criterion ID"
 aliases: ["stable criterion ID", "acceptance criterion ID", "AC ID", "qualified criterion reference", "removed criterion line", "criterion position fallback"]
-touches: ["epic-approval-gate", "derived-filing-body", "decision-record", "conformance-gate", "issue-sourced-planning"]
-last_updated_by: "#1095"
+touches: ["epic-approval-gate", "derived-filing-body", "decision-record", "conformance-gate", "issue-sourced-planning", "criterion-evidence"]
+last_updated_by: "#1096"
 status: active
 verification: verified
 ---
@@ -36,9 +36,14 @@ Analyze names a criterion by its ID. In a story that carries IDs, a criterion wi
 - [decision-record](decision-record.md) — states the amendment wording that keeps, adds or strikes out IDs, and its amendment check reports a breach.
 - [conformance-gate](conformance-gate.md) — names every criterion by its ID, and the verdict step refuses a positional or unknown citation.
 - [issue-sourced-planning](issue-sourced-planning.md) — the resolver reads the ID as part of the criterion's text, unchanged.
+- [criterion-evidence](criterion-evidence.md) — guarantees cite criteria by qualified ID, and a criterion with an ID that no guarantee cites is a coverage gap.
 
 ## Decision Log
 
 ### 2026-12-13 — #1095 — Criteria get stable IDs kept in their visible text
 
 Analyze named a criterion by its position, so an amendment that moved a criterion made every earlier verdict point at a different criterion or at none. Each criterion now carries an AC number, local to its story, written in its visible text. The epic stage assigns the numbers in its deterministic derive step after the lead's cuts, so no model counts IDs and no story body changes after approval. The ID needs no issue number, so it exists before the story issue does. A removed criterion stays as a struck-out line, so removing the highest number and then adding a criterion cannot reuse that number and silently redirect old verdicts. The verdict step, not only the analyze instructions, checks each citation, so one wrong name from the model cannot split a criterion's history. In a story that carries IDs, a criterion without one is named by position on its own, so one hand-added criterion does not turn the whole story back to positions. Refuted alternative: a hidden map from criterion to ID in a machine block on each story issue. It lost because a hand edit that moves or rewrites a criterion silently breaks the map.
+
+### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
+
+A guarantee in a decision record now cites the criteria it serves by their qualified IDs, so a reader of this page learns what those citations feed.

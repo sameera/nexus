@@ -1,8 +1,8 @@
 ---
 title: "Conformance Gate"
 aliases: ["analyze receipt", "conformance receipt", "analyze-close gate", "the receipt"]
-touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence", "criterion-id"]
-last_updated_by: "#1095"
+touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence", "criterion-id", "criterion-evidence"]
+last_updated_by: "#1096"
 status: active
 verification: verified
 ---
@@ -70,6 +70,7 @@ that as a literal value no reader can mistake for a waiver.
 - [epic-completion-judgment](epic-completion-judgment.md) — where the epic-level judgment happens; split from this page.
 - [guarantee-evidence](guarantee-evidence.md) — the evidence mark this gate's verdict gives each guarantee, computed from the test-run result and the test check.
 - [criterion-id](criterion-id.md) — the stable name each criterion is cited by in a verdict, checked by the verdict step.
+- [criterion-evidence](criterion-evidence.md) — the criterion marks and coverage gaps this gate's pull-request verdict carries, which never change a judgment or a count.
 
 ## Decision Log
 
@@ -187,3 +188,7 @@ Invariant 1 said: "Analyze publishes its verdict only on a pull request; no othe
 ### 2026-12-13 — #1095 — Reciprocal link from criterion-id
 
 Analyze now cites criteria by stable ID, so a reader of this gate learns how a criterion is named in a verdict and what the verdict step refuses.
+
+### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
+
+The gate's pull-request verdict now carries criterion marks and coverage gaps, computed by the toolkit after the gate's judgments. Neither changes a judgment, a count or whether the gate blocks.
