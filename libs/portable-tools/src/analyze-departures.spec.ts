@@ -94,3 +94,22 @@ describe("IDs come from the toolkit's registry, never from the stage (D2; G6–G
         expect(DEPARTURES()).toMatch(/Without a pull request there is no registry: list the departures without IDs/);
     });
 });
+
+describe("criterion marks in the stage's instructions (1096:G8, 1096:G9)", () => {
+    it("tells analyze that the toolkit computes them and that they change no judgment (1096:G8, 1096:G9)", () => {
+        const text: string = section("## 2.2 Guarantee and invariant conformance");
+        expect(text).toMatch(/Criterion marks are the toolkit's too/);
+        expect(text).toMatch(/Never write one into the draft/);
+        expect(text).toMatch(/never changes that judgment and adds no finding or departure/);
+    });
+});
+
+describe("coverage gaps in the stage's instructions (1096:G15, 1096:G19)", () => {
+    it("tells analyze that gaps are the toolkit's, are no item and never enter the terminal report (1096:G15, 1096:G19)", () => {
+        const text: string = section("## 2.2 Guarantee and invariant conformance");
+        expect(text).toMatch(/Coverage gaps are the toolkit's too/);
+        expect(text).toMatch(/no\s+severity and no item number/);
+        expect(text).toMatch(/never in\s+the terminal report of a run without one/);
+        expect(ANALYZE).toContain("Analyze result: critical=<C> high=<H> medium=<M> low=<L> head=<full 40-hex HEAD>");
+    });
+});

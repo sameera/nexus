@@ -579,6 +579,24 @@ step; do not also report it as a finding. With no test-run result for the head �
 request whose lead has not run `nexus test-run --pr <N>` — every guarantee is marked `judged`, and
 the verdict names that command.
 
+**Criterion marks are the toolkit's too.** When the record's guarantees carry `Serves:` statements,
+the ID step also gives each criterion a guarantee cites a mark, worked out from the marks of the
+guarantees that cite it: `failing` when any is failing, else `judged` when any is judged, else
+`tested`. It reads the covered stories from GitHub on every run, answer-recording runs included,
+and shows the mark and the guarantees behind it on the criterion's row in the evidence section.
+Never write one into the draft. Judge each criterion from the code exactly as §2.1 says: a mark
+never changes that judgment and adds no finding or departure. A record filed without `Serves:`
+statements, and an epic with no record, get no criterion mark. A story the ID step cannot read stops
+it as `story-unreadable`; run it again once the story can be read.
+
+**Coverage gaps are the toolkit's too.** For the same records, the ID step lists as a coverage gap
+every live criterion with an ID, in a story the pull request covers, that no guarantee cites. The
+verdict shows the gaps on one line under "Worth a look". A gap is information, not an item: it has no
+severity and no item number, is in no count or headline, changes no review event and no close
+outcome, and asks for no answer. Never write one into the draft and never report one as a finding. A
+criterion without an ID is never a gap. Gaps appear only in the verdict on a pull request, never in
+the terminal report of a run without one.
+
 Skip this section only in **degraded** mode, which by Phase 0.5 means the epic genuinely has no
 record. The record has a durable home (the record sub-issue), so degraded mode is reached only by
 the deliberate no-record outcome.

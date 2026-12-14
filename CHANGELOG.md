@@ -5,6 +5,40 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.42.0
+
+- **`/nxs.analyze` lists the criteria no guarantee cites.** On a pull request, for a decision record
+  whose guarantees carry `Serves:` statements, the verdict lists on one line under "Worth a look"
+  each live criterion with an ID, in a story the pull request covers, that no guarantee cites. A gap
+  is information only: it has no severity or item number, changes no count, headline, review event
+  or close outcome, and needs no answer. A criterion added after the record was approved shows as a
+  gap until a revised record cites it. An epic with no record, or a record filed before the
+  `Serves:` statements, lists none.
+
+## 1.41.0
+
+- **`/nxs.analyze` shows each criterion's evidence mark.** On a pull request, for a decision record
+  whose guarantees cite criteria, a criterion that a guarantee cites now shows `tested`, `judged` or
+  `failing` on its row of the evidence section, with the guarantees behind that mark. One failing
+  guarantee makes the criterion `failing`; otherwise one judged guarantee makes it `judged`;
+  otherwise it is `tested`. The mark is worked out by the toolkit on every run from the guarantee
+  marks and the stories as they stand, never by the model. It changes no judgment of whether the
+  criterion is met and adds no finding. A story that cannot be read stops the run. An epic with no
+  record, or a record filed before the `Serves:` statements, shows no criterion mark.
+
+## 1.40.0
+
+- **`/nxs.decision-record` has each guarantee say which criteria it serves.** In an epic whose
+  acceptance criteria carry IDs, every guarantee now ends with a `Serves:` sentence naming the
+  criteria it serves by story and ID, such as `1169:AC2`, or saying `Serves: none.` before its
+  decision citation. The sentence is plain text the lead reads before approving the record.
+- **`/nxs.decision-record` stops filing on a wrong serves statement.** Before the record is created
+  or updated, the stage reads the epic's stories from GitHub and refuses when a guarantee has no
+  statement, has a malformed one, or cites a criterion that is not live. The message names each
+  guarantee at fault. A criterion the record itself promises to add counts as live, and a story that
+  cannot be read stops filing. An epic whose criteria carry no IDs, and a revision of a record
+  approved without these statements, are filed as before.
+
 ## 1.39.2
 
 - **`/nxs.distill` shows a landed change's title as code text.** The change line on a feature page,

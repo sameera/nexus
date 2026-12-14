@@ -231,6 +231,9 @@ function worthALookSection(input: VerdictInput): string | null {
     for (const r of unconfirmed(judgments.results ?? [])) {
         lines.push(`- Check by hand: ${inlineText(r.about)} · looked: ${inlineText(r.looked ?? "")} · confirm by: ${inlineText(r.confirmBy ?? "")}`);
     }
+    // Epic #1096, D5: gaps are one line of information, never an item, so no count or answer touches them.
+    const gaps = judgments.gaps ?? [];
+    if (gaps.length > 0) lines.push(`- Coverage gaps: no guarantee cites ${gaps.map((g) => inlineText(g)).join(", ")}`);
     for (const s of judgments.scopeDrift ?? []) lines.push(`- Scope drift: ${inlineText(s)}`);
     for (const n of judgments.notes ?? []) lines.push(`- Note: ${inlineText(n)}`);
     if (lines.length === 2) return null;
@@ -372,15 +375,38 @@ function collapsed(summary: string, content: string[]): string {
  * Nothing else lists these results row by row: what blocks is already an item above.
  */
 function evidenceSection(judgments: Judgments): string | null {
-    const rows = judgments.results ?? [];
+    const rows = [...(judgments.results ?? [])];
     const tc = judgments.testCheck;
-    if (rows.length === 0 && tc === undefined) return null;
+    const coverage = judgments.coverage ?? [];
+    if (rows.length === 0 && tc === undefined && coverage.length === 0) return null;
+    // Epic #1096, D4: a criterion's mark sits in the same column, beside its own judgment and naming the guarantees behind it.
+    const criterionRow = (e: (typeof coverage)[number]): { story: number; id: number } => ({ story: Number(e.criterion.split(":")[0]), id: Number(e.criterion.split("AC")[1]) });
+    const rowOf = (about: string): { story: number; id: number } | null => {
+        // Analyze names a criterion either `#<n> AC<k>` or `<n>:AC<k>`, as storyOf reads both.
+        const m = /^(?:#(\d+)\s+|#?(\d+):)AC(\d+)(?![0-9A-Za-z])/.exec(about.trim());
+        return m === null ? null : { story: Number(m[1] ?? m[2]), id: Number(m[3]) };
+    };
+    const markText = new Map<string, string>();
+    for (const e of coverage) markText.set(e.criterion, `${e.mark} (${e.guarantees.join(", ")})`);
+    const shown = new Set<string>();
+    for (const r of rows) {
+        const at = r.kind === "criterion" ? rowOf(r.about) : null;
+        if (at !== null) shown.add(`${at.story}:AC${at.id}`);
+    }
+    // A cited criterion the run gave no judgment still gets a row with its mark (D4).
+    for (const e of coverage) {
+        if (shown.has(e.criterion)) continue;
+        const at = criterionRow(e);
+        rows.push({ kind: "criterion", about: `#${at.story} AC${at.id}`, verdict: "not judged", files: [] });
+    }
     // Epic #1087, D9: the evidence mark is its own column, shown only on a verdict that carries marks (G30).
-    const marked = rows.some((r) => r.mark !== undefined);
+    const marked = rows.some((r) => r.mark !== undefined) || coverage.length > 0;
     const table: string[] = rows.length === 0 ? [] : marked ? ["| Check | Result | Evidence mark | Evidence |", "|---|---|---|---|"] : ["| Check | Result | Evidence |", "|---|---|---|"];
     for (const r of rows) {
         const check = r.kind === "metric" ? `Success metric: ${r.about}` : r.about;
-        const mark = marked ? ` ${r.mark ?? ""} |` : "";
+        const at = r.kind === "criterion" ? rowOf(r.about) : null;
+        const own = at === null ? undefined : markText.get(`${at.story}:AC${at.id}`);
+        const mark = marked ? ` ${inlineText(own ?? r.mark ?? "")} |` : "";
         table.push(`| ${inlineText(check)} | ${r.verdict} |${mark} ${inlineText(r.evidence ?? r.files.join(", "))} |`);
     }
     if (tc !== undefined) {
