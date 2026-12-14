@@ -382,8 +382,9 @@ function evidenceSection(judgments: Judgments): string | null {
     // Epic #1096, D4: a criterion's mark sits in the same column, beside its own judgment and naming the guarantees behind it.
     const criterionRow = (e: (typeof coverage)[number]): { story: number; id: number } => ({ story: Number(e.criterion.split(":")[0]), id: Number(e.criterion.split("AC")[1]) });
     const rowOf = (about: string): { story: number; id: number } | null => {
-        const m = /^#(\d+)\s+AC(\d+)(?![0-9A-Za-z])/.exec(about.trim());
-        return m === null ? null : { story: Number(m[1]), id: Number(m[2]) };
+        // Analyze names a criterion either `#<n> AC<k>` or `<n>:AC<k>`, as storyOf reads both.
+        const m = /^(?:#(\d+)\s+|#?(\d+):)AC(\d+)(?![0-9A-Za-z])/.exec(about.trim());
+        return m === null ? null : { story: Number(m[1] ?? m[2]), id: Number(m[3]) };
     };
     const markText = new Map<string, string>();
     for (const e of coverage) markText.set(e.criterion, `${e.mark} (${e.guarantees.join(", ")})`);

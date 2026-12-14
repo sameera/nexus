@@ -21,6 +21,17 @@ describe("the verdict's evidence section with criterion marks", () => {
         expect(row).toContain("judged (G2)");
     });
 
+    it("puts the mark on the judged row when analyze names the criterion as <story>:AC<k> (1096:G7, 1096:G10)", () => {
+        const j: Judgments = withCoverage([{ criterion: "924:AC1", mark: "judged", guarantees: ["G2"] }]);
+        j.results = [{ kind: "criterion", about: "924:AC1", verdict: "met", files: ["src/a.ts"], evidence: "src/a.ts:1" }];
+        const body: string = renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body;
+        const rows: string[] = body.split("\n").filter((l) => /^\| (#924 AC1|924:AC1)\b/.test(l));
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toContain("met");
+        expect(rows[0]).toContain("judged (G2)");
+        expect(body).not.toContain("not judged");
+    });
+
     it("gives a cited criterion the run did not judge a row of its own with its mark (1096:G8)", () => {
         const body: string = renderVerdict({ judgments: withCoverage([{ criterion: "924:AC4", mark: "tested", guarantees: ["G1"] }]), facts: facts(), unapplied: [] }).body;
         expect(body.split("\n").find((l) => l.startsWith("| #924 AC4")) ?? "").toContain("tested (G1)");
