@@ -141,6 +141,16 @@ describe("a record whose guarantees all serve none can be filed, and reads as ci
         expect(isCitingRecord(record())).toBe(true);
         expect(isCitingRecord(record("A. (D1)", "B. Serves: none. (D1)"))).toBe(true);
     });
+
+    it("passes and reads as citing for any number of guarantees that all serve none (property) (1096:G4)", () => {
+        const next: () => number = rng(43);
+        for (let i = 0; i < 100; i++) {
+            const lines: string[] = Array.from({ length: 1 + Math.floor(next() * 8) }, (_: unknown, k: number) => `Condition ${k}. Serves: none. (D${1 + Math.floor(next() * 4)})`);
+            const draft: string = record(...lines);
+            expect(servesFindings(draft, STORIES)).toEqual([]);
+            expect(isCitingRecord(draft)).toBe(true);
+        }
+    });
 });
 
 describe("an epic without criterion IDs needs no statement (1096:G5)", () => {
@@ -164,6 +174,14 @@ describe("a revision keeps the format of the record it revises (1096:G6)", () =>
         expect(isCitingRecord(record("A. (D1)", "B. (D2)"))).toBe(false);
         expect(isCitingRecord("# Record\n\n## Constraints & Invariants\n\n1. Something holds.\n\n## Key Decisions\n")).toBe(false);
         expect(isCitingRecord("no sections at all")).toBe(false);
+    });
+
+    it("reads any old-format record as not citing, whatever its invariants say (property) (1096:G6)", () => {
+        const next: () => number = rng(53);
+        for (let i = 0; i < 100; i++) {
+            const invariants: string[] = Array.from({ length: 1 + Math.floor(next() * 5) }, (_: unknown, k: number) => `${k + 1}. Holds ${Math.floor(next() * 100)}.${next() < 0.5 ? " Serves: none." : ""}`);
+            expect(isCitingRecord(["# Record", "", "## Constraints & Invariants", "", ...invariants, "", "## Key Decisions", ""].join("\n"))).toBe(false);
+        }
     });
 });
 

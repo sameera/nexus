@@ -133,3 +133,28 @@ describe("coverage gaps from the record and the live stories (1096:G12, 1096:G13
         expect(coverageFor({ recordBody: CITING, covered: [1203], judgments: judged([]), readStory: reader }).ok).toBe(true);
     });
 });
+
+function rng(seed: number): () => number {
+    let x: number = seed;
+    return (): number => {
+        x = (x * 1664525 + 1013904223) % 4294967296;
+        return x / 4294967296;
+    };
+}
+
+describe("marks and gaps come only from the record, the guarantee marks and the live stories (property)", () => {
+    it("gives the same coverage whatever marks, coverage or gaps the model wrote (property) (1096:G8)", () => {
+        const next: () => number = rng(71);
+        const MARKS = ["tested", "judged", "failing"] as const;
+        const pick = (): (typeof MARKS)[number] => MARKS[Math.floor(next() * 3)];
+        for (let i = 0; i < 100; i++) {
+            const guarantees: TestCheckGuarantee[] = ["G1", "G2", "G4"].map((id) => tg(id, { passed: next() < 0.5 ? ["t"] : [], failing: next() < 0.2 ? ["f"] : [], fit: next() < 0.5 ? fits : null }));
+            const clean = coverageFor({ recordBody: CITING, covered: [1203], judgments: judged(guarantees), readStory: reader });
+            const written: Judgments = judged(guarantees);
+            written.results = ["G1", "G2", "G4"].map((about) => ({ kind: "guarantee" as const, about, verdict: "held", files: [], mark: pick() }));
+            written.coverage = [{ criterion: `1203:AC${1 + Math.floor(next() * 3)}`, mark: pick(), guarantees: ["G9"] }];
+            written.gaps = next() < 0.5 ? ["1203:AC1"] : [];
+            expect(coverageFor({ recordBody: CITING, covered: [1203], judgments: written, readStory: reader })).toEqual(clean);
+        }
+    });
+});
