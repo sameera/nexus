@@ -774,6 +774,32 @@ or an issue changed since the preview; run the preview again and show the lead w
 Never edit an epic or story issue by any other means, and never edit the epic's decision record
 this way.
 
+### The offer question
+
+The offer is its own question, apart from the four-exit question. Ask it only after the whole
+checklist is shown, so the lead has seen the record before an issue changes for it, and before the
+four-exit question.
+
+- **When the preview lists at least one applicable change**, render each issue that would be edited
+  with its exact old wording and its exact new wording, and each pending change the preview cannot
+  apply, with its reason. Then ask via **`AskUserQuestion`**, two options:
+    - **apply the changes (Recommended)**: run the apply below with the preview's approval code.
+    - **continue without applying**: edit nothing and continue to the four-exit question.
+- **When the preview lists no applicable change**, the checkpoint runs without the offer question and
+  asks only the four-exit question, as it did before the offer existed. That is the case when the
+  account that opened the epic and the authenticated account differ, when either cannot be
+  determined, and when every pending change is one the command leaves to the lead.
+
+Run the apply only when the lead selects **apply the changes**. A dismissed question, no answer, and
+every other answer edits no epic or story issue. After a **continue**, the lead continues to the
+four-exit question with the draft untouched.
+
+The offer carries no Codex-specific step. The Codex version of the stage is generated from this
+text and so carries the offer as written; the command enforces ownership and approval whichever tool
+runs the stage.
+
+### After the apply
+
 **Whatever the apply reported, go back to the start of this checkpoint** and run the amendment check
 again on the same draft. The live issues alone decide what is cleared. The apply's own result decides
 nothing, because an edit that failed or was overwritten must not read as amended. Then:
@@ -936,7 +962,9 @@ them to the record sub-issue:
 **Assets:** <n> file(s) → issue artifacts on the record, visible to everyone who can read it — <file names, comma-separated>
 ```
 
-Then ask via **`AskUserQuestion`** (per the interaction convention). Four options:
+Then ask the **four-exit question**. When the preview listed an applicable change, the offer question
+(see "The offer question") comes first, and this question follows only when the lead continues.
+Ask via **`AskUserQuestion`** (per the interaction convention). Four options:
 
 - **approve as drafted**: file the record as it stands.
 - **approve with cuts**: the same, after removing the lines the reviewer names — alternatives,

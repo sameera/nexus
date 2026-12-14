@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.44.0
+
+- **The `/nxs.decision-record` checkpoint recommends applying the changes it blocks on.** When the
+  account that opened the epic is the one running the stage and at least one promised epic or story
+  change can be applied, the checkpoint first asks a question of its own: apply the changes
+  (recommended) or continue without applying. It shows each issue that would be edited with the exact
+  old and new wording, and each change it cannot apply with the reason. Choosing apply edits the
+  issues and shows the checkpoint again with those blockers cleared. Any other answer edits no issue.
+  When someone else opened the epic, when either account cannot be determined, or when no change can
+  be applied, the checkpoint asks only its four-exit question, as before. The Codex version carries
+  the same offer from the shared text.
+
 ## 1.43.0
 
 - **`/nxs.decision-record` can apply the epic and story changes its record promises.** A new
