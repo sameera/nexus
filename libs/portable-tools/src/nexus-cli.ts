@@ -129,6 +129,7 @@ import { runCli as runValidateConcepts } from "./validate-concepts.js";
 import { RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/release";
 import { authoredComponentRoot, checkoutComponentRoot, COMPONENT_PAYLOAD_DIRNAME, hashComponentTree } from "./vendor-components.js";
 import { runRecordAmendments } from "./record-amendments.js";
+import { runRecordApply } from "./record-apply.js";
 import { runRecordServes } from "./record-serves.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
@@ -645,6 +646,26 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      read or a commitment line it cannot parse, naming it; 2 on a usage error.",
         ].join("\n"),
         run: (argv, io) => runRecordAmendments(argv, io),
+    },
+    "record-apply": {
+        summary: "Apply the epic and story changes a drafted decision record promises, for the epic's owner.",
+        usage: [
+            "  nexus record-apply --draft <path> --epic <number> [--root <dir>]",
+            "      Preview. Writes nothing. Print { owner, runner, offerable, approval, applicable,",
+            "      notApplicable }: each change that can be applied with its issue and exact old and new",
+            "      wording, each pending change that cannot with the reason, and an approval code that",
+            "      stands for exactly what is listed. Nothing is offerable unless the account that opened",
+            "      the epic is the authenticated account.",
+            "  nexus record-apply --draft <path> --epic <number> --apply <approval-code> [--root <dir>]",
+            "      Apply. Read the issues again, confirm ownership again, and write only when the code",
+            "      still matches. A change is applied only when its old wording is on the issue exactly",
+            "      once (character for character, and ignoring case and spacing) and the new wording is",
+            "      not there; one edit per issue; only the epic and its listed stories, never its",
+            "      decision record; a promised addition is never applied. Prints one result per change.",
+            "      Exits 0 after running, even if an edit failed (the result names it). Exits 1 and writes",
+            "      nothing on a mismatched code or an owner it cannot confirm; 2 on a usage error.",
+        ].join("\n"),
+        run: (argv, io) => runRecordApply(argv, io),
     },
     "record-serves": {
         summary: "Check that each guarantee of a drafted decision record states the criteria it serves, against the live stories.",

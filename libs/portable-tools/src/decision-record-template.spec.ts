@@ -329,14 +329,15 @@ describe("the checkpoint checks promised epic and story changes against the live
         expect(checkpoint).toMatch(/\*\*`unresolved`\*\* → leave the line as written/);
     });
 
-    it("never makes the change itself (D10)", () => {
-        expect(checkpoint).toMatch(/The stage never makes the change itself\.\*\* It does not edit the text of the epic issue or of any story issue/);
+    it("the amendment check never makes the change; only the apply command does (D10, reversed by epic #1188 D2)", () => {
+        expect(checkpoint).toMatch(/only through `nexus record-apply`/);
+        expect(checkpoint).toMatch(/The amendment check above never edits/);
     });
 
-    it("states that the stage never edits the text of the epic or a story, and that moving the epic's labels is its one write to the epic (G17, G25)", () => {
-        expect(flat).toMatch(/never edits the text of the epic issue or of any story issue\*\*, on any path/);
-        expect(flat).toMatch(/Its one write to the epic issue is moving the epic's labels/);
-        expect(flat).toMatch(/It never touches a story issue\./);
+    it("states that epic and story text is edited only through the apply command, and that moving the epic's labels is its other write (G17, G25)", () => {
+        expect(flat).toMatch(/edits the text of the epic issue or of a story issue only through `nexus record-apply`/);
+        expect(flat).toMatch(/Its other write to the epic issue is moving the epic's labels/);
+        expect(flat).toMatch(/It touches a story issue only through `nexus record-apply`\./);
     });
 
     it("edits no issue body but the record's, and changes only labels on the epic", () => {

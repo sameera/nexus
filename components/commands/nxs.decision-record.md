@@ -743,11 +743,78 @@ the stage writes each result into the labelled draft:
 - **`unresolved`** → leave the line as written. The command does not read the issue for it, and it
   stays under "Resolve before approval" as Phase 3 listed it.
 
-**The stage never makes the change itself.** It does not edit the text of the epic issue or of any
-story issue to make the wording appear. The lead applies the wording on GitHub, or revises the
-decision to the wording the issue already uses, and the check runs again on the next pass through
-this checkpoint. A new BLOCKER risk is model-added, so it appears on the cut list below like any
-other.
+### Apply the pending changes
+
+The stage edits the text of the epic issue or of a story issue **only through `nexus record-apply`**,
+and only for the epic's owner. The amendment check above never edits. It stays read-only, so a
+check on any run, this one included, can be trusted not to write. A run that skips this checkpoint,
+such as an as-built run, never runs `nexus record-apply` and edits no epic or story text.
+
+Run the preview on the labelled draft:
+
+```bash
+nexus record-apply --draft "<scratch>/record-body.labelled.md" --epic "<epic issue number>" --root "<root>"
+```
+
+The preview writes nothing. It names each change it can apply (the issue, the exact old wording and
+the exact new wording), each pending change it cannot with the reason, and an approval code. It
+offers nothing unless the account that opened the epic is the authenticated account. A non-zero
+exit stops the run: file nothing, and report the diagnostic verbatim.
+
+Only when the lead chooses to apply the changes that preview listed, run the apply with that
+preview's code:
+
+```bash
+nexus record-apply --draft "<scratch>/record-body.labelled.md" --epic "<epic issue number>" --root "<root>" --apply "<approval code>"
+```
+
+The apply reads the issues again, confirms the owner again, and writes only the changes the code
+stands for. It makes one edit per issue and reads each issue back. It writes nothing when the draft
+or an issue changed since the preview; run the preview again and show the lead what it lists now.
+Never edit an epic or story issue by any other means, and never edit the epic's decision record
+this way.
+
+### The offer question
+
+The offer is its own question, apart from the four-exit question. Ask it only after the whole
+checklist is shown, so the lead has seen the record before an issue changes for it, and before the
+four-exit question.
+
+- **When the preview lists at least one applicable change**, render each issue that would be edited
+  with its exact old wording and its exact new wording, and each pending change the preview cannot
+  apply, with its reason. Then ask via **`AskUserQuestion`**, two options:
+    - **apply the changes (Recommended)**: run the apply below with the preview's approval code.
+    - **continue without applying**: edit nothing and continue to the four-exit question.
+- **When the preview lists no applicable change**, the checkpoint runs without the offer question and
+  asks only the four-exit question, as it did before the offer existed. That is the case when the
+  account that opened the epic and the authenticated account differ, when either cannot be
+  determined, and when every pending change is one the command leaves to the lead.
+
+Run the apply only when the lead selects **apply the changes**. A dismissed question, no answer, and
+every other answer edits no epic or story issue. After a **continue**, the lead continues to the
+four-exit question with the draft untouched.
+
+The offer carries no Codex-specific step. The Codex version of the stage is generated from this
+text and so carries the offer as written; the command enforces ownership and approval whichever tool
+runs the stage.
+
+### After the apply
+
+**Whatever the apply reported, go back to the start of this checkpoint** and run the amendment check
+again on the same draft. The live issues alone decide what is cleared. The apply's own result decides
+nothing, because an edit that failed or was overwritten must not read as amended. Then:
+
+- A change the check now finds on its issue is `amended (verified <checked>)`. Remove its BLOCKER
+  risk and its entry under "Resolve before approval", and move its decision's trade-off to "Choices
+  with trade-offs".
+- A change still pending keeps exactly one BLOCKER risk and one entry. Update the existing ones, with
+  what the issue says now, and never add a second. Name an issue whose edit failed and say why.
+- Rebuild the checklist from the draft as it now stands. A number the lead types refers only to the
+  list shown last, never to an earlier one.
+- The run's saved source text is not refreshed. Wording this stage applied is never evidence in the
+  same run that the lead asked for anything.
+
+A new BLOCKER risk is model-added, so it appears on the cut list below like any other.
 
 **Then check the serves statements** (new format only), after the amendment results are written
 into the draft, because the check counts the record's own pending story changes as applied:
@@ -895,7 +962,9 @@ them to the record sub-issue:
 **Assets:** <n> file(s) → issue artifacts on the record, visible to everyone who can read it — <file names, comma-separated>
 ```
 
-Then ask via **`AskUserQuestion`** (per the interaction convention). Four options:
+Then ask the **four-exit question**. When the preview listed an applicable change, the offer question
+(see "The offer question") comes first, and this question follows only when the lead continues.
+Ask via **`AskUserQuestion`** (per the interaction convention). Four options:
 
 - **approve as drafted**: file the record as it stands.
 - **approve with cuts**: the same, after removing the lines the reviewer names — alternatives,
@@ -1293,12 +1362,15 @@ Report concisely, in the run-discipline skill's layout:
   after the Phase 3.5 checkpoint is answered with an approval, and the Phase 4 attach step replaces
   every local path before the record can be approved.
 - **Labels are created before they are applied**, and this stage writes only the **epic's** labels
-  and its **record sub-issue**. It never touches a story issue.
-- **The stage never edits the text of the epic issue or of any story issue**, on any path: drafting,
-  the checkpoint, filing, or `--revise`. Its one write to the epic issue is moving the epic's labels
-  (needs-design to in-progress at filing, or removing needs-design on "no record"). A decision that
-  changes what the epic or a story says is recorded as that decision's Epic commitment affected,
-  with status pending, and the Phase 3.5 amendment check reports whether the lead has applied it.
+  and its **record sub-issue**. It touches a story issue only through `nexus record-apply`.
+- **The stage edits the text of the epic issue or of a story issue only through
+  `nexus record-apply`**, and only when the lead who owns the epic chose to apply the changes it
+  listed at the Phase 3.5 checkpoint. Nothing else on any path (drafting, the amendment check, filing,
+  `--revise`, an as-built run) edits that text, and no path edits the epic's decision record that way.
+  Its other write to the epic issue is moving the epic's labels (needs-design to in-progress at
+  filing, or removing needs-design on "no record"). A decision that changes what the epic or a story
+  says is recorded as that decision's Epic commitment affected, with status pending, and the Phase 3.5
+  amendment check reports whether the wording is on the issue.
 - **Approval is the close of the record sub-issue.** Never write an approval field, an `approved`
   label, or a status anywhere, and never infer approval from any other signal. Nexus applies no
   permission check of its own: whoever can close the sub-issue is the approver, and the timeline
