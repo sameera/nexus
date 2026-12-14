@@ -5,6 +5,19 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.43.0
+
+- **`/nxs.decision-record` can apply the epic and story changes its record promises.** A new
+  command, `nexus record-apply`, edits the epic issue and the stories listed under it, and only when
+  the account that opened the epic is the authenticated account. Its preview names each change it
+  can apply with the exact old and new wording, and each change it cannot with the reason. It applies
+  a change only when the old wording is on the issue exactly once, character for character and again
+  ignoring case and spacing, and when the new wording is not already there. One edit goes to each
+  issue and leaves the rest of its text byte for byte unchanged. The stage then runs the checkpoint
+  again, and the live issues alone decide which blockers are cleared. A promised addition, an issue
+  outside the epic and the epic's decision record are never edited. The stage still edits nothing
+  unless the lead chose to apply; the checkpoint question that offers it arrives separately.
+
 ## 1.42.0
 
 - **`/nxs.analyze` lists the criteria no guarantee cites.** On a pull request, for a decision record
