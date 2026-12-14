@@ -1,8 +1,8 @@
 ---
 title: "Epic Stub"
 aliases: ["epic stub", "backlog stub", "unplanned epic", "stub decomposition", "unplanned label", "needs-refinement label", "cross-feature backlog", "deferred scope filing", "deferral stub", "deferral floor", "deferred line"]
-touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "intake-lane", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration"]
-last_updated_by: "#999"
+touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -34,11 +34,11 @@ Three writers create stubs: the epic stage when scope exceeds one epic, the appr
 - [fog-referral-gate](fog-referral-gate.md) — separates fog from oversized scope, so only scope that is big but clear reaches this decomposition path.
 - [resumable-batch-filing](resumable-batch-filing.md) — the one batch path both stub writers file through, whose preflight refuses a parented stub before anything is created.
 - [epic-issue-filing](epic-issue-filing.md) — the single-issue path a promotion runs through, checking and clearing the unplanned marker this page names.
-- [intake-lane](intake-lane.md) — files a landed change's kept follow-ups here, through the same batch path a close already uses.
 - [initiative](initiative.md) — the one parent a stub may have, filed when the lead accepts that a decomposition's stubs serve one objective.
 - [stub-promotion](stub-promotion.md) — plans a stub in place on the issue it was filed under, split from this page.
 - [filing-preflight](filing-preflight.md) — refuses a batch in which a stub names any parent other than an initiative.
 - [feature-issue-migration](feature-issue-migration.md) — each existing stub, and each stub close files, names its epic's feature issue in its Meta section.
+- [intake-approval-gate](intake-approval-gate.md) — files a landed change's kept follow-ups here, through the same batch path a close already uses.
 
 ## Decision Log
 
@@ -81,3 +81,7 @@ The rule that a stub is never a sub-issue existed to prevent one deadlock. A stu
 ### 2026-11-22 — #999 — Stubs name their feature issue
 
 Every existing stub now names its feature issue in its Meta section, and close names the closed epic's feature issue on every stub it files and links the stub to it as related. Without the close change, stubs filed after the migration would not name their feature, and a query for a feature's open stubs would miss them. A failed link warns and never fails the close.
+
+### 2026-12-14 — #1192 — Reciprocal link from intake-approval-gate
+
+Mechanical reciprocity fan-out: intake follow-up filing moved to its own page. Each follow-up now names the feature settled at that gate. Nothing this page already asserted has changed.

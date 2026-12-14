@@ -1,8 +1,8 @@
 ---
 title: "Taxonomy Filing Gate"
 aliases: ["domain filing gate", "three-way taxonomy gate", "forced-fit filing", "best-fit domain filing"]
-touches: ["distiller", "distillation-pr", "domain-taxonomy", "drift-advisory", "registry-seeding"]
-last_updated_by: "#94"
+touches: ["distiller", "domain-taxonomy", "drift-advisory", "registry-seeding", "distillation-pr-riders"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -27,13 +27,17 @@ Filing is a synthesis judgment, not a link-affinity classifier — a just-born c
 ## Integration Points
 
 - [distiller](distiller.md) — the drain that files during synthesis and raises the gate at its checkpoint.
-- [distillation-pr](distillation-pr.md) — the reviewed write an approved registry change rides, beside its motivating page.
 - [domain-taxonomy](domain-taxonomy.md) — the registry whose rubrics filing matches against and whose vocabulary the gate grows.
 - [drift-advisory](drift-advisory.md) — the later audit of the filings this gate produces.
 - [registry-seeding](registry-seeding.md) — bootstraps a first registry that this gate then maintains.
+- [distillation-pr-riders](distillation-pr-riders.md) — an approved registry change rides the distillation pull request, beside its motivating page.
 
 ## Decision Log
 
 ### 2026-07-20 — #94 — Filing is a synthesis judgment; the gate is confirm/override for forced fits only
 
 The drain files a new concept by matching it against the registry's rubrics during synthesis, mirroring slug convergence, rather than by a deterministic link-affinity classifier — a just-born concept has no stable link history and rubrics are prose, not machine-checkable predicates. Synthesis always writes a resolving best-fit so the strict validator needs no pending-filing state, and a clear-or-forced flag drives whether the three-way gate fires; ties resolve to forced so nothing is filed silently against the reviewer. Refuted alternative: leave the concept unfiled and relax the validator to tolerate a pending state until the checkpoint — viable, but it fragments the validator's clean, byte-parity-gated contract with a sentinel state.
+
+### 2026-12-14 — #1192 — Link moves to distillation-pr-riders
+
+Mechanical reciprocity fan-out: what rides the distillation pull request moved to its own page. Nothing this page already asserted has changed.
