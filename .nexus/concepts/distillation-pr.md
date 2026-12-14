@@ -1,8 +1,8 @@
 ---
 title: "Distillation PR"
 aliases: ["distillation pull request", "reviewed concept write", "gated apply", "curated apply"]
-touches: ["distiller", "taxonomy-filing-gate", "drift-advisory", "pr-driven-flow", "intake-lane", "drain-invocation"]
-last_updated_by: "#814"
+touches: ["distiller", "intake-lane", "drain-invocation", "distillation-pr-riders"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ The distiller does not write the concept store directly; it opens a reviewed pul
 
 ## How It Works
 
-On its post-merge drain, the distiller builds the deltas and lands them on a branch as a pull request, naturally batching the epics drained in that window. A human reviews the what-abstraction and the page-patch mapping — the parts most worth a second look, since the why was already reviewed earlier, when the feature merged or — in the post-merge pull-request flow — on the pull request itself. The merge is the authoritative write, and deleting the consumed queue entries is bound to that merge as a post-merge step. This routes the store's non-regenerable payload through the same review gate every other tracked change passes, adding no new pre-merge machinery. Two later additions ride this same PR without new machinery: a domain or subdomain the taxonomy filing gate coined, authored beside its motivating page, and the drift advisory's findings printed into the PR body. In the post-merge pull-request flow the closure prepares this branch and distillation continues on it, so the close artifacts ride this reviewed write too. It accepts a real cost: knowledge review is decoupled from code review — a different reviewer, later, with less code context — and an undrained backlog can form, making drain cadence an operational target.
+On its post-merge drain, the distiller builds the deltas and lands them on a branch as a pull request, naturally batching the epics drained in that window. A human reviews the what-abstraction and the page-patch mapping — the parts most worth a second look, since the why was already reviewed earlier, when the feature merged or — in the post-merge pull-request flow — on the pull request itself. The merge is the authoritative write, and deleting the consumed queue entries is bound to that merge as a post-merge step. This routes the store's non-regenerable payload through the same review gate every other tracked change passes, adding no new pre-merge machinery. It accepts a real cost: knowledge review is decoupled from code review — a different reviewer, later, with less code context — and an undrained backlog can form, making drain cadence an operational target.
 
 ## Key Invariants
 
@@ -27,11 +27,9 @@ On its post-merge drain, the distiller builds the deltas and lands them on a bra
 ## Integration Points
 
 - [distiller](distiller.md) — the producer whose output is gated through this reviewed pull request.
-- [taxonomy-filing-gate](taxonomy-filing-gate.md) — an approved domain or subdomain is authored onto this same pull request, beside its motivating page.
-- [drift-advisory](drift-advisory.md) — its findings are written into this pull request's body for the reviewer.
-- [pr-driven-flow](pr-driven-flow.md) — the post-merge flow whose closure prepares this branch for distillation to continue on and open.
 - [intake-lane](intake-lane.md) — its writes are flagged in this pull request's body, since their why was reviewed only here, never earlier.
 - [drain-invocation](drain-invocation.md) — decides whether this pull request opens after a checkpoint or, in an unattended run, with its review as the only approval.
+- [distillation-pr-riders](distillation-pr-riders.md) — what else this pull request carries beside the concept pages.
 
 ## Decision Log
 
@@ -54,3 +52,7 @@ Review here already targeted the what-abstraction and the page mapping on the cl
 ### 2026-09-27 — #814 — The description carries the whole run summary in both modes
 
 An unattended run skips the checkpoint, so its reviewer must see everything the checkpoint would have shown. The description now renders the run summary the checkpoint renders, in place of the separate anchors and atlas sections. An unattended run adds one line saying it opened without a checkpoint and that this review is its only approval. The run summary was already the one definition behind the checkpoint, the description and the report, so one layout for both modes cannot drift apart. Refuted alternative: add the extra fields only when the run is unattended. It keeps interactive descriptions shorter, but it creates two layouts to keep in step and hides from the interactive reviewer information they would also use.
+
+### 2026-12-14 — #1192 — What else the pull request carries splits into its own page
+
+The pull request now also carries a line on a feature page, and the addition put this page over its word cap. The account of everything riding the pull request moved to distillation-pr-riders: taxonomy additions, the drift advisory, the close artifacts and the new line. The links to the taxonomy gate, the drift advisory and the pull-request flow moved with it. This page keeps the reviewed write itself, its merge and what the reviewer checks.

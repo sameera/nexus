@@ -39,6 +39,22 @@ behaviour says so.
   cannot be read stops filing. An epic whose criteria carry no IDs, and a revision of a record
   approved without these statements, are filed as before.
 
+## 1.39.2
+
+- **`/nxs.distill` shows a landed change's title as code text.** The change line on a feature page,
+  and the change comment on a feature issue, now write the title inside an inline code span, so
+  nothing in it links or notifies: a web address, a commit SHA, an issue reference, a CVE or
+  advisory ID, an `@` mention and `$` math all show as typed. Ordinary titles keep their characters.
+  Invisible characters (tag characters, soft hyphens, variation selectors, fillers, control
+  characters) are removed, a backtick becomes an apostrophe, and `[`, `]`, `<` and `>` become a
+  space, so a title cannot close the span or imitate a link or a hidden marker. Lines written
+  earlier with a bold-only title are still recognised, so a change is never listed twice.
+- **`/nxs.intake` names a follow-up's feature issue the way `/nxs.epic` does.** The follow-up stub
+  it files always carries the feature issue as a bare `#N`, even when the epic repository is not the
+  checkout's own. It no longer writes `owner/repo#N`, which the stub readers rejected. The
+  `feature_issue` key and the `feature issue` line it writes end at their value, with no trailing
+  comment, so the filer and the stub readers parse them as written.
+
 ## 1.39.1
 
 - **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written

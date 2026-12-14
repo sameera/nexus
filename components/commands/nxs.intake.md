@@ -282,21 +282,28 @@ deferred-scope stubs.
 
     ```markdown
     ---
-    feature_issue: "<#N or owner/repo#N>"        # only when the settled feature has a feature issue
+    feature_issue: "#N"
     ---
 
     ## Meta
 
     - **feature:** <feature-path>
-    - **feature issue:** <#N or owner/repo#N>    <!-- only when the settled feature has a feature issue -->
+    - **feature issue:** #N
     ```
 
    The `feature` line holds the feature's recorded path, not its name: the listed feature's
    `featurePath` in issue mode, its folder `<docs-root>/features/<slug>` in docs mode. When the
    settled name matches no existing feature, form the path the way `/nxs.epic` forms it for a new
    feature, `<docs-root>/features/<slug>` (`features/<slug>` when the docs root is `.`), with `<slug>` the
-   kebab-case of the name, and write no feature issue. The `feature_issue` value is the `feature_issue`
-   Phase 7 writes into the entry. Put the `feature issue` line directly under the `feature` line.
+   kebab-case of the name, and write no feature issue. In both stub lines `N` is the number of the feature
+   issue in the epic repository, always written `#N`, never `owner/repo#N`, even when that repository
+   is not this checkout's own: the filer and the stub readers resolve a bare `#N` against the epic
+   repository. This is not the entry's `feature_issue` form (Phase 7), which may be `owner/repo#N`.
+   Put the `feature issue` line directly under the `feature` line. Write the `feature_issue` key and
+   the `feature issue` Meta line only when the settled feature has a feature issue, and put nothing
+   after the value in either: no comment, no note, no trailing text, not after the closing quote of the
+   key and not after the number of the Meta line, since the filer and the stub readers read each line
+   to its end and refuse a copied line that carries a comment.
    When the lead left the feature empty, write no feature line and no feature issue line, in the
    frontmatter or the Meta. Never make the feature issue a `parent:`: the filer links it itself, as a
    relates-to link. Planning does not change: `/nxs.epic` reads the feature from this Meta when it
