@@ -1,6 +1,6 @@
 ---
 concept: decision-record
-source_sha: 2b1e1ec8c6e2fc80d39374a801434fe17412dd72
+source_sha: be765767ffa07743ec945d2189d9400bd11e27a4
 generated: 2026-12-14
 ---
 
@@ -31,3 +31,4 @@ generated: 2026-12-14
 - `components/commands/nxs.decision-record.md` — asks the template lookup for the approval-first or old-format template and stops when it fails or prints nothing; the stale-copy checks are gone.
 - `common/templates/decision-record-template-v1.md` — the old-format template a revision of an old-format record is drafted from.
 - `components/commands/nxs.decision-record.md` — the as-built mode: its refusals, the run decisions replacing each gate, the opening statement, and the stop on an item only the owner can accept
+- `components/commands/nxs.decision-record.md` — the pre-filing checkpoint's apply step, the offer question asked before the four-exit question, and the restart of the checkpoint after an apply.
