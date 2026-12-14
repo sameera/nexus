@@ -29,6 +29,8 @@ interface Issue {
     body: string;
     author?: string;
     labels?: string[];
+    /** The issue's GitHub issue type name. */
+    issueType?: string;
 }
 
 interface World {
@@ -62,7 +64,13 @@ function fakeGh(w: World): Runner {
         if (args[0] === "api" && args[1] === "graphql") {
             const nodes = w.stories.map((key: string) => {
                 const [repo, n] = key.split("#");
-                return { number: Number(n), repository: { nameWithOwner: repo }, labels: { nodes: (w.issues[key]?.labels ?? []).map((name: string) => ({ name })) } };
+                const issueType: string | undefined = w.issues[key]?.issueType;
+                return {
+                    number: Number(n),
+                    repository: { nameWithOwner: repo },
+                    labels: { nodes: (w.issues[key]?.labels ?? []).map((name: string) => ({ name })) },
+                    issueType: issueType === undefined ? null : { name: issueType },
+                };
             });
             return { status: 0, stdout: JSON.stringify({ data: { repository: { issue: { subIssues: { nodes } } } } }), stderr: "" };
         }
@@ -95,6 +103,11 @@ function draftDir(...lines: string[]): string {
         ["# Decision Record: X", "", "## Guarantees", "", "- G1. A thing holds. (D1) [inferred]", "", "## Design rationale and mechanism", "", "### Decisions and reasons", "", ...entries].join("\n"),
     );
     return dir;
+}
+
+function withSettings(dir: string, github: string): void {
+    fs.mkdirSync(path.join(dir, ".nexus", "config"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".nexus", "config", "settings.yml"), `github:\n${github}`);
 }
 
 interface Captured {
@@ -231,6 +244,37 @@ describe("the offer preview (1188:G2, 1188:G3, 1188:G11, 1188:G16)", () => {
         w.issues[`${REPO}#1191`] = { body: OLD_A, labels: ["decision-record"] };
         const p: Preview = await preview(draftDir(commitment("#1191", OLD_A, NEW_A)), w);
         expect(p.offerable).toBe(false);
+    });
+
+    it("never offers the decision record when the repository marks records with its own label (1188:G16)", async () => {
+        const w = standard();
+        w.stories.push(`${REPO}#1191`);
+        w.issues[`${REPO}#1191`] = { body: OLD_A, labels: ["adr"] };
+        const dir: string = draftDir(commitment("#1191", OLD_A, NEW_A));
+        withSettings(dir, "  classification: labels\n  record-label: adr\n");
+        const p: Preview = await preview(dir, w);
+        expect(p.offerable).toBe(false);
+        expect(p.notApplicable).toEqual([expect.objectContaining({ issue: 1191 })]);
+    });
+
+    it("never offers the decision record when the repository marks records by issue type (1188:G16)", async () => {
+        const w = standard();
+        w.stories.push(`${REPO}#1191`);
+        w.issues[`${REPO}#1191`] = { body: OLD_A, issueType: "ADR" };
+        const dir: string = draftDir(commitment("#1191", OLD_A, NEW_A));
+        withSettings(dir, "  classification: types\n  epic-type: Epic\n  story-type: Story\n  record-type: ADR\n");
+        const p: Preview = await preview(dir, w);
+        expect(p.offerable).toBe(false);
+        expect(p.notApplicable).toEqual([expect.objectContaining({ issue: 1191 })]);
+    });
+
+    it("still offers a story that carries the built-in record label when the repository declares another (1188:G16)", async () => {
+        const w = standard();
+        w.issues[storyKey].labels = ["decision-record"];
+        const dir: string = draftDir(commitment("#1189", OLD_B, NEW_B));
+        withSettings(dir, "  classification: labels\n  record-label: adr\n");
+        const p: Preview = await preview(dir, w);
+        expect(p.applicable.map((a) => a.issue)).toEqual([1189]);
     });
 
     it("matches an issue by repository and number together (1188:G16)", async () => {
@@ -609,5 +653,39 @@ describe("property: any text around the old wording survives an apply byte for b
             expect(w.issues[epicKey].body).toBe(`${pre}${neu}${post}`);
         }
         expect(applied).toBeGreaterThan(50);
+    });
+});
+
+describe("property: the sub-issue the repository marks as its decision record is never editable (1188:G16)", () => {
+    function rng(seed: number): () => number {
+        let s: number = seed >>> 0;
+        return () => {
+            s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+            return s / 0x100000000;
+        };
+    }
+    const pick = <T>(next: () => number, xs: T[]): T => xs[Math.floor(next() * xs.length)];
+    const recase = (next: () => number, s: string): string =>
+        [...s].map((ch: string) => (next() < 0.5 ? ch.toUpperCase() : ch.toLowerCase())).join("");
+
+    it("holds over 60 generated classifications and markers", async () => {
+        const next: () => number = rng(1191);
+        for (let i = 0; i < 60; i++) {
+            const mode: string = pick(next, ["labels", "types", "legacy-auto"]);
+            const label = `rec-${pick(next, ["adr", "decision", "design"])}${i}`;
+            const type = `Rec${pick(next, ["Adr", "Decision", "Design"])}${i}`;
+            const byType: boolean = mode === "types" || (mode === "legacy-auto" && next() < 0.5);
+            const w = standard();
+            w.stories.push(`${REPO}#1191`);
+            w.issues[`${REPO}#1191`] = byType
+                ? { body: `${OLD_B}\n`, issueType: recase(next, type), labels: ["decision-record"] }
+                : { body: `${OLD_B}\n`, labels: [recase(next, label)] };
+            const dir: string = draftDir(commitment("#1191", OLD_B, NEW_B), commitment("#1189", OLD_B, NEW_B));
+            const types: string = mode === "types" ? "  epic-type: Epic\n  story-type: Story\n" : "";
+            withSettings(dir, `  classification: ${mode}\n  record-label: ${label}\n  record-type: ${type}\n${types}`);
+            const p: Preview = await preview(dir, w);
+            expect(p.applicable.map((a) => a.issue)).toEqual([1189]);
+            expect(p.notApplicable.map((d) => d.issue)).toEqual([1191]);
+        }
     });
 });

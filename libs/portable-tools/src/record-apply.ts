@@ -110,10 +110,37 @@ function runnerLogin(run: Runner, cwd: string): string | null {
 }
 
 const SUB_ISSUES_QUERY =
-    "query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){subIssues(first:100){nodes{number repository{nameWithOwner} labels(first:20){nodes{name}}}}}}}";
+    "query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){subIssues(first:100){nodes{number repository{nameWithOwner} labels(first:20){nodes{name}} issueType{name}}}}}}";
+
+interface RecordMarker {
+    mode: string;
+    label: string;
+    type: string;
+}
+
+/**
+ * How this repository marks its decision record, read through the shared publishing resolver the way
+ * the kind rule reads it: the declared mode picks the label or the issue type, and `legacy-auto`
+ * accepts either.
+ */
+function recordMarker(root: string): RecordMarker {
+    return {
+        mode: resolvePublishingKey(root, "classification").trim().toLowerCase(),
+        label: resolvePublishingKey(root, "record-label").trim().toLowerCase(),
+        type: resolvePublishingKey(root, "record-type").trim().toLowerCase(),
+    };
+}
+
+function isRecord(m: RecordMarker, labels: string[], issueType: string | null): boolean {
+    const byLabel: boolean = m.label !== "" && labels.some((l) => l.toLowerCase() === m.label);
+    const byType: boolean = m.type !== "" && issueType !== null && issueType.toLowerCase() === m.type;
+    if (m.mode === "labels") return byLabel;
+    if (m.mode === "types") return byType;
+    return byLabel || byType;
+}
 
 /** The stories GitHub lists under the epic now, as `repo#number`. The decision record is left out. */
-function listStories(run: Runner, cwd: string, epicRepo: string, epic: number): Set<string> | Failure {
+function listStories(run: Runner, cwd: string, root: string, epicRepo: string, epic: number): Set<string> | Failure {
     const [owner, repo] = epicRepo.split("/");
     const r = run("gh", ["api", "graphql", "-f", `query=${SUB_ISSUES_QUERY}`, "-F", `owner=${owner}`, "-F", `repo=${repo}`, "-F", `num=${epic}`], { cwd });
     if (r.status !== 0) return { stop: `listing the sub-issues of ${keyOf(epicRepo, epic)} failed: ${r.stderr.trim() || "unknown gh error"}` };
@@ -121,8 +148,9 @@ function listStories(run: Runner, cwd: string, epicRepo: string, epic: number): 
         const nodes: unknown = (JSON.parse(r.stdout) as { data: { repository: { issue: { subIssues: { nodes: unknown } } } } }).data.repository.issue.subIssues.nodes;
         if (!Array.isArray(nodes)) throw new Error("no sub-issue list");
         const found = new Set<string>();
-        for (const n of nodes as Array<{ number: number; repository?: { nameWithOwner?: string }; labels?: { nodes?: Array<{ name: string }> } }>) {
-            if (n.labels?.nodes?.some((l) => l.name === "decision-record")) continue;
+        const marker: RecordMarker = recordMarker(root);
+        for (const n of nodes as Array<{ number: number; repository?: { nameWithOwner?: string }; labels?: { nodes?: Array<{ name: string }> }; issueType?: { name?: string } | null }>) {
+            if (isRecord(marker, (n.labels?.nodes ?? []).map((l) => l.name), n.issueType?.name ?? null)) continue;
             found.add(keyOf(n.repository?.nameWithOwner ?? epicRepo, n.number));
         }
         return found;
@@ -161,7 +189,7 @@ function plan(run: Runner, cwd: string, root: string, commitments: Commitment[],
     if (result.owner === null || result.runner === null) result.barred = "the epic's owner or the authenticated account cannot be determined";
     else if (result.owner.toLowerCase() !== result.runner.toLowerCase()) result.barred = `the epic was opened by ${result.owner}, not by the authenticated account ${result.runner}`;
 
-    const stories: Set<string> | Failure = listStories(run, cwd, slug, epic);
+    const stories: Set<string> | Failure = listStories(run, cwd, root, slug, epic);
     if ("stop" in stories) return stories;
     const editable: Set<string> = new Set([keyOf(slug, epic), ...stories]);
 
