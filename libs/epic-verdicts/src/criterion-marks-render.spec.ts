@@ -89,3 +89,50 @@ describe("the verdict's coverage-gap line (1096:G12, 1096:G15)", () => {
         expect(render(gapped(["924:AC3"])).body).toBe(render(gapped(["924:AC3"])).body);
     });
 });
+
+function rng(seed: number): () => number {
+    let x: number = seed;
+    return (): number => {
+        x = (x * 1664525 + 1013904223) % 4294967296;
+        return x / 4294967296;
+    };
+}
+
+const MARKS = ["tested", "judged", "failing"] as const;
+
+describe("criterion marks and gaps over any judgments (property)", () => {
+    it("puts each cited criterion's mark on exactly one row, whichever form analyze names it in (property) (1096:G7, 1096:G10)", () => {
+        const next: () => number = rng(7);
+        for (let i = 0; i < 200; i++) {
+            const story: number = 900 + Math.floor(next() * 100);
+            const k: number = 1 + Math.floor(next() * 30);
+            const mark = MARKS[Math.floor(next() * 3)];
+            const guarantees: string[] = Array.from({ length: 1 + Math.floor(next() * 3) }, (_, n) => `G${n + 1}`);
+            const about: string = next() < 0.5 ? `${story}:AC${k}` : `#${story} AC${k}`;
+            const j: Judgments = judgments();
+            j.results = [{ kind: "criterion", about, verdict: "met", files: ["src/a.ts"], evidence: "src/a.ts:1" }];
+            j.coverage = [{ criterion: `${story}:AC${k}`, mark, guarantees }];
+            const body: string = renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body;
+            const rows: string[] = body.split("\n").filter((l) => l.includes(`${mark} (${guarantees.join(", ")})`));
+            expect(rows).toHaveLength(1);
+            expect(rows[0]).toContain("| met |");
+            expect(body).not.toContain("not judged");
+        }
+    });
+
+    it("changes no count, headline, blocking decision or open item, and writes the same text twice, for any marks and gaps (property) (1096:G9, 1096:G15, 1096:G20)", () => {
+        const next: () => number = rng(23);
+        const headline = (b: string): string => b.split("\n").find((l) => /critical|high|low|medium/i.test(l)) ?? "";
+        const plainJ: Judgments = withCoverage(undefined);
+        const plain = renderVerdict({ judgments: plainJ, facts: facts(), unapplied: [] });
+        for (let i = 0; i < 100; i++) {
+            const j: Judgments = withCoverage(Array.from({ length: Math.floor(next() * 4) }, (_, n) => ({ criterion: `924:AC${n + 1}`, mark: MARKS[Math.floor(next() * 3)], guarantees: [`G${1 + Math.floor(next() * 5)}`] })));
+            j.gaps = Array.from({ length: Math.floor(next() * 3) }, (_, n) => `924:AC${10 + n}`);
+            const out = renderVerdict({ judgments: j, facts: facts(), unapplied: [] });
+            expect(out.blocked).toBe(plain.blocked);
+            expect(openItems(j)).toEqual(openItems(plainJ));
+            expect(headline(out.body)).toBe(headline(plain.body));
+            expect(renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body).toBe(out.body);
+        }
+    });
+});

@@ -69,3 +69,50 @@ describe("a gap is information, not an item (1096:G15, 1096:G21)", () => {
         expect(parseJudgmentsBlock(bad).ok).toBe(false);
     });
 });
+
+describe("marks and gaps over any record and stories (property)", () => {
+    const randomCase = (next: () => number): { live: Map<number, Set<number>>; cites: Citation[] } => {
+        const live = new Map<number, Set<number>>();
+        for (const story of [1, 2]) live.set(story, new Set(Array.from({ length: Math.floor(next() * 6) }, () => 1 + Math.floor(next() * 8))));
+        const cites: Citation[] = Array.from({ length: Math.floor(next() * 6) }, (_, k) => ({
+            guarantee: `G${k + 1}`,
+            serves: Array.from({ length: Math.floor(next() * 4) }, () => `${1 + Math.floor(next() * 4)}:AC${1 + Math.floor(next() * 9)}`),
+        }));
+        return { live, cites };
+    };
+    const inScope = (live: Map<number, Set<number>>, ref: string): boolean => {
+        const [story, id] = ref.split(":AC").map(Number);
+        return live.get(story)?.has(id) === true;
+    };
+
+    it("marks or lists only live criteria of covered stories, never one outside them (property) (1096:G11)", () => {
+        const next: () => number = rng(31);
+        for (let i = 0; i < 200; i++) {
+            const { live, cites } = randomCase(next);
+            for (const e of criterionMarks(cites, new Map(), live)) expect(inScope(live, e.criterion)).toBe(true);
+            for (const g of criterionGaps(cites, live)) expect(inScope(live, g)).toBe(true);
+        }
+    });
+
+    it("lists a criterion added to a story as a gap until a citation names it (property) (1096:G13)", () => {
+        const next: () => number = rng(47);
+        for (let i = 0; i < 200; i++) {
+            const { live, cites } = randomCase(next);
+            const added: number = 20 + Math.floor(next() * 5);
+            live.get(1)?.add(added);
+            expect(criterionGaps(cites, live)).toContain(`1:AC${added}`);
+            const revised: Citation[] = [...cites, { guarantee: "G99", serves: [`1:AC${added}`] }];
+            expect(criterionGaps(revised, live)).not.toContain(`1:AC${added}`);
+        }
+    });
+
+    it("leaves every guarantee mark as it was, whatever gaps the verdict carries (property) (1096:G21)", () => {
+        const next: () => number = rng(59);
+        for (let i = 0; i < 100; i++) {
+            const results = (["passed", "failing"] as const).map((r, n) => ({ id: `G${n + 1}`, passed: next() < 0.5 ? ["t"] : [], failing: r === "failing" && next() < 0.5 ? ["f"] : [], rejected: [], fit: next() < 0.5 ? { fits: true, reason: "ok" } : null, files: [] }));
+            const plain: Judgments = { items: [], findings: [], deferred: [], testCheck: { head: "a", result: "passed", report: true, reviewer: "ran", guarantees: results } };
+            const gapped: Judgments = { ...plain, gaps: Array.from({ length: 1 + Math.floor(next() * 3) }, (_, n) => `1:AC${n + 1}`) };
+            expect(guaranteeMarks(gapped, ["G1", "G2"])).toEqual(guaranteeMarks(plain, ["G1", "G2"]));
+        }
+    });
+});
