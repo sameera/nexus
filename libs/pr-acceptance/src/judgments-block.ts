@@ -300,6 +300,19 @@ export function criterionMarks(citations: readonly Citation[], guaranteeMarks: R
         });
 }
 
+/**
+ * The coverage gaps (epic #1096, D5, D7): every live criterion with an ID in a covered story that no
+ * guarantee cites, as `<story>:AC<k>`, ordered by story then criterion ID. A citation to a criterion
+ * that is no longer live has no effect, so a criterion added after approval is a gap.
+ */
+export function criterionGaps(citations: readonly Citation[], live: ReadonlyMap<number, ReadonlySet<number>>): string[] {
+    const cited = new Set<string>();
+    for (const c of citations) for (const ref of c.serves) cited.add(ref);
+    const gaps: Array<{ story: number; id: number }> = [];
+    for (const [story, ids] of live) for (const id of ids) if (!cited.has(`${story}:AC${id}`)) gaps.push({ story, id });
+    return gaps.sort((a, b) => a.story - b.story || a.id - b.id).map((g) => `${g.story}:AC${g.id}`);
+}
+
 /** The mark of every guarantee of the verdict's test check, by the one marking rule, plus any named in `ids` the check does not cover. */
 export function guaranteeMarks(judgments: Judgments, ids: readonly string[]): Map<string, EvidenceMark> {
     const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
@@ -359,6 +372,8 @@ export interface Judgments {
     testCheck?: TestCheck;
     /** The criterion marks (epic #1096, D4); absent on a record filed before them and in a block written before they were carried. */
     coverage?: CoverageEntry[];
+    /** The coverage gaps (epic #1096, D5): `<story>:AC<k>` of each live criterion no guarantee cites; absent on a record filed before citations. */
+    gaps?: string[];
 }
 
 export type ParsedJudgments = { ok: true; judgments: Judgments | null } | { ok: false; message: string };
@@ -382,6 +397,7 @@ export function renderJudgmentsBlock(judgments: {
     notes?: readonly string[];
     testCheck?: TestCheck;
     coverage?: readonly CoverageEntry[];
+    gaps?: readonly string[];
 }): string {
     const doc: Record<string, unknown> = { schema: SCHEMA, items: [...judgments.items, ...(judgments.findings ?? []), ...(judgments.deferred ?? [])] };
     if (judgments.keyDecisions !== undefined) doc["keyDecisions"] = judgments.keyDecisions;
@@ -392,6 +408,7 @@ export function renderJudgmentsBlock(judgments: {
     if (judgments.notes !== undefined) doc["notes"] = judgments.notes;
     if (judgments.testCheck !== undefined) doc["testCheck"] = judgments.testCheck;
     if (judgments.coverage !== undefined) doc["coverage"] = judgments.coverage;
+    if (judgments.gaps !== undefined) doc["gaps"] = judgments.gaps;
     return `${JUDGMENTS_MARKER}\n${ENCODED_OPEN}${deflateRawSync(JSON.stringify(doc)).toString("base64")} -->\n`;
 }
 
@@ -484,6 +501,11 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
             list.every((e) => isRecord(e) && typeof e["criterion"] === "string" && MARKS.includes(e["mark"] as string) && Array.isArray(e["guarantees"]) && e["guarantees"].every((g: unknown) => typeof g === "string"));
         if (!ok) return fail("the judgments block's coverage is not a list of criterion marks");
         judgments.coverage = list as CoverageEntry[];
+    }
+    if (doc["gaps"] !== undefined) {
+        const list = doc["gaps"];
+        if (!Array.isArray(list) || !list.every((x) => typeof x === "string")) return fail("the judgments block's gaps is not a list of text");
+        judgments.gaps = list as string[];
     }
     if (doc["testCheck"] !== undefined) {
         const tc = readTestCheck(doc["testCheck"]);

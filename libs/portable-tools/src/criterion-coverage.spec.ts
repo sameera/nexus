@@ -37,6 +37,7 @@ describe("coverage from the record, the live stories and the guarantee marks", (
                 { criterion: "1203:AC1", mark: "failing", guarantees: ["G2"] },
                 { criterion: "1203:AC2", mark: "failing", guarantees: ["G2"] },
             ],
+            gaps: ["1203:AC3"],
         });
     });
 
@@ -88,5 +89,47 @@ describe("coverage from the record, the live stories and the guarantee marks", (
         const before = JSON.stringify(j);
         coverageFor({ recordBody: CITING, covered: [1203], judgments: j, readStory: reader });
         expect(JSON.stringify(j)).toBe(before);
+    });
+});
+
+describe("coverage gaps from the record and the live stories (1096:G12, 1096:G13)", () => {
+    it("lists a live criterion with an ID that no guarantee cites, and never a criterion that is marked (1096:G10, 1096:G12)", () => {
+        const r = coverageFor({ recordBody: CITING, covered: [1203], judgments: judged([]), readStory: reader });
+        expect(r.ok && r.gaps).toEqual(["1203:AC3"]);
+    });
+
+    it("lists a criterion added after the record was approved (1096:G13)", () => {
+        const added = `${STORY}- [ ] AC4: fourth\n`;
+        const r = coverageFor({ recordBody: CITING, covered: [1203], judgments: judged([]), readStory: () => added });
+        expect(r.ok && r.gaps).toEqual(["1203:AC3", "1203:AC4"]);
+    });
+
+    it("never lists a criterion without an ID, a removed one, or a story the pull request does not cover (1096:G11)", () => {
+        const body = "#### Acceptance Criteria\n\n- [ ] AC1: first\n- [ ] no id here\n- ~~AC2: gone~~\n";
+        const r = coverageFor({ recordBody: CITING, covered: [1203], judgments: judged([]), readStory: () => body });
+        expect(r.ok && r.gaps).toEqual([]);
+        const none = coverageFor({ recordBody: CITING, covered: [], judgments: judged([]), readStory: () => body });
+        expect(none.ok && none.gaps).toEqual([]);
+    });
+
+    it("lists every criterion of a covered story when the record cites nothing, even a record with no guarantee left (1096:G12)", () => {
+        const empty = "## Guarantees\n\n### Group\n\n- G1. Holds. Serves: none. (D1)\n";
+        const r = coverageFor({ recordBody: empty, covered: [1203], judgments: judged([]), readStory: reader });
+        expect(r.ok && r.gaps).toEqual(["1203:AC1", "1203:AC2", "1203:AC3"]);
+    });
+
+    it("lists no gap for an epic with no record, or a record filed before citations (1096:G14)", () => {
+        const never = (): string | undefined => {
+            throw new Error("read a story");
+        };
+        const a = coverageFor({ recordBody: undefined, covered: [1203], judgments: judged([]), readStory: never });
+        const b = coverageFor({ recordBody: OLD, covered: [1203], judgments: judged([]), readStory: never });
+        expect(a.ok && a.gaps).toBeUndefined();
+        expect(b.ok && b.gaps).toBeUndefined();
+    });
+
+    it("reads a record that stays plain prose with no hidden marker (1096:G18)", () => {
+        expect(CITING).not.toContain("<!--");
+        expect(coverageFor({ recordBody: CITING, covered: [1203], judgments: judged([]), readStory: reader }).ok).toBe(true);
     });
 });

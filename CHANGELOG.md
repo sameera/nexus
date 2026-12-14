@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.42.0
+
+- **`/nxs.analyze` lists the criteria no guarantee cites.** On a pull request, for a decision record
+  whose guarantees carry `Serves:` statements, the verdict lists on one line under "Worth a look"
+  each live criterion with an ID, in a story the pull request covers, that no guarantee cites. A gap
+  is information only: it has no severity or item number, changes no count, headline, review event
+  or close outcome, and needs no answer. A criterion added after the record was approved shows as a
+  gap until a revised record cites it. An epic with no record, or a record filed before the
+  `Serves:` statements, lists none.
+
 ## 1.41.0
 
 - **`/nxs.analyze` shows each criterion's evidence mark.** On a pull request, for a decision record

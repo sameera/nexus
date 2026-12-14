@@ -45,3 +45,36 @@ describe("the verdict's evidence section with criterion marks", () => {
         expect(body).not.toMatch(/\| #924 AC1[^\n]*(tested|judged|failing)/);
     });
 });
+
+describe("the verdict's coverage-gap line (1096:G12, 1096:G15)", () => {
+    const gapped = (gaps: string[] | undefined): Judgments => {
+        const j: Judgments = withCoverage(undefined);
+        if (gaps !== undefined) j.gaps = gaps;
+        return j;
+    };
+    const render = (j: Judgments) => renderVerdict({ judgments: j, facts: facts(), unapplied: [] });
+
+    it("lists each gap by ID on one line under Worth a look (1096:G12)", () => {
+        const body: string = render(gapped(["924:AC3", "925:AC1"])).body;
+        const lines: string[] = body.split("\n").filter((l) => l.includes("924:AC3"));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain("925:AC1");
+        expect(body.indexOf("### Worth a look")).toBeGreaterThan(-1);
+        expect(body.indexOf("924:AC3")).toBeGreaterThan(body.indexOf("### Worth a look"));
+    });
+
+    it("changes no count, headline, blocking decision or open item, and asks for no answer (1096:G15)", () => {
+        const plain = render(gapped(undefined));
+        const withGaps = render(gapped(["924:AC3"]));
+        expect(withGaps.blocked).toBe(plain.blocked);
+        expect(openItems(gapped(["924:AC3"]))).toEqual(openItems(gapped(undefined)));
+        const headline = (b: string): string => b.split("\n").find((l) => /critical|high|low|medium/i.test(l)) ?? "";
+        expect(headline(withGaps.body)).toBe(headline(plain.body));
+        expect(withGaps.body.split("\n").filter((l) => l.includes("924:AC3") && /answer|accepted|waived/i.test(l))).toEqual([]);
+    });
+
+    it("shows no gap line on a verdict that carries none (1096:G14, 1096:G20)", () => {
+        expect(render(gapped(undefined)).body).not.toMatch(/Coverage gaps/);
+        expect(render(gapped(["924:AC3"])).body).toBe(render(gapped(["924:AC3"])).body);
+    });
+});

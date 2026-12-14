@@ -7,3 +7,8 @@
 - **Choice:** `coverage` entries `{ criterion, mark, guarantees }` beside `results`, rendered into the evidence table's mark column.
 - **Why:** The record says earlier releases refuse a mark on a criterion result, but skip unknown block fields.
 - **Refuted alternative:** A `mark` on criterion results.
+
+## 2026-12-13 — Gaps stored as a `gaps` list in the judgments block
+- **Choice:** Optional `gaps` list of `<story>:AC<k>` beside `coverage`, rendered as one line under "Worth a look".
+- **Why:** Earlier releases skip unknown block fields, and a list outside the item registry cannot reach any count.
+- **Refuted alternative:** Gap entries inside `coverage` with no mark, which earlier-release-safe parsing of marks would not tolerate.

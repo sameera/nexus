@@ -231,6 +231,9 @@ function worthALookSection(input: VerdictInput): string | null {
     for (const r of unconfirmed(judgments.results ?? [])) {
         lines.push(`- Check by hand: ${inlineText(r.about)} · looked: ${inlineText(r.looked ?? "")} · confirm by: ${inlineText(r.confirmBy ?? "")}`);
     }
+    // Epic #1096, D5: gaps are one line of information, never an item, so no count or answer touches them.
+    const gaps = judgments.gaps ?? [];
+    if (gaps.length > 0) lines.push(`- Coverage gaps: no guarantee cites ${gaps.map((g) => inlineText(g)).join(", ")}`);
     for (const s of judgments.scopeDrift ?? []) lines.push(`- Scope drift: ${inlineText(s)}`);
     for (const n of judgments.notes ?? []) lines.push(`- Note: ${inlineText(n)}`);
     if (lines.length === 2) return null;

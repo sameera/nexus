@@ -2455,10 +2455,12 @@ function runVerdictItems(argv: string[], io: CliIo): number {
  */
 function withCriterionMarks(judgments: Judgments, recordText: string | undefined, facts: VerdictFacts | undefined, cwd: string, issuesRepo: string): { ok: true } | { ok: false; message: string } {
     delete judgments.coverage;
+    delete judgments.gaps;
     if (facts === undefined) return { ok: true };
     const made = coverageFor({ recordBody: recordText, covered: facts.stories.map((s) => s.number), judgments, readStory: ghStoryReader(closeMigrationRunner, cwd, issuesRepo) });
     if (!made.ok) return made;
     if (made.coverage !== undefined) judgments.coverage = made.coverage;
+    if (made.gaps !== undefined) judgments.gaps = made.gaps;
     return { ok: true };
 }
 

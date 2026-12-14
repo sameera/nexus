@@ -6,13 +6,13 @@
  * of it. A story that cannot be read stops the run.
  */
 
-import { criterionMarks, guaranteeMarks, type Citation, type CoverageEntry, type Judgments } from "@nexus/pr-acceptance/judgments-block";
+import { criterionGaps, criterionMarks, guaranteeMarks, type Citation, type CoverageEntry, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { readStoryCriteria } from "@nexus/scope-razor/criterion-ids";
 import { recordSections } from "@nexus/scope-razor/record";
 import { isCitingRecord, readServes } from "@nexus/scope-razor/serves";
 import { type Runner } from "@nexus/workspace/run";
 
-export type CoverageResult = { ok: true; coverage: CoverageEntry[] | undefined } | { ok: false; message: string };
+export type CoverageResult = { ok: true; coverage: CoverageEntry[] | undefined; gaps: string[] | undefined } | { ok: false; message: string };
 
 /** One story's issue body, or undefined when it cannot be read. */
 export type StoryReader = (story: number) => string | undefined;
@@ -37,7 +37,7 @@ export function ghStoryReader(run: Runner, cwd: string, issuesRepo: string): Sto
  */
 export function coverageFor(input: { recordBody: string | undefined; covered: readonly number[]; judgments: Judgments; readStory: StoryReader }): CoverageResult {
     const { recordBody, covered, judgments, readStory } = input;
-    if (recordBody === undefined || !isCitingRecord(recordBody)) return { ok: true, coverage: undefined };
+    if (recordBody === undefined || !isCitingRecord(recordBody)) return { ok: true, coverage: undefined, gaps: undefined };
     const guarantees = recordSections(recordBody).guarantees;
     const citations: Citation[] = [];
     for (const g of guarantees) {
@@ -52,5 +52,5 @@ export function coverageFor(input: { recordBody: string | undefined; covered: re
         live.set(story, new Set(readStoryCriteria(body).live.flatMap((c) => (c.id === undefined ? [] : [c.id]))));
     }
     const marks = guaranteeMarks(judgments, citations.map((c) => c.guarantee));
-    return { ok: true, coverage: criterionMarks(citations, marks, live) };
+    return { ok: true, coverage: criterionMarks(citations, marks, live), gaps: criterionGaps(citations, live) };
 }
