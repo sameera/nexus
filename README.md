@@ -346,6 +346,7 @@ Inside Codex, invoke a stage by its skill name:
 | `/nxs.fix` | `$nxs-fix` |
 | `/nxs.intake` | `$nxs-intake` |
 | `/nxs.hld` | `$nxs-hld` |
+| `/nxs.decision-review` | `$nxs-decision-review` |
 
 Arguments follow the skill name, for example `$nxs-epic Add team invitations` or
 `$nxs-analyze --pr 123`. These are prompts in Codex, not shell commands. Skills require explicit
