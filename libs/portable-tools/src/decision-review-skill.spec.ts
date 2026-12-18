@@ -66,26 +66,26 @@ describe("/nxs.decision-review writes nothing before the lead approves the draft
     });
 });
 
-describe("/nxs.decision-review resolves through the shared resolver and refuses without a record", () => {
-    const resolve: string = section("# Phase 0 — Resolve the epic, the record and the repositories");
+describe("/nxs.decision-review starts with nexus decision-review prepare and refuses what it refuses", () => {
+    const resolve: string = section("# Phase 0 — Resolve the epic, the record and the sources");
 
-    it("materializes the epic with nexus epic-resolve", () => {
-        expect(resolve).toMatch(/nexus epic-resolve --epic <N>/);
+    it("resolves the epic, the record and the sources with one command, its argument quoted", () => {
+        expect(resolve).toMatch(/nexus decision-review prepare '\$ARGUMENTS'/);
     });
 
-    it("turns a record's number into its epic through the record's parent issue", () => {
-        expect(resolve).toMatch(/parent/);
-        expect(resolve).toMatch(/`record\.number`/);
-    });
-
-    it("stops when the epic has no decision record", () => {
-        expect(resolve).toMatch(/`record` is `null`, stop/);
+    it("asks for the issue number on exit 2 and stops on exit 1 with the command's message", () => {
+        expect(resolve).toMatch(/Exit 2:.*Ask the lead/);
+        expect(resolve).toMatch(/Exit 1:.*verbatim and stop/);
         expect(resolve).toMatch(/\/nxs\.decision-record N/);
     });
 
     it("tells apart a record the lead wrote from one someone else wrote", () => {
-        expect(resolve).toMatch(/RECORD_AUTHOR/);
-        expect(resolve).toMatch(/gh api user/);
+        expect(resolve).toMatch(/`review-comment`/);
+        expect(resolve).toMatch(/`revise-run`/);
+    });
+
+    it("takes the issues repository from the command, not from configuration", () => {
+        expect(resolve).toMatch(/from `issuesRepo`, never again from configuration/);
     });
 });
 
@@ -103,6 +103,12 @@ describe("/nxs.decision-review reads the issues as the authority, not the record
 
     it("reads every issue the record cites, so a claim about another issue is checked", () => {
         expect(sources).toMatch(/every issue the record cites/i);
+        expect(sources).toMatch(/`cited`/);
+    });
+
+    it("reads the sources the command wrote, whole, and treats an unreadable one as unconfirmed", () => {
+        expect(sources).toMatch(/before judging anything, whole/);
+        expect(sources).toMatch(/`unreadable` entry is unconfirmed/);
     });
 });
 
@@ -177,5 +183,6 @@ describe("/nxs.decision-review drafts the outcome issues-first and gates it", ()
         expect(apply.indexOf("Issue changes")).toBeLessThan(apply.indexOf("Post the review comment"));
         expect(apply).toMatch(/Read each issue back/);
         expect(apply).toMatch(/placeholder/);
+        expect(apply).toMatch(/grep -n '#NEW-'/);
     });
 });

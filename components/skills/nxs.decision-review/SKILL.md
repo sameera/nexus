@@ -38,8 +38,7 @@ $ARGUMENTS
 ```
 
 `$ARGUMENTS` is the epic's issue number or its decision record's: `674`, `#674`, `693` or `#693`.
-The resolver takes a bare number only. With no number, or with a pull request reference, a story
-number, a path or `owner/repo#N`, stop and ask for the epic's or the record's issue number.
+The resolver takes a bare number only, and refuses anything else.
 
 # Scope
 
@@ -52,82 +51,67 @@ it never reopens or closes the record. A revision of the record belongs to its a
 `/nxs.decision-record --revise` when the lead wrote it. It changes no code and merges, closes or
 comments on no pull request.
 
-# Phase 0 — Resolve the epic, the record and the repositories
+# Phase 0 — Resolve the epic, the record and the sources
 
-1. **Materialize the epic.** Run the resolver; it is the one producer of the epic every stage reads:
+Run the one command that resolves the review and writes its sources to files. Keep the quotes: a
+shell reads an unquoted `#674` as a comment.
 
-    ```bash
-    nexus epic-resolve --epic <N>
-    ```
+```bash
+nexus decision-review prepare '$ARGUMENTS'
+```
 
-    When it succeeds, keep `outPath` (the materialized `epic.md`), `targetRoot`, `issuesRepo` and
-    `record` (`{ number, state }` or `null`).
+- **Exit 2:** not a bare issue number. Ask the lead for the epic's or the record's issue number.
+- **Exit 1:** show its message verbatim and stop, writing nothing. It refuses an epic with no record
+  (*run `/nxs.decision-record N` first*), a story's number, a withdrawn record (closed as not
+  planned) and a failed read.
+- **Exit 0:** one JSON object. `dir` is the run folder for every working file below. `checkouts`
+  names where the code is: check a finding about what exists in the product there, pulling nothing
+  and switching no branch.
 
-    When it reports that `<N>` is not an epic, `<N>` may be the record. Read `<N>`'s parent issue
-    in the issues repository (`nexus config resolve epic-repo`), run the resolver on the parent,
-    and check that the parent's `record.number` is `<N>`. When it is not, or `<N>` has no parent,
-    report the resolver's diagnostic verbatim and stop.
+Take the issues repository from `issuesRepo`, never again from configuration. **Every `gh` call
+below carries `$REPO_ARG`** when it reads or writes the issues repository:
 
-2. **Refuse without a record.** When `record` is `null`, stop: *epic #N has no decision record;
-   run `/nxs.decision-record N` first. There is nothing to review.* Write nothing.
+```bash
+ISSUES_REPO="<issuesRepo, or empty when it is null>"
+REPO_ARG=""; [ -n "$ISSUES_REPO" ] && REPO_ARG="-R $ISSUES_REPO"
+```
 
-3. **Resolve the issues repository.** Take it from the resolver's `issuesRepo`, never again from
-   configuration, so the record's number and its repository come from one source.
-
-    ```bash
-    ISSUES_REPO="<issuesRepo, or empty when it is null>"
-    REPO_ARG=""; [ -n "$ISSUES_REPO" ] && REPO_ARG="-R $ISSUES_REPO"
-    ```
-
-    **Every `gh` call below carries `$REPO_ARG`** when it reads or writes the issues repository.
-
-4. **Note the record's state and author.**
-
-    ```bash
-    nexus record-digest --issue <RECORD> ${ISSUES_REPO:+--repo $ISSUES_REPO}
-    gh issue view <RECORD> $REPO_ARG --json author --jq .author.login
-    gh api user --jq .login
-    ```
-
-    Keep `state` as `RECORD_STATE` and the record's author as `RECORD_AUTHOR`. `open` means the
-    record is still under review. `closed` as approved means the outcome is a revision request on
-    an approved record; say so in the summary. Closed as *not planned* means withdrawn: say so and
-    stop. When `RECORD_AUTHOR` is the lead's own login, the outcome is a `--revise` run, not a
-    comment (Phase 5).
-
-5. **Find the code.** Run `nexus workspace status`. A finding about what exists in the product
-   (Phase 2) is checked in these checkouts. Pull nothing and switch no branch.
+`recordApproved: true` means the outcome is a revision request on an approved record; say so in the
+summary. `outcome` says how the review ends: `review-comment` when someone else wrote the record
+(a comment asking its author to revise), `revise-run` when the lead wrote it (a
+`/nxs.decision-record <EPIC> --revise` run, not a comment; Phase 5).
 
 # Phase 1 — Read the sources, in order of authority
 
-Read all of them before judging anything. The order says which wins when two disagree.
+Read every file below before judging anything, whole: the command copies each issue's own words and
+judges nothing. The order says which wins when two disagree.
 
 1. **The lead's decisions.** What the lead decided while the epic was planned and scoped: which
-   proposals they took, trimmed or turned down, and why. Look in the epic's and its stories'
-   comments, the parent initiative and its comments, the deferral stubs filed beside the epic, and
-   any decision this session or the project's memory holds. When the record's history suggests a
-   decision you cannot find written down (an engineer's proposal the record keeps quoting, a
-   dropped feature it still designs for), ask the lead before treating it as settled either way.
-2. **The epic and its stories**, as `epic.md` carries them now: description, success metrics,
+   proposals they took, trimmed or turned down, and why. They are in `files.epicComments` (the
+   epic's and each story's comments), `files.initiative` (the parent initiative, its comments, and
+   the deferral stubs and other epics filed beside this one), and any decision this session or the
+   project's memory holds. When the record's history suggests a decision you cannot find written
+   down (an engineer's proposal the record keeps quoting, a dropped feature it still designs for),
+   ask the lead before treating it as settled either way.
+2. **The epic and its stories**, as `files.epic` carries them now: description, success metrics,
    smallest usable version, assumptions, out of scope, and every acceptance criterion in its live
    wording.
-3. **The parent initiative and the epic's siblings**: the initiative's execution order, the other
-   epics under it, and every deferral stub. A sibling epic often owns work the record assigns.
-4. **The decision record**, its body and every comment, as fetched from GitHub:
-
-    ```bash
-    gh issue view <RECORD> $REPO_ARG --json body,comments
-    ```
-
-    Write the body to `<targetRoot>/.nexus/tmp/decision-review/record-body.md`. Read the comments
-    for revisions the author already made; review the record as it stands now.
-5. **Every issue the record cites**, in any repository: approved records it depends on or
+3. **The parent initiative and the epic's siblings**, in `files.initiative`: the initiative's
+   execution order, the other epics under it, and every deferral stub. A sibling epic often owns
+   work the record assigns. A closed sibling's comments, mostly its close record, are in
+   `files.closedSiblingComments`; read them when a finding turns on that sibling.
+4. **The decision record**: `files.recordBody` and `files.recordComments`. Read the comments for
+   revisions the author already made; review the record as it stands now.
+5. **Every issue the record cites**, in any repository: each `cited` entry's `file`, with the
+   kind and, for a pull request, whether it merged. These are the approved records it depends on or
    overrides, the issues it hands work or a release condition to, the stubs it defers to, and the
-   pull requests it names. Read what each one actually says. A claim the record makes about another
-   issue is a finding until that issue confirms it.
+   pull requests it names. The epic, its stories, the record and the siblings are not repeated
+   there; read them in their own files. Read what each one actually says. A claim the record makes
+   about another issue is a finding until that issue confirms it. An `unreadable` entry is
+   unconfirmed: say so in any finding that rests on it.
 6. **The concept pages** the epic lists, and the record's concept-store changes against them.
 7. **The code**, only to answer a question a finding raises: whether a capability exists for users
-   or only inside a library, whether a named pull request is open or merged.
+   or only inside a library.
 
 # Phase 2 — Dissect the record
 
@@ -238,22 +222,21 @@ truth, so the record is revised to match issues that already say the new thing.
    the change, and the answer it comes from. A new issue gets a placeholder (`#NEW-<slug>`) until
    Phase 7 files it.
 2. **The record's revision.**
-    - When `RECORD_AUTHOR` is not the lead, draft the **review comment** to post on the record. It
+    - When `outcome` is `review-comment`, draft the **review comment** to post on the record. It
       opens with "Review of the record: please revise." and one paragraph on what the record
       already follows. Then one numbered section per finding, titled with its ID and the outcome
       ("D8: drop trimming"), saying the reason in one or two sentences and then exactly what to
       change, by ID. Pull requests that the outcome withdraws or changes are named under the
       finding. It ends with an **Issue changes** section listing part 1, so the author knows the
       issues already say it.
-    - When `RECORD_AUTHOR` is the lead, draft no comment: the next step is
+    - When `outcome` is `revise-run`, draft no comment: the next step is
       `/nxs.decision-record <EPIC> --revise`, run after the issue changes, with the numbered list
       of changes as its input.
 3. **Pointer comments.** When the record overrides an approved record, draft one line for the
    earlier record: which guarantee is superseded, by which decision.
 
-Write the comment to `<targetRoot>/.nexus/tmp/decision-review/review-comment.md`. Write it in the
-house prose: short sentences, one idea each, concrete, and every sentence a fact, a decision or a
-consequence. Mention a person only by role, never by `@login`.
+Write the comment to `<dir>/review-comment.md`. Write it in the house prose: short sentences, one
+idea each, concrete, and every sentence a fact, a decision or a consequence. Mention a person only by role, never by `@login`.
 
 Check the draft against the walk before showing it: every recorded answer appears, nothing appears
 that the lead did not decide, and each departure from Phase 3 is in it. Correct the draft yourself
@@ -283,9 +266,10 @@ Run the approved writes in order, and stop at the first failure with its diagnos
    issues. Change only what the gate listed. Read each issue back after its change, and confirm the
    parent links by listing the children of each parent touched.
 2. **Fill in the numbers.** Replace every `#NEW-<slug>` placeholder in the comment with the filed
-   number, and reword anything the gate phrased as future ("is being widened") as done. Check that
-   no placeholder is left.
-3. **Post the review comment** on the record with `gh issue comment <RECORD> $REPO_ARG -F <file>`.
+   number, and reword anything the gate phrased as future ("is being widened") as done. Then
+   `grep -n '#NEW-' <dir>/review-comment.md` must print nothing.
+3. **Post the review comment** on the record with
+   `gh issue comment <record> $REPO_ARG -F <dir>/review-comment.md`.
 4. **Post each pointer comment** on the earlier record it names.
 
 # Phase 8 — Report
@@ -319,9 +303,7 @@ In the run-discipline layout:
   choice widget for them.
 - **Recommend, do not decide.** Every choice carries a recommendation, and every outcome comes from
   the lead's answer.
-- **Nothing is written to GitHub before the draft gate.** Working files go under the gitignored
-  `.nexus/tmp/decision-review/` only.
-- **The record's body is never edited, and the record is never reopened or closed.** The author
-  revises it, or `/nxs.decision-record --revise` does when the lead wrote it.
+- **Nothing is written to GitHub before the draft gate, and the record's body never is** (see
+  Scope).
 - **Issues first.** The issue changes are made and read back before the comment that refers to
   them is posted.

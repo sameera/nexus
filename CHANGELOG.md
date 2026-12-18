@@ -16,7 +16,11 @@ behaviour says so.
   the lead in plain prose, with a concrete case and a recommendation, one per message. It then
   drafts the issue changes and a review comment asking the author to revise, or names the
   `--revise` run when the record is the lead's own. It writes nothing until the lead approves the
-  draft, and it never edits the record's body.
+  draft, and it never edits the record's body. Its start runs as one command,
+  `nexus decision-review prepare <N>`: it resolves the epic and the record from either number,
+  refuses an epic with no record, a story's number and a withdrawn record, says whether the review
+  ends in a comment or a `--revise` run, and writes the record, the comments, the parent initiative
+  and its other epics, and every issue the record cites to files the review reads.
 - No change to how any pipeline stage behaves.
 
 ## 1.31.1
