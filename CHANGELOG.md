@@ -5,6 +5,26 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.45.0
+
+- **New `/nxs.decision-review` reviews a decision record with the lead, one choice at a time.**
+  Give it the epic's or the record's issue number. It reads the epic, its stories and the lead's
+  decisions as the authority, then checks the record for drift (an item the lead turned down that
+  comes back), over-specification (a mechanism no criterion asks for), guarantees no criterion
+  backs, ownership calls, obligations handed to issues that do not carry them, designs around
+  capabilities no user can reach, and choices the lead never weighed. It puts each open choice to
+  the lead in plain prose, with a concrete case and a recommendation, one per message. It then
+  drafts the issue changes and a review comment asking the author to revise, or names the
+  `--revise` run when the record is the lead's own. It writes nothing until the lead approves the
+  draft, and it never edits the record's body. Its start runs as one command,
+  `nexus decision-review prepare <N>`: it resolves the epic and the record from either number,
+  refuses an epic with no record, a story's number and a withdrawn record, says whether the review
+  ends in a comment or a `--revise` run, and writes the record, the comments, the parent initiative
+  and its other epics, and every issue the record cites to files the review reads. It runs only
+  when you type `/nxs.decision-review`: Claude does not start it on its own, because it writes to
+  GitHub.
+- No change to how any pipeline stage behaves.
+
 ## 1.44.0
 
 - **The `/nxs.decision-record` checkpoint recommends applying the changes it blocks on.** When the

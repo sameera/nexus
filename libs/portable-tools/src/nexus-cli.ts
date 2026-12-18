@@ -16,6 +16,7 @@
  *   nexus deploy                       install the Nexus components into the invoking repo
  *   nexus close                        close an epic over its merged pull requests (epic #830, #906)
  *   nexus review-post                  check and post /nxs.code-review's ranked review (epic #918)
+ *   nexus decision-review prepare      resolve and gather the sources /nxs.decision-review reads
  *   nexus workspace init               declare a multi-repo workspace (STORY-60.02)
  *   nexus workspace status             read-only workspace status (STORY-60.03)
  *   nexus workspace docs-root          print the resolved repo-relative docs root (STORY-81.01)
@@ -134,6 +135,7 @@ import { runRecordServes } from "./record-serves.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
+import { DECISION_REVIEW_SUBVERBS, DECISION_REVIEW_USAGE, runDecisionReview } from "./decision-review.js";
 import { runWorkspaceAddRepo } from "./workspace-add-repo.js";
 import { runWorkspaceInit } from "./workspace-init.js";
 import { runStageCommand, stageDeps, stageUsage, type StageVerb } from "./stage-command.js";
@@ -1053,6 +1055,12 @@ const REGISTRY: Record<string, VerbEntry> = {
         summary: "Group and number the findings /nxs.code-review rated, by fixed rules.",
         usage: REVIEW_RANK_USAGE,
         run: (argv, io) => Promise.resolve(runReviewRank(argv, io)),
+    },
+    "decision-review": {
+        summary: "Resolve the epic and record /nxs.decision-review reviews, and write the sources it reads.",
+        usage: DECISION_REVIEW_USAGE,
+        subverbs: DECISION_REVIEW_SUBVERBS,
+        run: (argv, io) => runDecisionReview(argv, io),
     },
     "template-path": {
         summary: "Print where the installed release keeps a stage template.",
