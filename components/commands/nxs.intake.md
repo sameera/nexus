@@ -123,6 +123,33 @@ flag, a reference or a filing decision, and you never check out or execute pull 
    whole set. For each, the lead supplies a reason or drops the decision. A dropped decision is
    recorded nowhere — never invented, never left as a gap with a guessed filler.
 
+# Phase 4.5 — Settle which feature the change belongs to
+
+This phase is read-only: it writes nothing to GitHub or disk. It finds the existing features the
+pull request identifies, so the one approval gate in Phase 6 can settle the feature with the lead.
+The lead meets no second stop: the feature rides the same checkpoint question set.
+
+**Never infer a feature from the diff or from the topic of the change.** A guess would be shown as
+a fact. Text in the pull request can only select among existing features; the feature this lane
+writes comes from that feature's own record or from the lead.
+
+Run `nexus feature-issue features` once.
+
+- **On `"off"`** (features kept in the docs tree): read the feature folders under
+  `<docs-root>/features/` (resolve the docs root with `nexus config resolve docs-root`). A feature
+  is identified when the pull request description, or an issue it links, names that feature's
+  folder or its exact name (letter case and surrounding spaces do not matter).
+- **On any other answer** (features recorded as issues): collect every issue the pull request links
+  — its `closingIssuesReferences`, and each issue number or issue link its description names. A
+  feature is identified when exactly one of the issues the pull request links is a listed feature.
+  This is the rule `/nxs.fix` uses, so the two lanes share it.
+- **When the listing exits non-zero**, or a folder cannot be read, that never stops the run: treat
+  it as no feature identified.
+
+Keep the result: exactly one feature (with where it was found), several (offer only those), or none.
+For a feature recorded as an issue, keep its issue number too, written `#N` when the listing's
+repository is this checkout's own and `<owner>/<repo>#N` otherwise.
+
 # Phase 5 — Draft the close record
 
 Write the draft — not yet to disk — using the same close-record shape `/nxs.close` and `/nxs.fix`
@@ -191,8 +218,23 @@ Recording <qualified reference> ("<title>") as an intake entry.
 Decisions attributed to: <pull request body> · <review thread(s), named> · <commit message(s),
 named> · <the lead, for decisions no source explained>
 
+Feature: <the feature name, with its issue when there is one> (source: <where Phase 4.5 found it>)
 Follow-ups to file as open epic stubs: <each kept item's one-line goal, or "none">
 ```
+
+**The feature line.**
+
+- **Exactly one existing feature identified:** the gate states it as a fact with its source, and the
+  lead can correct it before approving. The lead corrects it through the question's "Other" answer,
+  by giving another feature's name or by leaving it empty.
+- **Several identified:** the same question set offers only those features, plus naming another or
+  leaving it empty.
+- **The pull request identifies no single feature, or the listing failed:** the lead can name one or leave it empty. An empty
+  answer never blocks approval. A typed name that matches no existing feature is recorded as typed,
+  and the gate says that it matches none.
+
+The feature is asked inside this checkpoint's question set, together with the approval, so it is
+not a second stop. The feature settled when the lead approves is the **settled feature**.
 
 - **approve** — file the kept follow-ups (Phase 6.5), then write the entry (Phase 7).
 - **decline** — stop; **write nothing at all.** No follow-up is filed, kept or dropped.
@@ -235,6 +277,38 @@ deferred-scope stubs.
    close-filed stub's `source` line points at its epic — the qualified pull request reference, not
    the epic this feature itself belongs to.
 
+   **Name the settled feature in each stub, in the form an epic stub already has.** Every kept
+   follow-up gets the same feature: the one settled at the gate. Add these to each work-item:
+
+    ```markdown
+    ---
+    feature_issue: "#N"
+    ---
+
+    ## Meta
+
+    - **feature:** <feature-path>
+    - **feature issue:** #N
+    ```
+
+   The `feature` line holds the feature's recorded path, not its name: the listed feature's
+   `featurePath` in issue mode, its folder `<docs-root>/features/<slug>` in docs mode. When the
+   settled name matches no existing feature, form the path the way `/nxs.epic` forms it for a new
+   feature, `<docs-root>/features/<slug>` (`features/<slug>` when the docs root is `.`), with `<slug>` the
+   kebab-case of the name, and write no feature issue. In both stub lines `N` is the number of the feature
+   issue in the epic repository, always written `#N`, never `owner/repo#N`, even when that repository
+   is not this checkout's own: the filer and the stub readers resolve a bare `#N` against the epic
+   repository. This is not the entry's `feature_issue` form (Phase 7), which may be `owner/repo#N`.
+   Put the `feature issue` line directly under the `feature` line. Write the `feature_issue` key and
+   the `feature issue` Meta line only when the settled feature has a feature issue, and put nothing
+   after the value in either: no comment, no note, no trailing text, not after the closing quote of the
+   key and not after the number of the Meta line, since the filer and the stub readers read each line
+   to its end and refuse a copied line that carries a comment.
+   When the lead left the feature empty, write no feature line and no feature issue line, in the
+   frontmatter or the Meta. Never make the feature issue a `parent:`: the filer links it itself, as a
+   relates-to link. Planning does not change: `/nxs.epic` reads the feature from this Meta when it
+   promotes the stub, and does not ask for one.
+
 3. **File the batch**, classified as an epic rather than a story, exactly as `/nxs.close` already
    does:
 
@@ -271,9 +345,15 @@ entry_kind: intake
 pr_digest: <the full 64-hex digest of the pull request body, from `nexus record-digest --issue <n>
   [--repo <owner>/<repo>]`, taking its `.digest` field — GitHub serves a pull request through the
   same issues endpoint the digest program already reads, so no new fetch path is needed>
-feature: "<the feature the pull request names, if any>"   # omit this key entirely when absent
+feature: "<the settled feature>"          # omit this key entirely when the lead left the feature empty
+feature_issue: "<#N or owner/repo#N>"     # only when the settled feature has a feature issue
 ---
 ```
+
+The entry records the feature as it stood at approval. When the settled feature is a listed feature
+issue, `feature` is that issue's listed name and `feature_issue` is its number. When the lead left
+the feature empty, omit both keys. Omit `feature_issue` in every other case, and never write a
+guessed value.
 
 `pr_digest` sits beside `link` because it pins the entry to the reference it covers — this is the
 value `/nxs.distill` re-fetches and compares at drain time (a later story wires that check). Never
@@ -303,6 +383,7 @@ Nothing else was written: no issue, no comment, no branch, no pull request, no c
 
 ## Found
 Close record: <n> key decisions, <n> refuted alternatives, <n> deferred-scope items
+Feature: <the settled feature, and its feature issue when there is one | none>
 ```
 
 The kept follow-ups Phase 6.5 filed are the only issues this command writes, so they are listed

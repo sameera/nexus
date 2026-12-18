@@ -1,15 +1,15 @@
 ---
 title: "Intake Lane"
 aliases: ["landed-change lane", "landed-change intake", "intake entry", "sixth entry point", "recording a landed change"]
-touches: ["fix-lane", "fix-razor", "ephemeral-handoff-entry", "distiller", "provenance-reference", "pr-worktree", "decision-record", "conformance-gate", "backlog-stub", "distillation-pr", "entry-slot-ownership"]
-last_updated_by: "#515"
+touches: ["fix-lane", "fix-razor", "ephemeral-handoff-entry", "distiller", "provenance-reference", "pr-worktree", "decision-record", "conformance-gate", "distillation-pr", "entry-slot-ownership", "intake-approval-gate"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
 
 # Intake Lane
 
-The intake lane records a design change that already landed as a merged pull request whose reasoning a decision record never approved. It takes one pull request reference, reads why from its body, review threads and commit messages, and asks the lead only what those leave unexplained. One approval gate follows; approval writes a drainable entry and files its follow-ups as epic stubs. Unlike the fix lane, its entries may create a page, change what one asserts, or retire an invariant.
+The intake lane records a design change that already landed as a merged pull request whose reasoning a decision record never approved. It takes one pull request reference, reads why from its body, review threads and commit messages, and asks the lead what those leave unexplained and, when the pull request identifies no single feature, which feature the change belongs to, if any. One approval gate follows; approval writes a drainable entry and files its follow-ups as epic stubs. Unlike the fix lane, its entries may create a page, change what one asserts, or retire an invariant.
 
 ## How It Works
 
@@ -19,11 +19,9 @@ The fix razor blocks a change that would create a page or alter what one asserts
 
 1. The lane accepts only a merged pull request; an open or unmerged one is a hard block, nothing written.
 2. What changed is always derived from the diff, never described by the lead. A decision no source explains is asked once; a dropped one is recorded nowhere.
-3. Every drafted decision is attributed to its source — body, review thread, commit message, or the lead — so third-party reasoning is approved knowingly.
-4. Nothing is written to GitHub or disk before the one approval gate; declining writes nothing at all.
-5. Filing kept follow-ups as epic stubs is the lane's only irreversible act, done only after approval.
-6. The drain re-fetches and re-hashes the pull request body; a mismatch or an unfetchable body refuses the entry, with no waiver and no local substitute.
-7. The entry carries no decision-record issue, no conformance receipt, no process lesson, and no comment on the pull request or the epic issue.
+3. Nothing is written to GitHub or disk before the one approval gate; declining writes nothing at all.
+4. The drain re-fetches and re-hashes the pull request body; a mismatch or an unfetchable body refuses the entry, with no waiver and no local substitute.
+5. The entry carries no decision-record issue, no conformance receipt, no process lesson, and no comment on the pull request or the epic issue.
 
 ## Integration Points
 
@@ -35,9 +33,9 @@ The fix razor blocks a change that would create a page or alter what one asserts
 - [pr-worktree](pr-worktree.md) — supplies the merge-safe commit range through the same worktree-free read the fix lane uses.
 - [decision-record](decision-record.md) — what an epic entry approves instead; this lane never files one, reading its why from the pull request directly.
 - [conformance-gate](conformance-gate.md) — refuses to run against this lane's entries, which carry none of the three things it checks.
-- [backlog-stub](backlog-stub.md) — where the pull request's kept follow-ups land, filed through the same batch path a close already uses.
 - [distillation-pr](distillation-pr.md) — flags this lane's writes distinctly in its body, since their why was reviewed only there.
 - [entry-slot-ownership](entry-slot-ownership.md) — refuses an epic reference and a foreign-kind collision here, before this lane's own refusals; re-recording is refused once this lane has filed its deferred-scope issues.
+- [intake-approval-gate](intake-approval-gate.md) — the lane's one approval: attribution, the settled feature and follow-up filing.
 
 ## Decision Log
 
@@ -48,3 +46,7 @@ The fix razor's own bound left a gap: a change that needs to create a page or al
 ### 2026-09-12 — #515 — The guardrails the sibling lane already had
 
 This lane could be pointed at an epic, or at a number that already carried a fix entry, and it would draft an entry anyway, because the two refusals guarding against that were written inside the sibling lane's own file rather than in the skill both lanes share. Loading the shared rule gives this lane both refusals at once. They run ahead of this lane's own refusal of anything that is not a pull request, so an epic issue is named as an epic instead of being sent to the sibling lane only to be refused there for the same reason, which is a two-step dead end. Re-running the lane against a pull request it has already recorded now replaces that entry, with one exception: an entry that already filed its deferred-scope issues is refused rather than replaced, because approving the same follow-ups again would file a second, duplicate set, and filing is the one act this lane cannot take back. Refuted alternative: carry the already-filed issue numbers into the replacement and present them as filed rather than as fresh options. It is the better long-term behaviour and it lost only on scope, because it changes the approval step itself rather than the replacement path.
+
+### 2026-12-14 — #1192 — The approval gate splits into its own page
+
+The gate now settles the change's feature, and this page was already at its word cap. What the lead approves at the gate moved to intake-approval-gate: source attribution, follow-up filing and the settled feature. The invariants for attribution and filing moved there unchanged in meaning, and the remaining invariants are renumbered. The follow-up link to epic stubs moved with them. This page keeps why the lane exists, what it accepts and what the drain checks. Its summary now says the lane also asks which feature a change belongs to when the pull request identifies no single one.

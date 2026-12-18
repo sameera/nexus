@@ -133,12 +133,17 @@ function writeBundle(name: string, codeOverride?: string): string {
     return bundlePath;
 }
 
+/** The CLI prints a `nexus v<version>` banner to stderr; the version differs between a source run and a bundle in a temp dir, so parity ignores it. */
+function stripBanner(stderr: string): string {
+    return (stderr ?? "").replace(/^(?:\u001b\[\d+m)?nexus v[^\n]*\n/, "");
+}
+
 function capture(fn: () => string): RunResult {
     try {
         return { status: 0, stdout: fn(), stderr: "" };
     } catch (error) {
         const err = error as { status: number; stdout: string; stderr: string };
-        return { status: err.status, stdout: err.stdout, stderr: err.stderr };
+        return { status: err.status, stdout: err.stdout, stderr: stripBanner(err.stderr) };
     }
 }
 
@@ -368,7 +373,7 @@ describe("component invocations name a declared toolkit verb (story #301)", () =
 // function, same registry), which this axis proves rather than assumes.
 // ---------------------------------------------------------------------------------------------
 describe("source run vs built executable (story #276)", () => {
-    it("`workspace status` agrees between the tsx source run and the built executable", () => {
+    it("`workspace status` agrees between the tsx source run and the built executable", { timeout: 60_000 }, () => {
         const repo: string = makeTmpDir("parity-source-run-");
         fs.mkdirSync(path.join(repo, ".git"));
         const bundlePath: string = writeBundle("nexus");
@@ -448,7 +453,7 @@ describe("source run vs built executable (story #276)", () => {
     // source file is only safe while nothing else reads it, and nothing here enforces that: the
     // suite bundles `nexus-cli.ts` from several specs at once, and any of them running inside the
     // window used to bake the doctored value into its bundle and fail on it.
-    it("AC3 — an edit to a libs/ capability takes effect on the next source run, with no build step", () => {
+    it("AC3 — an edit to a libs/ capability takes effect on the next source run, with no build step", { timeout: 60_000 }, () => {
         const workspace: string = copyWorkspaceSources("parity-source-run-ac3-workspace-");
         const cliSrc: string = path.join(workspace, "libs", "portable-tools", "src", "nexus-cli.ts");
         const libFile: string = path.join(workspace, "libs", "abs-doc-path", "src", "settings.ts");

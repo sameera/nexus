@@ -129,6 +129,10 @@ Approval covers the whole record. This brief lists what needs a decision and eve
        failure behaviour). Put behaviour already true that the design must not break under
        "Existing behaviour to preserve".
      - Each guarantee ends with the decisions that support it, e.g. (D2, D5).
+     - When any criterion of the epic carries an ID, each guarantee also states, before that
+       closing citation, `Serves: <story>:AC<k>, ... .` or `Serves: none.` (a guarantee that
+       preserves existing behaviour usually serves none). When no criterion carries an ID, write
+       no such statement.
      - Plain vocabulary, as in How it works, without losing any condition.
      - Explanation, consequence and reasoning belong in the decision, not here.
      - Per-subsystem only. A cross-cutting budget no single part of the system owns (e.g. a

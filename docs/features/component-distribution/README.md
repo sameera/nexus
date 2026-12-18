@@ -4,6 +4,8 @@ feature: "Component Distribution"
 
 # Component Distribution
 
+> Feature issue: #1208. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1208`.
+
 How Nexus components and their tooling are packaged, installed, and addressed outside the repository they manage.
 
 ## Epics

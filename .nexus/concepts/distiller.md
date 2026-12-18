@@ -1,8 +1,8 @@
 ---
 title: "Distiller"
 aliases: ["System B", "distillation engine", "concept distiller", "the drain"]
-touches: ["concept-store", "committed-queue", "distillation-pr", "code-anchors", "scratch-capture", "portable-tooling", "taxonomy-filing-gate", "drift-advisory", "pr-driven-flow", "issue-sourced-planning", "decision-record", "record-digest", "ephemeral-handoff-entry", "durable-close-record", "concept-page-capacity", "finding-severity", "pre-epic-discovery", "verb-reachability", "prose-translation", "prose-verification", "fix-lane", "fix-razor", "pipeline-store-exclusion", "intake-lane", "multi-pr-close", "range-entry-diff", "planning-run-folder", "on-demand-stage-contract", "drain-invocation", "reading-list", "entry-admission", "retroactive-implementation"]
-last_updated_by: "#1041"
+touches: ["concept-store", "committed-queue", "distillation-pr", "code-anchors", "scratch-capture", "portable-tooling", "taxonomy-filing-gate", "drift-advisory", "pr-driven-flow", "issue-sourced-planning", "decision-record", "record-digest", "ephemeral-handoff-entry", "durable-close-record", "concept-page-capacity", "finding-severity", "pre-epic-discovery", "verb-reachability", "prose-translation", "prose-verification", "fix-lane", "fix-razor", "pipeline-store-exclusion", "intake-lane", "multi-pr-close", "range-entry-diff", "planning-run-folder", "on-demand-stage-contract", "drain-invocation", "reading-list", "entry-admission", "retroactive-implementation", "landed-change-record"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -59,6 +59,7 @@ Which entries it admits follows the entry-admission concept. It recomputes each 
 - [reading-list](reading-list.md) — names pages for planning and the gate to read; never a drain input.
 - [entry-admission](entry-admission.md) — which entries a drain takes; split from this page.
 - [retroactive-implementation](retroactive-implementation.md) — files the as-built records whose reasons the drain attributes to the run, not the lead.
+- [landed-change-record](landed-change-record.md) — the record it makes on a feature for each drained fix or intake entry.
 
 ## Decision Log
 
@@ -197,3 +198,7 @@ An epic now carries a reading list of concept pages, so the old statement that n
 ### 2026-11-22 — #1041 — Attribute an as-built record's reasons to the run
 
 A retroactive implement run writes and approves its own record. Decision-log entries cite only the epic, so without attribution a reason the run decided would read in the store as the lead's decision. The drain recognises an as-built record by the statement at the opening of its body and says in each entry it writes that the run decided it. Refuted alternative: mark an as-built record with a label and read the label. A label is easier for a machine to read. It lost because a label sits outside the hashed body, so it can change without changing the digest close stamps.
+
+### 2026-12-14 — #1192 — Reciprocal link from landed-change-record
+
+Mechanical reciprocity fan-out: a drain now records each fix or intake change on the feature its entry names. Nothing this page already asserted has changed.

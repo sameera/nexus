@@ -72,7 +72,22 @@ export function parseMarker(text: string): MarkerFields | null {
     return { signature: MARKER_SIGNATURE, nameWithOwner, toolchainCommit, provisionedAt };
 }
 
-function harnessRoot(): string {
+function userSegment(): string {
+    const uid: number | undefined = process.getuid?.();
+    return uid === undefined ? os.userInfo().username : String(uid);
+}
+
+/**
+ * The harness temp root, scoped to the account running it. A shared temp directory is created and
+ * owned by whoever gets there first, so one fixed path for every account makes later accounts fail
+ * with EACCES.
+ */
+export function harnessRoot(): string {
+    return path.join(os.tmpdir(), `nexus-pr-acceptance-${userSegment()}`);
+}
+
+/** The harness root as it was before it was scoped per user. Teardown still recognizes it. */
+export function legacyHarnessRoot(): string {
     return path.join(os.tmpdir(), "nexus-pr-acceptance");
 }
 

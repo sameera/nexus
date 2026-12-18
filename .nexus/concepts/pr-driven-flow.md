@@ -1,8 +1,8 @@
 ---
 title: "PR-Driven Post-Merge Flow"
 aliases: ["pr mode", "pull-request post-merge flow", "worktree pr flow", "merge-commit range derivation", "conformance against a pull request"]
-touches: ["nexus-pipeline", "distiller", "distillation-pr", "committed-queue", "conformance-gate", "pr-worktree", "pre-epic-discovery", "pr-story-resolution", "multi-pr-close", "shipped-ledger", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "distill-command", "distill-run-record"]
-last_updated_by: "#952"
+touches: ["nexus-pipeline", "distiller", "committed-queue", "conformance-gate", "pr-worktree", "pre-epic-discovery", "pr-story-resolution", "multi-pr-close", "shipped-ledger", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "distill-command", "distill-run-record", "distillation-pr-riders"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -32,7 +32,6 @@ A conformance run takes one pull-request reference. A bare number means this che
 
 - [nexus-pipeline](nexus-pipeline.md) — the pipeline whose conformance and closure stages this flow runs against a pull request.
 - [distiller](distiller.md) — the drain that continues in the shared worktree and derives its diff from the stamped range.
-- [distillation-pr](distillation-pr.md) — the reviewed write the closure hand-off prepares and distillation opens.
 - [committed-queue](committed-queue.md) — the queue whose close record travels on the distillation branch here, there being no feature pull request after the merge.
 - [conformance-gate](conformance-gate.md) — here the gate's receipt is a published review, not a local artifact, since the worktree holding one is already gone.
 - [pr-worktree](pr-worktree.md) — the worktree these stages run in: where it lands, its isolation, reuse, and removal.
@@ -45,6 +44,7 @@ A conformance run takes one pull-request reference. A bare number means this che
 - [pr-verdict-answers](pr-verdict-answers.md) — the answers an engineer posts on the open pull request, which the next conformance run records in a new verdict.
 - [distill-command](distill-command.md) — finds this flow's shared worktree from the epic's number or a merged pull request and drains in it, with nobody watching; its cleanup command removes that worktree by epic number.
 - [distill-run-record](distill-run-record.md) — the cleanup command that removes this flow's shared worktree by epic number.
+- [distillation-pr-riders](distillation-pr-riders.md) — the pull request the closure hand-off prepares and distillation opens, close artifacts included.
 
 ## Decision Log
 
@@ -125,3 +125,7 @@ A successful close now names two next steps: the distill command, and an attende
 ### 2026-10-18 — #952 — The distill command finds and removes the shared worktree by epic number
 
 The distill command now finds this flow's shared worktree from the epic number as well as from a merged pull request, and a new cleanup command removes that worktree by epic number. The lead no longer copies a worktree path. Cleanup removes every local worktree on the epic's distillation branches and deletes no branch and no pull request. The analyze flow and its own worktree removal are unchanged. The new distill-run-record page, which holds the run record and the cleanup command, touches this page, so this page links back to it.
+
+### 2026-12-14 — #1192 — Link moves to distillation-pr-riders
+
+Mechanical reciprocity fan-out: what rides the distillation pull request moved to its own page. Nothing this page already asserted has changed.

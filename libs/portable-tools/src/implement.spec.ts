@@ -603,6 +603,16 @@ describe("story sessions (G4, G5, G6)", () => {
         expect(prompt).toMatch(/do not weaken, skip or delete a test/i);
     });
 
+    it.each<[string, string]>([
+        ["a story session", storyPrompt(7, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF)],
+        ["a retroactive story session", storyPrompt(7, { story: 1, waitsOn: [], last: false }, 40, "npm test", REF, null, { plan: null, choices: null })],
+        ["a fix round", fixPrompt(7, 1, 3, [], "npm test", 20, REF)],
+    ])("tells %s to run only the affected tests while it works, and still the full suite before it commits", (_name, prompt) => {
+        expect(prompt).toMatch(/while you work[^.]*only the tests[^.]*affect/i);
+        expect(prompt).toMatch(/full test suite[^.]*before[^.]*commit/i);
+        expect(prompt).toMatch(/never replaces? the full/i);
+    });
+
     it.each<[string, World["storyWork"], string, RegExp]>([
         ["one combined commit", { 1: { commits: [{ sha: "x", message: "both\n\nCloses #1\nCloses #2" }] } }, "x", /more than one story/],
         ["a story session that claims nothing", { 2: { commits: [{ sha: "t", message: "tidy" }] } }, "t", /#2/],

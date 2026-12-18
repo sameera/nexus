@@ -4,6 +4,8 @@ feature: 'PR-Driven Delivery'
 
 # PR-Driven Delivery
 
+> Feature issue: #1219. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1219`.
+
 Run conformance, closure, and distillation against a merged pull request instead of a live branch, so the diff the distiller reads can't drift after merge.
 
 ## Epics

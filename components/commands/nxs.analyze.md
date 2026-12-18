@@ -579,6 +579,24 @@ step; do not also report it as a finding. With no test-run result for the head �
 request whose lead has not run `nexus test-run --pr <N>` — every guarantee is marked `judged`, and
 the verdict names that command.
 
+**Criterion marks are the toolkit's too.** When the record's guarantees carry `Serves:` statements,
+the ID step also gives each criterion a guarantee cites a mark, worked out from the marks of the
+guarantees that cite it: `failing` when any is failing, else `judged` when any is judged, else
+`tested`. It reads the covered stories from GitHub on every run, answer-recording runs included,
+and shows the mark and the guarantees behind it on the criterion's row in the evidence section.
+Never write one into the draft. Judge each criterion from the code exactly as §2.1 says: a mark
+never changes that judgment and adds no finding or departure. A record filed without `Serves:`
+statements, and an epic with no record, get no criterion mark. A story the ID step cannot read stops
+it as `story-unreadable`; run it again once the story can be read.
+
+**Coverage gaps are the toolkit's too.** For the same records, the ID step lists as a coverage gap
+every live criterion with an ID, in a story the pull request covers, that no guarantee cites. The
+verdict shows the gaps on one line under "Worth a look". A gap is information, not an item: it has no
+severity and no item number, is in no count or headline, changes no review event and no close
+outcome, and asks for no answer. Never write one into the draft and never report one as a finding. A
+criterion without an ID is never a gap. Gaps appear only in the verdict on a pull request, never in
+the terminal report of a run without one.
+
 Skip this section only in **degraded** mode, which by Phase 0.5 means the epic genuinely has no
 record. The record has a durable home (the record sub-issue), so degraded mode is reached only by
 the deliberate no-record outcome.
@@ -740,8 +758,7 @@ does>", "breaksGuarantee": <true|false>, "files": ["<path>", ...], "stub": { "pa
 "reason": "<its reason>" } | null, "supersedes": { "decision": "<D<n> or title>", "instead": "<what
 the code does instead>" } | null, "deferred": "<the record scope left out>" | null }`. One entry
 per **finding** — every finding of §2.1 to §2.4 at any severity, an unmet criterion, a metric not
-moved, "epic-level check not run" alike: `{ "about": "<what it judges: the criterion (#<story>
-AC<k>), the metric, or the named check>", "severity": "<critical|high|medium|low>", "summary":
+moved, "epic-level check not run" alike: `{ "about": "<what it judges: the criterion (<story>:AC<k>), the metric, or the named check>", "severity": "<critical|high|medium|low>", "summary":
 "<what is wrong>", "files": ["<path>", ...], "deferred": "<the missing part of the criterion>" |
 null }`. `deferred` is set only as §2.7 allows. One entry per **confirmed stub**: `{ "path":
 "<stub>", "choice": "<what was chosen>", "reason": "<why>", "refuted": "<the alternative not
@@ -760,13 +777,24 @@ diagnostic verbatim. `draft-malformed` names the entry to fix; `judgments-malfor
 newest verdict's registry cannot be read; `gh-failed` means the pull request or its comments could
 not be read, which is never "no answer".
 
+**Name every criterion by its ID.** A story whose criteria carry IDs (`AC<k>:` at the start of the
+criterion's text on the story issue) is named by them: write `<story>:AC<k>`, such as `1171:AC2`,
+in a result, a finding, an unconfirmed item and a check by hand, and never the criterion's place in
+the list. A criterion in such a story that carries no ID is named `#<story> position <k>`, counted
+among the live criteria, and listed as a check by hand so the lead can give it the next free
+number. A struck-out removed line (`~~AC<k>: …~~ (removed)`) is not a criterion: never judge it,
+count it, or give it a position. A story with no IDs keeps `#<story> AC<k>` by position. `nexus
+verdict-check` reads each cited story and refuses the verdict when an ID names no live criterion of
+its story, when a criterion with an ID is named by its position, or when a story cannot be read;
+nothing is applied or carried forward for an unknown ID, so report the ID it names and fix the draft.
+
 **Every full run also records each result with its file list**, so a later answer-recording
 run (Phase 0.8) can tell what a change affects. Add to the same draft one entry per acceptance
 criterion of §2.1, per guarantee or invariant of §2.2, and per success metric judged in §2.3:
 
 ```json
 "results": [
-  { "kind": "<criterion|guarantee|metric>", "about": "<#<story> AC<k> | G<n> or the invariant | the metric>",
+  { "kind": "<criterion|guarantee|metric>", "about": "<<story>:AC<k> | #<story> position <k> | #<story> AC<k> | G<n> or the invariant | the metric>",
     "verdict": "<criterion: met|partial|unmet|contradicted|unconfirmed; guarantee: held|broken|unconfirmed; metric: met|not-moved|unverifiable>",
     "files": ["<path>", ...],
     "looked": "<where you looked, by file or by surface>", "confirmBy": "<what would confirm it>" }
@@ -890,7 +918,7 @@ Surface: <N> files changed, <N> stories (<M> closed / <O> open)
   F<n> (<critical|high>) · <about>
   Fix the code and run analyze again, or (--pr) answer each on the pull request, then /nxs.analyze --pr <N> --resolve.
 <then one line per unconfirmed criterion or guarantee, a check the lead makes by hand; it never blocks>:
-  Check by hand: <#<story> AC<k> | G<n> | the invariant> · <what would confirm it>
+  Check by hand: <<story>:AC<k> | #<story> position <k> | #<story> AC<k> | G<n> | the invariant> · <what would confirm it>
 <when no critical or high item is open, one line names the next step; drop "Nothing." when a check by hand is listed>:
   Nothing. Next: /nxs.analyze --pr <N> on the story's pull request          (local)
   Nothing. Next: merge; once every story has merged, nexus close --epic <epic-ref>   (--pr)
@@ -913,7 +941,7 @@ Departures:              <none> | one line per departure (§2.5):
   DV<n> (<critical|high>) accepted by @<who> (<link>): <reason>   (answered — counts nothing)
   DV<n> no longer found · answered by <who> (<link>)              (listed, never dropped)
 Unconfirmed:             <none> | one line per unconfirmed criterion or guarantee (§2.1, §2.2):
-  <#<story> AC<k> | G<n> | the invariant> · looked: <files or surface> · confirm by: <what would confirm it>
+  <<story>:AC<k> | #<story> position <k> | #<story> AC<k> | G<n> | the invariant> · looked: <files or surface> · confirm by: <what would confirm it>
 Findings:                <none> | one line per finding (--pr: with the ID the ID step printed):
   F<n> (<critical|high|medium|low>) <about> · <what is wrong>
   F<n> (<critical|high>) waived by @<who> (<link>): <reason>      (answered — counts nothing)

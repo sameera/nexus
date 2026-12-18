@@ -1,8 +1,8 @@
 ---
 title: "Release Identity"
 aliases: ["release version", "one version identity", "version verb", "single version declaration", "no per-repository version pin"]
-touches: ["portable-tooling", "verb-reachability", "toolkit-location", "writer-stamp", "environment-guard", "release-changelog", "published-package", "install-location", "inert-declaration-removal"]
-last_updated_by: "manual"
+touches: ["portable-tooling", "verb-reachability", "toolkit-location", "writer-stamp", "environment-guard", "release-changelog", "published-package", "install-location", "inert-declaration-removal", "update-notice"]
+last_updated_by: "#1162"
 status: active
 verification: verified
 ---
@@ -42,6 +42,7 @@ An unresolved declaration reads as absent, never a default: a reader knows how t
 - [published-package](published-package.md) — the package whose staged layout puts every published part at a fixed depth beneath this one declaration.
 - [install-location](install-location.md) — the account-scoped location this read-out reports beside the release, naming which content is present and, when it holds pointers, the checkout they resolve into.
 - [inert-declaration-removal](inert-declaration-removal.md) — why the departed runtime's key was dropped from this read-out rather than retained with an empty value.
+- [update-notice](update-notice.md) — compares the version read here with the latest published release; the version verb makes no check of its own.
 
 ## Decision Log
 
@@ -69,3 +70,7 @@ Two capabilities reported release identity, one on each of two names. The wider 
 ### 2026-09-05 — manual — The manifest is the declaration, and the walk matches on the package name
 
 The separate version file was deleted and the published manifest's own `version` became the one declaration, reversing #251. Two of that entry's grounds are gone: the second runtime that could not read a bundler define was deleted with the other half of the release, and nothing here is inlined at build time — the walk still resolves at run time, so the build-free property #251 was protecting is untouched. What remains is the cost that entry named: a walk for a manifest has to match on the package name, because a workspace member's own manifest sits between a reader and the root. That name is now written in the reader as well as in the manifest it looks for. The trade is one name against one file, and the file was the half that could drift — a maintainer who bumped the manifest, as a maintainer reasonably does, shipped an executable still reporting the old version, with nothing failing until someone read a stale writer stamp. **Refuted alternative:** keeping both and pinning them to each other with a conformance test, which is cheaper and catches the drift, but leaves two places to edit for one release and makes the manifest — the surface every adopter and tool already reads as authoritative — the copy rather than the source.
+
+### 2026-12-12 — #1162 — Reciprocal link from update-notice
+
+Mechanical reciprocity fan-out: the update notice compares the version this page declares with the latest published one, and an absent version means no check.

@@ -1,8 +1,8 @@
 ---
 title: "Pull-Request Verdict Layout"
 aliases: ["verdict layout", "verdict headline", "blocked headline", "clear to merge", "verdict sections", "collapsed detail", "verdict body"]
-touches: ["conformance-gate", "pr-verdict-answers", "guarantee-evidence"]
-last_updated_by: "#1087"
+touches: ["conformance-gate", "pr-verdict-answers", "guarantee-evidence", "criterion-evidence"]
+last_updated_by: "#1096"
 status: active
 verification: verified
 ---
@@ -33,6 +33,7 @@ The verdict ends with two machine blocks, the receipt and then the judgments blo
 - [conformance-gate](conformance-gate.md) — the gate that publishes this layout, and whose blocked state the headline states.
 - [pr-verdict-answers](pr-verdict-answers.md) — supplies the items, IDs and answer lines that each section shows.
 - [guarantee-evidence](guarantee-evidence.md) — the evidence mark each guarantee row shows, apart from the code verdict.
+- [criterion-evidence](criterion-evidence.md) — the criterion mark on each evidence row and the one line of coverage gaps under "Worth a look".
 
 ## Decision Log
 
@@ -47,3 +48,7 @@ On the pull request that completes an epic, the epic-level table repeated every 
 ### 2026-11-29 — #1087 — Reciprocal link from guarantee-evidence
 
 Mechanical reciprocity fan-out. The new guarantee-evidence page touches this page, so this page mirrors the edge.
+
+### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
+
+The verdict on a citing record now shows a mark on each cited criterion's evidence row and lists the uncited criteria on one line under "Worth a look". Neither enters the headline or any count.

@@ -5,7 +5,7 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
-## 1.32.0
+## 1.45.0
 
 - **New `/nxs.decision-review` reviews a decision record with the lead, one choice at a time.**
   Give it the epic's or the record's issue number. It reads the epic, its stories and the lead's
@@ -24,6 +24,177 @@ behaviour says so.
   when you type `/nxs.decision-review`: Claude does not start it on its own, because it writes to
   GitHub.
 - No change to how any pipeline stage behaves.
+
+## 1.44.0
+
+- **The `/nxs.decision-record` checkpoint recommends applying the changes it blocks on.** When the
+  account that opened the epic is the one running the stage and at least one promised epic or story
+  change can be applied, the checkpoint first asks a question of its own: apply the changes
+  (recommended) or continue without applying. It shows each issue that would be edited with the exact
+  old and new wording, and each change it cannot apply with the reason. Choosing apply edits the
+  issues and shows the checkpoint again with those blockers cleared. Any other answer edits no issue.
+  When someone else opened the epic, when either account cannot be determined, or when no change can
+  be applied, the checkpoint asks only its four-exit question, as before. The Codex version carries
+  the same offer from the shared text.
+
+## 1.43.0
+
+- **`/nxs.decision-record` can apply the epic and story changes its record promises.** A new
+  command, `nexus record-apply`, edits the epic issue and the stories listed under it, and only when
+  the account that opened the epic is the authenticated account. Its preview names each change it
+  can apply with the exact old and new wording, and each change it cannot with the reason. It applies
+  a change only when the old wording is on the issue exactly once, character for character and again
+  ignoring case and spacing, and when the new wording is not already there. One edit goes to each
+  issue and leaves the rest of its text byte for byte unchanged. The stage then runs the checkpoint
+  again, and the live issues alone decide which blockers are cleared. A promised addition, an issue
+  outside the epic and the epic's decision record are never edited. The stage still edits nothing
+  unless the lead chose to apply; the checkpoint question that offers it arrives separately.
+
+## 1.42.0
+
+- **`/nxs.analyze` lists the criteria no guarantee cites.** On a pull request, for a decision record
+  whose guarantees carry `Serves:` statements, the verdict lists on one line under "Worth a look"
+  each live criterion with an ID, in a story the pull request covers, that no guarantee cites. A gap
+  is information only: it has no severity or item number, changes no count, headline, review event
+  or close outcome, and needs no answer. A criterion added after the record was approved shows as a
+  gap until a revised record cites it. An epic with no record, or a record filed before the
+  `Serves:` statements, lists none.
+
+## 1.41.0
+
+- **`/nxs.analyze` shows each criterion's evidence mark.** On a pull request, for a decision record
+  whose guarantees cite criteria, a criterion that a guarantee cites now shows `tested`, `judged` or
+  `failing` on its row of the evidence section, with the guarantees behind that mark. One failing
+  guarantee makes the criterion `failing`; otherwise one judged guarantee makes it `judged`;
+  otherwise it is `tested`. The mark is worked out by the toolkit on every run from the guarantee
+  marks and the stories as they stand, never by the model. It changes no judgment of whether the
+  criterion is met and adds no finding. A story that cannot be read stops the run. An epic with no
+  record, or a record filed before the `Serves:` statements, shows no criterion mark.
+
+## 1.40.0
+
+- **`/nxs.decision-record` has each guarantee say which criteria it serves.** In an epic whose
+  acceptance criteria carry IDs, every guarantee now ends with a `Serves:` sentence naming the
+  criteria it serves by story and ID, such as `1169:AC2`, or saying `Serves: none.` before its
+  decision citation. The sentence is plain text the lead reads before approving the record.
+- **`/nxs.decision-record` stops filing on a wrong serves statement.** Before the record is created
+  or updated, the stage reads the epic's stories from GitHub and refuses when a guarantee has no
+  statement, has a malformed one, or cites a criterion that is not live. The message names each
+  guarantee at fault. A criterion the record itself promises to add counts as live, and a story that
+  cannot be read stops filing. An epic whose criteria carry no IDs, and a revision of a record
+  approved without these statements, are filed as before.
+
+## 1.39.2
+
+- **`/nxs.distill` shows a landed change's title as code text.** The change line on a feature page,
+  and the change comment on a feature issue, now write the title inside an inline code span, so
+  nothing in it links or notifies: a web address, a commit SHA, an issue reference, a CVE or
+  advisory ID, an `@` mention and `$` math all show as typed. Ordinary titles keep their characters.
+  Invisible characters (tag characters, soft hyphens, variation selectors, fillers, control
+  characters) are removed, a backtick becomes an apostrophe, and `[`, `]`, `<` and `>` become a
+  space, so a title cannot close the span or imitate a link or a hidden marker. Lines written
+  earlier with a bold-only title are still recognised, so a change is never listed twice.
+- **`/nxs.intake` names a follow-up's feature issue the way `/nxs.epic` does.** The follow-up stub
+  it files always carries the feature issue as a bare `#N`, even when the epic repository is not the
+  checkout's own. It no longer writes `owner/repo#N`, which the stub readers rejected. The
+  `feature_issue` key and the `feature issue` line it writes end at their value, with no trailing
+  comment, so the filer and the stub readers parse them as written.
+
+## 1.39.1
+
+- **`/nxs.distill` puts a feature page's change line into the distillation PR.** The line written
+  for a drained fix or intake change is now staged with that entry's pages, so the PR carries it
+  instead of leaving it uncommitted in the checkout.
+- **`/nxs.distill` records a fix by its bare issue number when no epic repository is declared.**
+  A fix entry whose reference is a bare number now resolves against the checkout's own repository,
+  so its line is written on the feature page, or its comment posted on the feature issue, instead of
+  the recorder failing. When the checkout names no repository either, the change is reported as not
+  recorded and the drain goes on.
+
+## 1.39.0
+
+- **`/nxs.intake` follow-ups name their feature.** Each follow-up intake files as an epic stub now
+  names the feature settled at the approval gate, in the form a stub filed by `/nxs.epic` has: the
+  feature's recorded path, and its feature issue when there is one. All follow-ups of one intake get
+  the same feature, and a follow-up from an intake with no feature carries no feature line.
+  Planning such a stub with `/nxs.epic` uses that feature without asking for one.
+
+## 1.38.0
+
+- **`/nxs.intake` settles which feature a change belongs to.** At its one approval gate, intake
+  states the feature the pull request identifies as a fact with its source, which the lead can
+  correct. With features as GitHub issues, a feature is identified when exactly one issue the pull
+  request links is a listed feature, the rule `/nxs.fix` already uses. With features in the docs
+  tree, it is identified when the pull request description or a linked issue names the feature's
+  folder or exact name. When no single feature is identified, the lead can name one or leave it
+  empty, and an empty answer never blocks approval. The entry records the feature as settled, and
+  its feature issue when there is one, so `/nxs.distill` has a feature to record the change on.
+  Intake never infers a feature from the diff.
+
+## 1.37.0
+
+- **`/nxs.distill` shows a landed change on its feature issue.** In a repository that records features
+  as GitHub issues, a drained fix or intake entry that names an existing feature gets one comment on
+  that feature issue: the change's title and a link to the reference the entry recorded, written in
+  full as owner, repository and number. The comment is posted only after the distillation PR is open,
+  so a declined or stopped run changes no feature issue. The issue's text and its open or closed state
+  are never changed, and no feature page is created. Running distill again for the same change posts
+  nothing; nothing is posted either when the issue's comments cannot all be read. When the feature
+  issue cannot be found or updated, the report names the change and the feature, gives the command that
+  repeats only that post, and the distillation PR is still opened. The PR description lists each change
+  and the feature issue it is due on.
+- `nexus landed-change` gains `post`, which does the lookup, the repeat check and the comment.
+
+## 1.36.0
+
+- **`/nxs.distill` lists a landed change on its feature page.** When a drained fix or intake entry
+  names a feature kept in the docs tree, the distillation PR adds one line under that page's
+  `## Changes`: the change's title and a link to the reference the entry recorded, written in
+  full as owner, repository and number. Draining the same change again adds no second line, even
+  under a new title. An entry that names no feature drains as before. An entry whose feature
+  matches no page, or more than one, is named with that feature at the checkpoint, in the pull
+  request description and in the report; no page is created and the drain goes on.
+- New `nexus landed-change record` command does the lookup, the repeat check and the write.
+  Repositories that record features as GitHub issues are not changed by this release.
+
+## 1.35.0
+
+- **`nexus implement` sessions run only the affected tests while they work.** Story sessions and fix
+  rounds are now told to run the tests their changes affect between edits, and the full test command
+  before they commit. This saves time in a repository with a slow suite. The command's own suite
+  runs are unchanged: at the base commit, at each story's commit and before each analyze round.
+
+## 1.34.0
+
+- **`/nxs.analyze` names criteria by their ID.** In a story whose criteria carry IDs, every
+  finding, unconfirmed item and check by hand names the criterion as `<story>:AC<k>`, such as
+  `1171:AC2`, so it still points at the same criterion after the story is amended. A criterion
+  with no ID in such a story is named `#<story> position <k>` and listed as a check by hand. A
+  removed (struck-out) line is never judged. Stories with no IDs keep `AC<k>` by position.
+- `nexus verdict-check` now reads each story the verdict cites and refuses to publish when an ID
+  names no live criterion, when a criterion with an ID is named by its position, or when a story
+  cannot be read. Nothing is applied or carried forward for an unknown ID.
+
+## 1.33.0
+
+- **`/nxs.decision-record` checks the criterion-ID rules in an amendment.** When a decision
+  rewords, adds or removes a story's acceptance criterion, the amendment check now reports wording
+  that breaks the ID rules: a reword or removal that drops the criterion's `AC<k>:` ID, an
+  addition numbered at or below a number the story already used, two additions sharing a number,
+  or a removal still written as a checklist item. A removed criterion stays on the story as a
+  struck-out line that keeps its ID, such as `- ~~AC2: …~~ (removed)`, so its number is never
+  reused. The stage still never edits a story issue; you apply the wording. A removal whose old
+  wording quotes the criterion without its ID is reported when applying it would leave a checklist
+  item; quote the whole line, from its checkbox and ID, as the old wording.
+
+## 1.32.0
+
+- **`/nxs.epic` gives every acceptance criterion a stable ID.** When the epic is filed, each
+  criterion on each story issue starts with `AC1:`, `AC2:` and so on, in list order, numbered
+  after your cuts at the approval digest. The digest shows no ID. Outside its story, cite a
+  criterion with the story's issue number in front, such as `1169:AC2`. Filing stops before any
+  issue is created when a story has a criterion without an ID or two criteria with the same ID.
+- Epics filed before this release get no IDs and are rebuilt as before.
 
 ## 1.31.1
 

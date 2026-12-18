@@ -1,8 +1,8 @@
 ---
 title: "Environment Guard"
 aliases: ["environment defect", "environment diagnostic", "stderr diagnostic", "duplicate component sets", "defect not difference"]
-touches: ["verb-reachability", "release-identity", "nexus-setup-cli", "published-package", "install-location", "pointing-install", "delegating-port", "inert-declaration-removal"]
-last_updated_by: "#354"
+touches: ["verb-reachability", "release-identity", "nexus-setup-cli", "published-package", "install-location", "pointing-install", "delegating-port", "inert-declaration-removal", "update-notice"]
+last_updated_by: "#1162"
 status: active
 verification: verified
 ---
@@ -39,6 +39,7 @@ Detecting a duplicate installation is this guard's job; resolving one belongs to
 - [pointing-install](pointing-install.md) — resolves to the same real files as the checkout it points at, so a maintainer's arrangement never reports as a second component set.
 - [delegating-port](delegating-port.md) — the older runtime this guard diagnosed stayed a real requirement for exactly as long as one delegating row survived.
 - [inert-declaration-removal](inert-declaration-removal.md) — why the interpreter defect was deleted rather than kept reporting an unresolved value for a runtime nothing runs.
+- [update-notice](update-notice.md) — reports the version difference this guard ignores, on the same error stream, before this guard runs.
 
 ## Decision Log
 
@@ -66,3 +67,7 @@ A port that leaves capabilities delegating to a retained entry point keeps the o
 ### 2026-08-31 — #354 — The interpreter defect is deleted, leaving one defect and no report on a runtime nothing uses
 
 The guard stopped resolving a runtime the release had finished porting away from, and its defect went with the resolution. Retaining the defect but reporting the runtime as unresolved — a soft deprecation for one release — was the viable alternative, and it was refuted on the same ground the reported key was: naming a defect on the adopter's machine for a runtime Nexus neither uses nor is responsible for is a claim it has no standing to make, and a consumer reading the diagnostic would go on treating it as meaningful. The remaining defect — two component sets resolving on one account — is detected and reported exactly as before, and the three placements that make the guard safe are untouched by the removal.
+
+### 2026-12-12 — #1162 — Reciprocal link from update-notice
+
+Mechanical reciprocity fan-out: the guard still never fires on a version difference. The update notice is the separate place such a difference is reported.

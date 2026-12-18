@@ -1,8 +1,8 @@
 ---
 title: "Issue-Sourced Planning"
 aliases: ["issues as source of truth", "epic resolver", "materialized epic", "resolve from issue number", "no-commit planning", "epic-meta round-trip"]
-touches: ["nexus-pipeline", "committed-queue", "epic-approval-gate", "distiller", "workspace-resolution", "decision-record", "story-identity", "backlog-stub", "verb-reachability", "target-root-convention", "issue-absence-fact", "planning-run-folder", "initiative", "feature-issue-migration", "feature-listing", "resolver-skill-gate"]
-last_updated_by: "#1099"
+touches: ["nexus-pipeline", "committed-queue", "epic-approval-gate", "distiller", "workspace-resolution", "decision-record", "story-identity", "backlog-stub", "verb-reachability", "target-root-convention", "issue-absence-fact", "planning-run-folder", "initiative", "feature-issue-migration", "feature-listing", "resolver-skill-gate", "criterion-id"]
+last_updated_by: "#1095"
 status: active
 verification: verified
 ---
@@ -43,6 +43,7 @@ At approval the epic stage files the epic issue and its story sub-issues as chil
 - [feature-issue-migration](feature-issue-migration.md) — the migration writes each existing epic's feature issue into the hidden block this resolver reads back.
 - [feature-listing](feature-listing.md) — the epic stage and both advisory agents read features from this listing, and filing writes no feature folder.
 - [resolver-skill-gate](resolver-skill-gate.md) — keeps every shipped component naming this resolver's command, never its skill, which is only a usage note.
+- [criterion-id](criterion-id.md) — an ID kept in the criterion's visible text, so the resolver rebuilds it with no change.
 
 ## Decision Log
 
@@ -98,3 +99,7 @@ Opted-in planning stopped reading and writing the feature folders, so filing an 
 ### 2026-11-29 — #1099 — Reciprocal link from resolver-skill-gate
 
 The resolver's skill became a short usage note, and a gate now blocks any shipped component from naming it, so the two pages link both ways. The resolver itself did not change. The implement command now resolves the epic once in its preflight and passes the result to every session, so no session runs the resolver itself.
+
+### 2026-12-13 — #1095 — Reciprocal link from criterion-id
+
+Criterion IDs live in each criterion's visible text, so a reader of the resolver learns that it rebuilds them with no change of its own.

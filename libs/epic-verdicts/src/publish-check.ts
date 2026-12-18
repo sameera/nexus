@@ -26,6 +26,7 @@ import {
     withoutResultFileLists,
 } from "@nexus/pr-acceptance/judgments-block";
 import { sameRepo } from "@nexus/workspace/issue-ref";
+import { checkCriterionCitations } from "./criterion-citations.js";
 import { type EpicVerdictsDiagnostic } from "./diagnostic.js";
 import { PASSING_MARK } from "./verdict-render.js";
 import { type Runner } from "./run.js";
@@ -119,6 +120,9 @@ export function checkVerdictPublish(run: Runner, cwd: string, body: string): Che
 
     const judged = checkJudgments(body, parsed);
     if (!judged.ok) return judged;
+    // Every criterion the verdict names is checked against the live stories before anything is published (epic #1095, D5).
+    const cited = checkCriterionCitations(run, cwd, judged.judgments, issuesRepo);
+    if (!cited.ok) return cited;
     return fitToPlatform(body, judged.judgments, resolved.repos);
 }
 
@@ -237,8 +241,8 @@ function checkJudgments(body: string, receipt: AnalyzeReceipt): { ok: true; judg
     for (const ds of judgments.deferred.filter((d) => d.found)) {
         const parent = findings.get(ds.settles);
         if (parent === undefined) continue;
-        const story = /#(\d+)/.exec(parent.about);
-        if (story === null || !covered.has(Number(story[1]))) {
+        const story = /#?(\d+):AC\d+|#(\d+)/.exec(parent.about);
+        if (story === null || !covered.has(Number(story[1] ?? story[2]))) {
             return refuse(
                 "deferred-scope-sibling",
                 `deferred-scope proposal ${ds.id} settles ${ds.settles} (${parent.about}), which is not a criterion of a story this verdict covers (${receipt.stories.map((n) => `#${n}`).join(", ") || "none"}). Scope is proposed for deferral only from an unmet or partial criterion of a covered story, or from record scope the delivered stories leave out (a departure); scope a sibling story will deliver is never proposed. Remove that \`deferred\` from the draft, then run \`nexus verdict-items\` again and check the body it writes.`,

@@ -4,6 +4,8 @@ feature: "Multi-Repo Workspaces"
 
 # Multi-Repo Workspaces
 
+> Feature issue: #1217. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1217`.
+
 Run the Nexus pipeline across a multi-repo product: code repos plan and close locally while a
 hub docs repo holds the concept store and drains the queue.
 

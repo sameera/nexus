@@ -52,6 +52,7 @@ import { mergePrecheck } from "@nexus/epic-verdicts/merge-precheck";
 import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
 import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
+import { coverageFor, ghStoryReader } from "./criterion-coverage.js";
 import { markResults, type Judgments, type RecordKeyDecisions, type TestCheck, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
@@ -75,6 +76,7 @@ import { parseIssueRef } from "@nexus/workspace/issue-ref";
 import { renderDiagnostic as renderPrWorktreeDiagnostic } from "@nexus/pr-worktree/render";
 import { openAnalyzeWorktree, openCloseWorktree, removeWorktree } from "@nexus/pr-worktree/worktree";
 import { renderVerifyResult } from "@nexus/prose-verify/render";
+import { criterionIdFindings, type CriterionIdFinding } from "@nexus/scope-razor/criterion-ids";
 import { deriveFilingBody, survivingTokens, type Finding as RazorFinding } from "@nexus/scope-razor/labels";
 import { checkApplied, checkDraft, type RazorFinding as RazorRuleFinding } from "@nexus/scope-razor/check";
 import { renderChecklist, renderCutCitations, renderRazorFindings, renderRecordChecklist, renderSurvivingTokens } from "@nexus/scope-razor/render";
@@ -114,6 +116,7 @@ import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
 import { distillDeps, runDetachedFromEnv, runDistillCommand, type DistillHarness, type DistillTarget } from "./distill-command.js";
 import { EXCLUDED_STORES, excludePathspecs } from "@nexus/workspace/pipeline-stores";
+import { LANDED_CHANGE_SUBVERBS, LANDED_CHANGE_USAGE, runLandedChange } from "./landed-change-cli.js";
 import { FEATURE_ISSUE_SUBVERBS, FEATURE_ISSUE_USAGE, runFeatureIssue } from "./feature-issue-cli.js";
 import { DISCOVER_SUBVERBS, DISCOVER_USAGE, runDiscover } from "./discovery-graph-cli.js";
 import { INITIATIVE_CONTEXT_SUBVERBS, INITIATIVE_CONTEXT_USAGE, runInitiativeContext } from "./initiative-context-cli.js";
@@ -127,6 +130,8 @@ import { runCli as runValidateConcepts } from "./validate-concepts.js";
 import { RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/release";
 import { authoredComponentRoot, checkoutComponentRoot, COMPONENT_PAYLOAD_DIRNAME, hashComponentTree } from "./vendor-components.js";
 import { runRecordAmendments } from "./record-amendments.js";
+import { runRecordApply } from "./record-apply.js";
+import { runRecordServes } from "./record-serves.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
@@ -644,6 +649,40 @@ const REGISTRY: Record<string, VerbEntry> = {
         ].join("\n"),
         run: (argv, io) => runRecordAmendments(argv, io),
     },
+    "record-apply": {
+        summary: "Apply the epic and story changes a drafted decision record promises, for the epic's owner.",
+        usage: [
+            "  nexus record-apply --draft <path> --epic <number> [--root <dir>]",
+            "      Preview. Writes nothing. Print { owner, runner, offerable, approval, applicable,",
+            "      notApplicable }: each change that can be applied with its issue and exact old and new",
+            "      wording, each pending change that cannot with the reason, and an approval code that",
+            "      stands for exactly what is listed. Nothing is offerable unless the account that opened",
+            "      the epic is the authenticated account.",
+            "  nexus record-apply --draft <path> --epic <number> --apply <approval-code> [--root <dir>]",
+            "      Apply. Read the issues again, confirm ownership again, and write only when the code",
+            "      still matches. A change is applied only when its old wording is on the issue exactly",
+            "      once (character for character, and ignoring case and spacing) and the new wording is",
+            "      not there; one edit per issue; only the epic and its listed stories, never its",
+            "      decision record; a promised addition is never applied. Prints one result per change.",
+            "      Exits 0 after running, even if an edit failed (the result names it). Exits 1 and writes",
+            "      nothing on a mismatched code or an owner it cannot confirm; 2 on a usage error.",
+        ].join("\n"),
+        run: (argv, io) => runRecordApply(argv, io),
+    },
+    "record-serves": {
+        summary: "Check that each guarantee of a drafted decision record states the criteria it serves, against the live stories.",
+        usage: [
+            "  nexus record-serves --draft <path> --epic <epic.md> [--approved <path>] [--root <dir>]",
+            "      Read-only: writes no file and edits no issue. Reads each story the epic lists from",
+            "      GitHub, counts the record's own pending story changes as applied, and checks every",
+            "      guarantee's 'Serves: <story>:AC<k>, ... .' or 'Serves: none.' statement. Applies only",
+            "      when a live criterion of the epic carries an ID. With --approved, a record approved",
+            "      without such statements is not checked (a revision adds none). Prints { command,",
+            "      applies, findings }. Exits 1 naming each guarantee at fault, or a story it cannot read;",
+            "      2 on a usage error.",
+        ].join("\n"),
+        run: (argv, io) => runRecordServes(argv, io),
+    },
     "prose-verify": {
         summary: "Prove a translated artifact kept its machine-read regions byte-identical and every tracked item intact.",
         usage: [
@@ -661,6 +700,7 @@ const REGISTRY: Record<string, VerbEntry> = {
             "  nexus razor-check --draft <path> --filed \"<title>; <title>\"",
             "  nexus razor-check --draft <path> --derive <path> [--cut <G3,R2,...>]",
             "  nexus razor-check --draft <path> --assert-clean [--asset-path <path>]...",
+            "  nexus razor-check --draft <path> --assert-criterion-ids",
             "      Report every unlabelled item, broken counted limit, unresolved asked-citation and",
             "      personas table, exiting 1 when any finding blocks. --record declares the draft a",
             "      decision record, which then also blocks when it reads as neither format: no",
@@ -675,12 +715,14 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      set is closed under its blockers, every name in it is a story, and the complexity",
             "      rollup and the design warrant describe the stories actually filed. With --derive it",
             "      writes the filing body — labels, the ordering block and any field written as `none`",
-            "      removed — and asserts it. --cut names the guarantees and risks the reviewer cut from a",
+            "      removed, and every story's criteria numbered AC1, AC2, … in list order — and asserts it. --cut names the guarantees and risks the reviewer cut from a",
             "      record: when a surviving line still cites one, as a whole token, it names each such",
             "      line, writes nothing and exits 1. With --assert-clean it asserts a body it is given —",
             "      no provenance label, template placeholder token, observation marker, ordering row,",
             "      `none` field or declared local asset path",
             "      (--asset-path, repeatable, matched exactly) — so a drafting-time body is never filed.",
+            "      With --assert-criterion-ids it refuses a body to be filed whose story has a criterion",
+            "      without an AC<k> ID or two criteria sharing one, naming each line, and exits 1.",
         ].join("\n"),
         run: runRazorCheck,
     },
@@ -893,6 +935,12 @@ const REGISTRY: Record<string, VerbEntry> = {
         usage: FEATURE_ISSUE_USAGE,
         subverbs: FEATURE_ISSUE_SUBVERBS,
         run: (argv, io) => runFeatureIssue(argv, io),
+    },
+    "landed-change": {
+        summary: "Record a drained fix or intake change on the feature page its entry names.",
+        usage: LANDED_CHANGE_USAGE,
+        subverbs: LANDED_CHANGE_SUBVERBS,
+        run: runLandedChange,
     },
     discover: {
         summary: "Draw a discovery as one graph and read the resume choice, without a model.",
@@ -2315,6 +2363,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     }
     let record: RecordKeyDecisions | null | undefined;
     let recordIds: string[] | undefined;
+    let recordText: string | undefined;
     if (flags.recordBody !== undefined) {
         let body: string;
         try {
@@ -2324,6 +2373,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
             return 1;
         }
         recordIds = recordGuaranteeIds(body);
+        recordText = body;
         const sections = recordSections(body);
         record = recordKeyDecisions({ digest: (flags.recordHash as string).trim(), format: sections.format, decisions: sections.decisions, body });
     }
@@ -2360,7 +2410,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         }
         mech = parsed;
     }
-    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds }, usage, io);
+    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds, recordText }, usage, io);
     if (flags.draft === undefined || flags.out === undefined) {
         io.stderr(`${usage}\n--draft is the departures analyze judged; --out is where the judgments block is written.`);
         return 2;
@@ -2418,8 +2468,29 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     if (draft.notes !== undefined) judged.notes = draft.notes;
     // Epic #1087, G23, G27: the mark is computed after every field is set; a mark the draft wrote never survives.
     const marked: Judgments = markResults(judged);
+    const coverage = withCriterionMarks(marked, recordText, facts, cwd, repos.repos.issuesRepo);
+    if (!coverage.ok) {
+        io.stderr(`verdict-items story-unreadable: ${coverage.message}`);
+        return 1;
+    }
     const judgedIds = new Set([...marked.items, ...marked.findings].filter((x) => x.found).map((x) => x.id));
     return writeJudgments(marked, comments.value.answers, { pr: flags.pr, out: flags.out, registry: registry.source, facts, judgedIds }, io);
+}
+
+/**
+ * Epic #1096, D4: set the judgments' criterion marks for a citing record, in place. A run with no
+ * facts has no pull request verdict to show them in (D6) and gets none. Never carries an earlier
+ * run's marks: they are worked out again from the stories as they stand.
+ */
+function withCriterionMarks(judgments: Judgments, recordText: string | undefined, facts: VerdictFacts | undefined, cwd: string, issuesRepo: string): { ok: true } | { ok: false; message: string } {
+    delete judgments.coverage;
+    delete judgments.gaps;
+    if (facts === undefined) return { ok: true };
+    const made = coverageFor({ recordBody: recordText, covered: facts.stories.map((s) => s.number), judgments, readStory: ghStoryReader(closeMigrationRunner, cwd, issuesRepo) });
+    if (!made.ok) return made;
+    if (made.coverage !== undefined) judgments.coverage = made.coverage;
+    if (made.gaps !== undefined) judgments.gaps = made.gaps;
+    return { ok: true };
 }
 
 /** Apply the answers to `judged`, write the judgments block and print what the stage reports. */
@@ -2491,7 +2562,7 @@ function addCheckFindings(judgments: Judgments, found: readonly { about: string;
 }
 
 function runVerdictItemsScoped(
-    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[] },
+    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[]; recordText?: string },
     usage: string,
     io: CliIo,
 ): number {
@@ -2603,6 +2674,12 @@ function runVerdictItemsScoped(
     }
     addFailingDepartures(merged.judgments);
     merged.judgments = markResults(merged.judgments);
+    // Epic #1096, D4: every run, answer-recording runs included, works the criterion marks out again from the stories as they stand.
+    const coverage = withCriterionMarks(merged.judgments, flags.recordText, flags.facts, cwd, repos.repos.issuesRepo);
+    if (!coverage.ok) {
+        io.stderr(`verdict-items story-unreadable: ${coverage.message}`);
+        return 1;
+    }
     // Only what this run judged again can be refused for a missing field; a carried item is shown as it was (D4).
     const carried = new Set([...earlier.judgments.items, ...earlier.judgments.findings].map((x) => x.id).filter((id) => !scope.scope.rejudge.items.includes(id)));
     const judgedIds =
@@ -2847,6 +2924,8 @@ interface RazorCheckFlags {
     draft?: string;
     source?: string;
     assertClean: boolean;
+    /** `--assert-criterion-ids`: refuse a body to be filed with a criterion lacking a usable ID (story #1169, G20). */
+    assertCriterionIds: boolean;
     /** `--filed`: the story titles the reviewer approved, semicolon-separated — the apply-time arm. */
     filed?: string[];
     /** `--derive`: where to write the filing body derived from the draft. */
@@ -2867,11 +2946,12 @@ interface RazorCheckFlags {
 }
 
 function parseRazorCheckFlags(argv: string[]): RazorCheckFlags {
-    const flags: RazorCheckFlags = { assertClean: false, assetPaths: [], record: false };
+    const flags: RazorCheckFlags = { assertClean: false, assertCriterionIds: false, assetPaths: [], record: false };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === "--draft") flags.draft = argv[++i];
         else if (argv[i] === "--source") flags.source = argv[++i];
         else if (argv[i] === "--assert-clean") flags.assertClean = true;
+        else if (argv[i] === "--assert-criterion-ids") flags.assertCriterionIds = true;
         else if (argv[i] === "--asset-path") flags.assetPaths.push(argv[++i] ?? "");
         else if (argv[i] === "--derive") flags.derive = argv[++i];
         else if (argv[i] === "--record") flags.record = true;
@@ -2903,7 +2983,7 @@ function parseRazorCheckFlags(argv: string[]): RazorCheckFlags {
  */
 async function runRazorCheck(argv: string[], io: CliIo): Promise<number> {
     const flags: RazorCheckFlags = parseRazorCheckFlags(argv);
-    const mode: boolean = flags.assertClean || flags.filed !== undefined || flags.derive !== undefined;
+    const mode: boolean = flags.assertClean || flags.assertCriterionIds || flags.filed !== undefined || flags.derive !== undefined;
     if (flags.draft === undefined || (!mode && flags.source === undefined)) {
         io.stderr("usage: nexus razor-check --draft <path> (--source <path> | --filed \"<title>; <title>\" | --derive <path> | --assert-clean)");
         return 2;
@@ -2957,6 +3037,21 @@ async function runRazorCheck(argv: string[], io: CliIo): Promise<number> {
             return 1;
         }
         io.stdout(`razor-check: derived ${flags.derive}; it carries no drafting-time token`);
+        return 0;
+    }
+
+    if (flags.assertCriterionIds) {
+        const findings: CriterionIdFinding[] = criterionIdFindings(body);
+        if (findings.length > 0) {
+            io.stderr(
+                [
+                    `razor-check: ${flags.draft} is not fit to file — ${findings.length} criterion ID problem(s):`,
+                    ...findings.map((f: CriterionIdFinding) => `  line ${f.line}: ${f.kind === "missing" ? "no usable AC<k> ID" : "an AC<k> ID already used in this story"}: ${f.text}`),
+                ].join("\n"),
+            );
+            return 1;
+        }
+        io.stdout(`razor-check: every criterion in ${flags.draft} carries a usable ID`);
         return 0;
     }
 

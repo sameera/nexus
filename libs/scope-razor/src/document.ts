@@ -85,5 +85,6 @@ export function itemText(item: string): string {
     return stripLabels(item)
         .replace(/^[ \t]*- (\[[ x]\][ \t]*)?/, "")
         .replace(/<!--.*?-->/g, "")
-        .trim();
+        .trim()
+        .replace(/^AC\d+:[ \t]*/, "");
 }

@@ -4,6 +4,8 @@ feature: "Pre-Epic Discovery"
 
 # Pre-Epic Discovery
 
+> Feature issue: #1220. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1220`.
+
 A pre-epic discovery stage: `/nxs.discover` turns a large, foggy initiative into resolved decisions and promotable epic stubs before any epic is planned.
 
 ## Epics

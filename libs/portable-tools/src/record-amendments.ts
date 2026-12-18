@@ -22,6 +22,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
+import { criterionAmendmentFindings, type CriterionAmendmentFinding } from "@nexus/scope-razor/criterion-amendments";
 import { commitmentsIn, matchCommitment, type Commitment, type UnreadableCommitment } from "@nexus/scope-razor/amendments";
 import { defaultRunner, type Runner } from "@nexus/workspace/run";
 
@@ -57,6 +58,8 @@ export interface AmendmentResult {
     oldPresent: boolean;
     /** What the issue says today, in one sentence the stage can quote. */
     saysToday: string;
+    /** Breaches of the criterion-ID rules (epic #1095, D3). Empty when the wording breaks none. */
+    idProblems: CriterionAmendmentFinding[];
 }
 
 const USAGE = "usage: nexus record-amendments --draft <path> [--root <dir>]";
@@ -128,12 +131,13 @@ export async function runRecordAmendments(argv: string[], io: AmendmentsIo, deps
     const epicRepo: string | null = commitments.length === 0 ? null : resolvePublishingKey(root, "epic-repo") || null;
     const bodies = new Map<string, string>();
     const results: AmendmentResult[] = [];
+    const read: Array<{ result: AmendmentResult; label: string; body: string; decision: string; old: string; new: string }> = [];
     for (const c of commitments as Commitment[]) {
         const repo: string | null = c.repo ?? epicRepo;
         const label: string = repo === null ? `#${c.issue}` : `${repo}#${c.issue}`;
         const base = { decision: c.decision, line: c.line, ref: c.ref, issue: c.issue, repo, old: c.old, new: c.new, recorded: c.recorded };
         if (/^unresolved\b/i.test(c.recorded) || c.old === undefined || c.new === undefined) {
-            results.push({ ...base, status: "unresolved", checked: false, newPresent: false, oldPresent: false, saysToday: `${label} was not read: the record gives this change as unresolved.` });
+            results.push({ ...base, status: "unresolved", checked: false, newPresent: false, oldPresent: false, saysToday: `${label} was not read: the record gives this change as unresolved.`, idProblems: [] });
             continue;
         }
         let body: string | undefined = bodies.get(label);
@@ -147,7 +151,19 @@ export async function runRecordAmendments(argv: string[], io: AmendmentsIo, deps
             bodies.set(label, body);
         }
         const found = matchCommitment(body, { old: c.old, new: c.new });
-        results.push({ ...base, status: found.newPresent ? "amended" : "pending", checked: true, ...found, saysToday: saysToday(label, c, found) });
+        results.push({ ...base, status: found.newPresent ? "amended" : "pending", checked: true, ...found, saysToday: saysToday(label, c, found), idProblems: [] });
+        read.push({ result: results[results.length - 1], label, body, decision: c.decision, old: c.old, new: c.new });
+    }
+
+    // The ID rules are checked per story issue, because an addition's number depends on every
+    // number the issue carries and on the other additions the record states for it.
+    for (const label of new Set(read.map((r) => r.label))) {
+        const group = read.filter((r) => r.label === label);
+        const findings: CriterionAmendmentFinding[] = criterionAmendmentFindings(
+            group.map((g) => ({ decision: g.decision, old: g.old, new: g.new })),
+            group[0].body,
+        );
+        for (const g of group) g.result.idProblems = findings.filter((f) => f.decision === g.decision);
     }
 
     io.stdout(JSON.stringify({ command: "record-amendments", checked: isoDate(deps.today()), amendments: results }, null, 2));

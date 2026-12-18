@@ -1,8 +1,8 @@
 ---
 title: "Conformance Gate"
 aliases: ["analyze receipt", "conformance receipt", "analyze-close gate", "the receipt"]
-touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence"]
-last_updated_by: "#1087"
+touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence", "criterion-id", "criterion-evidence"]
+last_updated_by: "#1096"
 status: active
 verification: verified
 ---
@@ -69,6 +69,8 @@ that as a literal value no reader can mistake for a waiver.
 - [reading-list](reading-list.md) — supplies the pages whose invariants the gate checks, read as they stood before the change.
 - [epic-completion-judgment](epic-completion-judgment.md) — where the epic-level judgment happens; split from this page.
 - [guarantee-evidence](guarantee-evidence.md) — the evidence mark this gate's verdict gives each guarantee, computed from the test-run result and the test check.
+- [criterion-id](criterion-id.md) — the stable name each criterion is cited by in a verdict, checked by the verdict step.
+- [criterion-evidence](criterion-evidence.md) — the criterion marks and coverage gaps this gate's pull-request verdict carries, which never change a judgment or a count.
 
 ## Decision Log
 
@@ -182,3 +184,11 @@ The verdict-layout page holds the rule that sets the review this gate publishes,
 ### 2026-11-29 — #1087 — The test-run result is the one other artifact on the pull request
 
 Invariant 1 said: "Analyze publishes its verdict only on a pull request; no other report artifact exists, and a run without a pull request writes nothing." A test-run result now sits on the pull request beside the verdict, as a marked comment. The pull request is the one surface the implement checkout, the analyze worktree, later answer-recording runs and hand-built pull requests all share. The result states what the test command did at one head and judges nothing, so the verdict is still the only judgment. This entry also records the new link to guarantee-evidence. Refuted alternative: a commit status or a check run on the head, which the platform binds to the commit. A commit status holds too little text for per-test outcomes, and a check run needs app credentials the command-line tool does not have.
+
+### 2026-12-13 — #1095 — Reciprocal link from criterion-id
+
+Analyze now cites criteria by stable ID, so a reader of this gate learns how a criterion is named in a verdict and what the verdict step refuses.
+
+### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
+
+The gate's pull-request verdict now carries criterion marks and coverage gaps, computed by the toolkit after the gate's judgments. Neither changes a judgment, a count or whether the gate blocks.

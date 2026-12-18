@@ -1,10 +1,9 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { builtinWorktreeBase, legacyBuiltinWorktreeBase } from "@nexus/pr-worktree/worktree";
 import { harnessTempRoots, teardown } from "./teardown.js";
-import { MARKER_PATH, MARKER_SIGNATURE, SCRATCH_REPO_NAME } from "./names.js";
+import { MARKER_PATH, MARKER_SIGNATURE, SCRATCH_REPO_NAME, harnessRoot, legacyHarnessRoot } from "./names.js";
 import { type Route, callsMatching, fakeRunner, initRepo, makeTempDir, sh, writeCommit } from "./harness-fixtures.js";
 import { defaultRunner } from "./run.js";
 
@@ -36,22 +35,22 @@ function world(opts: { hostWorktree?: boolean; hostBranch?: boolean; cloneWorktr
     writeCommit(host, "a.txt", "a\n", "C0");
 
     // The clone lives under the harness temp root, as it does in a real run.
-    const harnessRoot = path.join(os.tmpdir(), "nexus-pr-acceptance", `spec-${process.pid}-${Math.random().toString(16).slice(2)}`);
-    tracked.push(harnessRoot);
-    const clone = path.join(harnessRoot, "clone");
+    const scratchRoot = path.join(harnessRoot(), `spec-${process.pid}-${Math.random().toString(16).slice(2)}`);
+    tracked.push(scratchRoot);
+    const clone = path.join(scratchRoot, "clone");
     initRepo(clone);
     writeCommit(clone, "a.txt", "a\n", "C0");
 
     if (opts.cloneWorktree) {
-        sh(clone, "git", "worktree", "add", "--detach", path.join(harnessRoot, "wt"), "HEAD");
+        sh(clone, "git", "worktree", "add", "--detach", path.join(scratchRoot, "wt"), "HEAD");
     }
     if (opts.hostWorktree) {
-        sh(host, "git", "worktree", "add", "--detach", path.join(opts.hostWorktreeRoot ?? harnessRoot, "host-wt"), "HEAD");
+        sh(host, "git", "worktree", "add", "--detach", path.join(opts.hostWorktreeRoot ?? scratchRoot, "host-wt"), "HEAD");
     }
     if (opts.hostBranch) {
         sh(host, "git", "branch", "acceptance/leftover");
     }
-    return { host, clone, harnessRoot };
+    return { host, clone, harnessRoot: scratchRoot };
 }
 
 function runner(routes: Route[]) {
@@ -59,9 +58,10 @@ function runner(routes: Route[]) {
 }
 
 describe("the harness's temp roots", () => {
-    it("cover the per-user pr-worktree base and the pre-upgrade shared one", () => {
+    it("cover the per-user harness root, the pre-upgrade shared one, the per-user pr-worktree base and the pre-upgrade shared one", () => {
         const roots = harnessTempRoots();
-        expect(roots).toContain(path.join(os.tmpdir(), "nexus-pr-acceptance"));
+        expect(roots).toContain(harnessRoot());
+        expect(roots).toContain(legacyHarnessRoot());
         expect(roots).toContain(builtinWorktreeBase());
         expect(roots).toContain(legacyBuiltinWorktreeBase());
     });
@@ -94,12 +94,13 @@ describe("teardown", () => {
     it("removes a worktree opened under the pre-upgrade shared base", () => {
         // A worktree made before the base was scoped per user is still registered under the old
         // path; teardown has to find it there or it is left behind.
-        const legacyRoot = path.join(legacyBuiltinWorktreeBase(), `spec-${process.pid}-${Math.random().toString(16).slice(2)}`);
+        // The real shared base may belong to another account, so the worktree lives in a scratch
+        // dir that the run treats as the legacy base.
+        const legacyRoot = path.join(makeTempDir(tracked), "legacy-base");
         fs.mkdirSync(legacyRoot, { recursive: true });
-        tracked.push(legacyRoot);
         const w = world({ hostWorktree: true, hostWorktreeRoot: legacyRoot });
         const run = runner([LOGIN, SCOPES, EXISTS, OWN_MARKER, { match: "gh repo delete" }]);
-        const r = teardown(run, { sourceRepoRoot: w.host, cloneDir: w.clone, keepAlive: false });
+        const r = teardown(run, { sourceRepoRoot: w.host, cloneDir: w.clone, keepAlive: false, extraTempRoots: [legacyRoot] });
         expect(r.ok).toBe(true);
         if (!r.ok) return;
         expect(r.value.removedLocal.some((p) => p.includes("host-wt"))).toBe(true);

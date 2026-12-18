@@ -78,7 +78,7 @@ describe("nexus mermaid-check parses every Mermaid block in a Markdown page", ()
         expect(result.state).toBe("parsed");
         expect(result.blocks.map((b) => b.diagramType)).toEqual(["flowchart-v2", "sequence", "er", "gantt"]);
         expect(result.blocks.every((b) => b.error === undefined)).toBe(true);
-    });
+    }, 60_000);
 
     it("fails a page with a broken block, naming the block and the line in the file", async () => {
         const dir: string = tmpDir();

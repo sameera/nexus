@@ -1,8 +1,8 @@
 ---
 title: "Taxonomy Drift Advisory"
 aliases: ["drift advisory", "taxonomy drift", "misfile detection", "new-domain candidates"]
-touches: ["distiller", "distillation-pr", "grep-native-retrieval", "taxonomy-filing-gate", "registry-seeding", "finding-severity"]
-last_updated_by: "#220"
+touches: ["distiller", "grep-native-retrieval", "taxonomy-filing-gate", "registry-seeding", "finding-severity", "distillation-pr-riders"]
+last_updated_by: "#1192"
 status: active
 verification: verified
 ---
@@ -28,11 +28,11 @@ Per-page signals are pure neighbor-counting over a page's own resolved links, st
 ## Integration Points
 
 - [distiller](distiller.md) — the drain that runs this among its deterministic steps, after synthesis.
-- [distillation-pr](distillation-pr.md) — the reviewed write whose body carries the advisory's findings.
 - [grep-native-retrieval](grep-native-retrieval.md) — the retrieval discipline this respects by keeping community detection offline and advisory, never retrieval state.
 - [taxonomy-filing-gate](taxonomy-filing-gate.md) — the filing decisions this later audits for decay.
 - [registry-seeding](registry-seeding.md) — shares this advisory's one deterministic detection engine.
 - [finding-severity](finding-severity.md) — the separate never-blocking class inside validation, kept distinct from this report.
+- [distillation-pr-riders](distillation-pr-riders.md) — the pull request body that carries the advisory's findings.
 
 ## Decision Log
 
@@ -43,3 +43,7 @@ Misfile, refinement, and staleness signals are computed by counting a page's res
 ### 2026-08-04 — #220 — Reciprocal link from finding-severity
 
 Mechanical reciprocity fan-out: the finding-severity page names this report as the other never-blocking channel the drain reads, and records why the new capacity advisories were kept inside validation rather than folded in here — the advisory and the blocking bound are the same measurement on the same region, and this report is gated on a registry that not every store has.
+
+### 2026-12-14 — #1192 — Link moves to distillation-pr-riders
+
+Mechanical reciprocity fan-out: what rides the distillation pull request moved to its own page. Nothing this page already asserted has changed.

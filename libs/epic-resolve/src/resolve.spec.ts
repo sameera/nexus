@@ -50,7 +50,7 @@ describe("resolveEpic — AC1: all-or-nothing over N stories", () => {
         expect(r.markdown).toContain("| Issue | blocked_by |");
     });
 
-    it("fails closed when a referenced sub-issue cannot be fetched (no markdown produced)", () => {
+    it("fails closed when a referenced sub-issue cannot be fetched (no markdown produced) (1095:G16)", () => {
         const r = resolveEpic(makeGhRunner({ ...graph(), failIssueView: new Set([117]) }), "/repo", 115);
         expect(r.ok).toBe(false);
         if (r.ok) return;
@@ -790,5 +790,65 @@ describe("resolveEpic — a feature issue is never resolved as an epic (decision
             return calls.length;
         };
         expect(count(repoDeclaring(OPTED_IN))).toBe(count(repoDeclaring("  classification: labels\n")));
+    });
+});
+
+describe("resolveEpic — criterion IDs on story issues", () => {
+    const withIds = "**As a** lead\n\n## Acceptance Criteria\n\n- [ ] AC1: **Given** a, **then** b\n- [ ] AC3: **Given** c, **then** d reworded by hand";
+    const withoutIds = "**As a** lead\n\n## Acceptance Criteria\n\n- [ ] **Given** a, **then** b\n- [ ] **Given** c, **then** d";
+
+    it("shows every criterion with exactly the ID text its story issue carries, after a hand edit that kept the ID (1095:G5)", () => {
+        const g = graph();
+        g.stories[0].body = withIds;
+        const r = resolveEpic(makeGhRunner(g), "/repo", 115);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.markdown).toContain("- [ ] AC1: **Given** a, **then** b");
+        expect(r.markdown).toContain("- [ ] AC3: **Given** c, **then** d reworded by hand");
+        expect(r.resolved.stories[0].body).toBe(withIds);
+    });
+
+    it("keeps IDs where it finds them, over generated criterion sets (1095:G5)", () => {
+        let state = 5;
+        const next = (): number => ((state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296);
+        for (let run = 0; run < 50; run++) {
+            const ids: number[] = Array.from({ length: 1 + Math.floor(next() * 5) }, () => 1 + Math.floor(next() * 30));
+            const body = `## Acceptance Criteria\n\n${ids.map((k) => `- [ ] AC${k}: text ${k}`).join("\n")}`;
+            const g = graph();
+            g.stories[0].body = body;
+            const r = resolveEpic(makeGhRunner(g), "/repo", 115);
+            expect(r.ok).toBe(true);
+            if (!r.ok) return;
+            for (const k of ids) expect(r.markdown).toContain(`- [ ] AC${k}: text ${k}`);
+        }
+    });
+
+    it("rebuilds an epic whose story issues carry no IDs as before (1095:G6)", () => {
+        const g = graph();
+        g.stories[0].body = withoutIds;
+        const r = resolveEpic(makeGhRunner(g), "/repo", 115);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.markdown).toContain("- [ ] **Given** a, **then** b");
+        expect(r.markdown).not.toMatch(/AC\d+:/);
+    });
+
+    it("gives the same bytes twice on an unchanged set of issues, IDs included (1095:G16)", () => {
+        const g = graph();
+        g.stories[0].body = withIds;
+        const a = resolveEpic(makeGhRunner(g), "/repo", 115);
+        const b = resolveEpic(makeGhRunner(g), "/repo", 115);
+        expect(a.ok && b.ok).toBe(true);
+        if (a.ok && b.ok) expect(a.markdown).toBe(b.markdown);
+    });
+
+    it("adds no ID to a story filed before this change (1095:G19)", () => {
+        const g = graph();
+        g.stories[0].body = withoutIds;
+        const r = resolveEpic(makeGhRunner(g), "/repo", 115);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.resolved.stories[0].body).toBe(withoutIds);
+        expect(r.resolved.stories[0].body).not.toMatch(/AC\d+:/);
     });
 });

@@ -4,6 +4,8 @@ feature: "Issue Assets"
 
 # Issue Assets
 
+> Feature issue: #1213. This README is no longer updated; the feature's epics are listed by `nexus feature-issue epics --feature 1213`.
+
 Graphics and mockups filed alongside epic and decision-record issues, from a store the filing stages write to directly.
 
 ## Epics
