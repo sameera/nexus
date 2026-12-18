@@ -40,6 +40,17 @@ describe("/nxs.decision-review ships as a Nexus skill under its own name", () =>
         expect(FRONTMATTER).toMatch(/^description: .+$/m);
     });
 
+    it("says what it does and when to use it within the skill description limit", () => {
+        const description: string = (FRONTMATTER.match(/^description: (.+)$/m) ?? ["", ""])[1];
+        expect(description.length).toBeLessThanOrEqual(1024);
+        expect(description).toMatch(/Use when/);
+    });
+
+    it("runs only when the lead invokes it, and hints at its argument", () => {
+        expect(FRONTMATTER).toMatch(/^disable-model-invocation: true$/m);
+        expect(FRONTMATTER).toMatch(/^argument-hint: .+$/m);
+    });
+
     it("takes the epic's issue number or its record's, and nothing else", () => {
         const input: string = section("# User Input");
         expect(input).toMatch(/epic's issue number or its decision record's/);

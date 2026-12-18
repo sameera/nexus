@@ -20,7 +20,9 @@ behaviour says so.
   `nexus decision-review prepare <N>`: it resolves the epic and the record from either number,
   refuses an epic with no record, a story's number and a withdrawn record, says whether the review
   ends in a comment or a `--revise` run, and writes the record, the comments, the parent initiative
-  and its other epics, and every issue the record cites to files the review reads.
+  and its other epics, and every issue the record cites to files the review reads. It runs only
+  when you type `/nxs.decision-review`: Claude does not start it on its own, because it writes to
+  GitHub.
 - No change to how any pipeline stage behaves.
 
 ## 1.31.1
