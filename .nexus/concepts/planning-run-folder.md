@@ -2,7 +2,7 @@
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
 touches: ["epic-approval-gate", "issue-sourced-planning", "distiller"]
-last_updated_by: "#638"
+last_updated_by: "#1261"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ A planning run keeps everything it drafts inside one folder under the checkout's
 
 ## How It Works
 
-The folder sits one level deeper than the shape the drain recognises and carries no close record, so the drain never lists, ages or drains a planning draft by construction. The run name is fixed at the run's first write: the epic slug in promotion mode, the feature slug resolved ahead of the right-size gate in intent and decomposition mode (there is no epic slug yet when a run decomposes into stubs), or the discovery folder's slug in discovery mode. Path derivation and removal both go through the toolkit, never shell in a command's own prose, since removal is a guarded delete inside the lead's checkout.
+The folder sits one level deeper than the shape the drain recognises and carries no close record, so the drain never lists, ages or drains a planning draft by construction. The run name is fixed at the run's first write: the epic slug in promotion mode, a short slug of the capability description in intent mode, because the feature is not asked until filing and there is no epic slug yet when a run decomposes into stubs, or the discovery folder's slug in discovery mode. Path derivation and removal both go through the toolkit, never shell in a command's own prose, since removal is a guarded delete inside the lead's checkout.
 
 ## Key Invariants
 
@@ -36,3 +36,7 @@ The folder sits one level deeper than the shape the drain recognises and carries
 ### 2026-09-17 — #638 — The draft moves from harness session scratch into the checkout's own scratch folder
 
 Before this epic, a planning draft lived in the harness's own temporary folder, outside the checkout, so a reviewer stopped at the approval gate had no practical way to open a full story before deciding, and an abandoned draft died with the session. The draft now lives in a run folder under the repository's already-gitignored scratch area, one level deeper than the shape the drain recognises, so it is provably not a drainable entry by construction rather than by a fourth case taught to the drain. The gate now names the folder's path beside the digest, and a run deletes its own folder only once every issue it produces has filed. Refuted alternative: teach the distiller to skip planning drafts directly. Rejected because it would give the drain a fourth case to keep in sync with a separate command, turning "the drain lists what it listed before" into a property that must be tested rather than one guaranteed by position alone.
+
+### 2026-12-19 — #1261 — The intent-mode folder is named from the intent, not the feature
+
+The epic stage no longer asks for the feature before drafting, so no feature slug exists when the folder is named. The folder now takes a short slug of the capability description in intent mode. The name only identifies the folder. A resume is unaffected, because it finds every planning folder by listing them, not by rebuilding the name.
