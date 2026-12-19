@@ -11,7 +11,7 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, FLAKY_PREFIX, STATUS_OPEN, classifyFailures, endingText, failedAttempt, statusSection, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, FLAKY_PREFIX, STATUS_OPEN, classifyFailures, endingText, failedAttempt, flakyStoryFailure, statusSection, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { decideAnswerMode } from "@nexus/epic-verdicts/answer-scope";
 import { parseJunitReport, type TestCaseOutcome } from "./test-run.js";
@@ -3198,5 +3198,77 @@ describe("a failing suite is run again before the run stops (epic #1257, story #
         const last = r.bodies[r.bodies.length - 1];
         expect(last).toMatch(/old \(src\/o\.spec\.ts\) at commit sha9, sha9; late \(src\/x\.spec\.ts\)/);
         expect(last.split("\n").filter((l) => l.startsWith(FLAKY_PREFIX))).toHaveLength(1);
+    });
+});
+
+describe("a flaky test in the story's own files fails the story (epic #1257, story #1259)", () => {
+    const bad = (name: string, file = "src/x.spec.ts"): TestCaseOutcome => ({ name, file, outcome: "failed" });
+    const flakyIn = (file: string): World => world({ localAttempts: { sha1: [[bad("clock", file)], "pass"] }, commitFiles: { sha1: ["src/a.ts", "src/a.spec.ts"] } });
+    const three = { stories: [1, 2, 3], blockedBy: new Map([[2, [1]], [3, [2]]]) };
+    const ahead = (over: Partial<World> = {}): World => world({ local: "tip", remote: "sha1", ancestry: ["sha1<tip"], facts: three, existing: [storyCommit(1), storyCommit(2)], ...over });
+
+    it("fails the story check naming the flaky test when it is in a file the commit changed, right after the story is built (1257:G9)", async () => {
+        const r = await run(flakyIn("src/a.spec.ts"));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/clock/);
+        expect(r.err).toMatch(/flaky/);
+        expect(r.pushed).toEqual([]);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+    });
+
+    it("fails the check of an unpublished story commit on a resumed run the same way (1257:G9)", async () => {
+        const r = await run(ahead({ localAttempts: { sha2: [[bad("clock", "src/b.spec.ts")], "pass"] }, commitFiles: { sha2: ["src/b.spec.ts"] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/clock.*flaky|flaky.*clock/);
+        expect(r.log).toContain("reject nxs/epic-7 sha1 refs/nexus/rejected/epic-7/story-2");
+    });
+
+    it("passes the suite part of the check when every earlier failure is in a file the commit did not change (1257:G10)", async () => {
+        const r = await run(flakyIn("src/other.spec.ts"));
+        expect(r.code).toBe(0);
+        expect(r.err).toMatch(/flaky: clock/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+        const resumed = await run(ahead({ localAttempts: { sha2: [[bad("clock", "src/other.spec.ts")], "pass"] }, commitFiles: { sha2: ["src/b.spec.ts"] } }));
+        expect(resumed.code).toBe(0);
+    });
+
+    it("fails the check saying why when an earlier failure cannot be traced to a file (1257:G11)", async () => {
+        const r = await run(flakyIn("Some describe title"));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/cannot be traced to a file/);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+    });
+
+    it("fails the check saying why when an earlier attempt named no failing test (1257:G11)", async () => {
+        const r = await run(world({ localAttempts: { sha1: ["hang", "pass"] }, commitFiles: { sha1: ["src/a.ts"] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/named no failing test/);
+    });
+
+    it("does not hold a follow-up commit that claims no story to the rule (1257:G5, 1257:G9)", async () => {
+        const tidy = { sha: "f3", message: "tidy up\n" };
+        const all = [storyCommit(1), storyCommit(2), tidy];
+        const r = await run(ahead({ existing: all, commits: all, localAttempts: { f3: [[bad("clock", "src/f.spec.ts")], "pass"] }, commitFiles: { f3: ["src/f.spec.ts"] } }));
+        expect(r.code).toBe(0);
+    });
+
+    it("property: the story check passes exactly when every earlier failure is a named, traced test in an unchanged file (1257:G9, 1257:G10, 1257:G11)", () => {
+        let seed = 1259;
+        const rand = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed % n;
+        };
+        const files = ["src/a.spec.ts", "src/b.spec.ts", "libs/x/src/c.spec.ts", "Some title", ""];
+        for (let trial = 0; trial < 300; trial++) {
+            const attempts = Array.from({ length: 1 + rand(2) }, () =>
+                failedAttempt(rand(6) === 0 ? null : 1, Array.from({ length: rand(3) }, (_, i): TestCaseOutcome => ({ name: `t${i}`, file: files[rand(files.length)], outcome: "failed" }))),
+            );
+            const changed = files.filter((f) => f !== "" && f !== "Some title" && rand(3) === 0);
+            const got = flakyStoryFailure(attempts, changed);
+            const tests = attempts.flatMap((a) => a.failing);
+            const touches = (f: string): boolean => changed.some((c) => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`));
+            const ok = attempts.every((a) => a.named) && tests.every((t) => /\.ts$/.test(t.file) && !touches(t.file));
+            expect(got === null).toBe(ok);
+        }
     });
 });

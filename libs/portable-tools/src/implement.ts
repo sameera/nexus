@@ -995,6 +995,24 @@ export function excusedTests(earlier: readonly FailedAttempt[]): TestCaseOutcome
     return distinctTests(earlier.map((a) => a.failing));
 }
 
+/**
+ * The story check's verdict on a suite that passed only on a retry (epic #1257, D4): null when every earlier
+ * failure is a named test traced to a file the commit did not change; otherwise why the check fails. A
+ * flaky test in a file the commit changed may be a defect the story added, and one that is filed under no
+ * file, or an attempt that named no test, cannot be shown to be outside the story.
+ */
+export function flakyStoryFailure(earlier: readonly FailedAttempt[], changed: readonly string[] | null): string | null {
+    const silent = earlier.flatMap((a, i) => (a.named ? [] : [i + 1]));
+    if (silent.length > 0) return `the suite passed only on a retry, and attempt ${silent.join(", ")} named no failing test, so the earlier failure cannot be shown to be outside the story.`;
+    const tests = excusedTests(earlier);
+    const untraced = tests.filter((t) => !isFilePath(t.file));
+    if (untraced.length > 0) return `the suite passed only on a retry, and ${failingTestList(untraced)} failed earlier and cannot be traced to a file, so it cannot be shown to be outside the story.`;
+    if (changed === null) return "the suite passed only on a retry, and the files the commit changed could not be read, so the flaky tests cannot be checked against them.";
+    const own = tests.filter((t) => changed.some((c) => sameFile(t.file, c)));
+    if (own.length > 0) return `${failingTestList(own)} is flaky: it failed earlier and passed on a retry, in a file this commit changed.`;
+    return null;
+}
+
 /** The flaky-line entry for one excused test, one entry per test and suite point. */
 export function flakyEntry(t: TestCaseOutcome, point: string, sha: string): string {
     const clean = (x: string): string => x.replace(/\s+/g, " ").replace(/;/g, ",").trim();
@@ -1307,7 +1325,9 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                             const exit = t.value.exitStatus;
                             condition = `the test command \`${testCommand}\` ${exit === null ? "did not finish" : `exited ${exit}`} at commit ${sha}. It failed in all ${SUITE_ATTEMPTS} attempts. ${endingText(t.ending)}`;
                         } else {
-                            excuse(where, c.sha, t.earlier);
+                            const own = story === null || t.earlier.length === 0 ? null : flakyStoryFailure(t.earlier, deps.changedFiles(cwd, good, c.sha));
+                            if (own !== null) condition = `the test command \`${testCommand}\` failed at commit ${sha} and passed on a retry; ${own}`;
+                            else excuse(where, c.sha, t.earlier);
                             // The next story session must start on a clean tree, as the story check requires.
                             const left = deps.changes(cwd);
                             if (left === null) condition = `the working tree could not be read after the test command ran at commit ${sha}.`;
@@ -1453,6 +1473,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const failing = distinctTests(t.attempts.map((a) => a.failing));
                 const untouched = changed === null ? null : untouchedFailure(failing, changed);
                 return untouched === null ? no(condition) : { ok: false, condition, untouched };
+            }
+            if (t.earlier.length > 0) {
+                const own = flakyStoryFailure(t.earlier, deps.changedFiles(cwd, since, tip));
+                if (own !== null) return no(`the test command \`${testCommand}\` failed at commit ${sha} and passed on a retry; ${own}`);
             }
             excuse(where, tip, t.earlier);
             return { ok: true, tip, all };

@@ -21,7 +21,11 @@ behaviour says so.
   by hand still runs once. One line of the pull request's status section names every flaky test a
   retry excused, with the suite point and commit, and later rewrites of the section keep it. A
   failed story's commit is kept or set aside by the failures of all attempts together. A flaky test
-  in a story's own files does not yet fail the story; that comes in a later release.
+  in a story's own files fails the story's check, both right after the story is built and when a
+  resumed run checks an unpublished story commit; so does a flaky test that cannot be traced to a
+  source file, or an earlier attempt that named no failing test. A flaky test in a file the commit
+  did not change passes. A failed check stops the run as before, and the commit is set aside. A
+  commit that claims no story is not held to this rule.
 
 ## 1.46.0
 
