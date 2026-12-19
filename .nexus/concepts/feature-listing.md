@@ -2,7 +2,7 @@
 title: "Feature Listing"
 aliases: ["feature listing", "list features", "feature-issue listing", "feature mode", "github.features", "features from a query", "retired feature signal"]
 touches: ["issue-sourced-planning", "feature-issue-migration", "issue-kind-classification", "publishing-config-resolution", "landed-change-record", "intake-approval-gate"]
-last_updated_by: "#1192"
+last_updated_by: "#1261"
 status: active
 verification: verified
 ---
@@ -27,7 +27,7 @@ A listing GitHub does not fully answer prints nothing. A new feature issue is fi
 2. A feature issue is listed only when it carries the feature marker and records its feature, whatever its state.
 3. Epic and stub membership comes from the feature issue number in each body, never from related links.
 4. A listing GitHub does not fully answer fails and prints nothing partial.
-5. The type mode never falls back to a label, and a run that would file a new feature issue stops before approval when the type is missing.
+5. ~~The type mode never falls back to a label, and a run that would file a new feature issue stops before approval when the type is missing.~~ The type mode never falls back to a label, and a run that would file a new feature issue stops before anything is filed when the type is missing.
 6. An opted-in run files epics and stubs without writing a feature folder, a README or an index row.
 7. Only the retired-feature label marks a retired feature; state means nothing and no stage sets the label.
 
@@ -49,3 +49,7 @@ Every filing changed the repository, because the epic stage wrote a feature READ
 ### 2026-12-14 — #1192 — Reciprocal links from landed-change-record and intake-approval-gate
 
 Mechanical reciprocity fan-out: intake and the drain's feature recorder now read listed features. Nothing this page already asserted has changed.
+
+### 2026-12-19 — #1261 — A missing feature type stops the run before filing, not before approval
+
+The epic stage now asks for the feature at the approval question in intent mode, so the feature lookup runs after the lead answers that question. The stop for a missing feature type therefore moves from before the approval digest to before anything is filed. The stop still files nothing, not even the epic. In promotion and discovery mode the feature is already known, and the lookup still runs before the right-size gate.

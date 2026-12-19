@@ -2,7 +2,7 @@
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
 touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id"]
-last_updated_by: "#1095"
+last_updated_by: "#1261"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ The epic stage files the epic and its story issues together, gated by a single d
 
 ## How It Works
 
-The epic stage takes a capability description directly, with no separate brief. It produces a right-sized epic and presents a digest: the feature line, the epic prose, the stories as sized one-liners with what each waits on, the assumptions and out-of-scope boundary, and the reading list of concept pages with the reason each was proposed. Approval is the single forcing function; open questions must be resolved first. On approval, the stage files the approved set as described in approved-set-filing. Scope too large for one epic decomposes into backlog stub issues instead of several fully generated epics, and the gate's consent covers that irreversible filing. When the split has two or more goals, the consent choice offers filing them under an initiative or flat, and always proposes the objective the lead may decline. The gate reads the drafted wording, with no translation step before it. Each story body is a verbatim transcription of the derived filing body; only the reference rewrite to an issue number may change a body afterwards. The gate runs the scope razor's checker, and a blocking finding stops the digest. The digest carries a numbered offer list, and one typed selection both adds stories and keeps back removals. Issues are filed from a derived body, not the labelled draft.
+The epic stage takes a capability description directly, with no separate brief. It produces a right-sized epic and presents a digest: the feature line, the epic prose, the stories as sized one-liners with what each waits on, the assumptions and out-of-scope boundary, and the reading list of concept pages with the reason each was proposed. Approval is the single forcing function; open questions must be resolved first. In intent mode the feature is asked once, where filing first needs it: in the approval stop, or straight after the stubs choice. On approval, the stage files the approved set as described in approved-set-filing. Scope too large for one epic decomposes into backlog stub issues instead of several fully generated epics, and the gate's consent covers that irreversible filing. When the split has two or more goals, the consent choice offers filing them under an initiative or flat, and always proposes the objective the lead may decline. The gate reads the drafted wording, with no translation step before it. Each story body is a verbatim transcription of the derived filing body; only the reference rewrite to an issue number may change a body afterwards. The gate runs the scope razor's checker, and a blocking finding stops the digest. The digest carries a numbered offer list, and one typed selection both adds stories and keeps back removals. Issues are filed from a derived body, not the labelled draft.
 
 ## Key Invariants
 
@@ -130,3 +130,7 @@ Mechanical reciprocity fan-out: the asset store is retired, so its edge is remov
 ### 2026-12-13 — #1095 — Reciprocal link from criterion-id
 
 Criterion IDs are assigned when the epic is filed and stay in each story's text, so a reader of this gate learns where a story's criterion IDs come from and that no story body changes after approval to add one.
+
+### 2026-12-19 — #1261 — The feature is asked where filing needs it, not before drafting
+
+The stage used to stop before drafting to ask which feature the epic belongs under. Sizing, drafting, the reading list and the epic gate never read the feature, so the lead was stopped early for an answer only filing needs. For a single epic the feature question is now a second question in the approval stop, so a scope sized M or smaller reaches its first stop with the draft ready. On the oversized path it comes straight after the stubs choice, before any stub is filed. Consent to a new feature issue moves with the question, in each option's description. A draft left by an older version offers its recorded feature as the default.
