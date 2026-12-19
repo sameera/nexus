@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.46.0
+
+- **`/nxs.epic` no longer stops before drafting to ask which feature the epic belongs under.** It
+  drafts first and asks for the feature only when it needs it to file. For a single epic, the
+  feature question is now part of the approval digest, in the same question as approve, approve
+  with changes and revise, so a scope sized M or smaller reaches its first stop with the draft
+  ready. On the oversized path, the feature question comes straight after you choose to file
+  stubs, before any stub is filed. The option you pick still says whether a new feature issue is
+  filed or an existing one is reused. A promoted stub and a consumed discovery still ask nothing,
+  because their feature is already recorded. A draft left unfiled by an older version offers its
+  recorded feature as the default when you resume it.
+
 ## 1.45.0
 
 - **New `/nxs.decision-review` reviews a decision record with the lead, one choice at a time.**

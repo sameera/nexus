@@ -10,7 +10,7 @@ model: inherit
 
 Act as a product manager and delivery lead. Turn one capability description into a bounded epic: user stories with testable acceptance criteria. When the scope is oversized, turn it into decomposition stubs for later promotion instead. You do not design or implement; that work is downstream (`/nxs.decision-record`, the engineer).
 
-**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice (Phase 0), the feature-name confirmation (Phase 1), the right-size gate (Phase 2), and the open-questions gate and the approval digest (Phase 5).
+**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
 
 Load the **`nxs-run-discipline`** skill before anything else. It governs how this stage runs between the gates named here.
 
@@ -37,7 +37,7 @@ Empty input is an error: ask the user for a capability description (or a stub's 
 
 # What this command does (read once)
 
-- **No feature brief precondition.** It takes intent directly. The feature container is an _output_: if one is not already in context, infer a name, confirm it once, and scaffold it. No human pre-authors a brief before planning.
+- **No feature brief precondition.** It takes intent directly. The feature container is an _output_: if one is not already in context, infer a name, confirm it once, and scaffold it. The confirmation waits until the run first needs the feature, which is at filing, so drafting never waits on it. No human pre-authors a brief before planning.
 - **Nothing is committed at planning. GitHub issues are the source of truth.** The epic is drafted only into the run's own folder under the gitignored `.nexus/tmp/planning/`, readable inside the checkout the lead already has open; the epic gate runs on that draft; at approval the epic and its story issues are **filed**, committing **nothing** to `.nexus/queue/`. The queue entry is no longer created here. It is created at close (`/nxs.close`), so the queue holds only closed, drainable entries. Every later stage rebuilds the epic from its issue number with the resolver command (`nexus epic-resolve`), not from a committed planning file. The feature folder under `<docs-root>/features/<name>/` (the docs root resolved in Phase 0) still holds the durable nav index. It holds no backlog file: deferred scope is an open issue carrying the unplanned label, so the feature tree carries no re-triage queue at all.
 - **Underspecified scope is referred to discovery, not answered with stubs.** The right-size phase tests sharpness before it measures size. An intent whose functional goals cannot be stated stops there and recommends `/nxs.discover`, with an explicit override. Big-but-clear is a different problem and keeps the decomposition path below.
 - **Oversized scope decomposes to stubs.** The right-sizing gate is kept. A `> M` scope, with consent, files one **stub issue** per functional goal. A stub is an epic identified but not yet planned; it carries the epic classification plus the unplanned label. The full epic for each is deferred to a later `/nxs.epic <issue-number>` promotion. When the lead accepts that the goals serve one objective, the run also files one **initiative** issue that states it, and each stub is filed as its child. The initiative keeps the run's planning context on its own issue, and nothing is committed.
@@ -190,9 +190,34 @@ gh issue close <n> $REPO_ARG --reason "not planned"
 
 `$REPO_ARG` is `-R <repo>` for the resolved `epic-repo` (empty when that resolves to nothing). The stub and every successor it names live in the same repository, so one resolution covers both calls.
 
-## Phase 1 — Resolve the feature container
+## Phase 1 — Establish the run folder
 
-The container must exist before writing: the feature nav index (written at filing, Phase 6) links the epic issue from it. The draft records the feature it belongs to in its `feature`/`feature_path` frontmatter. That frontmatter is carried onto the epic issue's meta block at filing, so the resolver recovers it.
+This phase asks nothing. The feature is resolved later, under "Resolve the feature", because nothing before filing reads it.
+
+**Establish the run folder (`RUN_DIR`), once, before the right-size gate decides whether this run drafts an epic or a set of stubs.** Everything the run will file from — the draft, the materialized source text, the derived filing body, and, on the decomposition path, the stub work items — lives in this one folder, and its name is fixed for the life of the run:
+
+- **Promotion mode** → `RUN_NAME = <PROMOTE>` (the stub's own issue number).
+- **Discovery mode** → `RUN_NAME = <the discovery folder's slug>` (the last path segment of `DISCOVERY`).
+- **Intent mode** → `RUN_NAME = <intent-slug>`: a short kebab-case slug of the capability description. It names the folder only. The epic's own `slug:` is decided in Phase 3 and may differ.
+
+```bash
+nexus planning-dir ensure --name "nxs-epic-${RUN_NAME}"
+```
+
+It creates (or, on a resume, reuses) the folder and prints `{ path }`. Capture that as **`RUN_DIR`**. It is repository-relative, under the gitignored `.nexus/tmp/planning/`, never renamed once created, and every later phase in this run reads and writes inside it and nowhere else.
+
+## Resolve the feature
+
+The feature is an _output_ of planning, and nothing before filing reads it: sizing, drafting, the reading list and the epic gate never use it. So the run resolves it at the last point that still lets the lead consent to it, and never makes drafting wait on it:
+
+- **Promotion mode and discovery mode** → the feature is already recorded (steps 1 and 2 below), so nothing is asked. Resolve it, and run the feature issue lookup, straight after Phase 1, so the stubs consent and the digest can show the feature line.
+- **Intent mode, stubs path** → ask the feature question straight after the lead picks a `split-*` or `stubs-*` option at the Phase 2 gate, before Phase 2b writes any stub work item.
+- **Intent mode, epic path** → ask the feature question at the Phase 5 approval digest, in the same `AskUserQuestion` call as the approval choice. One stop carries both answers.
+- **A resumed draft** → a draft written by an older version of this command may already carry `feature` and `feature_path` in its frontmatter. Offer that feature as the default answer.
+
+In intent mode, write `feature` and `feature_path` into the draft's frontmatter straight after the answer (on the epic path), and run the feature issue lookup below before anything is filed. The steps below say how the feature is found and what the question offers.
+
+The feature records where the epic belongs. The draft records it in its `feature`/`feature_path` frontmatter, and that frontmatter is carried onto the epic issue's meta block at filing, so the resolver recovers it. The feature nav index, written at filing (Phase 6), links the epic issue from the feature container.
 
 **List the features first.** Ask the listing command once, before any step below. It applies the opt-in itself; never decide it here:
 
@@ -206,40 +231,28 @@ nexus feature-issue features
 1. **Promotion mode** → already resolved: the `feature_path` recorded in the stub issue's meta block. When the listing answered `"off"`, create the directory if it does not exist (a stub writes nothing to the tree, so a feature whose first epic is a promotion has no container yet). Continue.
 2. **Discovery mode** → already resolved: the `feature_path` recorded in the discovery doc, confirmed once when the discovery was started. When the listing answered `"off"`, create the directory if it does not exist. A per-stub override is offered in Phase 2b; nothing is re-confirmed here.
 3. **Intent already inside a feature** → when the listing answered `"off"`, if the user referenced a `<docs-root>/features/<name>/` path or has a file open under one, use that feature.
-4. **Otherwise infer and confirm once**:
+4. **Otherwise infer, and ask the feature question once**:
     - When the listing did not answer `"off"`, first match the intent against every listed feature, open or closed. Offer the best match in the one confirmation below, by its name and `#<number>`. Name a feature whose `retired` is true as retired, and never put a retired feature forward as the default. When the lead confirms a **listed feature**, use its `featurePath` as `<feature-path>`, take its name and `statement` from the listing, and pass its number to the lookup below as `--named "<N>"`: that issue is the feature issue, and no second one is filed. When nothing matches, or the lead names a new feature, continue with the bullets below.
     - Derive a feature **name** (Title Case) and **slug** (kebab-case) from the intent.
     - Let **`<feature-path>`** be the resolved container: `<docs-root>/features/<slug>` (empty-prefix rule: `features/<slug>` on a repo-root hub). This exact string is what you record in `feature_path` and derive `README.md` from.
-    - Present a single confirmation: _"I'll plan this under feature **<Name>** (`<feature-path>/`). Accept, or give a different name?"_ One prompt, cheap. Accept the user's correction if any.
-    - When the listing answered `"off"`, ensure the directory exists (`mkdir -p <feature-path>`); the draft's `feature_path` needs it. Otherwise create nothing: `<feature-path>` is only the feature's recorded name, kept for repeat runs, the migration and the asset folder name, and it points to no folder. **Do not write `README.md` here.** The feature nav index is written only once the epic is filed as a GitHub issue (Phase 6), so it links directly to the issue rather than a draft that must be updated later. Record the feature **name** and a **one-line capability statement** for that later write.
-
-**Establish the run folder (`RUN_DIR`), once, before the right-size gate decides whether this run drafts an epic or a set of stubs.** Everything the run will file from — the draft, the materialized source text, the derived filing body, and, on the decomposition path, the stub work items — lives in this one folder, and its name is fixed for the life of the run:
-
-- **Promotion mode** → `RUN_NAME = <PROMOTE>` (the stub's own issue number).
-- **Discovery mode** → `RUN_NAME = <the discovery folder's slug>` (the last path segment of `DISCOVERY`).
-- **Intent mode** → `RUN_NAME = <feature-slug>` (the slug this step just resolved or confirmed).
-
-```bash
-nexus planning-dir ensure --name "nxs-epic-${RUN_NAME}"
-```
-
-It creates (or, on a resume, reuses) the folder and prints `{ path }`. Capture that as **`RUN_DIR`**. It is repository-relative, under the gitignored `.nexus/tmp/planning/`, never renamed once created, and every later phase in this run reads and writes inside it and nowhere else.
+    - Ask the **feature question**: _"File this under feature **<Name>** (`<feature-path>/`)? Accept, or give a different name."_ Offer the best match first. When the listing did not answer `"off"`, each option's description says what filing will do with it: reuse feature issue `#<N>`, or file a new feature issue. That description is the lead's consent to the new feature issue. Accept the lead's correction if any. Where the question is asked is set out above.
+    - When the listing answered `"off"`, ensure the directory exists (`mkdir -p <feature-path>`) once the feature is answered; the feature nav index is written there at filing. Otherwise create nothing: `<feature-path>` is only the feature's recorded name, kept for repeat runs, the migration and the asset folder name, and it points to no folder. **Do not write `README.md` here.** The feature nav index is written only once the epic is filed as a GitHub issue (Phase 6), so it links directly to the issue rather than a draft that must be updated later. Record the feature **name** and a **one-line capability statement** for that later write.
 
 ### Feature issue lookup
 
-Look up the feature issue once for each distinct feature path the run files under (discovery mode can give stubs different features), once `RUN_DIR` exists and before the Phase 2 gate. The command applies the opt-in, the marker and the lookup order itself; never decide any of them here:
+Look up the feature issue once for each distinct feature path the run files under (discovery mode can give stubs different features), as soon as that feature is known: in promotion and discovery mode straight after Phase 1, before the Phase 2 gate; in intent mode straight after the feature question is answered, before anything is filed. The command applies the opt-in, the marker and the lookup order itself; never decide any of them here:
 
 ```bash
 nexus feature-issue lookup --feature-path "<feature-path>" \
     --ledger "${RUN_DIR}/feature/.nxs-created.json" \
     [--named "<N>"]     # promotion mode, when the stub's Meta names a feature issue,
-                        # or the listed feature the lead confirmed in Phase 1
+                        # or the listed feature the lead confirmed
 ```
 
 It prints `{ outcome, line, ... }`. Keep `line` for the digest and the stubs consent text, and act on `outcome`:
 
 - **`off`**: `github.features` is `docs` or unset. It read nothing from GitHub, and `line` is empty. Run exactly as without features as issues: no feature line anywhere, no feature batch, nothing else changes.
-- **`no-type`**, **`unknown-mode`** or **`type-missing`** (exit 1): the repository set `github.features: types` and names no feature issue type, set `github.features` to a value other than `docs`, `types` or `labels`, or the epic repository does not have the type it names. Stop **before the approval digest**, say `line`, and **file nothing, not even the epic**. Never fall back to a label.
+- **`no-type`**, **`unknown-mode`** or **`type-missing`** (exit 1): the repository set `github.features: types` and names no feature issue type, set `github.features` to a value other than `docs`, `types` or `labels`, or the epic repository does not have the type it names. Stop before anything is filed, say `line`, and **file nothing, not even the epic**. Never fall back to a label.
 - **`file-new`**: no feature issue records this feature path, whether or not a README exists there. This run files one, in the feature batch, after the approval or the stubs consent. Keep `classification`, `label`, `type` and `ref` from the output for that batch.
 - **`reuse`**: `issue` is the feature issue to use, open or closed as `state` says. File no feature issue.
 
@@ -456,7 +469,7 @@ Declining needs no reason and is not an error. Do not ask why, and do not argue 
 
 **An attached plan with no initiative.** A plan is kept only when an initiative is filed. When a plan is attached and no initiative is filed, the plan was kept nowhere, and the run says so in its completion report: "the attached plan <PLAN_NAME> was kept nowhere, because no initiative was filed". That holds when the lead declines the initiative with a flat choice, when this repository cannot mark an initiative, on a one-goal split, and when the scope fits a single epic (`proceed`, `full`, or a scope sized M or smaller that never reached a split).
 
-**The feature line.** When the feature issue lookup printed a non-empty `line`, show it above the options and repeat it in the description of every `split` and `stubs` option, so the stubs consent covers whether a new feature issue is filed or which existing one is used.
+**The feature line.** In promotion and discovery mode the feature is known before this gate. When the feature issue lookup printed a non-empty `line`, show it above the options and repeat it in the description of every `split` and `stubs` option, so the stubs consent covers whether a new feature issue is filed or which existing one is used. In intent mode the feature is not known yet, so show no feature line here: the feature question that follows a `split` or `stubs` choice carries that consent instead (Phase 2b).
 
 **Do NOT proceed without an explicit choice.** Nothing is created on GitHub before it, and no context is kept anywhere before it.
 
@@ -470,6 +483,8 @@ Declining needs no reason and is not an error. Do not ask why, and do not argue 
 File **one open GitHub issue per functional goal**. A stub is not a third kind of issue: it is an **epic that has been identified but not yet planned**, so it carries the repository's declared epic classification plus exactly one label denoting that unplanned state. Write **no** `backlog.md`; the issue is the stub.
 
 The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for this filing; nothing is created before it.
+
+**In intent mode, ask the feature question first.** The stubs choice is the first point this run needs the feature. Ask it now, as "Resolve the feature" describes, then run the feature issue lookup. Its answer, with the option description that says whether a new feature issue is filed, is the consent for the feature issue. Nothing is filed before it. In promotion and discovery mode the feature is already known, and nothing is asked.
 
 1. **Resolve the classification and the unplanned label** (never hard-code either):
 
@@ -487,7 +502,7 @@ The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for 
     title: "<Functional goal as an epic title>"
     blocked_by: [STUB-<NN>, ...] | none      # ordering between goals, this batch only
     labels: [<unplanned-label>]              # the resolved unplanned label — nothing else
-    feature_issue: "#<FEATURE_ISSUE>"        # only when the run has a FEATURE_ISSUE (Phase 1); omit otherwise
+    feature_issue: "#<FEATURE_ISSUE>"        # only when the run has a FEATURE_ISSUE ("Resolve the feature"); omit otherwise
     ---
 
     <one-line functional goal>
@@ -523,7 +538,7 @@ The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for 
 
     Hold this text as `GIST_BODY_<NN>`. Step 5 writes **the same text**, unedited, a second time as a comment.
 
-4. **File the feature batch first, when the lookup answered `file-new`** (see "Feature issue lookup" in Phase 1). It runs before the initiative, when there is one, and before the stubs. Then add the `feature_issue` key and the `feature issue` Meta line to each stub work item from step 2, now that `FEATURE_ISSUE` is known.
+4. **File the feature batch first, when the lookup answered `file-new`** (see "Feature issue lookup" under "Resolve the feature"). It runs before the initiative, when there is one, and before the stubs. Then add the `feature_issue` key and the `feature issue` Meta line to each stub work item from step 2, now that `FEATURE_ISSUE` is known.
 
     **Then file the batch** through the shared filer, classified as an **epic** rather than a story:
 
@@ -729,6 +744,8 @@ Append that file to `source.md` after the stub body. It stays inside `RUN_DIR` l
 
 `EPIC_SLUG` is the epic's kebab-case slug decided in Phase 3 (the same value written to the draft's `slug:` frontmatter). Write the epic to `${DRAFT_DIR}/epic.md`. This is the working draft the epic gate (Phase 4b) and the approval digest (Phase 5) read, and the source the filing skill (Phase 6) files from. It is transient: it is **not** committed, and after filing it can be discarded.
 
+**In intent mode, leave `feature`, `feature_path` and `feature_issue` out of the draft's frontmatter.** The feature is not known yet. They are written after the feature question is answered at Phase 5, before the filing body is derived.
+
 Write it **unwrapped**: one line per paragraph, per bullet, per table row. This draft is filed verbatim as the issue body, so a hard wrap here is a hard wrap the reader sees. See "Line breaks" under the epic document structure.
 
 **Propose the reading list** (every entry mode, including a promoted backlog stub whenever it was filed). After the draft is written and before the epic gate, run the deterministic list builder. No model picks the pages.
@@ -791,9 +808,9 @@ Only one of these two selections unblocks the gate. **Do NOT render the approval
 Then render the digest:
 
 ```markdown
-# Feature: <Feature Name>
+# Feature: <Feature Name>   <!-- intent mode: the feature the run proposes, marked "(proposed)"; the lead answers it in the question below -->
 
-<the one-line capability statement recorded in Phase 1 (the README is not written yet)>
+<the one-line capability statement recorded when the feature was resolved (the README is not written yet)>
 
 <when the feature issue lookup printed a non-empty `line`, that line, verbatim>
 
@@ -897,6 +914,8 @@ label and its effect:
 - "**approve with changes** — the same, after flipping the numbers the reviewer names."
 - "**revise** — stop." Edit the `${DRAFT_DIR}/epic.md` draft, then re-run with `/nxs.epic --resume`.
 
+**The feature question (intent mode) is asked in the same `AskUserQuestion` call**, as its second question, built as "Resolve the feature" step 4 describes. One stop carries both answers, so the lead is never stopped earlier just to name the feature. In promotion and discovery mode the feature is already known: ask no second question. On a `revise`, discard the feature answer; the resumed run asks again. On either approve, write `feature` and `feature_path` into `${DRAFT_DIR}/epic.md`'s frontmatter and run the feature issue lookup, before the approved set is applied. If the lookup stops the run, file nothing and report its `line`.
+
 **Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of one of the two approve options, or an "Other" answer that clearly means approve). The assets line is part of what is approved.
 
 - `approve` → apply the step below with the filed set equal to the ticked set.
@@ -939,7 +958,7 @@ The **filed set** is the ticked set after the reviewer's flips are applied: the 
 
 ## Phase 6 — File the epic and story issues (on approve)
 
-**File the feature batch before anything else, when the lookup answered `file-new`** (see "Feature issue lookup" in Phase 1), and write `feature_issue` into `${DRAFT_DIR}/epic.md`'s frontmatter, so the derived body below carries it. A repeat reuses the issue the batch's ledger records.
+**File the feature batch before anything else, when the lookup answered `file-new`** (see "Feature issue lookup" under "Resolve the feature"), and write `feature_issue` into `${DRAFT_DIR}/epic.md`'s frontmatter, so the derived body below carries it. A repeat reuses the issue the batch's ledger records.
 
 **Derive the filing body first (before step 1).** The draft carries provenance labels and the drafting-time ordering block; the issues must not. **The checker derives it and asserts it in one step.** Hand-stripping a label out of a dozen headings is exactly the clerical pass a model drops one line of:
 
@@ -1062,7 +1081,7 @@ Issue creation is **coupled**: the epic issue and its story sub-issues are creat
 **When the listing answered anything but `"off"`, skip steps 6 and 7: an opted-in repository writes no feature folder, no feature README and no features index row, in intent, promotion, discovery and stub runs alike, and leaves an existing README and the index unchanged.** Filing then leaves the working tree unchanged.
 
 6. **Write the feature nav index.** Now that the issue exists, write `<feature-path>/README.md` with an `## Epics` entry that links **directly to the epic issue `#<EPIC>`**: no draft, no later update. The entry must be a clickable **markdown link** to the issue, not a bare `#<EPIC>` ref (a bare ref does not resolve in a repo `.md` file). Resolve the issue URL from the `gh` CLI: `gh issue view <EPIC> $REPO_ARG --json url -q .url`, where `$REPO_ARG` is `-R <repo>` for the `nexus config resolve epic-repo` value this epic was filed into (empty when that resolves to nothing). Only if that call itself fails, fall back to `gh repo view $REPO_ARG --json url -q .url` + `/issues/<EPIC>` with the same `$REPO_ARG`. Never use a bare `gh repo view`: it answers for the current repo and builds a URL into the wrong repository whenever the epic was filed elsewhere.
-   If the README does not exist (new feature), create it from the skeleton below using the name + one-line statement recorded in Phase 1. If it exists (a multi-epic feature), append the new entry to `## Epics`. The capability statement is a durable read surface and carries the same style as the epic body (see *Prose convention*).
+   If the README does not exist (new feature), create it from the skeleton below using the name + one-line statement recorded when the feature was resolved. If it exists (a multi-epic feature), append the new entry to `## Epics`. The capability statement is a durable read surface and carries the same style as the epic body (see *Prose convention*).
 
     ```markdown
     ---
@@ -1088,7 +1107,7 @@ Issue creation is **coupled**: the epic issue and its story sub-issues are creat
 
     Anything that must outlive a discovery is copied in full into a durable artifact. A reference is never sufficient, because the folder is removed once the discovery ends.
 
-7. **Add the new feature to the features index** when Phase 1 created the container (only when the listing answered `"off"`). Append a row to the table in `<docs-root>/features/README.md` linking `<feature-path>/README.md` and its one-line capability statement. An existing feature needs nothing here.
+7. **Add the new feature to the features index** when this run created the container while resolving the feature (only when the listing answered `"off"`). Append a row to the table in `<docs-root>/features/README.md` linking `<feature-path>/README.md` and its one-line capability statement. An existing feature needs nothing here.
 
 8. **File the deferral stub: asked-for scope the reviewer left unticked.** This runs **after the epic issue and every story issue exist**, and only on the approval that filed them: nothing is created before an explicit approval selection.
 
@@ -1169,8 +1188,8 @@ This rule applies to **every** body this command writes: the epic (below), the s
 ```markdown
 ---
 feature: "<Feature Name>"
-feature_issue: "#<FEATURE_ISSUE>"   # only when the run has a FEATURE_ISSUE (Phase 1, "Naming the feature issue"); omit otherwise
-feature_path: <feature-path>   # the ACTUAL resolved container from Phase 1 — e.g. `docs/features/onboarding` in single-repo, `features/onboarding` on a repo-root hub. Never a fixed `docs/…` literal.
+feature_issue: "#<FEATURE_ISSUE>"   # only when the run has a FEATURE_ISSUE ("Naming the feature issue"); omit otherwise
+feature_path: <feature-path>   # the ACTUAL resolved container from "Resolve the feature"; in intent mode written only after the Phase 5 feature question — e.g. `docs/features/onboarding` in single-repo, `features/onboarding` on a repo-root hub. Never a fixed `docs/…` literal.
 epic: "<Epic Title>"
 slug: <epic-slug>
 created: <YYYY-MM-DD>
