@@ -262,12 +262,18 @@ export interface TestRunInput {
     pr: number;
     /** A command named on the invocation, or null to read the base branch's setting. */
     command: string | null;
+    /** Whether to post the result; true when absent. `nexus implement` runs attempts without posting and posts the last one itself. */
+    post?: boolean;
 }
 
 export const NO_REPORT_REASON = `The test command wrote no report to the path in ${REPORT_ENV}, so no named test counts and every guarantee is marked judged.`;
 
 /** Run the test command at the pull request's head and post the result; the run and its exit code. */
-export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo): { code: number; result: TestRunResult | null; posted: boolean } {
+export function runTestRun(
+    deps: TestRunDeps,
+    input: TestRunInput,
+    io: TestRunIo,
+): { code: number; result: TestRunResult | null; posted: boolean; cases?: TestCaseOutcome[] | null; body?: string } {
     const refuse = (message: string): { code: number; result: null; posted: false } => {
         io.stderr(`test-run: ${message}`);
         return { code: 1, result: null, posted: false };
@@ -301,6 +307,7 @@ export function runTestRun(deps: TestRunDeps, input: TestRunInput, io: TestRunIo
         tests: (cases ?? []).filter((t) => tagsIn(t.name).length > 0),
         release: deps.release,
     };
+    if (input.post === false) return { code: passed(result) ? 0 : 1, result, posted: false, cases, body: renderTestRunResult(result) };
     if (!deps.postComment(input.cwd, input.pr, renderTestRunResult(result))) return { ...refuse(`the result could not be posted on pull request #${input.pr}.`), result };
     io.stdout(JSON.stringify({ command: "test-run", pr: input.pr, head, testCommand: command, exitStatus, passed: passed(result), report: result.report, namedTests: result.tests.length }));
     return { code: passed(result) ? 0 : 1, result, posted: true };

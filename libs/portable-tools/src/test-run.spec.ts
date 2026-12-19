@@ -329,3 +329,12 @@ describe("the base branch's test command (1087:G15, 1087:G29)", () => {
         expect(r.ok ? "" : r.message).toContain("bogus-key");
     });
 });
+
+describe("the test-run command a lead runs by hand does not retry (1257:G15)", () => {
+    it("runs the suite once and posts that run's result, even when it fails (1257:G15)", () => {
+        const r = go({ exit: 1 });
+        expect(r.code).toBe(1);
+        expect(r.ran).toHaveLength(1);
+        expect(r.posted).toHaveLength(1);
+    });
+});

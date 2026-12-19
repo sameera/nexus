@@ -11,7 +11,7 @@ import { type Departure, type Finding, type Judgments } from "@nexus/pr-acceptan
 import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { type SessionEnd, type SessionSpec } from "./distill-command.js";
 import { CLEAN_VERDICT as READER_CLEAN_VERDICT, HLD_MARKER, commentDigest, commentVerdict, isCleanVerdict, isHldComment as isHldCommentLine, newestHldComment, type RecordComment } from "./implement-hld.js";
-import { BLOCKED_PREFIX, ESCALATION_PREFIX, STATUS_OPEN, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
+import { BLOCKED_PREFIX, ESCALATION_PREFIX, FLAKY_PREFIX, STATUS_OPEN, classifyFailures, endingText, failedAttempt, statusSection, UNATTENDED_CLAUSE, checkStoryCommits, fixPrompt, rejectedRef, runImplementEpic, storyOfPrompt, storyPrompt, untouchedFailure, type Commit, type EpicFacts, type ImplementDeps, type ImplementInput, type VerdictRead } from "./implement.js";
 import { VERB_NAMES } from "./nexus-cli.js";
 import { decideAnswerMode } from "@nexus/epic-verdicts/answer-scope";
 import { parseJunitReport, type TestCaseOutcome } from "./test-run.js";
@@ -196,6 +196,16 @@ interface World {
     recordAppearsEarly: boolean;
     /** The test runs (counted from 0) whose command fails. */
     testFails?: number[];
+    /** The failing tests of each of those test runs, by run index; none when absent. */
+    testFailing?: Record<number, TestCaseOutcome[]>;
+    /** What each attempt of the command's own local suite run does at a commit, in order; the last repeats. */
+    localAttempts?: Record<string, Array<"pass" | "hang" | TestCaseOutcome[] | null>>;
+    /** Whether putting the checkout back to the tested commit fails. */
+    restoreFails?: boolean;
+    /** Whether posting a test-run result fails. */
+    postFails?: boolean;
+    /** The body of the pull request when a re-run starts. */
+    priorBody?: string;
     /** Test-run results that appear on the pull request during the session with this index. */
     resultsDuring?: Record<number, number>;
     /** How many open-pull-request lookups fail before one succeeds. */
@@ -296,12 +306,25 @@ function harness(w: World) {
     const pushed: string[] = [];
     let testRuns = 0;
     let results: string[] = [];
+    const attemptsAt: Record<string, number> = {};
     const deps: ImplementDeps = {
         testRun: (_c, pr, command) => {
             const at = testRuns++;
             log.push(`test-run ${pr} ${command} head${head}`);
-            results = [...results, `own${at}`];
-            return { ok: true, value: { head: `head${head}`, passed: !(w.testFails ?? []).includes(at), exitStatus: (w.testFails ?? []).includes(at) ? 1 : 0 } };
+            const fails = (w.testFails ?? []).includes(at);
+            return { ok: true, value: { head: `head${head}`, passed: !fails, exitStatus: fails ? 1 : 0, cases: fails ? (w.testFailing?.[at] ?? null) : [], body: `result${at}` } };
+        },
+        postResult: (_c, pr, body) => {
+            log.push(`post-result ${pr} ${body}`);
+            if (w.postFails === true) return false;
+            results = [...results, body];
+            return true;
+        },
+        restore: (_c, sha) => {
+            log.push(`restore ${sha}`);
+            if (w.restoreFails === true) return { ok: false, message: "index.lock exists" };
+            dirty = [];
+            return { ok: true, value: null };
         },
         testRunResults: () => ({ ok: true, value: results }),
         resolveEpic: (_c, _e, write) => {
@@ -367,6 +390,15 @@ function harness(w: World) {
         runTests: (_c, command) => {
             const tip = detached ?? tipNow() ?? "none";
             log.push(`local-test ${command} ${tip}`);
+            const seq = w.localAttempts?.[tip];
+            if (seq !== undefined) {
+                const n = attemptsAt[tip] ?? 0;
+                attemptsAt[tip] = n + 1;
+                const step = seq[Math.min(n, seq.length - 1)];
+                if (step === "pass") return { ok: true, value: { exitStatus: 0, report: null } };
+                if (step === "hang") return { ok: true, value: { exitStatus: null, report: null } };
+                return { ok: true, value: { exitStatus: 1, report: step } };
+            }
             if ((w.localTestHangs ?? []).includes(tip)) return { ok: true, value: { exitStatus: null, report: null } };
             if ((w.localTestDirties ?? []).includes(tip)) dirty = ["coverage/index.html"];
             return { ok: true, value: { exitStatus: (w.localTestFails ?? []).includes(tip) ? 1 : 0, report: w.localReports?.[tip] ?? null } };
@@ -429,7 +461,7 @@ function harness(w: World) {
             bodies.push(p.body);
             return { ok: true, value: 5 };
         },
-        prBody: () => bodies[bodies.length - 1] ?? "",
+        prBody: () => bodies[bodies.length - 1] ?? w.priorBody ?? "",
         editPrBody: (_c, _pr, body) => {
             if (w.editFails) return false;
             bodies.push(body);
@@ -1935,7 +1967,7 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
     });
 
     it("stops on a failing suite, names the failing head, and leaves the pull request a draft (1087:G6)", async () => {
-        const r = await run(world({ testFails: [0] }));
+        const r = await run(world({ testFails: [0, 1, 2] }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at test-run: .*head0/);
         expect(r.log).not.toContain("ready");
@@ -1944,7 +1976,7 @@ describe("Nexus runs the test suite itself before every analyze round (epic #108
     });
 
     it("ends the run when a fix round breaks the suite, instead of giving it another round (1087:G6)", async () => {
-        const r = await run(world({ verdicts: highThenClean, testFails: [1] }));
+        const r = await run(world({ verdicts: highThenClean, testFails: [1, 2, 3] }));
         expect(r.code).toBe(1);
         expect(r.err).toMatch(/stopped at test-run: .*head1/);
         expect(r.log).not.toContain("ready");
@@ -2919,5 +2951,252 @@ describe("the command waits for the pushed head before every test run (epic #115
         const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
         expect(code).toBe(1);
         expect(err.join("\n")).toMatch(/stopped at head-wait: .*HTTP 502/);
+    });
+});
+
+describe("a failing suite is run again before the run stops (epic #1257, story #1258)", () => {
+    const bad = (name: string, file = "src/x.spec.ts"): TestCaseOutcome => ({ name, file, outcome: "failed" });
+    const tests = (r: { log: string[] }, at: string): number => r.log.filter((l) => l === `local-test npm test ${at}`).length;
+    const three = { stories: [1, 2, 3], blockedBy: new Map([[2, [1]], [3, [2]]]) };
+    const ahead = (over: Partial<World> = {}): World => world({ local: "tip", remote: "sha1", ancestry: ["sha1<tip"], facts: three, existing: [storyCommit(1), storyCommit(2)], ...over });
+
+    it("runs the suite again at the base commit and continues once a retry passes, naming the flaky test (1257:G1, 1257:G4)", async () => {
+        const r = await run(world({ localAttempts: { base: [[bad("clock")], "pass"] } }));
+        expect(r.code).toBe(0);
+        expect(tests(r, "base")).toBe(2);
+        expect(r.err).toMatch(/flaky: clock \(src\/x\.spec\.ts\)/);
+    });
+
+    it("starts no attempt after one passes, and stops after the third failure (1257:G1)", async () => {
+        const second = await run(world({ localAttempts: { base: [[bad("a")], "pass"] } }));
+        expect(tests(second, "base")).toBe(2);
+        const third = await run(world({ localAttempts: { base: [[bad("a")], [bad("a")], "pass"] } }));
+        expect(third.code).toBe(0);
+        expect(tests(third, "base")).toBe(3);
+        const never = await run(world({ localAttempts: { base: [[bad("a")]] } }));
+        expect(never.code).toBe(1);
+        expect(tests(never, "base")).toBe(3);
+    });
+
+    it("applies the same rule at an unpublished commit, at a story's commit and before an analyze round (1257:G1)", async () => {
+        const resumed = await run(ahead({ localAttempts: { sha2: [[bad("a", "src/z.spec.ts")], "pass"] } }));
+        expect(resumed.code).toBe(0);
+        expect(tests(resumed, "sha2")).toBe(2);
+        const story = await run(world({ localAttempts: { sha1: [[bad("a", "src/z.spec.ts")], "pass"] } }));
+        expect(story.code).toBe(0);
+        expect(tests(story, "sha1")).toBe(2);
+        const analyze = await run(world({ testFails: [0], testFailing: { 0: [bad("a")] } }));
+        expect(analyze.code).toBe(0);
+        expect(analyze.log.filter((l) => l.startsWith("test-run"))).toHaveLength(2);
+    });
+
+    it("puts the checkout back to the tested commit before each retry, and stops saying so when it cannot (1257:G2)", async () => {
+        const r = await run(world({ localAttempts: { base: [[bad("a")]] } }));
+        expect(r.log.filter((l) => l === "restore base")).toHaveLength(2);
+        const at = r.log.indexOf("local-test npm test base");
+        expect(r.log.indexOf("restore base")).toBeGreaterThan(at);
+        const stuck = await run(world({ localAttempts: { base: [[bad("a")], "pass"] }, restoreFails: true }));
+        expect(stuck.code).toBe(1);
+        expect(stuck.err).toMatch(/could not be put back to the tested commit/);
+        expect(tests(stuck, "base")).toBe(1);
+        expect(stuck.sessions).toHaveLength(0);
+    });
+
+    it("sets a story's commit aside when the checkout cannot be restored (1257:G2)", async () => {
+        const r = await run(world({ localAttempts: { sha1: [[bad("a", "src/z.spec.ts")], "pass"] }, restoreFails: true }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/could not be put back/);
+        expect(r.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+    });
+
+    it("does not retry a suite that cannot be run, a test run that refuses, or a result that cannot be posted (1257:G3)", async () => {
+        const h = harness(world());
+        const runTests = h.deps.runTests;
+        let calls = 0;
+        h.deps.runTests = (...a) => (++calls === 1 ? { ok: false, message: "spawn ENOENT" } : runTests(...a));
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(calls).toBe(1);
+        expect(err.join("\n")).toMatch(/could not be run at the base commit/);
+
+        const h2 = harness(world());
+        let runs = 0;
+        h2.deps.testRun = () => {
+            runs++;
+            return { ok: false, message: "nexus test-run refused" };
+        };
+        const code2 = await runImplementEpic(h2.deps, input(), { stdout: () => undefined, stderr: () => undefined });
+        expect(code2).toBe(1);
+        expect(runs).toBe(1);
+
+        const posting = await run(world({ postFails: true }));
+        expect(posting.code).toBe(1);
+        expect(posting.log.filter((l) => l.startsWith("test-run"))).toHaveLength(1);
+        expect(posting.err).toMatch(/could not be posted/);
+    });
+
+    it("names every test that failed earlier as flaky, and says so when an attempt named none (1257:G4)", async () => {
+        const named = await run(world({ localAttempts: { base: [[bad("one"), bad("two", "src/y.spec.ts")], [bad("one")], "pass"] } }));
+        expect(named.err).toMatch(/flaky: one \(src\/x\.spec\.ts\); two \(src\/y\.spec\.ts\)/);
+        const silent = await run(world({ localAttempts: { base: ["hang", "pass"] } }));
+        expect(silent.code).toBe(0);
+        expect(silent.err).toMatch(/attempt 1 failed at the base commit base and named no failing test/);
+    });
+
+    it("continues at the base commit, before an analyze round and at a follow-up commit, whichever file the flake is in (1257:G5)", async () => {
+        const base = await run(world({ localAttempts: { base: [[bad("a", "src/a.ts")], "pass"] }, commitFiles: { sha1: ["src/a.ts"] } }));
+        expect(base.code).toBe(0);
+        const analyze = await run(world({ testFails: [0], testFailing: { 0: [bad("a", "src/a.ts")] } }));
+        expect(analyze.code).toBe(0);
+        const tidy = { sha: "f3", message: "tidy up\n" };
+        const all = [storyCommit(1), storyCommit(2), tidy];
+        const follow = await run(ahead({ existing: all, commits: all, localAttempts: { f3: [[bad("a", "src/a.ts")], "pass"] } }));
+        expect(follow.code).toBe(0);
+        expect(follow.err).toMatch(/flaky: a \(src\/a\.ts\)/);
+    });
+
+    it("stops naming the tests that failed in all three attempts as a real failure (1257:G6)", async () => {
+        const r = await run(world({ localAttempts: { base: [[bad("keep"), bad("x1")], [bad("keep"), bad("x2")], [bad("keep")]] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/Real failure: keep \(src\/x\.spec\.ts\) failed in all 3 attempts/);
+        expect(r.err).not.toMatch(/unstable/);
+    });
+
+    it("says the environment is unstable when every attempt names tests and none failed every time (1257:G7)", async () => {
+        const r = await run(world({ localAttempts: { base: [[bad("a")], [bad("b")], [bad("c")]] } }));
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(/environment is unstable/);
+        expect(r.err).toMatch(/attempt 1: a .*attempt 2: b .*attempt 3: c /);
+    });
+
+    it("tells two tests with one name in different files apart (1257:G7)", async () => {
+        const r = await run(world({ localAttempts: { base: [[bad("same", "src/a.spec.ts")], [bad("same", "src/b.spec.ts")], [bad("same", "src/c.spec.ts")]] } }));
+        expect(r.err).toMatch(/environment is unstable/);
+    });
+
+    it("reports a real failure when any of three failed attempts names no test, or did not finish (1257:G8)", async () => {
+        const none = await run(world({ localAttempts: { base: [[bad("a")], [], [bad("a")]] } }));
+        expect(none.code).toBe(1);
+        expect(none.err).toMatch(/Real failure: attempt 2 named no failing test/);
+        const unreadable = await run(world({ localAttempts: { base: [[bad("a")], null, [bad("b")]] } }));
+        expect(unreadable.err).toMatch(/Real failure: attempt 2 named no failing test/);
+        const hung = await run(world({ localAttempts: { base: [[bad("a")], [bad("a")], "hang"] } }));
+        expect(hung.err).toMatch(/Real failure: attempt 3 named no failing test/);
+        expect(hung.err).not.toMatch(/unstable/);
+    });
+
+    it("sorts any three failed attempts by the same rule, as a property (1257:G6, 1257:G7, 1257:G8)", () => {
+        let seed = 1257;
+        const next = (n: number): number => {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return Math.floor(seed / 65536) % n;
+        };
+        const names = ["a", "b", "c", "d"];
+        const files = ["src/a.spec.ts", "src/b.spec.ts"];
+        for (let round = 0; round < 500; round++) {
+            const attempts = [0, 1, 2].map(() => {
+                if (next(5) === 0) return failedAttempt(next(2) === 0 ? null : 1, next(2) === 0 ? null : []);
+                const list: TestCaseOutcome[] = [];
+                for (const n of names) if (next(2) === 0) list.push({ name: n, file: files[next(2)], outcome: "failed" });
+                return failedAttempt(next(8) === 0 ? null : 1, list);
+            });
+            const ending = classifyFailures(attempts);
+            const inAll = attempts[0].failing.filter((t) => attempts.every((a) => a.failing.some((u) => u.name === t.name && u.file === t.file)));
+            if (attempts.some((a) => !a.named)) expect(ending.kind).toBe("unnamed");
+            else if (inAll.length > 0) {
+                expect(ending.kind).toBe("real");
+                if (ending.kind === "real") expect(ending.tests).toEqual(inAll);
+            } else expect(ending.kind).toBe("unstable");
+            expect(endingText(ending)).not.toBe("");
+        }
+    });
+
+    it("keeps a failed story's commit only when every attempt names its tests, all in files it did not change (1257:G12)", async () => {
+        const out = await run(world({ localAttempts: { sha1: [[bad("a", "src/other.spec.ts")], [bad("b", "src/other.spec.ts")], [bad("a", "src/other.spec.ts")]] }, commitFiles: { sha1: ["src/a.ts"] } }));
+        expect(out.code).toBe(1);
+        expect(out.err).toMatch(/kept on the local nxs\/epic-7, unpushed/);
+        expect(out.log.some((l) => l.startsWith("reject"))).toBe(false);
+        const own = await run(world({ localAttempts: { sha1: [[bad("a", "src/other.spec.ts")], [bad("b", "src/a.spec.ts")], [bad("a", "src/other.spec.ts")]] }, commitFiles: { sha1: ["src/a.ts", "src/a.spec.ts"] } }));
+        expect(own.log.some((l) => l.startsWith("reject"))).toBe(true);
+    });
+
+    it("moves the branch back and names the local reference for every other failed story check (1257:G13)", async () => {
+        const unnamed = await run(world({ localAttempts: { sha1: [[bad("a", "src/other.spec.ts")], "hang", [bad("a", "src/other.spec.ts")]] }, commitFiles: { sha1: ["src/a.ts"] } }));
+        expect(unnamed.code).toBe(1);
+        expect(unnamed.log).toContain(`reject nxs/epic-7 base ${rejectedRef(7, 1)}`);
+        expect(unnamed.err).toContain(rejectedRef(7, 1));
+        expect(unnamed.pushed).toEqual([]);
+    });
+
+    it("posts one result per analyze round, from the last attempt (1257:G14)", async () => {
+        const flaky = await run(world({ testFails: [0], testFailing: { 0: [bad("a")] } }));
+        expect(flaky.log.filter((l) => l.startsWith("post-result"))).toEqual(["post-result 5 result1"]);
+        const failing = await run(world({ testFails: [0, 1, 2] }));
+        expect(failing.log.filter((l) => l.startsWith("post-result"))).toEqual(["post-result 5 result2"]);
+        expect(failing.code).toBe(1);
+    });
+
+    it("pushes no story commit before it passes the story check (1257:G16)", async () => {
+        const r = await run(world({ localAttempts: { sha1: [[bad("a")]] } }));
+        expect(r.code).toBe(1);
+        expect(r.pushed).toEqual([]);
+        const retried = await run(world({ localAttempts: { sha1: [[bad("a", "src/z.spec.ts")], "pass"] } }));
+        expect(retried.log.indexOf("push nxs/epic-7")).toBeGreaterThan(retried.log.lastIndexOf("local-test npm test sha1"));
+    });
+
+    it("sets an unpublished story commit aside and leaves the branch for a failing follow-up commit (1257:G17)", async () => {
+        const story = await run(ahead({ localAttempts: { sha2: [[bad("a")]] } }));
+        expect(story.log).toContain("reject nxs/epic-7 sha1 refs/nexus/rejected/epic-7/story-2");
+        expect(tests(story, "sha2")).toBe(3);
+        const tidy = { sha: "f3", message: "tidy up\n" };
+        const all = [storyCommit(1), storyCommit(2), tidy];
+        const follow = await run(ahead({ existing: all, commits: all, localAttempts: { f3: [[bad("a")]] } }));
+        expect(follow.code).toBe(1);
+        expect(follow.log.some((l) => l.startsWith("reject"))).toBe(false);
+        expect(follow.err).toMatch(/left as it was/);
+    });
+
+    it("marks the pull request ready only with a passing result for the newest head, also after a retry (1257:G18)", async () => {
+        const stuck = await run(world({ testFails: [0, 1, 2] }));
+        expect(stuck.log).not.toContain("ready");
+        const retried = await run(world({ testFails: [0], testFailing: { 0: [bad("a")] } }));
+        expect(retried.code).toBe(0);
+        expect(retried.log).toContain("ready");
+    });
+
+    it("stops before any agent session when the base commit fails all three attempts (1257:G19)", async () => {
+        const r = await run(world({ localTestFails: ["base"] }));
+        expect(r.code).toBe(1);
+        expect(r.sessions).toHaveLength(0);
+        expect(tests(r, "base")).toBe(3);
+    });
+
+    it("still stops when a passing suite leaves changes in the checkout at the base or an unpublished commit (1257:G20)", async () => {
+        const base = await run(world({ localTestDirties: ["base"] }));
+        expect(base.code).toBe(1);
+        expect(base.err).toMatch(/left changes in the checkout at the base commit/);
+        const resumed = await run(ahead({ localTestDirties: ["sha2"] }));
+        expect(resumed.code).toBe(1);
+        expect(resumed.err).toMatch(/left changes in the checkout at commit sha2/);
+    });
+
+    it("names the flaky tests in one line of the status section once the pull request exists, and keeps it (1257:G21)", async () => {
+        const r = await run(world({ localAttempts: { base: [[bad("clock")], "pass"] }, finals: [] }));
+        expect(r.code).toBe(0);
+        const lines = (b: string): string[] => b.split("\n").filter((l) => l.startsWith(FLAKY_PREFIX));
+        expect(lines(r.bodies[0])).toHaveLength(1);
+        expect(lines(r.bodies[0])[0]).toMatch(/clock \(src\/x\.spec\.ts\) at the base commit base, base/);
+        for (const b of r.bodies) expect(lines(b)).toHaveLength(1);
+        expect(lines(r.bodies[r.bodies.length - 1])[0]).toMatch(/clock/);
+    });
+
+    it("writes a flake excused after the pull request opened, and adds to a line a re-run finds (1257:G21)", async () => {
+        const prior = `Implements.\n\n${statusSection("stopped.", ["old (src/o.spec.ts) at commit sha9, sha9"])}\n`;
+        const r = await run(world({ openPr: 5, priorBody: prior, testFails: [0], testFailing: { 0: [bad("late")] } }));
+        expect(r.code).toBe(0);
+        const last = r.bodies[r.bodies.length - 1];
+        expect(last).toMatch(/old \(src\/o\.spec\.ts\) at commit sha9, sha9; late \(src\/x\.spec\.ts\)/);
+        expect(last.split("\n").filter((l) => l.startsWith(FLAKY_PREFIX))).toHaveLength(1);
     });
 });
