@@ -2,7 +2,7 @@
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
 touches: ["epic-approval-gate", "issue-sourced-planning", "distiller"]
-last_updated_by: "#1261"
+last_updated_by: "#1266"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ A planning run keeps everything it drafts inside one folder under the checkout's
 
 ## How It Works
 
-The folder sits one level deeper than the shape the drain recognises and carries no close record, so the drain never lists, ages or drains a planning draft by construction. The run name is fixed at the run's first write: the epic slug in promotion mode, a short slug of the capability description in intent mode, because the feature is not asked until filing and there is no epic slug yet when a run decomposes into stubs, or the discovery folder's slug in discovery mode. Path derivation and removal both go through the toolkit, never shell in a command's own prose, since removal is a guarded delete inside the lead's checkout.
+The folder sits one level deeper than the shape the drain recognises and carries no close record, so the drain never lists, ages or drains a planning draft by construction. The run name is fixed at the run's first write: the stub's issue number in promotion mode, a short slug of the capability description in intent mode, because the feature is not asked until filing and there is no epic slug yet when a run decomposes into stubs, or the discovery folder's slug in discovery mode. Path derivation and removal both go through the toolkit, never shell in a command's own prose, since removal is a guarded delete inside the lead's checkout.
 
 ## Key Invariants
 
@@ -40,3 +40,7 @@ Before this epic, a planning draft lived in the harness's own temporary folder, 
 ### 2026-12-19 — #1261 — The intent-mode folder is named from the intent, not the feature
 
 The epic stage no longer asks for the feature before drafting, so no feature slug exists when the folder is named. The folder now takes a short slug of the capability description in intent mode. The name only identifies the folder. A resume is unaffected, because it finds every planning folder by listing them, not by rebuilding the name.
+
+### 2026-12-19 — #1266 — Promotion mode names the folder from the stub's issue number
+
+The page said promotion mode named the run folder from the epic slug. The epic stage names it from the stub's issue number instead. This was found while the distillation of #1261 patched this page. No behaviour changed; only the page's description was wrong.
