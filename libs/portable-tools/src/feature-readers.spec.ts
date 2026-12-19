@@ -47,7 +47,7 @@ describe("the three readers ask the listing command", () => {
 });
 
 describe("/nxs.epic resolves the feature from the listing (D6, D7, D10)", () => {
-    const phase1: string = section(read("commands/nxs.epic.md"), "## Phase 1 — Resolve the feature container");
+    const phase1: string = section(read("commands/nxs.epic.md"), "## Resolve the feature");
 
     it("matches the intent against every listed feature, open or closed, and names a retired one", () => {
         expect(phase1).toContain("nexus feature-issue features");
@@ -68,7 +68,7 @@ describe("/nxs.epic writes nothing to the tree when github.features is types or 
     const body: string = read("commands/nxs.epic.md");
 
     it("creates the feature directory only when the listing answered off", () => {
-        const phase1: string = section(body, "## Phase 1 — Resolve the feature container");
+        const phase1: string = section(body, "## Resolve the feature");
         for (const line of phase1.split("\n").filter((l) => /mkdir -p|create the directory/i.test(l))) {
             expect(line).toMatch(/"off"/);
         }
@@ -81,8 +81,37 @@ describe("/nxs.epic writes nothing to the tree when github.features is types or 
 });
 
 describe("/nxs.epic stops on a missing typed feature marker (story #1060, D3)", () => {
-    it("stops before approval and files nothing, not even the epic", () => {
+    it("stops before anything is filed, not even the epic", () => {
         const body: string = read("commands/nxs.epic.md");
-        expect(body).toMatch(/`type-missing`[^\n]*before the approval digest[^\n]*file nothing, not even the epic/);
+        expect(body).toMatch(/`type-missing`[^\n]*before anything is filed[^\n]*file nothing, not even the epic/);
+    });
+});
+
+describe("/nxs.epic asks for the feature only when the run needs it", () => {
+    const body: string = read("commands/nxs.epic.md");
+    const flatten = (t: string): string => t.replace(/\s+/g, " ");
+    const phase1: string = flatten(section(body, "## Phase 1"));
+    const stubs: string = flatten(section(body, "## Phase 2b — Emit decomposition stubs"));
+    const digest: string = flatten(body.slice(body.indexOf("## Phase 5 — Approval digest"), body.indexOf("### Applying the approved set")));
+
+    it("drafts before the feature is known: Phase 1 asks nothing and names the run folder from the intent", () => {
+        expect(phase1).not.toMatch(/AskUserQuestion|confirmation/i);
+        expect(phase1).toMatch(/Intent mode\*\* → `RUN_NAME = <intent-slug>`/);
+        expect(phase1).not.toContain("<feature-slug>");
+    });
+
+    it("lists the feature-name confirmation after the right-size gate, among the gates", () => {
+        const gates: string = flatten(body.slice(body.indexOf("**Gates:**"), body.indexOf("\n", body.indexOf("**Gates:**"))));
+        expect(gates.indexOf("right-size gate")).toBeLessThan(gates.indexOf("feature-name confirmation"));
+    });
+
+    it("asks the feature in the approval question itself on the epic path", () => {
+        expect(digest).toMatch(/feature question[^.]*same `AskUserQuestion` call/i);
+    });
+
+    it("asks the feature after the stubs choice and before any stub work item is written", () => {
+        const ask: number = stubs.search(/feature question/i);
+        expect(ask).toBeGreaterThan(-1);
+        expect(ask).toBeLessThan(stubs.indexOf("Write one transient work-item per stub"));
     });
 });
