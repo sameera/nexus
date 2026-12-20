@@ -2696,9 +2696,7 @@ function runVerdictItemsScoped(
     let weakening = priorWeakening;
     let checkFindings = flags.mech?.findings ?? [];
     if (flags.mech !== undefined) {
-        // An unchanged head takes no draft, so it never requires the review: the earlier lists carry, and an
-        // earlier verdict that predates the review stays without them, so the next moved head reviews (D2).
-        const review = scope.scope.mode === "unchanged" ? "carry" : flags.mech.weakeningReview;
+        const review = scope.scope.mode === "unchanged" && priorWeakening !== undefined ? "carry" : flags.mech.weakeningReview;
         if (review === "run") {
             if (rejudged?.weakening === undefined) {
                 io.stderr(
