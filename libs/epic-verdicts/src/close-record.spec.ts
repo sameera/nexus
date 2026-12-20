@@ -113,13 +113,22 @@ describe("carriesStubKey — an earlier run's stub key in any written form (#906
     });
 });
 
-describe("close records one evidence mark per guarantee (epic #1087, story #1091, D11)", () => {
+describe("close records one named-test result per guarantee (epic #1272, story #1275, D6)", () => {
     const RECORD_BODY = "# Decision Record\n\n## Guarantees\n\n- G1. One.\n- G2. Two.\n\n### Existing behaviour to preserve\n\n- G3. Three.\n";
+    // A verdict written before this change: a grade on each guarantee row.
     const marked = (marks: Record<string, "tested" | "judged" | "failing">): Judgments => ({
         items: [],
         findings: [],
         deferred: [],
         results: Object.entries(marks).map(([about, mark]) => ({ kind: "guarantee" as const, about, verdict: "held", files: [], mark })),
+    });
+    // A verdict written after it: a test result in its own field, and no grade.
+    const resulted = (results: Record<string, "passed" | "failed" | "none">): Judgments => ({
+        items: [],
+        findings: [],
+        deferred: [],
+        results: Object.keys(results).map((about) => ({ kind: "guarantee" as const, about, verdict: "held", files: [] })),
+        testResults: Object.entries(results).map(([guarantee, result]) => ({ guarantee, result })),
     });
     const base = () => ({
         epic: 1087,
@@ -136,56 +145,75 @@ describe("close records one evidence mark per guarantee (epic #1087, story #1091
     const verdictOf = (judgments: Judgments, i: number) => ({ repo: "acme/app", pr: 900 + i, date: "2026-11-29", head: String(i).repeat(40), recordHash: "d".repeat(64), judgments });
     const close = (verdicts: Judgments[]): CloseContent => assembleCloseContent({ ...base(), verdicts: verdicts.map(verdictOf) });
 
-    it("takes each guarantee's mark from the newest verdict that covered it, and judged when none did (1087:G36)", () => {
-        const c = close([marked({ G1: "judged", G2: "failing" }), marked({ G1: "tested" })]);
+    it("takes each guarantee's result from the newest verdict that covered it, and shows nothing when none did (1272:G15)", () => {
+        const c = close([resulted({ G1: "none", G2: "failed" }), resulted({ G1: "passed" })]);
         expect(c.evidence).toEqual([
-            { id: "G1", mark: "tested" },
-            { id: "G2", mark: "failing" },
-            { id: "G3", mark: "judged" },
+            { id: "G1", result: "passed" },
+            { id: "G2", result: "failed" },
+            { id: "G3", result: "none" },
         ]);
     });
 
-    it("finds a guarantee's mark on a row written as 'G1 — text', and never on a G10 row (1087:G36)", () => {
+    it("reads a verdict written before this change by mapping tested to passed, failing to failed and judged to nothing (1272:G15)", () => {
+        const c = close([marked({ G1: "judged", G2: "failing", G3: "tested" })]);
+        expect(c.evidence).toEqual([
+            { id: "G1", result: "none" },
+            { id: "G2", result: "failed" },
+            { id: "G3", result: "passed" },
+        ]);
+    });
+
+    it("finds a guarantee's result on a row written as 'G1 — text', and never on a G10 row (1272:G15)", () => {
         const c = close([marked({ "G1 — One": "tested", G10: "failing" })]);
-        expect(c.evidence.map((e) => [e.id, e.mark])).toEqual([
-            ["G1", "tested"],
-            ["G2", "judged"],
-            ["G3", "judged"],
+        expect(c.evidence.map((e) => [e.id, e.result])).toEqual([
+            ["G1", "passed"],
+            ["G2", "none"],
+            ["G3", "none"],
         ]);
     });
 
-    it("writes one evidence line per guarantee into the close record and the durable close comment (1087:G36)", () => {
-        const c = close([marked({ G1: "tested" })]);
+    it("writes one result line per guarantee into the close record and the durable close comment, grading none (1272:G15)", () => {
+        const c = close([resulted({ G1: "passed", G2: "failed" })]);
         for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {
-            expect(text).toMatch(/Guarantee Evidence/);
-            expect(text).toContain("- G1 — tested");
-            expect(text).toContain("- G3 — judged");
+            expect(text).toMatch(/Named-Test Results/);
+            expect(text).not.toMatch(/Guarantee Evidence/);
+            expect(text).toMatch(/- G1 — named test passed at the head/);
+            expect(text).toMatch(/- G2 — named test failed at the head/);
+            expect(text).toMatch(/- G3 — no named test result shown/);
+            expect(text).not.toMatch(/\b(tested|judged)\b/);
         }
     });
 
-    it("writes one judged line per guarantee when no verdict carries a mark (1087:G36)", () => {
+    it("writes the same line for a result whether the verdict is old or new (1272:G15)", () => {
+        const fromOld = close([marked({ G1: "tested" })]);
+        const fromNew = close([resulted({ G1: "passed" })]);
+        expect(renderCloseRecord(fromOld)).toBe(renderCloseRecord(fromNew));
+        expect(renderCloseComment(fromOld)).toBe(renderCloseComment(fromNew));
+    });
+
+    it("shows nothing for every guarantee when no verdict carries a result, and still writes the section (1272:G15, 1272:G17)", () => {
         const c = close([{ items: [], findings: [], deferred: [] }]);
         for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {
-            expect(text).toMatch(/Guarantee Evidence/);
-            expect(text).toContain("- G1 — judged");
-            expect(text).toContain("- G2 — judged");
+            expect(text).toMatch(/Named-Test Results/);
+            expect(text).toMatch(/- G1 — no named test result shown/);
+            expect(text).toMatch(/- G2 — no named test result shown/);
         }
     });
 
-    it("marks a covered guarantee from its verdict and an uncovered one judged (1087:G36)", () => {
-        const c = assembleCloseContent({ ...base(), record: { number: 1092, body: "# Decision Record\n\n## Guarantees\n\n- G1. One.\n- G2. Two.\n", digest: "d".repeat(64) }, verdicts: [verdictOf(marked({ G1: "tested" }), 0)] });
-        for (const text of [renderCloseRecord(c), renderCloseComment(c)]) {
-            expect(text).toContain("- G1 — tested");
-            expect(text).toContain("- G2 — judged");
-        }
+    it("property: a result never changes anything else the close record writes (1272:G17)", () => {
+        const outcomes = ["passed", "failed", "none"] as const;
+        const strip = (t: string): string => t.split("\n").filter((l) => !/^- G\d+ — /.test(l)).join("\n");
+        const texts = new Set<string>();
+        for (const a of outcomes) for (const b of outcomes) texts.add(strip(renderCloseRecord(close([resulted({ G1: a, G2: b })]))));
+        expect(texts.size).toBe(1);
     });
 
-    it("writes no evidence section for an old-format record, a body in neither format, or no record (1087:G36)", () => {
+    it("writes no results section for an old-format record, a body in neither format, or no record (1272:G15)", () => {
         const oldBody = "# Decision Record\n\n## Constraints & Invariants\n\n- Never drop a row.\n";
         for (const record of [{ number: 1092, body: oldBody, digest: "d".repeat(64) }, { number: 1092, body: "Just prose.", digest: "d".repeat(64) }, null]) {
             const c = assembleCloseContent({ ...base(), record, verdicts: [verdictOf(marked({ G1: "tested" }), 0)] });
-            expect(renderCloseRecord(c)).not.toMatch(/Guarantee Evidence/);
-            expect(renderCloseComment(c)).not.toMatch(/Guarantee Evidence/);
+            expect(renderCloseRecord(c)).not.toMatch(/Named-Test Results/);
+            expect(renderCloseComment(c)).not.toMatch(/Named-Test Results/);
         }
     });
 

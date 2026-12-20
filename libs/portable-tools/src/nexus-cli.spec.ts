@@ -388,7 +388,7 @@ describe("nexus verdict-items — the key decisions' record half (epic #829, sto
     });
 });
 
-describe("nexus verdict-items — the evidence mark of a full run (epic #1087)", () => {
+describe("nexus verdict-items — the test result of a full run (epic #1272, story #1275)", () => {
     const GH_STANDIN_DIR: string = path.join(__dirname, "..", "corpus", "bin");
     const HEAD = "h".repeat(40);
     const guaranteeRow = (id: string, over: { passed?: string[]; failing?: string[] }) => ({ id, passed: over.passed ?? [], failing: over.failing ?? [], rejected: [], fit: null, files: [] });
@@ -400,8 +400,8 @@ describe("nexus verdict-items — the evidence mark of a full run (epic #1087)",
     });
     const heldG = (id: string, mark?: string) => ({ kind: "guarantee", about: id, verdict: "held", files: ["a.ts"], evidence: "a.ts:1", ...(mark === undefined ? {} : { mark }) });
 
-    /** Run a full-mode verdict-items under the gh stand-in and return the results the command printed. */
-    async function marks(draft: Record<string, unknown>, mech: unknown): Promise<Record<string, string | undefined>> {
+    /** Run a full-mode verdict-items under the gh stand-in; the grades on the printed result rows and the test results the block records. */
+    async function outcome(draft: Record<string, unknown>, mech: unknown): Promise<{ marks: Record<string, string | undefined>; results: Record<string, string> | undefined; block: string }> {
         const dir: string = makeTmpDir("cli-verdict-items-marks-");
         const fixture: string = path.join(dir, "gh.json");
         fs.writeFileSync(
@@ -424,7 +424,10 @@ describe("nexus verdict-items — the evidence mark of a full run (epic #1087)",
             expect(io.err.join("\n")).toBe("");
             expect(code).toBe(0);
             const out = JSON.parse(io.out.join("\n")) as { results: Array<{ about: string; mark?: string }> };
-            return Object.fromEntries(out.results.map((r) => [r.about, r.mark]));
+            const block = fs.readFileSync(path.join(dir, "block.md"), "utf8");
+            const parsed = parseJudgmentsBlock(block);
+            const tr = parsed.ok ? parsed.judgments?.testResults : undefined;
+            return { marks: Object.fromEntries(out.results.map((r) => [r.about, r.mark])), results: tr === undefined ? undefined : Object.fromEntries(tr.map((t) => [t.guarantee, t.result])), block };
         } finally {
             process.env.PATH = prevPath;
             if (prevFixture === undefined) delete process.env.NEXUS_PARITY_GH_FIXTURE;
@@ -432,22 +435,37 @@ describe("nexus verdict-items — the evidence mark of a full run (epic #1087)",
         }
     }
 
-    it("marks a guarantee failing from the check, whatever mark the draft wrote (1087:G27, 1087:G25)", async () => {
-        const m = await marks({ results: [heldG("G1", "tested")], testFit: [{ id: "G1", fits: true, reason: "asserts the behaviour" }] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"], failing: ["b (7:G1)"] })]));
-        expect(m["G1"]).toBe("failing");
+    it("records a failed named test as the guarantee's test result and writes no grade, whatever the draft wrote (1272:G13, 1272:G23)", async () => {
+        const o = await outcome({ results: [heldG("G1", "tested")] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"], failing: ["b (7:G1)"] })]));
+        expect(o.results).toEqual({ G1: "failed" });
+        expect(o.marks["G1"]).toBeUndefined();
     });
 
-    it("marks a guarantee tested when a named test passes and the reviewer found it fits (1087:G23)", async () => {
-        const m = await marks(
-            { results: [heldG("G1")], testFit: [{ id: "G1", fits: true, reason: "asserts the behaviour" }] },
-            mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"] })]),
-        );
-        expect(m["G1"]).toBe("tested");
+    it("records a passed named test as the test result with no grade, and needs no fit for it (1272:G13)", async () => {
+        const o = await outcome({ results: [heldG("G1")] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"] })]));
+        expect(o.results).toEqual({ G1: "passed" });
+        expect(o.marks["G1"]).toBeUndefined();
     });
 
-    it("marks every guarantee judged when no test check was given, even one the draft called tested (1087:G11)", async () => {
-        const m = await marks({ results: [heldG("G1", "tested"), heldG("G2")] }, undefined);
-        expect(m).toEqual({ G1: "judged", G2: "judged" });
+    it("never changes a guarantee's verdict because its named test passed, and never grades it (1272:G14)", async () => {
+        const o = await outcome({ results: [{ ...heldG("G1"), verdict: "broken" }] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"] })]));
+        const parsed = parseJudgmentsBlock(o.block);
+        expect(parsed.ok && parsed.judgments?.results?.[0].verdict).toBe("broken");
+        expect(parsed.ok && parsed.judgments?.results?.[0].mark).toBeUndefined();
+    });
+
+    it("writes the block in a form an earlier release reads: no grade, no coverage list, every fit explicitly null (1272:G27)", async () => {
+        const o = await outcome({ results: [heldG("G1", "tested")], testFit: [{ id: "G1", fits: true, reason: "asserts the behaviour" }] }, mechanical([guaranteeRow("G1", { passed: ["a (7:G1)"] })]));
+        const parsed = parseJudgmentsBlock(o.block);
+        expect(parsed.ok && parsed.judgments?.testCheck?.guarantees.every((g) => g.fit === null)).toBe(true);
+        expect(parsed.ok && parsed.judgments?.coverage).toBeUndefined();
+        expect(parsed.ok && parsed.judgments?.weakening).toEqual({ tests: [], suite: [] });
+    });
+
+    it("shows no named test result and no grade when no test check was given, even for a row the draft graded (1272:G18)", async () => {
+        const o = await outcome({ results: [heldG("G1", "tested"), heldG("G2")] }, undefined);
+        expect(o.marks).toEqual({ G1: undefined, G2: undefined });
+        expect(o.results).toBeUndefined();
     });
 });
 
@@ -484,14 +502,14 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         }
     }
 
-    it("refuses a draft whose testFit leaves out a guarantee with a passing named test, and writes nothing (1087:G19)", async () => {
+    it("writes the verdict for a guarantee with a passing named test and no fit, refusing nothing (1272:G13)", async () => {
         const dir = makeTmpDir("cli-verdict-items-fit-");
-        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], testFit: [] }));
-        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], weakening: { tests: [], suite: [] } }));
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })], [], { weakeningReview: "run" })));
         const { code, io } = await runCli(dir, ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--draft", path.join(dir, "draft.json"), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")]);
-        expect(code).toBe(1);
-        expect(io.err.join("\n")).toContain("G1");
-        expect(fs.existsSync(path.join(dir, "block.md"))).toBe(false);
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(fs.existsSync(path.join(dir, "block.md"))).toBe(true);
     });
 
     /** A verdict comment on the pull request that carries the judgments block `block`. */
@@ -560,7 +578,7 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         return parsed.ok ? parsed.judgments?.testCheck : undefined;
     };
 
-    it("on a moved head with no check and an earlier verdict that has none, marks every guarantee judged and names nexus test-run at the analyzed head (1087:G26, 1087:G35)", async () => {
+    it("on a moved head with no check and an earlier verdict that has none, shows no grade and no named test result, and names nexus test-run at the analyzed head (1087:G26, 1087:G35, 1272:G18)", async () => {
         const dir = makeTmpDir("cli-verdict-items-nocheck-");
         fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
         fs.writeFileSync(path.join(dir, "record.md"), "## Guarantees\n\n- G1. One.\n- G2. Two.\n");
@@ -572,7 +590,8 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         expect(io.err.join("\n")).toBe("");
         expect(code).toBe(0);
         const out = JSON.parse(io.out.join("\n")) as { results: Array<{ mark?: string }> };
-        expect(out.results.map((r) => r.mark)).toEqual(["judged", "judged"]);
+        expect(out.results.map((r) => r.mark)).toEqual([undefined, undefined]);
+        expect(testCheckOf(dir)?.note).toMatch(/no named test result is shown/i);
         expect(testCheckOf(dir)?.note).toContain("nexus test-run");
         expect(testCheckOf(dir)?.head).toBe("a".repeat(40));
     });
@@ -633,7 +652,7 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         expect(fs.existsSync(path.join(dir, "block.md"))).toBe(false);
     });
 
-    it("refuses an answer run that carries an earlier fit onto a guarantee the check says to judge again (1087:G35, 1087:G27)", async () => {
+    it("records no fit on an answer run, whatever fit an earlier verdict carried, and refuses nothing for it (1272:G27)", async () => {
         const dir = makeTmpDir("cli-verdict-items-rejudge-");
         const fit = { fits: true, reason: "asserted" };
         fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] }), row("G2", { passed: ["b (7:G2)"] })], [], { rejudgeGuarantees: ["G1"] })));
@@ -643,9 +662,10 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
             ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
             [verdictComment(earlier, "2026-11-01T00:00:00Z")],
         );
-        expect(code).toBe(1);
-        expect(io.err.join("\n")).toMatch(/leaves out G1, each/);
-        expect(io.err.join("\n")).not.toContain("G2");
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        const parsed = parseJudgmentsBlock(fs.readFileSync(path.join(dir, "block.md"), "utf8"));
+        expect(parsed.ok && parsed.judgments?.testCheck?.guarantees.every((g) => g.fit === null)).toBe(true);
     });
 });
 

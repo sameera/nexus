@@ -54,7 +54,7 @@ import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
 import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
 import { coverageFor, ghStoryReader } from "./criterion-coverage.js";
-import { markResults, type Judgments, type RecordKeyDecisions, type TestCheck, type Weakening, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
+import { applyTestResults, type Judgments, type RecordKeyDecisions, type TestCheck, type Weakening, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveVerdictRepos } from "@nexus/epic-verdicts/verdict-repos";
@@ -247,7 +247,7 @@ const TEST_RUN_USAGE: string = [
     "      (for vitest: --reporter=junit --outputFile=$NEXUS_TEST_REPORT). The result states the head, the",
     "      command, the exit status, whether a report was produced, and the outcome of each test whose name",
     "      carries an epic-qualified guarantee ID such as 1087:G3. With no report the exit status still gates",
-    "      and every guarantee is marked judged. Exits 0 only when the command exits 0; 1 on a failing suite",
+    "      and no named test result is shown. Exits 0 only when the command exits 0; 1 on a failing suite",
     "      or a refusal; 2 on a usage error. Analyze never runs the suite: on a pull request built by hand, run",
     "      this from your own checkout before /nxs.analyze --pr N.",
 ].join("\n");
@@ -537,12 +537,12 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      An open item judged in this run that lacks a field the verdict shows is refused",
             "      (item-incomplete), naming its ID, its subject and the field; nothing is written then.",
             "      The draft may carry scopeDrift and notes, each a list of text; the block carries both.",
-            "      --test-check is the file nexus test-check --out wrote for the analyzed head; the draft's testFit:",
-            "      [{ id, fits, reason }] is the test-fit reviewer's one reason per guarantee, and weakening:",
+            "      --test-check is the file nexus test-check --out wrote for the analyzed head; the draft's",
+            "      weakening:",
             "      { tests, suite } is the weakening review's lists (required on a full run and when weakeningReview",
             "      is run); every entry becomes a high finding. The block records the",
             "      check for the same head (refused as test-check-stale for another), and its low findings join the",
-            "      findings. On an answer run a moved head without --test-check records no result: every guarantee judged.",
+            "      findings. On an answer run a moved head without --test-check records no result: no named test result is shown.",
             "      --record-body and --record-hash (the record issue body and the digest the verdict stamps)",
             "      give the key decisions their record half: every decision by ID (by title in an old-format",
             "      record), tied to the digest, or a record in neither format in full. Omit both only when",
@@ -2467,7 +2467,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     let weakening: Weakening | undefined;
     let checkFindings: FindingDraft[] = [];
     if (mech !== undefined) {
-        const merged = verdictTestCheck(mech, draft.testFit ?? [], facts?.head ?? null);
+        const merged = verdictTestCheck(mech, facts?.head ?? null);
         if (!merged.ok) {
             io.stderr(`verdict-items ${merged.code}: ${merged.message}`);
             return 1;
@@ -2492,7 +2492,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     if (draft.scopeDrift !== undefined) judged.scopeDrift = draft.scopeDrift;
     if (draft.notes !== undefined) judged.notes = draft.notes;
     // Epic #1087, G23, G27: the mark is computed after every field is set; a mark the draft wrote never survives.
-    const marked: Judgments = markResults(judged);
+    const marked: Judgments = applyTestResults(judged);
     const coverage = withCriterionMarks(marked, recordText, facts, cwd, repos.repos.issuesRepo);
     if (!coverage.ok) {
         io.stderr(`verdict-items story-unreadable: ${coverage.message}`);
@@ -2509,13 +2509,14 @@ function runVerdictItems(argv: string[], io: CliIo): number {
  */
 function withCriterionMarks(judgments: Judgments, recordText: string | undefined, facts: VerdictFacts | undefined, cwd: string, issuesRepo: string): { ok: true } | { ok: false; message: string } {
     delete judgments.coverage;
+    delete judgments.citedBy;
     delete judgments.gaps;
     if (facts === undefined) return { ok: true };
     // Issue #1233: the stories are where they were filed, which is not always the epic's repository.
     const storyRepo: string = storyRepoAt(cwd) ?? issuesRepo;
     const made = coverageFor({ recordBody: recordText, covered: facts.stories.map((s) => s.number), judgments, readStory: ghStoryReader(closeMigrationRunner, cwd, storyRepo) });
     if (!made.ok) return { ok: false, message: `${made.message} Stories are read from ${storyRepo}.` };
-    if (made.coverage !== undefined) judgments.coverage = made.coverage;
+    if (made.citedBy !== undefined) judgments.citedBy = made.citedBy;
     if (made.gaps !== undefined) judgments.gaps = made.gaps;
     return { ok: true };
 }
@@ -2715,7 +2716,7 @@ function runVerdictItemsScoped(
             io.stderr(`verdict-items test-check-stale: the test check was made for ${flags.mech.check.head}, not the analyzed head ${analyzedHead}. Run nexus test-check again at this head.`);
             return 1;
         }
-        merged.judgments.testCheck = applyFit(flags.mech.check, []);
+        merged.judgments.testCheck = applyFit(flags.mech.check);
         addCheckFindings(merged.judgments, checkFindings);
     } else if (flags.mech !== undefined) {
         if (scope.scope.mode === "moved" && flags.mech.rejudgeGuarantees === undefined) {
@@ -2724,10 +2725,7 @@ function runVerdictItemsScoped(
             );
             return 1;
         }
-        // The check names the guarantees to judge again when it was made with --since (G35); the draft's fits join them.
-        const again = new Set([...(flags.mech.rejudgeGuarantees ?? []), ...(rejudged?.testFit ?? []).map((f) => f.id)]);
-        const reuse = prior === undefined ? [] : prior.guarantees.map((g) => g.id).filter((id) => !again.has(id));
-        const tc = verdictTestCheck(flags.mech, rejudged?.testFit ?? [], flags.facts?.head ?? null, prior ?? null, reuse);
+        const tc = verdictTestCheck(flags.mech, flags.facts?.head ?? null);
         if (!tc.ok) {
             io.stderr(`verdict-items ${tc.code}: ${tc.message}`);
             return 1;
@@ -2737,12 +2735,12 @@ function runVerdictItemsScoped(
     } else if (prior !== undefined && scope.scope.mode === "unchanged") {
         merged.judgments.testCheck = prior;
     } else if (scope.scope.mode === "moved" && analyzedHead !== undefined) {
-        // A moved head with no check: every guarantee judged, naming nexus test-run (G26, G35).
+        // A moved head with no check: no named test result shown, naming nexus test-run (G26, G35).
         const ids = prior !== undefined ? prior.guarantees.map((g) => g.id) : flags.recordIds;
         if (ids !== undefined) merged.judgments.testCheck = noResultCheck(analyzedHead, ids);
     }
     addFailingDepartures(merged.judgments);
-    merged.judgments = markResults(merged.judgments);
+    merged.judgments = applyTestResults(merged.judgments);
     // Epic #1096, D4: every run, answer-recording runs included, works the criterion marks out again from the stories as they stand.
     const coverage = withCriterionMarks(merged.judgments, flags.recordText, flags.facts, cwd, repos.repos.issuesRepo);
     if (!coverage.ok) {

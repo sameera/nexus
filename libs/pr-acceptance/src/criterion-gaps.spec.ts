@@ -3,7 +3,7 @@
  * guarantees as `1096:G<n>`.
  */
 import { describe, expect, it } from "vitest";
-import { criterionGaps, criterionMarks, evidenceMark, guaranteeMarks, markResults, parseJudgmentsBlock, renderJudgmentsBlock, type Citation, type Judgments } from "./judgments-block";
+import { criterionGaps, criterionCitations, applyTestResults, testResultOf, parseJudgmentsBlock, renderJudgmentsBlock, type Citation, type Judgments } from "./judgments-block";
 
 function rng(seed: number): () => number {
     let x: number = seed;
@@ -20,14 +20,14 @@ describe("a criterion no guarantee cites is a gap (1096:G12)", () => {
         expect(criterionGaps(cites, live)).toEqual(["1203:AC1", "1203:AC3"]);
     });
 
-    it("takes a zero-padded citation as the criterion it names: marked, and not a gap (#1233, 1096:G10)", () => {
+    it("takes a zero-padded citation as the criterion it names: cited, and not a gap (#1233, 1096:G10)", () => {
         const live = new Map([[1203, new Set([1, 2])]]);
         const cites: Citation[] = [{ guarantee: "G1", serves: ["1203:AC02"] }, { guarantee: "G2", serves: ["01203:AC2"] }];
-        expect(criterionMarks(cites, new Map(), live)).toEqual([{ criterion: "1203:AC2", mark: "judged", guarantees: ["G1", "G2"] }]);
+        expect(criterionCitations(cites, live)).toEqual([{ criterion: "1203:AC2", guarantees: ["G1", "G2"] }]);
         expect(criterionGaps(cites, live)).toEqual(["1203:AC1"]);
     });
 
-    it("gives every live criterion exactly a mark or a gap, never both and never neither (property) (1096:G10, 1096:G12)", () => {
+    it("gives every live criterion exactly a citation or a gap, never both and never neither (property) (1096:G10, 1096:G12)", () => {
         const pad = (n: number, width: number): string => String(n).padStart(width, "0");
         const next: () => number = rng(11);
         for (let i = 0; i < 200; i++) {
@@ -37,11 +37,11 @@ describe("a criterion no guarantee cites is a gap (1096:G12)", () => {
                 guarantee: `G${k + 1}`,
                 serves: Array.from({ length: Math.floor(next() * 4) }, () => `${pad(1 + Math.floor(next() * 4), 1 + Math.floor(next() * 2))}:AC${pad(1 + Math.floor(next() * 9), 1 + Math.floor(next() * 3))}`),
             }));
-            const marked = new Set(criterionMarks(cites, new Map(), live).map((e) => e.criterion));
+            const cited = new Set(criterionCitations(cites, live).map((e) => e.criterion));
             const gaps = new Set(criterionGaps(cites, live));
             const all = [...live].flatMap(([s, ids]) => [...ids].map((id) => `${s}:AC${id}`));
-            for (const c of all) expect(marked.has(c) !== gaps.has(c)).toBe(true);
-            expect(marked.size + gaps.size).toBe(all.length);
+            for (const c of all) expect(cited.has(c) !== gaps.has(c)).toBe(true);
+            expect(cited.size + gaps.size).toBe(all.length);
         }
     });
 });
@@ -57,12 +57,12 @@ describe("a criterion added after approval is a gap until a revised record cites
 describe("a gap is information, not an item (1096:G15, 1096:G21)", () => {
     const base = (): Judgments => ({ items: [], findings: [], deferred: [] });
 
-    it("leaves every guarantee mark and every open item as it was (1096:G21)", () => {
+    it("leaves every guarantee test result and every open item as it was (1096:G21)", () => {
         const j: Judgments = { ...base(), gaps: ["1203:AC1"], testCheck: { head: "a", result: "passed", report: true, reviewer: "ran", guarantees: [{ id: "G1", passed: ["t"], failing: [], rejected: [], fit: { fits: true, reason: "ok" }, files: [] }] } };
         const plain: Judgments = { ...j };
         delete plain.gaps;
-        expect(guaranteeMarks(j, ["G1"]).get("G1")).toBe(evidenceMark(j.testCheck?.guarantees[0]));
-        expect(markResults(j)).toEqual({ ...markResults(plain), gaps: ["1203:AC1"] });
+        expect(applyTestResults(j).testResults).toEqual([{ guarantee: "G1", result: testResultOf(j.testCheck?.guarantees[0]) }]);
+        expect(applyTestResults(j)).toEqual({ ...applyTestResults(plain), gaps: ["1203:AC1"] });
     });
 
     it("round-trips through the judgments block with the other fields unchanged (1096:G15, 1096:G17)", () => {
@@ -78,7 +78,7 @@ describe("a gap is information, not an item (1096:G15, 1096:G21)", () => {
     });
 });
 
-describe("marks and gaps over any record and stories (property)", () => {
+describe("citations and gaps over any record and stories (property)", () => {
     const randomCase = (next: () => number): { live: Map<number, Set<number>>; cites: Citation[] } => {
         const live = new Map<number, Set<number>>();
         for (const story of [1, 2]) live.set(story, new Set(Array.from({ length: Math.floor(next() * 6) }, () => 1 + Math.floor(next() * 8))));
@@ -93,11 +93,11 @@ describe("marks and gaps over any record and stories (property)", () => {
         return live.get(story)?.has(id) === true;
     };
 
-    it("marks or lists only live criteria of covered stories, never one outside them (property) (1096:G11)", () => {
+    it("lists only live criteria of covered stories, never one outside them (property) (1096:G11)", () => {
         const next: () => number = rng(31);
         for (let i = 0; i < 200; i++) {
             const { live, cites } = randomCase(next);
-            for (const e of criterionMarks(cites, new Map(), live)) expect(inScope(live, e.criterion)).toBe(true);
+            for (const e of criterionCitations(cites, live)) expect(inScope(live, e.criterion)).toBe(true);
             for (const g of criterionGaps(cites, live)) expect(inScope(live, g)).toBe(true);
         }
     });
@@ -114,13 +114,13 @@ describe("marks and gaps over any record and stories (property)", () => {
         }
     });
 
-    it("leaves every guarantee mark as it was, whatever gaps the verdict carries (property) (1096:G21)", () => {
+    it("leaves every guarantee test result as it was, whatever gaps the verdict carries (property) (1096:G21)", () => {
         const next: () => number = rng(59);
         for (let i = 0; i < 100; i++) {
             const results = (["passed", "failing"] as const).map((r, n) => ({ id: `G${n + 1}`, passed: next() < 0.5 ? ["t"] : [], failing: r === "failing" && next() < 0.5 ? ["f"] : [], rejected: [], fit: next() < 0.5 ? { fits: true, reason: "ok" } : null, files: [] }));
             const plain: Judgments = { items: [], findings: [], deferred: [], testCheck: { head: "a", result: "passed", report: true, reviewer: "ran", guarantees: results } };
             const gapped: Judgments = { ...plain, gaps: Array.from({ length: 1 + Math.floor(next() * 3) }, (_, n) => `1:AC${n + 1}`) };
-            expect(guaranteeMarks(gapped, ["G1", "G2"])).toEqual(guaranteeMarks(plain, ["G1", "G2"]));
+            expect(applyTestResults(gapped).testResults).toEqual(applyTestResults(plain).testResults);
         }
     });
 });

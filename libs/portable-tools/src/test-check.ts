@@ -3,11 +3,10 @@
  *
  * The toolkit decides the mechanical cases from the test-run result, from git and from the record:
  * a named test that was skipped, disabled, not run or failed; an epic-qualified tag present at the
- * base and missing at the head; and a tag naming a guarantee the record does not carry. A
- * fresh-context test-fit reviewer then judges, per guarantee, whether the passing named tests
- * exercise its text; {@link applyFit} records its answer. The check covers only this epic's tags.
- * Which file counts as suite configuration differs per repository, so the reviewer is given every
- * changed file and judges it (R1).
+ * base and missing at the head; and a tag naming a guarantee the record does not carry. It reports
+ * each guarantee's named tests as a fact about the tests, never as a grade (epic #1272, D5). The
+ * check covers only this epic's tags. Which file counts as suite configuration differs per
+ * repository, so the weakening review is given every changed file and judges it (R1).
  */
 
 import { type Judgments, type TestCheck, type TestCheckGuarantee, type Weakening } from "@nexus/pr-acceptance/judgments-block";
@@ -213,42 +212,27 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         guarantees: [...rows.values()],
         ...(result !== null && input.failingSince !== undefined && Object.keys(input.failingSince).length > 0 ? { failingSince: input.failingSince } : {}),
     };
-    if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
-    else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so every guarantee is marked judged.";
-    else if (outcome === "failed") check.note = "The suite failed at the head, so the test-fit reviewer did not run.";
+    if (result === null) check.note = `No named test result is shown: no test-run result exists for ${input.head}. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
+    else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so no named test result is shown.";
+    else if (outcome === "failed") check.note = "The suite failed at the head.";
     return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles], weakeningReview: "run" };
 }
 
-/** One guarantee's fit, as the test-fit reviewer recorded it (G19). */
-export interface Fit {
-    id: string;
-    fits: boolean;
-    reason: string;
-}
-
 /**
- * The check with the reviewer's fits recorded (D7, G19, G20): only for a guarantee with a passing
- * named test, and only when the reviewer ran. `reused` names guarantees whose earlier fit is kept.
+ * The check a verdict records (epic #1272, D5, D10): no guarantee carries a fit, since the test-fit
+ * judgment is gone, and every fit field is set to null so an earlier release still reads the block.
+ * The reviewer state stays ran, skipped or reused, now for the weakening review.
  */
-export function applyFit(check: TestCheck, fits: readonly Fit[], earlier: TestCheck | null = null, reuse: readonly string[] = []): TestCheck {
-    const ran = check.result === "passed" && check.report;
-    const byId = new Map(fits.map((f) => [f.id, f]));
-    const before = new Map((earlier?.guarantees ?? []).map((g) => [g.id, g]));
-    const guarantees = check.guarantees.map((g) => {
-        if (!ran || g.passed.length === 0) return { ...g, fit: null };
-        const prior = reuse.includes(g.id) ? before.get(g.id)?.fit ?? null : null;
-        const f = prior ?? (byId.has(g.id) ? { fits: byId.get(g.id)?.fits === true, reason: byId.get(g.id)?.reason ?? "" } : null);
-        return { ...g, fit: f };
-    });
-    return { ...check, reviewer: !ran ? "skipped" : reuse.length > 0 && fits.length === 0 ? "reused" : fits.length === 0 ? "skipped" : "ran", guarantees };
+export function applyFit(check: TestCheck, review: MechanicalCheck["weakeningReview"] = "run"): TestCheck {
+    return { ...check, reviewer: review === "carry" ? "reused" : "ran", guarantees: check.guarantees.map((g) => ({ ...g, fit: null })) };
 }
 
 /**
  * The guarantees an answer-recording run on a moved head judges again (G35). Every one when a file
  * that can change how the suite runs changed. Otherwise a guarantee is judged again when a changed
  * file is one of the test files the earlier check or the new check names for it, when its passing
- * named tests differ from the earlier check's, or when it has a passing named test now and no
- * earlier fit to keep (the earlier check had none, or none for it).
+ * named tests differ from the earlier check's, or when it has a passing named test now and the
+ * earlier check did not cover it.
  */
 export function rejudgeSince(earlier: TestCheck | null, current: TestCheck, changedSince: readonly string[]): string[] {
     if (changedSince.some(isSuiteConfig)) return current.guarantees.map((g) => g.id);
@@ -259,7 +243,7 @@ export function rejudgeSince(earlier: TestCheck | null, current: TestCheck, chan
             const prior = before.get(g.id);
             if ([...g.files, ...(prior?.files ?? [])].some((f) => changed.has(f))) return true;
             if (g.passed.length === 0) return false;
-            if (prior?.fit == null) return true;
+            if (prior === undefined) return true;
             return g.passed.length !== prior.passed.length || g.passed.some((n) => !prior.passed.includes(n));
         })
         .map((g) => g.id);
@@ -340,42 +324,25 @@ export function parseMechanicalCheck(text: string): MechanicalCheck | null {
 
 export type VerdictCheckOutcome =
     | { ok: true; value: { testCheck: TestCheck; findings: CheckFinding[] } }
-    | { ok: false; code: "test-check-stale" | "test-fit-incomplete"; message: string };
+    | { ok: false; code: "test-check-stale"; message: string };
 
 /**
- * The check a verdict records (G21): the mechanical check with the reviewer's fits, refused when it
- * was made for another head than the one the verdict analyzes, and refused when a guarantee with a
- * passing named test has no fit, from the draft or from an earlier verdict (G19). `reuse` keeps the earlier fit of
- * guarantees an answer-recording run does not judge again (G35).
+ * The check a verdict records (G21): the mechanical check, refused when it was made for another
+ * head than the one the verdict analyzes. No fit is asked for (epic #1272, D5).
  */
-export function verdictTestCheck(mech: MechanicalCheck, fits: readonly Fit[], head: string | null, earlier: TestCheck | null = null, reuse: readonly string[] = []): VerdictCheckOutcome {
+export function verdictTestCheck(mech: MechanicalCheck, head: string | null): VerdictCheckOutcome {
     if (head !== null && mech.check.head !== head) return { ok: false, code: "test-check-stale", message: `the test check was made for ${mech.check.head}, not the analyzed head ${head}. Run nexus test-check again at this head.` };
-    const ran = mech.check.result === "passed" && mech.check.report;
-    if (ran) {
-        const fitted = new Set(fits.map((f) => f.id));
-        const before = new Map((earlier?.guarantees ?? []).map((g) => [g.id, g]));
-        const missing = mech.check.guarantees
-            .filter((g) => g.passed.length > 0 && !fitted.has(g.id) && !(reuse.includes(g.id) && before.get(g.id)?.fit != null))
-            .map((g) => g.id);
-        if (missing.length > 0) {
-            return {
-                ok: false,
-                code: "test-fit-incomplete",
-                message: `the draft's testFit leaves out ${missing.join(", ")}, each with a passing named test. Add a fit (id, fits, reason) for each from the test-fit reviewer and run the ID step again; nothing was written.`,
-            };
-        }
-    }
-    return { ok: true, value: { testCheck: applyFit(mech.check, fits, earlier, reuse), findings: mech.findings } };
+    return { ok: true, value: { testCheck: applyFit(mech.check, mech.weakeningReview), findings: mech.findings } };
 }
 
-/** The check when no test check was run for a moved head (G35): every guarantee judged, naming nexus test-run. */
+/** The check when no test check was run for a moved head (G35): no named test result shown, naming nexus test-run. */
 export function noResultCheck(head: string, guarantees: readonly string[]): TestCheck {
     return {
         head,
         result: "none",
         report: false,
         reviewer: "skipped",
-        note: `No test-run result exists for ${head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`,
+        note: `No named test result is shown: no test-run result exists for ${head}. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`,
         guarantees: guarantees.map((id) => ({ id, passed: [], failing: [], rejected: [], fit: null, files: [] })),
     };
 }

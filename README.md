@@ -441,7 +441,7 @@ vitest run --reporter=default --reporter=junit --outputFile.junit="$NEXUS_TEST_R
 ```
 
 Until the command writes a report, the exit status still gates the run, but no named test counts and
-every guarantee is marked `judged`.
+no named test result is shown.
 
 ## Starting the planning stages with one command
 

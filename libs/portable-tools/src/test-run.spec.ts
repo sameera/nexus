@@ -211,14 +211,24 @@ describe("nexus test-run (1087:G5, 1087:G10, 1087:G11, 1087:G12, 1087:G15)", () 
         expect(r.posted).toHaveLength(0);
     });
 
-    it("still gates on the exit status when no report is written, counts no test and says every guarantee is judged (1087:G11)", () => {
+    it("still gates on the exit status when no report is written, counts no test and says no named test result is shown, with no word judged (1087:G11, 1272:G24)", () => {
         const r = go({ report: null, exit: 0 });
         expect(r.code).toBe(0);
         const posted = parseTestRunResult(r.posted[0]);
         expect(posted?.report).toBe(false);
         expect(posted?.tests).toEqual([]);
-        expect(posted?.reason).toMatch(/judged/);
-        expect(r.posted[0]).toMatch(/judged/);
+        expect(posted?.reason).toMatch(/no named test result is shown/);
+        expect(posted?.reason).not.toMatch(/judged/);
+        expect(r.posted[0]).not.toMatch(/judged/);
+    });
+
+    it("runs the suite, gates on its exit status and posts its result as before, whatever the report holds (1272:G24)", () => {
+        for (const exit of [0, 1]) {
+            const r = go({ report: null, exit });
+            expect(r.code).toBe(exit === 0 ? 0 : 1);
+            expect(r.posted).toHaveLength(1);
+            expect(parseTestRunResult(r.posted[0])?.exitStatus).toBe(exit);
+        }
     });
 
     it("stops when the result cannot be posted", () => {

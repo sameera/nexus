@@ -1165,6 +1165,17 @@ describe("nexus close — gate stops (AC2, AC3, G5–G8, G43)", () => {
         expect(err).toMatch(/critical 1/);
     });
 
+    it("never refuses because a guarantee's named test passed or showed nothing, and stops on a failing one only through its open critical departure (1272:G17)", () => {
+        for (const result of ["passed", "none"] as const) {
+            const ok = closed(twoPrHarness(emptyJudgments({ testResults: [{ guarantee: "G1", result }] }), emptyJudgments({ testResults: [{ guarantee: "G1", result }] })));
+            expect(ok.out.ok).toBe(true);
+        }
+        const h = harness({ verdict: () => ({ ...present(emptyJudgments({ testResults: [{ guarantee: "G1", result: "failed" }] })), critical: 1 }) as CloseVerdictRead });
+        expect(expectStop(h, runCloseCommand(h.deps, input(h)))).toMatch(/critical 1/);
+        const answered = closed(twoPrHarness(emptyJudgments({ testResults: [{ guarantee: "G1", result: "failed" }] }), emptyJudgments()));
+        expect(answered.out.ok).toBe(true);
+    });
+
     it("stops on a story that is not current: unshipped, never reviewed, unknown, a moved head", () => {
         const states: StoryState[] = [
             { story: 864, state: "unshipped", findings: [{ repo: ISSUES, pr: 905, finding: "open" }] },
@@ -1629,7 +1640,7 @@ describe("the close record keeps today's shape for distill (story #865, AC2, D4,
             .map((l) => l.split(":")[0]);
         expect(keys).toEqual(["title", "epic", "feature", "date", "nexus_version", "analyze", "record", "record_hash", "range", "story_ranges", "landed_check"]);
         const headings = record.split("\n").filter((l) => /^#{1,3} /.test(l));
-        expect(headings).toEqual(["# Close Record: Close becomes a deterministic subcommand", "## Key Decisions", "## Deviation Rationale", "## Guarantee Evidence", "## Waived Stories", "## Deferred Scope"]);
+        expect(headings).toEqual(["# Close Record: Close becomes a deterministic subcommand", "## Key Decisions", "## Deviation Rationale", "## Named-Test Results", "## Waived Stories", "## Deferred Scope"]);
         expect(record).not.toMatch(/lesson/i);
         expect(comment).not.toMatch(/lesson/i);
     });

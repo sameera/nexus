@@ -95,12 +95,13 @@ describe("IDs come from the toolkit's registry, never from the stage (D2; G6–G
     });
 });
 
-describe("criterion marks in the stage's instructions (1096:G8, 1096:G9)", () => {
-    it("tells analyze that the toolkit computes them and that they change no judgment (1096:G8, 1096:G9)", () => {
+describe("citing guarantees in the stage's instructions (1272:G16)", () => {
+    it("tells analyze that the toolkit lists them, that a criterion row carries no mark, and that they change no judgment (1272:G16)", () => {
         const text: string = section("## 2.2 Guarantee and invariant conformance");
-        expect(text).toMatch(/Criterion marks are the toolkit's too/);
+        expect(text).toMatch(/Citing guarantees are the toolkit's too/);
         expect(text).toMatch(/Never write one into the draft/);
-        expect(text).toMatch(/never changes that judgment and adds no finding or departure/);
+        expect(text).toMatch(/carries\s+no mark from any test result/);
+        expect(text).toMatch(/Judge each criterion from the code\s+exactly as/);
     });
 });
 

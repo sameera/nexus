@@ -5,6 +5,23 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.51.0
+
+- **`/nxs.analyze` and `/nxs.close` stop grading a guarantee by its named test.** The verdict now
+  shows each guarantee's named tests as a fact: a named test passed at the analyzed head, one
+  failed there, or no result is shown. The tested and judged grades are gone, and a passing named
+  test or no result never changes whether a guarantee holds, which analyze still judges from the
+  code. A failing named test is still one critical departure that cites the test. A criterion's
+  row lists every guarantee that cites it and carries no mark from a test result. With no test-run
+  result for the head, the verdict says no named test result is shown and names `nexus test-run`.
+  The test-fit reviewer is retired, so the draft needs no `testFit` and the ID step no longer
+  refuses one that is missing. The close record and the close comment list each guarantee's newest
+  result under named-test results, in the same form, and read a verdict from an earlier release by
+  showing tested as passed, failing as failed and judged as no result. The `nexus test-run`
+  no-report text and help line no longer say a guarantee is marked judged. A verdict written by
+  this release stays readable by an earlier release, but that release's close shows every
+  guarantee as judged, so run close with a release at least as new as the one that analyzed.
+
 ## 1.50.0
 
 - **`nexus implement` stops asking for a named test for a guarantee about UI, I/O or timing
