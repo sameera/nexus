@@ -17,3 +17,13 @@
 - **Choice:** `TrialTask.gate` carries the script; the runner builds one gate per trial that writes to the trial journal and reports unconsumed stops after the run.
 - **Why:** Keeps each trial's script state separate and puts the result reasons beside the other verdict reasons.
 - **Refuted alternative:** A caller-supplied `onQuestion` option, which left matching, journaling and the unconsumed check to each caller.
+
+## 2026-12-20 — Fake gh runs the checkout's TypeScript through tsx, config in a file beside it
+- **Choice:** `gh` on the trial path is a shell stub that runs `fake-gh-main.ts` via the checkout's tsx with a JSON config file (journal, sequence state, routes) written next to it.
+- **Why:** One implementation shared by the trial and the ordinary-run specs; the allowlisted environment has no variable to carry the config.
+- **Refuted alternative:** A self-contained generated JS program, which would duplicate the answering logic.
+
+## 2026-12-20 — A route whose canned sequence ran out no longer matches
+- **Choice:** Sequence routes advance one result per matching call; once exhausted the call falls through and, with no other route, is unmatched.
+- **Why:** An extra create must fail loudly rather than repeat the last number.
+- **Refuted alternative:** Repeat the last result.

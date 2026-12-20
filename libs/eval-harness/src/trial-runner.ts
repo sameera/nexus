@@ -4,8 +4,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { writeTrialPrograms } from "./bin-programs.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
+import { githubReasons, type CannedTable } from "./fake-gh.js";
 import { createGate, type Gate, type GateScript } from "./gate.js";
-import { appendJournal } from "./journal.js";
+import { appendJournal, readJournal } from "./journal.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkQuery } from "./sdk-query.js";
 import { createTrialFolder, resolveTrialsRoot, type TrialFolder } from "./trial-folder.js";
@@ -19,6 +20,8 @@ export interface TrialTask {
     seed: Record<string, string>;
     /** The ordered stops the task expects; each question is answered from it. */
     gate?: GateScript;
+    /** The canned answers for GitHub; a call with no matching answer fails the trial. */
+    github?: CannedTable;
 }
 
 export interface TrialQueryOptions {
@@ -94,7 +97,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     const before = takeFingerprint(boundary);
 
     const folder: TrialFolder = createTrialFolder({ root: opts.trialsRoot ?? resolveTrialsRoot(), taskName: opts.task.name });
-    const programs = writeTrialPrograms(folder.dir, opts.checkout);
+    const programs = writeTrialPrograms(folder.dir, opts.checkout, { routes: opts.task.github ?? [], journal: folder.journal });
     const env: Record<string, string> = buildTrialEnv({ home: folder.home, config: folder.config, apiKey, ...programs });
 
     const reasons: string[] = [];
@@ -145,6 +148,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     for (const reason of gate?.finish() ?? []) {
         reasons.push(`gate: ${reason}`);
     }
+    reasons.push(...githubReasons(readJournal(folder.journal)));
     if (timedOut) {
         reasons.push(`timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);
     }
