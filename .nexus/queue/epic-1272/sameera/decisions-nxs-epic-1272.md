@@ -17,3 +17,8 @@
 - **Choice:** Close takes a guarantee's `testResults` entry when a verdict has one, else maps its old mark: tested to passed, failing to failed, judged to nothing.
 - **Why:** D6 requires old verdicts in flight to show their real pass and fail facts.
 - **Refuted alternative:** Read only new-format verdicts and show old ones as nothing.
+
+## 2026-12-20 — Unchanged-head answer run carries the weakening lists, absent included
+- **Choice:** An unchanged-head answer run never requires the weakening review; it carries the earlier verdict's lists, and leaves the field absent when that verdict predates the review.
+- **Why:** Writing empty lists would mark a verdict as reviewed when no review ran, so a later trunk-merge-only moved head would carry them and the pull request's changes would never be reviewed (G6).
+- **Refuted alternative:** Record empty lists on the unchanged-head run, so the field is always written (D10's wording).

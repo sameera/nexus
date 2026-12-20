@@ -599,3 +599,33 @@ describe("a tag found only in a comment is named on its guarantee's row (1272:G2
         expect(sourceTags(defaultRunner, cwd, sha)).toEqual([]);
     });
 });
+
+describe("a test-run result with no report gets the check's own note (epic #1272, D5; 1272:G18)", () => {
+    it("says no named test result is shown and names nexus test-run, never copying the test-run comment's reason (1272:G18)", () => {
+        const stale = "The test command wrote no report, so every guarantee is marked judged.";
+        const c = check({ result: result({ report: false, reason: stale, tests: [] }) });
+        expect(c.check.note).not.toContain(stale);
+        expect(c.check.note).not.toMatch(/judged/i);
+        expect(c.check.note).toMatch(/no named test result is shown/i);
+        expect(c.check.note).toContain("nexus test-run");
+        expect(c.check.guarantees.every((g) => g.passed.length === 0 && g.failing.length === 0)).toBe(true);
+    });
+
+    it("property: whatever reason text and exit status the result carries, the note is the same fixed note naming nexus test-run (1272:G18)", () => {
+        let s = 1272;
+        const r = (): number => {
+            s = (s * 1664525 + 1013904223) >>> 0;
+            return s / 2 ** 32;
+        };
+        const words = ["every", "guarantee", "is", "marked", "judged", "tested", "no", "report", "nexus", "x"];
+        const notes = new Set<string | undefined>();
+        for (let i = 0; i < 200; i++) {
+            const reason = r() < 0.2 ? null : `reason-${i}: ${Array.from({ length: 1 + Math.floor(r() * 8) }, () => words[Math.floor(r() * words.length)]).join(" ")}`;
+            const c = check({ result: result({ report: false, reason, tests: [], exitStatus: r() < 0.5 ? 0 : 1 }) });
+            expect(c.check.note).toContain("nexus test-run");
+            if (reason !== null) expect(c.check.note).not.toContain(reason);
+            notes.add(c.check.note);
+        }
+        expect(notes.size).toBe(1);
+    });
+});

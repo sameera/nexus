@@ -635,6 +635,46 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         expect(testCheckOf(dir)?.guarantees[0].passed).toEqual(["a (7:G1)"]);
     });
 
+    it("on an unchanged head whose earlier verdict predates the check, records the check nexus test-check wrote without --since and requires no weakening review (1272:G6)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-noweakening-");
+        // What `nexus test-check` without --since really writes: weakeningReview "run".
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })], [], { weakeningReview: "run" })));
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(noCheckEarlier(), "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)?.guarantees[0].passed).toEqual(["a (7:G1)"]);
+    });
+
+    it("on an unchanged head whose earlier verdict has a check but predates the weakening review, refuses nothing for the missing lists (1272:G6)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-prereview-");
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })], [], { weakeningReview: "run" })));
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"] })]) });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(fs.existsSync(path.join(dir, "block.md"))).toBe(true);
+    });
+
+    it("on an unchanged head with no check given, carries the earlier check with every fit set to null (1272:G27)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-carried-fit-");
+        const fit = { fits: true, reason: "asserted" };
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"], fit }), row("G2", { fit: { fits: false, reason: "no" } })]) });
+        const { code, io } = await runCli(dir, ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--out", path.join(dir, "block.md")], [verdictComment(earlier, "2026-11-01T00:00:00Z")]);
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        const carried = testCheckOf(dir);
+        expect(carried?.guarantees.map((g) => g.fit)).toEqual([null, null]);
+        expect(carried?.guarantees[0].passed).toEqual(["a (7:G1)"]);
+    });
+
     it("refuses a check made without --since on a moved head, naming the command, and writes nothing (1087:G24, 1087:G27)", async () => {
         const dir = makeTmpDir("cli-verdict-items-notsince-");
         fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));

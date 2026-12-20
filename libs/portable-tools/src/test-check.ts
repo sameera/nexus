@@ -237,7 +237,8 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         ...(result !== null && input.failingSince !== undefined && Object.keys(input.failingSince).length > 0 ? { failingSince: input.failingSince } : {}),
     };
     if (result === null) check.note = `No named test result is shown: no test-run result exists for ${input.head}. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
-    else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so no named test result is shown.";
+    // The check's own words, never the test-run comment's reason, which an earlier release worded as a grade (epic #1272, D5, G18).
+    else if (!result.report) check.note = "No named test result is shown: the test command wrote no report at this head, so no named test can be read from it. Declare a test command that writes a report, run `nexus test-run --pr <N>` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).";
     else if (outcome === "failed") check.note = "The suite failed at the head.";
     return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles], weakeningReview: "run" };
 }

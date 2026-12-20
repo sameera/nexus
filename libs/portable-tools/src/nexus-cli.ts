@@ -2696,7 +2696,9 @@ function runVerdictItemsScoped(
     let weakening = priorWeakening;
     let checkFindings = flags.mech?.findings ?? [];
     if (flags.mech !== undefined) {
-        const review = scope.scope.mode === "unchanged" && priorWeakening !== undefined ? "carry" : flags.mech.weakeningReview;
+        // An unchanged head takes no draft, so it never requires the review: the earlier lists carry, and an
+        // earlier verdict that predates the review stays without them, so the next moved head reviews (D2).
+        const review = scope.scope.mode === "unchanged" ? "carry" : flags.mech.weakeningReview;
         if (review === "run") {
             if (rejudged?.weakening === undefined) {
                 io.stderr(
@@ -2733,7 +2735,8 @@ function runVerdictItemsScoped(
         merged.judgments.testCheck = tc.value.testCheck;
         addCheckFindings(merged.judgments, withoutShadowedMissingTag(tc.value.findings, weakening));
     } else if (prior !== undefined && scope.scope.mode === "unchanged") {
-        merged.judgments.testCheck = prior;
+        // A carried check is written in the new form: every fit null, as a new verdict records it (D10, G27).
+        merged.judgments.testCheck = applyFit(prior, "carry");
     } else if (scope.scope.mode === "moved" && analyzedHead !== undefined) {
         // A moved head with no check: no named test result shown, naming nexus test-run (G26, G35).
         const ids = prior !== undefined ? prior.guarantees.map((g) => g.id) : flags.recordIds;
