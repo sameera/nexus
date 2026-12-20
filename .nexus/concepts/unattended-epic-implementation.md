@@ -1,8 +1,8 @@
 ---
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
-touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence", "implement-story-check", "implement-suite-retry", "test-run-command"]
-last_updated_by: "#1257"
+touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence", "implement-story-check", "implement-suite-retry", "test-run-command", "named-test-tag"]
+last_updated_by: "#1272"
 status: active
 verification: verified
 ---
@@ -31,10 +31,11 @@ Before any agent runs, the command resolves the epic and refuses unless the deci
 - [implement-run-branch](implement-run-branch.md) — the branch named for the epic: created, resumed or brought up to date, and each story commit checked before its push.
 - [retroactive-implementation](retroactive-implementation.md) — the option that builds an epic with no decision record and files an as-built record before review.
 - [harness-model-selection](harness-model-selection.md) — the planning and implementing models the preflight resolves and checks before any agent runs.
-- [guarantee-evidence](guarantee-evidence.md) — the named test the build writes for each guarantee, and the suite run before every analyze round.
+- [guarantee-evidence](guarantee-evidence.md) — the named test the build writes for each guarantee the record does not mark as UI, I/O or timing behaviour, and the suite run before every analyze round.
 - [implement-story-check](implement-story-check.md) — the check each story commit passes before this command pushes it.
 - [implement-suite-retry](implement-suite-retry.md) — the retry rule at the four points where this command runs the suite, and the flaky line in the status section.
 - [test-run-command](test-run-command.md) — produces the result this command posts before every analyze round.
+- [named-test-tag](named-test-tag.md) — which guarantees get a named test, and where a Go test carries its tag.
 
 ## Decision Log
 
@@ -81,3 +82,7 @@ On epic #263 in another repository the command took three runs and eight agent s
 ### 2026-12-19 — #1257 — A failing suite is run again, and the status section names each excused flaky test
 
 A test that failed once and passed the next time stopped the run, and a person had to start it again. The command now runs a failing suite again at the same commit, at most twice, at all four points where it runs the suite. After three failures it stops with one of three endings: a real failure naming the tests that failed every time, an unstable environment naming each attempt's failures, or a real failure because an attempt named no failing test. Two failures are the same test only when the name and the file both match, because one name can exist in two files. This narrows the #1087 entry on this page, which says a failing suite stops the run. Nobody watches the output of an unattended run, so one line of the pull request's status section names every flaky test a retry excused, with its suite point and commit. Every later rewrite of the section keeps that line, and a re-run adds to it. Refuted alternative: stop the run when a flaky test is one that a guarantee names, so that the test never earns a tested mark. It lost because it would stop the run before an analyze round, where the epic lets a flaky test pass. The record's rewrite took this page over its word cap, so the retry detail moved to the new implement-suite-retry page, which states it for all four suite points. The story check is on the new implement-story-check page. This entry also records the new links to implement-story-check, implement-suite-retry and test-run-command.
+
+### 2026-12-20 — #1272 — No named test for a guarantee marked as UI, I/O or timing behaviour
+
+The rule of one named test per guarantee grew slow and flaky UI tests on sameera/raiden. The story session, the last story's sweep and the fix round are now not told to write a named test for a guarantee whose record marks it as UI, I/O or timing behaviour. Every other guarantee still gets one, and both harnesses get the same text. A story session writing Go tests is told to put the tag in a subtest name, never only in a comment. These rules sit on the new named-test-tag page, linked from this one. Refuted alternative: let each story session decide which guarantees to name. It needs no record change, but the lead could not see or approve the choice.

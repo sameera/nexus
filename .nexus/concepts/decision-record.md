@@ -1,8 +1,8 @@
 ---
 title: "Approvable Decision Record"
 aliases: ["decision record", "record sub-issue", "record approval", "needs-design gate"]
-touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-artifact-assets", "criterion-id", "criterion-evidence", "owner-applied-amendment", "decision-review"]
-last_updated_by: "#1237"
+touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-artifact-assets", "criterion-id", "criterion-evidence", "owner-applied-amendment", "decision-review", "named-test-tag"]
+last_updated_by: "#1272"
 status: active
 verification: verified
 ---
@@ -57,6 +57,7 @@ The design-warrant is read from the issue graph, never remembered: a medium-or-l
 - [criterion-evidence](criterion-evidence.md) — each guarantee states the criteria it serves in a visible sentence, checked against the live stories before filing.
 - [owner-applied-amendment](owner-applied-amendment.md) — the pre-filing checkpoint offers the epic's owner to apply the record's promised changes to the epic and its stories.
 - [decision-review](decision-review.md) — reviews the record with the lead before approval and asks its author to revise it; never edits the record.
+- [named-test-tag](named-test-tag.md) — a guarantee may carry a no-test statement naming UI, I/O or timing; the stage refuses any other value or position.
 
 ## Decision Log
 
@@ -153,3 +154,7 @@ The design stage's checkpoint can now apply a record's promised changes to the e
 ### 2026-12-18 — #1237 — Reciprocal link from decision-review
 
 The decision-review skill now reviews this page's subject, so the link is mirrored here.
+
+### 2026-12-20 — #1272 — Reciprocal link from named-test-tag
+
+A guarantee may now state inside its own sentence that it needs no named test because it is about UI, I/O or timing behaviour. The lead sees that statement before approval, and the stage refuses any other value or position. Implement and analyze read it through the same record reader.
