@@ -27,3 +27,13 @@
 - **Choice:** Sequence routes advance one result per matching call; once exhausted the call falls through and, with no other route, is unmatched.
 - **Why:** An extra create must fail loudly rather than repeat the last number.
 - **Refuted alternative:** Repeat the last result.
+
+## 2026-12-20 — First task's canned table uses one create sequence and pattern reads
+- **Choice:** One `issue create` sequence (101..108) for the epic then each story, and regex routes for the per-issue reads and edits.
+- **Why:** The story count of an S or M draft is not fixed, and numbers by position keep every later call tied to its create.
+- **Refuted alternative:** Separate epic and story routes with fixed numbers, which fail the trial when the draft has a different story count.
+
+## 2026-12-20 — The first task's trials live in a `.eval.ts` file; the ordinary run drives the same task with a stand-in stage
+- **Choice:** `first-task.eval.ts` holds the paid pass and negative-control trials; `first-task.spec.ts` runs the same tasks through the runner with a fake query that files through the trial's `gh`.
+- **Why:** The graders and the verdicts are proven on every ordinary run without a model; the paid trial proves only the stage.
+- **Refuted alternative:** Prove the graders only through the paid trial.
