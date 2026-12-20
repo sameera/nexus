@@ -18,7 +18,7 @@ A guarantee is marked by a "No named test" statement inside its own sentence, na
 ## Key Invariants
 
 1. A test whose name carries a guarantee ID without this epic's issue number, or only inside a longer token, never counts for that guarantee.
-2. A tag found only in a comment never counts. The verdict names it on the guarantee's row by file and line, with the reason, and raises no finding.
+2. A tag found only in a comment never counts. The verdict names it on the guarantee's row by file and line and by its test function, with the reason, and raises no finding.
 3. A marked guarantee needs no named test, and the verdict raises no finding for a missing one.
 4. A record with no no-test statement still gets a named-test instruction for every guarantee.
 5. A tag naming a guarantee the record does not carry, or a named test's tag missing at the head, is a low finding that never blocks and counts for no guarantee.

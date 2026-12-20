@@ -29,5 +29,4 @@ generated: 2026-12-20
 - `libs/portable-tools/src/concept-invariants.ts` — lists each listed invariant at the base of the change and marks the ones a declared change covers (#903)
 - `libs/portable-tools/src/analyze-concept-invariants.spec.ts` — pins the concept departure as an ordinary departure at severity high, with a stated report line (#903)
 - `components/commands/nxs.analyze.md` — the concept-invariant pass and the report line for what was checked against the store (#903)
-- `libs/portable-tools/src/test-check.ts` — the test check analyze runs as its first conformance step on a pull request, including the weakening review's lists
-- `libs/epic-verdicts/src/verdict-items.ts` — sets each weakening finding's severity and anchor, so the model never chooses them
+- `libs/portable-tools/src/test-check.ts` — the test check analyze runs as its first conformance step on a pull request, including the weakening review's lists, and sets each weakening finding's severity and anchor, so the model never chooses them

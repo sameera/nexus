@@ -11,4 +11,4 @@ generated: 2026-12-20
 
 - `libs/portable-tools/src/implement.ts` — the work list of open Critical and High items, the fix agent's instructions on reading the record and sorting items, the escalation lines, the push of a round's fixes before the stop on an escalation, and the planning model passed to each fix round
 - `libs/portable-tools/src/implement.spec.ts` — coverage for the work list, the fix instructions, a round with fixes and an escalation, and a round with only escalations
-- `libs/epic-verdicts/src/verdict-items.ts` — ranks weakening findings high, which puts them on the fix round's work list
+- `libs/portable-tools/src/test-check.ts` — ranks weakening findings high, which puts them on the fix round's work list

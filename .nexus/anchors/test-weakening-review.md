@@ -9,8 +9,9 @@ generated: 2026-12-20
 
 # Code Anchors: Test Weakening Review
 
-- `libs/portable-tools/src/test-check.ts` — carries the weakening review's two lists and the reviewer state into the recorded test check
-- `libs/epic-verdicts/src/verdict-items.ts` — ranks each weakening finding high, anchors it by kind, file and test name, and drops the duplicate missing-tag finding
+- `libs/portable-tools/src/test-check.ts` — carries the weakening review's two lists and the reviewer state into the recorded test check, ranks each weakening finding high, anchors it by kind, file and test name, and drops the duplicate missing-tag finding
+- `libs/portable-tools/src/nexus-cli.ts` — adds the weakening findings to the verdict's findings and removes the shadowed missing-tag finding on a full run and on an answer run
+- `libs/epic-verdicts/src/verdict-items.ts` — parses the draft's weakening lists field
 - `libs/pr-acceptance/src/judgments-block.ts` — the always-written weakening lists field in the verdict's machine block
 - `components/commands/nxs.analyze.md` — runs the fresh-context weakening review on every changed test and decides when an answer run reruns it
 - `libs/portable-tools/src/weakening-review.spec.ts` — pins the high severity, the stable item IDs, and the rerun and skip rules

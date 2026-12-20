@@ -27,14 +27,14 @@ Analyze reads the newest trusted result for the exact head it judges. Its test c
 
 ## Integration Points
 
-- [conformance-gate](conformance-gate.md) — the gate whose verdict carries the marks; the test check is its first step.
+- [conformance-gate](conformance-gate.md) — the gate whose verdict carries each guarantee's test result; the test check is its first step.
 - [unattended-epic-implementation](unattended-epic-implementation.md) — writes the named tests and runs the test-run command before every analyze round.
 - [implement-fix-loop](implement-fix-loop.md) — marks the pull request ready only with a passing test-run result for the newest verdict's head.
 - [durable-close-record](durable-close-record.md) — carries one test-result line per guarantee, copied from the newest verdict that covered it.
 - [verdict-layout](verdict-layout.md) — shows each guarantee's test result as a field separate from the code verdict.
 - [answer-recording-run](answer-recording-run.md) — on a moved head, the test results use only a test-run result for the new head.
 - [criterion-evidence](criterion-evidence.md) — the guarantees each criterion is cited by; a criterion gets no mark from test results.
-- [test-run-command](test-run-command.md) — posts the test-run result every mark is computed from.
+- [test-run-command](test-run-command.md) — posts the test-run result every test result shown is taken from.
 - [test-weakening-review](test-weakening-review.md) — split from this page; reports weakened tests as high findings, which count for no guarantee.
 - [named-test-tag](named-test-tag.md) — split from this page; decides which test counts for a guarantee and which guarantees need one.
 
