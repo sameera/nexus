@@ -1,8 +1,8 @@
 ---
 title: "Implement Fix Loop"
-aliases: ["implement-epic fix loop", "implement fix loop", "analyze and fix rounds", "implement ready rule", "scoped analyze round", "head wait"]
-touches: ["unattended-epic-implementation", "pr-verdict-answers", "published-verdict-selection", "retroactive-implementation", "harness-model-selection", "guarantee-evidence", "implement-fix-round"]
-last_updated_by: "#1151"
+aliases: ["implement-epic fix loop", "implement fix loop", "analyze and fix rounds", "implement ready rule", "scoped analyze round"]
+touches: ["unattended-epic-implementation", "pr-verdict-answers", "published-verdict-selection", "retroactive-implementation", "harness-model-selection", "guarantee-evidence", "implement-fix-round", "implement-suite-retry", "test-run-command"]
+last_updated_by: "#1257"
 status: active
 verification: verified
 ---
@@ -13,15 +13,14 @@ After the unattended implement command opens its draft pull request, it repeats 
 
 ## How It Works
 
-Before each round's analyze, the command waits for GitHub to report the pushed commit as the pull request head. It then runs the declared test suite at the head through the test-run command. A failing suite stops the run and leaves the pull request a draft. Each round runs analyze against the pull request and publishes a verdict. The command reads the open items from the newest trusted verdict. A fix agent then works only the Critical and High items; Medium items stay on the verdict for the lead. The command posts an answer only when a person's earlier text implies it. Analyze gets no model from the command. A re-run reuses the open pull request. Its first round runs analyze in the scoped mode when a trusted verdict is already on the pull request, and a full analyze when there is none; every round after a fix round is scoped, and a revised record still makes analyze judge in full. An item that already has a trusted answer line on the pull request counts as answered, whoever wrote it, and gets no posted answer. The round cap and the progress tracking start fresh on each run.
+Before each round's analyze, the command runs the declared test suite at the head under the suite retry rule. Three failures stop the run and leave the pull request a draft. Each round runs analyze against the pull request and publishes a verdict. The command reads the open items from the newest trusted verdict. A fix agent then works only the Critical and High items; Medium items stay on the verdict for the lead. The command posts an answer only when a person's earlier text implies it. Analyze gets no model from the command. A re-run reuses the open pull request. Its first round runs analyze in the scoped mode when a trusted verdict is already on the pull request, and a full analyze when there is none; every round after a fix round is scoped, and a revised record still makes analyze judge in full. An item that already has a trusted answer line on the pull request counts as answered, whoever wrote it, and gets no posted answer. The round cap and the progress tracking start fresh on each run.
 
 ## Key Invariants
 
-1. When the pull request head does not equal the pushed commit within three minutes, the run stops and names the pushed commit, the reported head and the timeout.
-2. Low items are never fixed.
-3. Progress is a change in the set of open Critical and High item IDs. A round that leaves the set unchanged, the round cap, or an analyze run with no verdict stops the run.
-4. Only the command posts answers, only from text written before the run, and each names its source. An answer line or a test-run result that appears during an agent stage, every story session included, stops the run.
-5. The pull request is marked ready only on a trusted verdict for its current head with no Critical or High item open, and a passing test-run result for that same head.
+1. Low items are never fixed.
+2. Progress is a change in the set of open Critical and High item IDs. A round that leaves the set unchanged, the round cap, or an analyze run with no verdict stops the run.
+3. Only the command posts answers, only from text written before the run, and each names its source. An answer line or a test-run result that appears during an agent stage, every story session included, stops the run.
+4. The pull request is marked ready only on a trusted verdict for its current head with no Critical or High item open, and a passing test-run result for that same head.
 
 ## Integration Points
 
@@ -32,6 +31,8 @@ Before each round's analyze, the command waits for GitHub to report the pushed c
 - [harness-model-selection](harness-model-selection.md) — supplies the planning model each fix round runs on.
 - [guarantee-evidence](guarantee-evidence.md) — the test-run result each round needs for its head, and the passing run the ready rule requires.
 - [implement-fix-round](implement-fix-round.md) — what one fix round does with the work list this loop gives it, and the escalations that stop the loop.
+- [implement-suite-retry](implement-suite-retry.md) — the head wait and the retried suite run before each round's analyze.
+- [test-run-command](test-run-command.md) — produces the test-run result each round posts for its head.
 
 ## Decision Log
 
@@ -60,3 +61,9 @@ Each fix round now runs on the planning model instead of the implementing model,
 On epic #263 in another repository the command took three runs and eight agent sessions and did not finish. Four changes on this page answer that. First, every analyze round is scoped once a trusted verdict is on the pull request. A full second analyze had drawn seven new items, four of them from files the fix did not touch, and the progress check passed because the set of open IDs had changed. This reverses the 2026-11-22 #991 entry on this page, which started every re-run with a full analyze because the record may have been revised. The scoped mode already judges in full when the record was revised, so that reason no longer holds. A defect that an earlier verdict missed in an unchanged file now stays missed until a full run. Refuted alternative: keep the always-full analyze that #991 decided. Second, the loop ends where analyze's own gate ends. Medium items start no fix round and stay on the verdict, and the finished status names them for the lead. A Medium item had drawn a fix round on a verdict that was already clear to merge. Refuted alternative: keep Medium items in the loop. It gives a cleaner pull request with no lead step. It lost because it spends rounds and risk on items the gate does not block. Third, the command waits up to 180 seconds, reading the head every 5 seconds, for the platform to report the pushed commit as the head before each test run. The test run had refused on a head that was only out of date. Refuted alternative: retry the test run when it refuses on a head mismatch. It lost because a real mismatch, such as a wrong checkout, would hide behind the retries. Fourth, the command passes the scoped mode whenever the trusted verdict carries judgments, which replaces the separate rule for a round after posted answers. A verdict without judgments would leave a scoped round nothing to carry. Refuted alternative: scope only after a fix round and on a re-run, and keep the answers rule as a second path.
 
 The record's rewrites took this page over its word cap, so the fix round's own rules moved to the implement-fix-round page: what the fix agent reads, how it sorts items, what an escalation is, and the model the round runs on. The old first invariant moved there with its new wording, and so did the sentence that a fix which would contradict the record or need a choice between designs stops the run. The head-wait rule took the first invariant's place. A task that changes the fix agent's instructions does not need the ready rule or the analyze scope. A task that changes when the loop ends does not need the fix agent's reading rules. The "fix round" alias now finds that page.
+
+### 2026-12-19 — #1257 — A failing suite before an analyze round is run again, and only the last attempt is posted
+
+A test that failed once stopped the loop, although the next run would have passed. The command now runs a failing suite again at the same head, at most twice, and posts one test-run result per round, from the last attempt. Analyze reads the newest result for the head, and the last attempt decides whether the run goes on. A test that failed in all three attempts also failed in the last one, so a real failure still reaches the pull request. A head mismatch is still not retried, for the reason the #1151 entry on this page gives. Refuted alternative: post every attempt. The pull request would keep a lasting record of each flake. It lost because it adds up to three comments per round and could date a failing guarantee from a failure that a later attempt excused.
+
+The record's rewrite took this page over its word cap, so the head wait and the retried suite run moved to the implement-suite-retry page, with the old first invariant and the "head wait" alias. A task that changes how a suite run is retried or when the head counts as pushed does not need the rounds, and a task that changes the rounds or the ready rule does not need the retry rule. This entry also records the new links to implement-suite-retry and test-run-command.

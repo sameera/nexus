@@ -1,8 +1,8 @@
 ---
 title: "Unattended Epic Implementation"
 aliases: ["nexus implement", "implement command", "implement-epic command", "nexus implement-epic", "unattended implementation", "implement an epic unattended"]
-touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence"]
-last_updated_by: "#1151"
+touches: ["implement-run-branch", "nexus-pipeline", "scope-claim", "publishing-config-resolution", "implement-fix-loop", "hld-build-input", "retroactive-implementation", "harness-model-selection", "guarantee-evidence", "implement-story-check", "implement-suite-retry", "test-run-command"]
+last_updated_by: "#1257"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ An optional command implements an approved epic with no one watching. It builds 
 
 ## How It Works
 
-Before any agent runs, the command resolves the epic and refuses unless the decision record is approved, or the lead passed the retroactive option and the epic has no record at all, unless the working tree is clean, and unless a test command is named on the invocation or declared in the settings; the implementation agent never chooses one. It then takes up the run branch. Every session prompt gives the resolved epic's location and record number, so no session resolves the epic. When the record's newest trusted HLD comment is current, the command refuses unless the page it links can be read, unless the lead chose to build from the record alone. The command starts one fresh session per remaining story, in blocked-by order, on the implementing model. After each session it checks that story's commit, including a passing run of the declared test command, pushes it, and opens the draft pull request at the first one, before the next story starts. A blocked session stops the run before the next story. The status section lists built and pending stories. When no story remains, no story session starts. Before every analyze round the command runs the test-run command for the pull request with the declared test command at the head commit, stops when it fails, and marks the pull request ready only when a passing run exists for the newest verdict's head.
+Before any agent runs, the command resolves the epic and refuses unless the decision record is approved, or the lead passed the retroactive option and the epic has no record at all, unless the working tree is clean, and unless a test command is named on the invocation or declared in the settings; the implementation agent never chooses one. It then takes up the run branch. Every session prompt gives the resolved epic's location and record number, so no session resolves the epic. When the record's newest trusted HLD comment is current, the command refuses unless the page it links can be read, unless the lead chose to build from the record alone. The command starts one fresh session per remaining story, in blocked-by order, on the implementing model. After each session it checks that story's commit, including a passing run of the declared test command, pushes it, and opens the draft pull request at the first one, before the next story starts. A blocked session stops the run before the next story. The status section lists built and pending stories, and names every flaky test a retry excused. When no story remains, no story session starts. Before every analyze round the command runs the declared test command at the head commit under the suite retry rule, and marks the pull request ready only when a passing run exists for the newest verdict's head.
 
 ## Key Invariants
 
@@ -32,6 +32,9 @@ Before any agent runs, the command resolves the epic and refuses unless the deci
 - [retroactive-implementation](retroactive-implementation.md) — the option that builds an epic with no decision record and files an as-built record before review.
 - [harness-model-selection](harness-model-selection.md) — the planning and implementing models the preflight resolves and checks before any agent runs.
 - [guarantee-evidence](guarantee-evidence.md) — the named test the build writes for each guarantee, and the suite run before every analyze round.
+- [implement-story-check](implement-story-check.md) — the check each story commit passes before this command pushes it.
+- [implement-suite-retry](implement-suite-retry.md) — the retry rule at the four points where this command runs the suite, and the flaky line in the status section.
+- [test-run-command](test-run-command.md) — produces the result this command posts before every analyze round.
 
 ## Decision Log
 
@@ -74,3 +77,7 @@ Claude Code refuses a goal condition over 4,000 characters. The command sent a s
 ### 2026-12-11 — #1151 — The run ends at analyze's gate, and the preflight tests the base commit
 
 On epic #263 in another repository the command took three runs and eight agent sessions and did not finish. Each run found its blocker late and paid a full story or round to find it. The command now marks the pull request ready once no Critical or High item is open, which is the condition analyze's own headline calls clear to merge. Medium items stay on the verdict for the lead. The preflight also runs the declared test command at the commit the run branch starts from, so a suite that already fails on untouched code costs no story. This page had no room under its word cap for that refusal, so the implement-run-branch page states it. Refuted alternative: run the test command only after each story. It costs no extra suite run. It lost because the failure is then found only after a full story build that is thrown away. Every run now pays for one more suite run. The loop's new rules are on the implement-fix-loop page, the fix round's on the implement-fix-round page, and the base test and the kept commit on the implement-run-branch page.
+
+### 2026-12-19 — #1257 — A failing suite is run again, and the status section names each excused flaky test
+
+A test that failed once and passed the next time stopped the run, and a person had to start it again. The command now runs a failing suite again at the same commit, at most twice, at all four points where it runs the suite. After three failures it stops with one of three endings: a real failure naming the tests that failed every time, an unstable environment naming each attempt's failures, or a real failure because an attempt named no failing test. Two failures are the same test only when the name and the file both match, because one name can exist in two files. This narrows the #1087 entry on this page, which says a failing suite stops the run. Nobody watches the output of an unattended run, so one line of the pull request's status section names every flaky test a retry excused, with its suite point and commit. Every later rewrite of the section keeps that line, and a re-run adds to it. Refuted alternative: stop the run when a flaky test is one that a guarantee names, so that the test never earns a tested mark. It lost because it would stop the run before an analyze round, where the epic lets a flaky test pass. The record's rewrite took this page over its word cap, so the retry detail moved to the new implement-suite-retry page, which states it for all four suite points. The story check is on the new implement-story-check page. This entry also records the new links to implement-story-check, implement-suite-retry and test-run-command.
