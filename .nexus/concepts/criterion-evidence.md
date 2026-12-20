@@ -2,7 +2,7 @@
 title: "Criterion Evidence"
 aliases: ["criterion mark", "criterion evidence mark", "serves statement", "citing record", "criterion coverage gap", "uncited criterion"]
 touches: ["guarantee-evidence", "criterion-id", "decision-record", "verdict-layout", "conformance-gate", "answer-recording-run"]
-last_updated_by: "#1096"
+last_updated_by: "#1270"
 status: active
 verification: verified
 ---
@@ -41,3 +41,7 @@ A record with at least one serves sentence is a citing record. For a citing reco
 ### 2026-12-14 — #1096 — Criteria get evidence through the guarantees that cite them
 
 Analyze marked each guarantee but no criterion, so a criterion that no guarantee covered looked the same as one that several tested guarantees covered. Each guarantee now cites the criteria it serves in a visible sentence, because the hashed record may hold no hidden marker. The sentence sits before the decision citation, so earlier releases still read the guarantee's decisions. The filing check reads the live stories, because the lead often edits a story while the checkpoint waits. The toolkit computes the marks on every run, because a guarantee mark can change on an unmoved head when a test result is recorded later. A gap is not a finding, because a finding would raise the low count and stay open with no way to answer it. Refuted alternative: put the cited criteria inside the closing parenthetical beside the decision IDs. It is shorter, but released versions would then read no decisions for that guarantee.
+
+### 2026-12-19 — #1270 — Stories are read where they were filed, and one citation gives one answer
+
+Story reads failed when the configured repository named a host. The verdict step could also read another issue under the same number when stories live in a separate repository. The filing check, the verdict step and the check before publishing now share one reader, so they cannot judge one citation against two issues. It reads the declared story repository, else the epic repository, else the checkout's own. A zero-padded citation made one criterion both a mark and a gap, so marks and gaps now parse a citation the same way. Filing also refuses a guarantee when a decision ID in brackets stands before its serves sentence and the record reader reads no decisions for that guarantee. A guarantee that also ends with a decision citation still passes, and only the closing citation is read. The refusal sits in the filing check and not in the shared reader, because a stricter reader would remove marks from records already approved in that form. Refuted alternative: reject leading zeros in the citation pattern. Approved records are read through that pattern too, so an approved padded citation would turn from a mark into a gap.
