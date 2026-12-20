@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { writeTrialPrograms } from "./bin-programs.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
+import { createGate, type Gate, type GateScript } from "./gate.js";
 import { appendJournal } from "./journal.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkQuery } from "./sdk-query.js";
@@ -16,6 +17,8 @@ export interface TrialTask {
     invocation: string;
     /** Files put into the scratch repository before the stage starts, by relative path. */
     seed: Record<string, string>;
+    /** The ordered stops the task expects; each question is answered from it. */
+    gate?: GateScript;
 }
 
 export interface TrialQueryOptions {
@@ -44,8 +47,6 @@ export interface TrialOptions {
     timeoutMs?: number;
     /** What the before-and-after comparison covers. Defaults to the checkout and the install location. */
     boundary?: BoundaryRoots;
-    /** Answers question-tool calls from the gate script (#1288). */
-    onQuestion?: (input: Record<string, unknown>) => Promise<Decision>;
 }
 
 export interface TrialResult {
@@ -103,6 +104,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     installFromCheckout(folder, opts.checkout, env);
     appendJournal(folder.journal, { kind: "trial-start", task: opts.task.name });
 
+    const gate: Gate | undefined = opts.task.gate !== undefined ? createGate(opts.task.gate, folder.journal) : undefined;
     const abortController = new AbortController();
     let timedOut = false;
     const timer: NodeJS.Timeout = setTimeout(() => {
@@ -123,7 +125,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
                 abortController,
                 ...(opts.model !== undefined ? { model: opts.model } : {}),
                 canUseTool: (tool: string, input: Record<string, unknown>): Promise<Decision> =>
-                    decideToolUse({ tool, input, trialDir: folder.dir, cwd: folder.repo, onQuestion: opts.onQuestion }),
+                    decideToolUse({ tool, input, trialDir: folder.dir, cwd: folder.repo, onQuestion: gate?.onQuestion }),
             },
         });
         for await (const message of stream) {
@@ -139,6 +141,9 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
         }
     } finally {
         clearTimeout(timer);
+    }
+    for (const reason of gate?.finish() ?? []) {
+        reasons.push(`gate: ${reason}`);
     }
     if (timedOut) {
         reasons.push(`timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);

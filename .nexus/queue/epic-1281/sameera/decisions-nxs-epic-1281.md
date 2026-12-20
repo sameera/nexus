@@ -12,3 +12,8 @@
 - **Choice:** The trial's first-on-path `gh` exits 1 naming the call; recording and canned answers wait for #1289.
 - **Why:** Keeps a real `gh` unreachable now without building #1289's behaviour in this story.
 - **Refuted alternative:** Leave the path without a fake until #1289.
+
+## 2026-12-20 — Gate script is a field of the task, answered by one gate per trial
+- **Choice:** `TrialTask.gate` carries the script; the runner builds one gate per trial that writes to the trial journal and reports unconsumed stops after the run.
+- **Why:** Keeps each trial's script state separate and puts the result reasons beside the other verdict reasons.
+- **Refuted alternative:** A caller-supplied `onQuestion` option, which left matching, journaling and the unconsumed check to each caller.
