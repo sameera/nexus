@@ -7,7 +7,7 @@
  * (G15). It makes a fresh report location outside the checkout, sets `NEXUS_TEST_REPORT` to a file
  * path inside it, and runs the command string unchanged (G11). The command writes a JUnit-style
  * report there; the outcome of each named test comes from it. Without a report the exit status
- * still gates the run, no test counts, and the result says every guarantee is judged.
+ * still gates the run, no test counts, and the result says no named test result is shown.
  *
  * The result is a marked comment on the pull request (D6). It states the head, the command, the
  * exit status, whether a report was produced, each named test's outcome and the release that wrote
@@ -266,7 +266,7 @@ export interface TestRunInput {
     post?: boolean;
 }
 
-export const NO_REPORT_REASON = `The test command wrote no report to the path in ${REPORT_ENV}, so no named test counts and every guarantee is marked judged.`;
+export const NO_REPORT_REASON = `The test command wrote no report to the path in ${REPORT_ENV}, so no named test counts and no named test result is shown.`;
 
 /** Run the test command at the pull request's head and post the result; the run and its exit code. */
 export function runTestRun(

@@ -304,7 +304,7 @@ describe("supporting detail is collapsed so the issues stay on top (epic #923, s
         expect(render(j)).toContain("nexus test-run");
     });
 
-    it("shows at most three passing test names per guarantee, every failing and rejected name, and keeps all names in the judgments block (1087:G21)", () => {
+    it("shows at most three passing test names per guarantee, every failing and rejected name, and keeps all names in the judgments block, and shows no fit (1087:G21, 1272:G13)", () => {
         const j = judgments();
         const passed = Array.from({ length: 50 }, (_, i) => `a long passing test name number ${i} that asserts the behaviour (1087:G2)`);
         j.testCheck = {
@@ -320,7 +320,7 @@ describe("supporting detail is collapsed so the issues stay on top (epic #923, s
         expect(line).toContain("the failing one");
         expect(line).toContain("the rejected one");
         expect(line).toContain("skipped");
-        expect(line).toContain("accepted");
+        expect(line).not.toMatch(/fit|accepted|rejected —/);
         expect(line).toContain("…and 47 more");
         expect((line.match(/a long passing test name number/g) ?? []).length).toBe(3);
         const parsed = parseJudgmentsBlock(body);
@@ -416,5 +416,73 @@ describe("the largest verdict fixture fits the platform's limit in the new layou
         const { body } = renderVerdict({ judgments: big, facts: facts({ stories }), unapplied: [] });
         const size = [...body].length;
         expect(size).toBeLessThan(VERDICT_SIZE_LIMIT / 2);
+    });
+});
+
+describe("a guarantee row states a fact about its named tests, never a grade (epic #1272, story #1275, D5)", () => {
+    const render = (j: Judgments): string => renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body;
+    const withResults = (testResults: NonNullable<Judgments["testResults"]>): Judgments => {
+        const j = judgments();
+        j.results = [
+            { kind: "guarantee", about: "G1", verdict: "held", files: ["a.ts"], evidence: "a.ts:1" },
+            { kind: "guarantee", about: "G2", verdict: "broken", files: ["b.ts"], evidence: "b.ts:2" },
+            { kind: "guarantee", about: "G3", verdict: "held", files: ["c.ts"], evidence: "c.ts:3" },
+        ];
+        j.testResults = testResults;
+        return j;
+    };
+    const rowOf = (body: string, id: string): string => body.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
+
+    it("states only that a named test passed, that one failed, or that nothing is shown, in its own column (1272:G13)", () => {
+        const body = render(withResults([{ guarantee: "G1", result: "passed" }, { guarantee: "G2", result: "failed" }, { guarantee: "G3", result: "none" }]));
+        expect(body).toContain("| Check | Result | Named tests | Evidence |");
+        expect(rowOf(body, "G1")).toMatch(/named test passed at the head/);
+        expect(rowOf(body, "G2")).toMatch(/named test failed at the head/);
+        expect(rowOf(body, "G3")).toMatch(/no named test result shown/);
+    });
+
+    it("never writes a tested, judged or failing grade, even for a verdict whose rows carry an old grade (1272:G13)", () => {
+        const j = withResults([{ guarantee: "G1", result: "passed" }, { guarantee: "G2", result: "failed" }, { guarantee: "G3", result: "none" }]);
+        const evidence = render(j).split("<summary>Evidence</summary>")[1]?.split("</details>")[0] ?? "";
+        expect(evidence).not.toMatch(/\b(tested|judged|failing)\b/);
+        const old = judgments();
+        old.results = [{ kind: "guarantee", about: "G1", verdict: "held", files: [], mark: "tested" }, { kind: "guarantee", about: "G2", verdict: "held", files: [], mark: "judged" }];
+        const oldEvidence = render(old).split("<summary>Evidence</summary>")[1]?.split("</details>")[0] ?? "";
+        expect(oldEvidence).not.toMatch(/\b(tested|judged|failing)\b/);
+        expect(rowOf(render(old), "G1")).toMatch(/named test passed at the head/);
+        expect(rowOf(render(old), "G2")).toMatch(/no named test result shown/);
+    });
+
+    it("matches a guarantee's result by its exact ID, never on a G30 row or a concept-invariant row (1272:G13)", () => {
+        const j = judgments();
+        j.results = [
+            { kind: "guarantee", about: "G3 — keeps the thing", verdict: "held", files: [] },
+            { kind: "guarantee", about: "G30 — other", verdict: "held", files: [] },
+            { kind: "guarantee", about: "Some concept invariant", verdict: "held", files: [] },
+        ];
+        j.testResults = [{ guarantee: "G3", result: "passed" }];
+        const lines = render(j).split("\n");
+        const row = (prefix: string): string => lines.find((l) => l.startsWith(`| ${prefix}`)) ?? "";
+        expect(row("G3 — keeps the thing")).toMatch(/named test passed at the head/);
+        expect(row("G30 — other")).not.toMatch(/named test passed/);
+        expect(row("G30 — other")).toMatch(/no named test result shown/);
+        expect(row("Some concept invariant")).not.toMatch(/named test/);
+    });
+
+    it("leaves every guarantee's held, broken or unconfirmed verdict as it was, whatever its test result (1272:G14)", () => {
+        for (const result of ["passed", "failed", "none"] as const) {
+            const body = render(withResults([{ guarantee: "G1", result }, { guarantee: "G2", result }]));
+            expect(rowOf(body, "G1")).toContain("| held |");
+            expect(rowOf(body, "G2")).toContain("| broken |");
+        }
+    });
+
+    it("says in its own words that no named test result is shown, naming the test-run command, and grades nothing (1272:G18)", () => {
+        const j = withResults([{ guarantee: "G1", result: "none" }, { guarantee: "G2", result: "none" }, { guarantee: "G3", result: "none" }]);
+        j.testCheck = { head: HEAD, result: "none", report: false, reviewer: "skipped", note: "No named test result is shown: no test-run result exists for the head. Run `nexus test-run --pr <N>` at this head.", guarantees: [] };
+        const body = render(j);
+        expect(body).toMatch(/No named test result is shown/);
+        expect(body).toContain("nexus test-run");
+        expect(body).not.toMatch(/marked judged|\bevery guarantee is judged/);
     });
 });

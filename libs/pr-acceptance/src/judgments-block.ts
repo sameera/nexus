@@ -209,20 +209,39 @@ export interface Result {
     mark?: EvidenceMark;
 }
 
-/** What a guarantee's evidence rests on: an accepted passing named test, model judgment, or a failing named test. */
+/** What a guarantee's evidence rests on: an accepted passing named test, model judgment, or a failing named test. Only a verdict written before epic #1272 carries one. */
 export type EvidenceMark = "tested" | "judged" | "failing";
 
 const MARKS: readonly string[] = ["tested", "judged", "failing"];
 
+/** A fact about a guarantee's named tests at the analyzed head (epic #1272, D5): none is shown as `none`. */
+export type TestResult = "passed" | "failed" | "none";
+
+/** One guarantee's test result, as the verdict's machine block carries it in its own optional field (D10). */
+export interface GuaranteeTestResult {
+    guarantee: string;
+    result: TestResult;
+}
+
 /**
- * The one marking rule (D9, G24, G27), the same for every run: `failing` when any named test failed
- * at the analyzed head, `tested` when a named test passed there and the check accepted it, and
- * `judged` otherwise, including when no check covered the guarantee.
+ * The one rule for a test result (D5, G13, G14): `failed` when any named test failed at the
+ * analyzed head, `passed` when one passed there, `none` otherwise, including when no check covered
+ * the guarantee. It is a fact about the tests and never changes a guarantee's verdict.
  */
-export function evidenceMark(g: TestCheckGuarantee | undefined): EvidenceMark {
-    if (g === undefined) return "judged";
-    if (g.failing.length > 0) return "failing";
-    return g.passed.length > 0 && g.fit?.fits === true ? "tested" : "judged";
+export function testResultOf(g: TestCheckGuarantee | undefined): TestResult {
+    if (g === undefined) return "none";
+    if (g.failing.length > 0) return "failed";
+    return g.passed.length > 0 ? "passed" : "none";
+}
+
+/** An old grade read as a test result (D6): tested is passed, failing is failed, judged shows nothing. */
+export function testResultOfMark(mark: EvidenceMark): TestResult {
+    return mark === "tested" ? "passed" : mark === "failing" ? "failed" : "none";
+}
+
+/** How a result is shown to the lead, in the one form the verdict and the close record share. */
+export function testResultText(result: TestResult): string {
+    return result === "passed" ? "named test passed at the head" : result === "failed" ? "named test failed at the head" : "no named test result shown";
 }
 
 /**
@@ -233,26 +252,35 @@ export function guaranteeIdOf(about: string): string | null {
     return /^(G[1-9]\d*)(?![0-9A-Za-z])/.exec(about.trim())?.[1] ?? null;
 }
 
-/** `judgments` with every guarantee result's mark set from its test check, whatever mark it carried (G23, G27). */
-export function markResults(judgments: Judgments): Judgments {
-    if (judgments.results === undefined) return judgments;
-    const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
-    return { ...judgments, results: judgments.results.map((r) => {
-            if (r.kind !== "guarantee") return r;
-            // A row naming no guarantee (a concept invariant) has no test evidence to mark (G23, G36).
-            const id = guaranteeIdOf(r.about);
-            if (id === null) {
-                const { mark: _none, ...bare } = r;
-                return bare;
-            }
-            return { ...r, mark: evidenceMark(rows.get(id)) };
-        }) };
+/**
+ * `judgments` with no grade on any guarantee result and each guarantee's test result in its own
+ * field (D5, D10). A grade the draft or an earlier verdict carried is dropped, so a new verdict
+ * grades no guarantee; the test results are recomputed from the test check.
+ */
+export function applyTestResults(judgments: Judgments): Judgments {
+    const { testResults: _old, ...rest } = judgments;
+    const out: Judgments = { ...rest };
+    if (judgments.results !== undefined) {
+        out.results = judgments.results.map((r) => {
+            if (r.mark === undefined) return r;
+            const { mark: _none, ...bare } = r;
+            return bare;
+        });
+    }
+    if (judgments.testCheck !== undefined) out.testResults = judgments.testCheck.guarantees.map((g) => ({ guarantee: g.id, result: testResultOf(g) }));
+    return out;
+}
+
+/** One cited criterion and every guarantee that cites it (D5, G16): no mark, only the citing guarantees. */
+export interface CitedCriterion {
+    /** `<story>:AC<k>`. */
+    criterion: string;
+    guarantees: string[];
 }
 
 /**
- * One criterion's mark (epic #1096, D4): the worst mark among the guarantees that cite it, and the
- * citing guarantees that hold that mark. Computed by the toolkit from the guarantee marks, never
- * written by the model, and stored beside the results, not on them.
+ * One criterion's old mark (epic #1096, D4), read from a verdict written before epic #1272. Only the
+ * reader keeps it; a new verdict writes {@link CitedCriterion} instead and leaves this list out.
  */
 export interface CoverageEntry {
     /** `<story>:AC<k>`. */
@@ -269,22 +297,19 @@ export interface Citation {
 
 /**
  * The criterion a citation names, or null when it names none. Read as numbers, so a zero-padded
- * `1203:AC02` is AC2 to the marks and to the gaps alike (G10).
+ * `1203:AC02` is AC2 to the citations and to the gaps alike (G10).
  */
 function citedCriterion(ref: string): { story: number; id: number } | null {
     const m = /^(\d+):AC(\d+)$/.exec(ref);
     return m === null ? null : { story: Number(m[1]), id: Number(m[2]) };
 }
 
-const SEVERITY: readonly EvidenceMark[] = ["tested", "judged", "failing"];
-
 /**
- * The marks of the live criteria of the covered stories that some guarantee cites (D4): `failing`
- * when any citing guarantee is failing, else `judged` when any is judged, else `tested`. `live`
- * holds, per covered story, the IDs of its live criteria; a citation to any other criterion has no
- * effect. A guarantee with no recorded mark reads as judged. Ordered by story, then criterion ID.
+ * The live criteria of the covered stories that some guarantee cites, each with every guarantee
+ * that cites it (epic #1272, D5, G16). `live` holds, per covered story, the IDs of its live
+ * criteria; a citation to any other criterion has no effect. Ordered by story, then criterion ID.
  */
-export function criterionMarks(citations: readonly Citation[], guaranteeMarks: ReadonlyMap<string, EvidenceMark>, live: ReadonlyMap<number, ReadonlySet<number>>): CoverageEntry[] {
+export function criterionCitations(citations: readonly Citation[], live: ReadonlyMap<number, ReadonlySet<number>>): CitedCriterion[] {
     const byCriterion = new Map<string, { story: number; id: number; guarantees: string[] }>();
     for (const c of citations) {
         for (const ref of c.serves) {
@@ -300,12 +325,7 @@ export function criterionMarks(citations: readonly Citation[], guaranteeMarks: R
     }
     return [...byCriterion.entries()]
         .sort(([, a], [, b]) => a.story - b.story || a.id - b.id)
-        .map(([criterion, e]) => {
-            const markOf = (g: string): EvidenceMark => guaranteeMarks.get(g) ?? "judged";
-            const worst = e.guarantees.reduce<EvidenceMark>((w, g) => (SEVERITY.indexOf(markOf(g)) > SEVERITY.indexOf(w) ? markOf(g) : w), "tested");
-            const named = e.guarantees.filter((g) => markOf(g) === worst).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-            return { criterion, mark: worst, guarantees: named };
-        });
+        .map(([criterion, e]) => ({ criterion, guarantees: [...e.guarantees].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) }));
 }
 
 /**
@@ -324,12 +344,6 @@ export function criterionGaps(citations: readonly Citation[], live: ReadonlyMap<
     const gaps: Array<{ story: number; id: number }> = [];
     for (const [story, ids] of live) for (const id of ids) if (!cited.has(`${story}:AC${id}`)) gaps.push({ story, id });
     return gaps.sort((a, b) => a.story - b.story || a.id - b.id).map((g) => `${g.story}:AC${g.id}`);
-}
-
-/** The mark of every guarantee of the verdict's test check, by the one marking rule, plus any named in `ids` the check does not cover. */
-export function guaranteeMarks(judgments: Judgments, ids: readonly string[]): Map<string, EvidenceMark> {
-    const rows = new Map((judgments.testCheck?.guarantees ?? []).map((g) => [g.id, g]));
-    return new Map(ids.map((id) => [id, evidenceMark(rows.get(id))]));
 }
 
 /** Phase 0.7's answer for the pull request: judge the epic level, report it not run, or skip it. */
@@ -363,6 +377,28 @@ export interface TestCheck {
     guarantees: TestCheckGuarantee[];
 }
 
+/** A test the weakening review reported as weakened or deleted against the base (epic #1272, D1). */
+export interface WeakenedTest {
+    file: string;
+    /** The test's full name. */
+    name: string;
+    /** The assertion or check lost against the base. */
+    lost: string;
+    reason: string;
+}
+
+/** A change the weakening review reported as weakening how the whole suite runs (epic #1272, D1). */
+export interface SuiteWeakening {
+    file: string;
+    reason: string;
+}
+
+/** The weakening review's two lists; always written with a check, even when both are empty (epic #1272, D2). */
+export interface Weakening {
+    tests: WeakenedTest[];
+    suite: SuiteWeakening[];
+}
+
 export interface Judgments {
     /** The departures. */
     items: Departure[];
@@ -383,8 +419,14 @@ export interface Judgments {
     notes?: string[];
     /** The test check (epic #1087, D7); absent in a block written before it was carried. */
     testCheck?: TestCheck;
-    /** The criterion marks (epic #1096, D4); absent on a record filed before them and in a block written before they were carried. */
+    /** The weakening review's lists (epic #1272, D2); absent in a block written before the review existed. */
+    weakening?: Weakening;
+    /** The old criterion marks (epic #1096, D4); read from a verdict written before epic #1272, never written by a new one. */
     coverage?: CoverageEntry[];
+    /** Each guarantee's test result at the analyzed head (epic #1272, D5, D10); absent in a verdict written before it. */
+    testResults?: GuaranteeTestResult[];
+    /** Each cited criterion and every guarantee that cites it (epic #1272, D5, D10); absent on a record filed before citations and in a verdict written before it. */
+    citedBy?: CitedCriterion[];
     /** The coverage gaps (epic #1096, D5): `<story>:AC<k>` of each live criterion no guarantee cites; absent on a record filed before citations. */
     gaps?: string[];
 }
@@ -409,7 +451,10 @@ export function renderJudgmentsBlock(judgments: {
     scopeDrift?: readonly string[];
     notes?: readonly string[];
     testCheck?: TestCheck;
+    weakening?: Weakening;
     coverage?: readonly CoverageEntry[];
+    testResults?: readonly GuaranteeTestResult[];
+    citedBy?: readonly CitedCriterion[];
     gaps?: readonly string[];
 }): string {
     const doc: Record<string, unknown> = { schema: SCHEMA, items: [...judgments.items, ...(judgments.findings ?? []), ...(judgments.deferred ?? [])] };
@@ -420,7 +465,10 @@ export function renderJudgmentsBlock(judgments: {
     if (judgments.scopeDrift !== undefined) doc["scopeDrift"] = judgments.scopeDrift;
     if (judgments.notes !== undefined) doc["notes"] = judgments.notes;
     if (judgments.testCheck !== undefined) doc["testCheck"] = judgments.testCheck;
+    if (judgments.weakening !== undefined) doc["weakening"] = judgments.weakening;
     if (judgments.coverage !== undefined) doc["coverage"] = judgments.coverage;
+    if (judgments.testResults !== undefined) doc["testResults"] = judgments.testResults;
+    if (judgments.citedBy !== undefined) doc["citedBy"] = judgments.citedBy;
     if (judgments.gaps !== undefined) doc["gaps"] = judgments.gaps;
     return `${JUDGMENTS_MARKER}\n${ENCODED_OPEN}${deflateRawSync(JSON.stringify(doc)).toString("base64")} -->\n`;
 }
@@ -515,6 +563,18 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
         if (!ok) return fail("the judgments block's coverage is not a list of criterion marks");
         judgments.coverage = list as CoverageEntry[];
     }
+    if (doc["testResults"] !== undefined) {
+        const list = doc["testResults"];
+        const ok = Array.isArray(list) && list.every((e) => isRecord(e) && typeof e["guarantee"] === "string" && ["passed", "failed", "none"].includes(e["result"] as string));
+        if (!ok) return fail("the judgments block's testResults is not a list of guarantee test results");
+        judgments.testResults = list as GuaranteeTestResult[];
+    }
+    if (doc["citedBy"] !== undefined) {
+        const list = doc["citedBy"];
+        const ok = Array.isArray(list) && list.every((e) => isRecord(e) && typeof e["criterion"] === "string" && strings(e["guarantees"]));
+        if (!ok) return fail("the judgments block's citedBy is not a list of cited criteria");
+        judgments.citedBy = list as CitedCriterion[];
+    }
     if (doc["gaps"] !== undefined) {
         const list = doc["gaps"];
         if (!Array.isArray(list) || !list.every((x) => typeof x === "string")) return fail("the judgments block's gaps is not a list of text");
@@ -524,6 +584,11 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
         const tc = readTestCheck(doc["testCheck"]);
         if (tc === null) return fail("the judgments block's testCheck is unreadable");
         judgments.testCheck = tc;
+    }
+    if (doc["weakening"] !== undefined) {
+        const w = readWeakening(doc["weakening"]);
+        if (w === null) return fail("the judgments block's weakening is unreadable");
+        judgments.weakening = w;
     }
     return { ok: true, judgments };
 }
@@ -862,4 +927,24 @@ function readTestCheck(raw: unknown): TestCheck | null {
     const since = r["failingSince"];
     if (typeof since === "object" && since !== null && !Array.isArray(since) && Object.values(since).every((v) => typeof v === "string")) out.failingSince = { ...(since as Record<string, string>) };
     return out;
+}
+
+/** Read the weakening review's lists, or null when they are not the two lists of entries. */
+export function readWeakening(raw: unknown): Weakening | null {
+    if (typeof raw !== "object" || raw === null) return null;
+    const r = raw as Record<string, unknown>;
+    const text = (x: unknown): x is string => typeof x === "string" && x.trim() !== "";
+    const rec = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
+    if (!Array.isArray(r["tests"]) || !Array.isArray(r["suite"])) return null;
+    const tests: WeakenedTest[] = [];
+    for (const t of r["tests"]) {
+        if (!rec(t) || !text(t["file"]) || !text(t["name"]) || !text(t["lost"]) || !text(t["reason"])) return null;
+        tests.push({ file: t["file"], name: t["name"], lost: t["lost"], reason: t["reason"] });
+    }
+    const suite: SuiteWeakening[] = [];
+    for (const t of r["suite"]) {
+        if (!rec(t) || !text(t["file"]) || !text(t["reason"])) return null;
+        suite.push({ file: t["file"], reason: t["reason"] });
+    }
+    return { tests, suite };
 }

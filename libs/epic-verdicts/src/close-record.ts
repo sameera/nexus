@@ -29,7 +29,7 @@
 
 import { parse as parseYaml } from "yaml";
 import { CLOSE_STUB_KEY_PREFIX } from "@nexus/delivery-config/stub-key";
-import { deferredScopeStatus, guaranteeIdOf, type Departure, type EvidenceMark, type Judgments } from "@nexus/pr-acceptance/judgments-block";
+import { deferredScopeStatus, guaranteeIdOf, testResultOfMark, testResultText, type Departure, type Judgments, type TestResult } from "@nexus/pr-acceptance/judgments-block";
 import { recordSections, type SectionDecision } from "@nexus/scope-razor/record";
 import { MAINTAINER_ASSOCIATIONS } from "@nexus/pr-acceptance/receipt-blocks";
 import { sameRepo } from "@nexus/workspace/issue-ref";
@@ -202,26 +202,32 @@ export interface CloseContent {
     /** Things the run reports but that change nothing it writes. */
     notes: string[];
     /**
-     * One evidence mark per record guarantee (epic #1087, D11), from the newest verdict that covered
-     * it, and judged when none did. Empty when the record lists no guarantees (an old-format record,
-     * a body in neither format, or no record), so no section is written.
+     * One test result per record guarantee (epic #1272, D6), from the newest verdict that covered
+     * it, and nothing shown when none did. Empty when the record lists no guarantees (an old-format
+     * record, a body in neither format, or no record), so no section is written.
      */
-    evidence: Array<{ id: string; mark: EvidenceMark }>;
+    evidence: Array<{ id: string; result: TestResult }>;
 }
 
-/** Each guarantee's mark from the newest verdict that covered it, else judged; close never refuses on one (G36, G31). */
-export function guaranteeEvidence(ids: readonly string[], verdicts: readonly CloseVerdict[]): Array<{ id: string; mark: EvidenceMark }> {
+/**
+ * Each guarantee's test result from the newest verdict that covered it, else nothing shown (D6).
+ * A verdict written before epic #1272 carries a grade instead: tested reads as passed, failing as
+ * failed and judged as nothing shown. Close never refuses on a result (G17).
+ */
+export function guaranteeEvidence(ids: readonly string[], verdicts: readonly CloseVerdict[]): Array<{ id: string; result: TestResult }> {
     return [...new Set(ids)].map((id) => {
         for (const v of [...verdicts].reverse()) {
+            const fact = (v.judgments.testResults ?? []).find((x) => x.guarantee === id);
+            if (fact !== undefined) return { id, result: fact.result };
             const r = (v.judgments.results ?? []).find((x) => x.kind === "guarantee" && guaranteeIdOf(x.about) === id && x.mark !== undefined);
-            if (r?.mark !== undefined) return { id, mark: r.mark };
+            if (r?.mark !== undefined) return { id, result: testResultOfMark(r.mark) };
         }
-        return { id, mark: "judged" as const };
+        return { id, result: "none" as const };
     });
 }
 
 function evidenceLines(c: CloseContent): string[] {
-    return c.evidence.map((e) => `- ${e.id} — ${e.mark}`);
+    return c.evidence.map((e) => `- ${e.id} — ${testResultText(e.result)}`);
 }
 
 const norm = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -526,7 +532,7 @@ export function renderCloseRecord(c: CloseContent, stubs: ReadonlyMap<string, nu
         "",
         ...(deviations.length === 0 ? ["none"] : deviations),
         "",
-        ...(c.evidence.length === 0 ? [] : ["## Guarantee Evidence", "", ...evidenceLines(c), ""]),
+        ...(c.evidence.length === 0 ? [] : ["## Named-Test Results", "", ...evidenceLines(c), ""]),
         "## Waived Stories",
         "",
         ...(c.waivedStories.length === 0 ? ["none"] : c.waivedStories.map((w) => `- #${w.story} — waived ${w.date}`)),
@@ -564,7 +570,7 @@ export function renderCloseComment(c: CloseContent, stubs: ReadonlyMap<string, n
     out.push("### Key Decisions", "", ...renderKeyDecisions(c), "");
     const deviations = renderDeviationRationale(c);
     if (deviations.length > 0) out.push("### Deviation Rationale", "", ...deviations, "");
-    if (c.evidence.length > 0) out.push("### Guarantee Evidence", "", ...evidenceLines(c), "");
+    if (c.evidence.length > 0) out.push("### Named-Test Results", "", ...evidenceLines(c), "");
     const deferred = deferredLines(c, stubs, "Deferred scope → ");
     if (deferred.length > 0) out.push("### Pointers (durable)", "", ...deferred, "");
 

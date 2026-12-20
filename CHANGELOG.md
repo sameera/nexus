@@ -5,6 +5,77 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.53.0
+
+- **`/nxs.analyze --pr <N> --resolve` on an unchanged head is no longer refused for a missing
+  weakening review.** An answer run on a head that has not moved never runs the review. When the
+  earlier verdict has no weakening lists, the new verdict writes empty lists and records the review
+  as skipped. The next answer run whose head moves runs the review over the pull request's own
+  changes, even when only a trunk merge moved it.
+
+## 1.52.0
+
+- **Go tests count for the guarantees they name.** `nexus implement` now tells a story session, the
+  last story's sweep and every fix round to carry a guarantee tag in a subtest name (in Go, a
+  `t.Run` name) and never only in a comment, in a language whose test function names cannot hold a
+  colon. A Go subtest named that way is counted for its guarantee in the `nexus test-run` result
+  when the declared command writes a report that lists subtests. `/nxs.analyze` now finds a tag that
+  sits only on a comment line in a test file and names it on its guarantee's row in the verdict, by
+  file and line and, for Go, by test function, with the reason that a tag in a comment is not
+  counted. It does this with or without a test-run report and raises no finding for it. A test in
+  any other language counts as before.
+
+## 1.51.0
+
+- **`/nxs.analyze` and `/nxs.close` stop grading a guarantee by its named test.** The verdict now
+  shows each guarantee's named tests as a fact: a named test passed at the analyzed head, one
+  failed there, or no result is shown. The tested and judged grades are gone, and a passing named
+  test or no result never changes whether a guarantee holds, which analyze still judges from the
+  code. A failing named test is still one critical departure that cites the test. A criterion's
+  row lists every guarantee that cites it and carries no mark from a test result. With no test-run
+  result for the head, the verdict says no named test result is shown and names `nexus test-run`.
+  The test-fit reviewer is retired, so the draft needs no `testFit` and the ID step no longer
+  refuses one that is missing. The close record and the close comment list each guarantee's newest
+  result under named-test results, in the same form, and read a verdict from an earlier release by
+  showing tested as passed, failing as failed and judged as no result. The `nexus test-run`
+  no-report text and help line no longer say a guarantee is marked judged. A verdict written by
+  this release stays readable by an earlier release, but that release's close shows every
+  guarantee as judged, so run close with a release at least as new as the one that analyzed.
+
+## 1.50.0
+
+- **`nexus implement` stops asking for a named test for a guarantee about UI, I/O or timing
+  behaviour.** A decision record can now mark such a guarantee inside its own sentence, with `No
+  named test: UI.`, `No named test: I/O.` or `No named test: timing.`, placed directly before its
+  serves statement. `/nxs.decision-record` drafts the mark, shows it at the checkpoint before you
+  approve, and refuses any other value or position through the new `nexus record-no-test`
+  check, which also runs on the final text. The implement command reads the marks and leaves a
+  marked guarantee out of the named-test instruction in every story session, the last story's
+  sweep and every fix round, and tells the session to add no slow, end-to-end or timing-dependent
+  test only to cover it. Every other guarantee still gets a named test. Analyze raises no finding
+  for a guarantee with no named test, marked or not. A record filed before this release has no
+  marks, so all its guarantees still get named tests; revise the record to mark one.
+
+## 1.49.0
+
+- **`/nxs.analyze` ranks a weakened test high, so `nexus implement` fixes it before the pull
+  request is ready.** The test check now has a weakening review. It looks at every existing test
+  in a changed test file, tagged or not, and at every changed file for a change that weakens how the
+  suite runs, such as a clock pinned for every test. It reads the decision record too, so a test
+  change a decision calls for is not reported. Each weakened or deleted test, and each suite
+  weakening it reports, is a high finding that Nexus ranks itself, so the implement command puts it
+  on a fix round's work list and does not mark the pull request ready while it is open. An
+  engineer's answer on the pull request, with a reason, stops it blocking like any other high
+  finding, and the finding keeps its ID and answer when the review runs again. A tag naming a
+  guarantee the record does not carry, and a named test whose tag is missing at the head, stay low;
+  when a weakened test carries that missing tag in the same file, only the high finding shows. The
+  review runs on every full analyze, with or without a test-run result. On an answer run with a
+  moved head it runs again only when the pull request's own changed files differ since the
+  earlier verdict, or that verdict predates the review; a trunk merge or rebase alone reuses the
+  earlier result. The ID step now refuses a draft with no `weakening` lists when the review runs.
+  Expect more fix rounds from reports that misread a deliberate test change; answer the finding on
+  the pull request to clear it.
+
 ## 1.48.0
 
 - **`/nxs.decision-record` refuses a guarantee that cites its decisions only before its serves

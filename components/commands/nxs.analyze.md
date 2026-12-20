@@ -325,24 +325,26 @@ what this run may carry forward from the newest trusted verdict on the pull requ
 decide the mode yourself**. The test check (§2.0) follows the same split: on an unchanged head the
 earlier check is reused as it is. When that earlier verdict carries no test check (it was published
 before the check existed), run `nexus test-check` for the head instead and pass its file as
-`--test-check "<run>/test-check.json"`; this run takes no draft, so no reviewer fit can be given and
-a guarantee with a passing named test is marked judged, a failing one failing. Without a check the
+`--test-check "<run>/test-check.json"`; this run takes no draft. It records each guarantee's named
+tests as a test result — passed, failed or nothing shown — and grades none. Without a check the
 verdict records none and claims nothing. On a moved head — for any reason, a trunk merge included — run
 `nexus test-check` for the new head, adding `--since <the earlier verdict's head>` and
 `--repo <repoIdentity>`; the file it writes then carries `rejudgeGuarantees`, the guarantees to
 judge again: every one when suite configuration changed, else each guarantee whose named test files
 changed (in the earlier check or the new one), whose passing tests differ, or that has a passing
-named test and no earlier fit to keep. That list is the minimum: when the check prints
-`reviewer: "run"`, also give the reviewer every file changed since the earlier verdict's head
-(`git diff --name-only <earlier head> <analyzedHead>`); if it judges that any of them changes how the
-suite runs or reports, re-judge every guarantee with a passing named test. Always pass
+named test the earlier check did not cover. Always pass
 `--test-check "<run>/test-check.json"` with the file `nexus test-check` wrote for the moved head. With
 no test-run result for that head it carries the note naming `nexus test-run` and the low findings
-(a deleted or unknown tag), every guarantee is marked judged, and `testFit` stays empty. Only when
-it prints `reviewer: "run"`, run the test-fit reviewer again for exactly the guarantees to re-judge
-(you may add more) and put only those in `testFit`; the rest keep their earlier fit. When it prints
-`skip` (no result, or a suite that failed), run no reviewer and put nothing in `testFit`.
-The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test:
+(a deleted or unknown tag), and no named test result is shown for any guarantee. No reviewer fit is
+asked for: the test-fit judgment is gone.
+The weakening review (§2.0) follows its own rule: the file prints `weakeningReview`. On `"run"` — the
+pull request's own changed files differ since the earlier verdict's head (the same own-change set the
+re-judge uses; `weakeningFiles` lists them, and the reviewer gets those files), or the earlier verdict
+predates the review or its test check records the review as skipped — run it and put `weakening` in the draft; the ID step refuses an answer run
+that needs it and has none. On `"carry"` — a trunk merge or a rebase alone — run no reviewer: the
+earlier lists and findings carry forward. An unchanged head never runs the review and is never
+refused for lacking one: the toolkit carries the earlier lists, or, when that verdict has none, writes
+empty lists and records the review as skipped, so the next moved head runs it. A later verdict always writes the `weakening` field, even with both lists empty. Ask the toolkit:
 
 ```bash
 nexus verdict-scope --pr <N> --repo <repoIdentity> --head <analyzedHead> --base <base> --stories <n,...> --epic-level <epicLevel> --record-hash "$RECORD_HASH" --out "<run>/scope.json" --dir "$wtPath"
@@ -494,29 +496,36 @@ the test suite yourself** — analyze reads code; the lead or `nexus implement` 
     named tests into passed, failing and rejected (skipped, disabled or not run, each with its
     reason), and lists low findings for a tag the record does not carry and for a named test present
     at the base but missing at the head. With no result for the head, or a suite that failed there,
-    it prints `reviewer: "skip"`.
+    it prints `reviewer: "skip"` — which never skips the weakening review. No reviewer judges whether a
+    passing named test fits its guarantee: a passing named test is a fact about the test, shown as
+    such, and never a grade of the guarantee.
 
-2. **Test-fit reviewer — only when it printed `reviewer: "run"`.** Never run it when the suite
-   failed at the head. Start one fresh-context, read-only subagent. Give it only: each guarantee's
-   text with its passing named tests' names and files, those test files at the head, the base
-   version of every changed test file (`git show <base>:<file>`), the full `changedFiles` list, and
-   the base and head of the repository, so it reads any diff it needs itself and decides which
-   changes alter how the suite runs or reports (the repository decides which count, so the reviewer
-   judges; you do not pre-select). **Never give it this conversation, the
-   build or fix transcript, or your own reading of the code.** It edits nothing and posts nothing,
-   and it runs in the permission mode this session runs in. For every guarantee with a passing named
-   test it returns one entry: whether the tests make real assertions, whether they were weakened
-   against the base, whether they exercise the guarantee's text, and one reason.
+2. **Weakening review — on every full run, with or without a test-run result.** Start one
+   fresh-context, read-only subagent. Give it: the record's guarantees and decisions (the record
+   body), every changed test file at the head and at the base (`git show <base>:<file>`), tagged or
+   not, and the full `changedFiles` list, so it reads any diff it needs itself and decides which
+   changes alter how the suite runs or reports. **Never give it this conversation, the build or fix
+   transcript, or your own reading of the code.** It edits nothing and posts nothing, and
+   it runs in the permission mode this session runs in. It looks at
+   every existing test in a changed test file, whether or not the test carries a guarantee tag, and
+   reports a test the pull request weakened or deleted against the base only when it can name the
+   assertion or check the head lost; it also reports each changed file that weakens how the whole
+   suite runs, such as a clock pinned for every test. A test change that a decision in the record
+   calls for is not a weakening: it never reports one. It returns two lists, which you put in the
+   draft as `weakening: { tests: [{ file, name, lost, reason }], suite: [{ file, reason }] }` —
+   `name` is the test's full name — writing the field even when both lists are empty. **Write no
+   finding for them and choose no severity:** the ID step turns each entry into a **high** finding
+   itself, so the implement command's fix round acts on it, and an engineer's answer on the pull
+   request stops it blocking like any other high finding. A tag naming a guarantee the record does
+   not carry, and a named test tagged at the base but missing at the head, stay **low** findings
+   the toolkit adds; when a weakened test names that missing tag in the same file, the toolkit
+   keeps only the high one.
 
-3. **Record it.** Put the reviewer's answer in the draft as `testFit: [{ id, fits, reason }]`, one
-   per guarantee it judged; `fits` is true when at least one of its passing named tests makes real
-   assertions, was not weakened, and exercises the guarantee (a guarantee with another sound test
-   still fits). Add a **low** finding (`about` the guarantee's `G<n>`) for each test the
-   reviewer found weakened, and a **low** finding (`about: "test check"`) for each change it found
-   that weakens how the suite runs. A low finding never blocks. Pass the check to the ID step with
-   `--test-check "<run>/test-check.json"` (§2.6): the toolkit records the check in the verdict for
-   the same head, adds its own low findings, and refuses a check made for another head or a `testFit`
-   that leaves out a guarantee with a passing named test.
+3. **Record the check.** Add no finding for a weakened test or a suite change: the weakening review
+   reports those. Write no `testFit` and no fit: the toolkit ignores one. Pass the check to the ID
+   step with `--test-check "<run>/test-check.json"` (§2.6): the toolkit records the check in the
+   verdict for the same head, adds its own findings, and refuses a check made for another head or a
+   draft with no `weakening` field.
 
 Without a pull request no suite result exists: skip this step and write nothing.
 
@@ -568,26 +577,24 @@ needs one answer. A guarantee or invariant the code you read can neither confirm
 **unconfirmed**, never held or broken: name where you looked and what would confirm it, as §2.1
 says. It is not a departure.
 
-**Evidence marks are the toolkit's, never yours.** Each guarantee result also carries an evidence
-mark — `tested`, `judged` or `failing` — that the ID step computes from the test check (§2.0) by one
-rule for every run, retroactive included: `failing` when a named test failed at the analyzed head,
-`tested` when a named test passed there and the check accepted it, `judged` otherwise. Never write
-a `mark` into the draft; the ID step overwrites any. Keep judging every guarantee from the code as
-held, broken or unconfirmed — the mark is a separate field and changes none of that. A failing named
-test becomes one critical departure from its guarantee, citing the test, added or merged by the ID
-step; do not also report it as a finding. With no test-run result for the head — a hand-built pull
-request whose lead has not run `nexus test-run --pr <N>` — every guarantee is marked `judged`, and
-the verdict names that command.
+**Test results are the toolkit's, never yours.** Each guarantee's row shows one fact about its named
+tests, which the ID step computes from the test check (§2.0) by one rule for every run: that a named
+test passed at the analyzed head, that one failed there, or nothing. It is never a grade: there is
+no `tested`, `judged` or `failing` mark, and a passing named test or no test result never changes
+whether a guarantee holds. Never write a `mark` into the draft; the ID step drops any. Judge every
+guarantee from the code as held, broken or unconfirmed — a test result changes none of that. A
+failing named test becomes one critical departure from its guarantee, citing the test, added or
+merged by the ID step; do not also report it as a finding. With no test-run result for the head — a
+hand-built pull request whose lead has not run `nexus test-run --pr <N>` — the verdict says no named
+test result is shown and names that command; it grades no guarantee.
 
-**Criterion marks are the toolkit's too.** When the record's guarantees carry `Serves:` statements,
-the ID step also gives each criterion a guarantee cites a mark, worked out from the marks of the
-guarantees that cite it: `failing` when any is failing, else `judged` when any is judged, else
-`tested`. It reads the covered stories from GitHub on every run, answer-recording runs included,
-and shows the mark and the guarantees behind it on the criterion's row in the evidence section.
-Never write one into the draft. Judge each criterion from the code exactly as §2.1 says: a mark
-never changes that judgment and adds no finding or departure. A record filed without `Serves:`
-statements, and an epic with no record, get no criterion mark. A story the ID step cannot read stops
-it as `story-unreadable`; run it again once the story can be read.
+**Citing guarantees are the toolkit's too.** When the record's guarantees carry `Serves:` statements,
+the ID step lists, on the row of each criterion a guarantee cites, every guarantee that cites it. It
+reads the covered stories from GitHub on every run, answer-recording runs included. The row carries
+no mark from any test result. Never write one into the draft. Judge each criterion from the code
+exactly as §2.1 says. A record filed without `Serves:` statements, and an epic with no record, list
+no citing guarantees. A story the ID step cannot read stops it as `story-unreadable`; run it again
+once the story can be read.
 
 **Coverage gaps are the toolkit's too.** For the same records, the ID step lists as a coverage gap
 every live criterion with an ID, in a story the pull request covers, that no guarantee cites. The

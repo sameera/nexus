@@ -21,9 +21,12 @@ import {
     type Judgments,
     type Result,
     deferredScopeStatus,
+    guaranteeIdOf,
     isOpen,
     renderJudgmentsBlock,
     splitItemId,
+    testResultOfMark,
+    testResultText,
 } from "@nexus/pr-acceptance/judgments-block";
 import { RECEIPT_MARKER } from "@nexus/pr-acceptance/receipt-blocks";
 import { type OpenCounts, type UnappliedAnswer, openCounts } from "./verdict-items.js";
@@ -377,55 +380,64 @@ function collapsed(summary: string, content: string[]): string {
 function evidenceSection(judgments: Judgments): string | null {
     const rows = [...(judgments.results ?? [])];
     const tc = judgments.testCheck;
-    const coverage = judgments.coverage ?? [];
-    if (rows.length === 0 && tc === undefined && coverage.length === 0) return null;
-    // Epic #1096, D4: a criterion's mark sits in the same column, beside its own judgment and naming the guarantees behind it.
-    const criterionRow = (e: (typeof coverage)[number]): { story: number; id: number } => ({ story: Number(e.criterion.split(":")[0]), id: Number(e.criterion.split("AC")[1]) });
+    // Epic #1272, D5: a criterion's row lists every guarantee that cites it and carries no mark from a test result. A verdict written before reads its old coverage list for the same names.
+    const cited = judgments.citedBy ?? (judgments.coverage ?? []).map((e) => ({ criterion: e.criterion, guarantees: e.guarantees }));
+    if (rows.length === 0 && tc === undefined && cited.length === 0) return null;
+    const criterionRow = (e: (typeof cited)[number]): { story: number; id: number } => ({ story: Number(e.criterion.split(":")[0]), id: Number(e.criterion.split("AC")[1]) });
     const rowOf = (about: string): { story: number; id: number } | null => {
         // Analyze names a criterion either `#<n> AC<k>` or `<n>:AC<k>`, as storyOf reads both.
         const m = /^(?:#(\d+)\s+|#?(\d+):)AC(\d+)(?![0-9A-Za-z])/.exec(about.trim());
         return m === null ? null : { story: Number(m[1] ?? m[2]), id: Number(m[3]) };
     };
-    const markText = new Map<string, string>();
-    for (const e of coverage) markText.set(e.criterion, `${e.mark} (${e.guarantees.join(", ")})`);
+    const citedText = new Map<string, string>();
+    for (const e of cited) citedText.set(e.criterion, `cited by ${e.guarantees.join(", ")}`);
     const shown = new Set<string>();
     for (const r of rows) {
         const at = r.kind === "criterion" ? rowOf(r.about) : null;
         if (at !== null) shown.add(`${at.story}:AC${at.id}`);
     }
-    // A cited criterion the run gave no judgment still gets a row with its mark (D4).
-    for (const e of coverage) {
+    // A cited criterion the run gave no judgment still gets a row naming its guarantees (D4).
+    for (const e of cited) {
         if (shown.has(e.criterion)) continue;
         const at = criterionRow(e);
         rows.push({ kind: "criterion", about: `#${at.story} AC${at.id}`, verdict: "not judged", files: [] });
     }
-    // Epic #1087, D9: the evidence mark is its own column, shown only on a verdict that carries marks (G30).
-    const marked = rows.some((r) => r.mark !== undefined) || coverage.length > 0;
-    const table: string[] = rows.length === 0 ? [] : marked ? ["| Check | Result | Evidence mark | Evidence |", "|---|---|---|---|"] : ["| Check | Result | Evidence |", "|---|---|---|"];
+    // Epic #1272, D5: a guarantee's test result is a fact about its named tests, in its own column, shown only on a verdict that carries results or old marks.
+    const results = new Map((judgments.testResults ?? []).map((t) => [t.guarantee, t.result]));
+    const resultOf = (r: (typeof rows)[number]): string => {
+        if (r.kind !== "guarantee") return "";
+        const id = guaranteeIdOf(r.about);
+        if (id === null) return "";
+        const known = results.get(id) ?? (r.mark === undefined ? undefined : testResultOfMark(r.mark));
+        return testResultText(known ?? "none");
+    };
+    const marked = judgments.testResults !== undefined || rows.some((r) => r.mark !== undefined);
+    const table: string[] = rows.length === 0 ? [] : marked ? ["| Check | Result | Named tests | Evidence |", "|---|---|---|---|"] : ["| Check | Result | Evidence |", "|---|---|---|"];
     for (const r of rows) {
         const check = r.kind === "metric" ? `Success metric: ${r.about}` : r.about;
         const at = r.kind === "criterion" ? rowOf(r.about) : null;
-        const own = at === null ? undefined : markText.get(`${at.story}:AC${at.id}`);
-        const mark = marked ? ` ${inlineText(own ?? r.mark ?? "")} |` : "";
-        table.push(`| ${inlineText(check)} | ${r.verdict} |${mark} ${inlineText(r.evidence ?? r.files.join(", "))} |`);
+        const own = at === null ? undefined : citedText.get(`${at.story}:AC${at.id}`);
+        const named = marked ? ` ${inlineText(resultOf(r))} |` : "";
+        const base = r.evidence ?? r.files.join(", ");
+        const evidence = own === undefined ? base : base === "" ? own : `${base}; ${own}`;
+        table.push(`| ${inlineText(check)} | ${r.verdict} |${named} ${inlineText(evidence)} |`);
     }
     if (tc !== undefined) {
         if (table.length > 0) table.push("");
-        table.push(`Test check at \`${inlineText(tc.head)}\`: test run ${tc.result === "none" ? "none for this head" : tc.result}, reviewer ${tc.reviewer}.${tc.note === undefined ? "" : ` ${inlineText(tc.note)}`}`);
+        table.push(`Test check at \`${inlineText(tc.head)}\`: test run ${tc.result === "none" ? "none for this head" : tc.result}, weakening review ${tc.reviewer}.${tc.note === undefined ? "" : ` ${inlineText(tc.note)}`}`);
         for (const g of tc.guarantees) {
             // Counts, the fit, every failing and rejected name, and a short sample of passing names; the
             // judgments block carries the full lists, so the visible line stays small however many tests ran.
             const counts = [`passed ${g.passed.length}`, `failing ${g.failing.length}`, `rejected ${g.rejected.length}`].join(", ");
             const parts = [
                 counts,
-                ...(g.fit === null ? [] : [`fit: ${g.fit.fits ? "accepted" : "rejected"} — ${g.fit.reason}`]),
                 ...(g.failing.length > 0 ? [`failed: ${g.failing.join("; ")}`] : []),
                 ...g.rejected.map((x) => `no evidence: ${x.name} (${x.reason})`),
             ];
             const sample = g.passed.slice(0, PASSING_SAMPLE);
             const more = g.passed.length - sample.length;
             const passing = sample.length === 0 ? "" : ` ${PASSING_MARK} ${inlineText(sample.join("; "))}${more > 0 ? `; …and ${more} more` : ""}`;
-            if (g.passed.length + g.failing.length + g.rejected.length > 0 || g.fit !== null) table.push(`- ${g.id}: ${inlineText(parts.join(". "))}.${passing}`);
+            if (g.passed.length + g.failing.length + g.rejected.length > 0) table.push(`- ${g.id}: ${inlineText(parts.join(". "))}.${passing}`);
         }
     }
     return collapsed("Evidence", table);

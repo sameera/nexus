@@ -69,7 +69,7 @@ async function verdictItems(settings: string, issues: Record<string, string>): P
     }
     const block = fs.existsSync(file("review.md")) ? parseJudgmentsBlock(fs.readFileSync(file("review.md"), "utf8")) : undefined;
     const judgments = block?.ok === true ? block.judgments : undefined;
-    return { code, err: err.join("\n"), marked: judgments?.coverage?.map((c) => c.criterion), gaps: judgments?.gaps };
+    return { code, err: err.join("\n"), marked: judgments?.citedBy?.map((c) => c.criterion), gaps: judgments?.gaps };
 }
 
 describe("nexus verdict-items reads each covered story where the story was filed (#1233)", () => {

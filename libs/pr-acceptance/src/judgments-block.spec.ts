@@ -17,8 +17,11 @@ import {
     type KeyDecisions,
     type TestCheck,
     type TestCheckGuarantee,
-    evidenceMark,
-    markResults,
+    applyTestResults,
+    guaranteeIdOf,
+    testResultOf,
+    testResultOfMark,
+    type EvidenceMark,
     type Result,
     deferredScopeStatus,
     isOpen,
@@ -454,91 +457,87 @@ describe("the test check the block carries (epic #1087, story #1090)", () => {
     });
 });
 
-describe("evidence marks computed from recorded data (epic #1087, story #1091, D9)", () => {
+describe("test results computed from recorded data (epic #1272, story #1275, D5)", () => {
     const g = (over: Partial<TestCheckGuarantee> = {}): TestCheckGuarantee => ({ id: "G1", passed: [], failing: [], rejected: [], fit: null, files: [], ...over });
-    const ok = { fits: true, reason: "asserts it" };
 
-    it("marks failing when any named test failed, tested only on an accepted pass, and judged otherwise (1087:G23, 1087:G24)", () => {
-        expect(evidenceMark(g({ failing: ["x (7:G1)"], passed: ["y (7:G1)"], fit: ok }))).toBe("failing");
-        expect(evidenceMark(g({ passed: ["y (7:G1)"], fit: ok }))).toBe("tested");
-        expect(evidenceMark(g({ passed: ["y (7:G1)"], fit: { fits: false, reason: "asserts nothing" } }))).toBe("judged");
-        expect(evidenceMark(g({ passed: ["y (7:G1)"], fit: null }))).toBe("judged");
-        expect(evidenceMark(g({ rejected: [{ name: "z", reason: "skipped" }] }))).toBe("judged");
-        expect(evidenceMark(undefined)).toBe("judged");
+    it("shows failed when any named test failed, passed when one passed, and nothing otherwise (1272:G13)", () => {
+        expect(testResultOf(g({ failing: ["x (7:G1)"], passed: ["y (7:G1)"] }))).toBe("failed");
+        expect(testResultOf(g({ passed: ["y (7:G1)"] }))).toBe("passed");
+        expect(testResultOf(g({ passed: ["y (7:G1)"], fit: { fits: false, reason: "asserts nothing" } }))).toBe("passed");
+        expect(testResultOf(g({ rejected: [{ name: "z", reason: "skipped" }] }))).toBe("none");
+        expect(testResultOf(undefined)).toBe("none");
     });
 
-    it("property: tested never appears without an accepted pass and no failure (1087:G24, 1087:G27)", () => {
-        let s = 1087;
+    it("property: a test result depends only on the failing and passing names, never on a fit, and is one of three facts (1272:G13, 1272:G14)", () => {
+        let s = 1272;
         const r = (): number => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
         for (let i = 0; i < 400; i++) {
-            const row = g({
-                passed: r() < 0.5 ? [] : ["p"],
-                failing: r() < 0.7 ? [] : ["f"],
-                fit: r() < 0.3 ? null : { fits: r() < 0.5, reason: "r" },
-            });
-            const mark = evidenceMark(row);
-            if (mark === "tested") expect(row.failing.length === 0 && row.passed.length > 0 && row.fit?.fits === true).toBe(true);
-            if (row.failing.length > 0) expect(mark).toBe("failing");
+            const row = g({ passed: r() < 0.5 ? [] : ["p"], failing: r() < 0.7 ? [] : ["f"], fit: r() < 0.3 ? null : { fits: r() < 0.5, reason: "r" } });
+            const result = testResultOf(row);
+            expect(["passed", "failed", "none"]).toContain(result);
+            expect(testResultOf({ ...row, fit: null })).toBe(result);
+            if (row.failing.length > 0) expect(result).toBe("failed");
+            if (result === "passed") expect(row.failing.length === 0 && row.passed.length > 0).toBe(true);
         }
     });
 
-    it("sets every guarantee result's mark from the check, overwriting any mark the model wrote, beside its code verdict (1087:G23, 1087:G27, 1087:G32)", () => {
+    it("reads an old grade as a test result: tested passed, failing failed, judged nothing (1272:G15)", () => {
+        expect(["tested", "failing", "judged"].map((m) => testResultOfMark(m as EvidenceMark))).toEqual(["passed", "failed", "none"]);
+    });
+
+    it("writes each guarantee's test result in its own field and no grade on any result row, whatever the draft wrote (1272:G13, 1272:G14)", () => {
         const j: Judgments = {
             items: [],
             findings: [],
             deferred: [],
             results: [
-                { kind: "guarantee", about: "G1", verdict: "held", files: [], mark: "tested" },
+                { kind: "guarantee", about: "G1", verdict: "broken", files: [], mark: "tested" },
                 { kind: "guarantee", about: "G2", verdict: "unconfirmed", files: [], looked: "a", confirmBy: "b" },
                 { kind: "criterion", about: "#1 AC1", verdict: "met", files: [] },
             ],
-            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [g({ id: "G2", passed: ["t (7:G2)"], fit: ok })] },
+            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [g({ id: "G2", passed: ["t (7:G2)"] }), g({ id: "G1" })] },
         };
-        const marked = markResults(j).results ?? [];
-        expect(marked.map((x) => [x.about, x.verdict, x.mark])).toEqual([
-            ["G1", "held", "judged"],
-            ["G2", "unconfirmed", "tested"],
+        const out = applyTestResults(j);
+        expect(out.results?.map((x) => [x.about, x.verdict, x.mark])).toEqual([
+            ["G1", "broken", undefined],
+            ["G2", "unconfirmed", undefined],
             ["#1 AC1", "met", undefined],
         ]);
+        expect(out.testResults).toEqual([{ guarantee: "G2", result: "passed" }, { guarantee: "G1", result: "none" }]);
     });
 
-    it("reads the guarantee ID as the leading token of the row, so 'G3 — text' is tested and G30 never matches G3 (1087:G23, 1087:G36)", () => {
-        const ok = { id: "G3", passed: ["t (7:G3)"], failing: [], rejected: [], fit: { fits: true, reason: "r" }, files: [] };
-        const j: Judgments = {
-            items: [],
-            findings: [],
-            deferred: [],
-            results: [
-                { kind: "guarantee", about: "G3 — keeps the thing", verdict: "held", files: [] },
-                { kind: "guarantee", about: "G30", verdict: "held", files: [] },
-                { kind: "guarantee", about: "Some concept invariant", verdict: "held", files: [] },
-            ],
-            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [ok] },
-        };
-        expect(markResults(j).results?.map((r) => r.mark)).toEqual(["tested", "judged", undefined]);
+    it("never changes a guarantee's verdict, whatever its test result (1272:G14)", () => {
+        const verdicts = ["held", "broken", "unconfirmed"];
+        for (const verdict of verdicts) {
+            for (const row of [g({ passed: ["p"] }), g({ failing: ["f"] }), g()]) {
+                const j: Judgments = { items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict, files: [] }], testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [row] } };
+                expect(applyTestResults(j).results?.[0].verdict).toBe(verdict);
+            }
+        }
     });
 
-    it("leaves a concept-invariant row with no mark, and a verdict written with such a row reads back (1087:G36)", () => {
-        const j: Judgments = {
-            items: [],
-            findings: [],
-            deferred: [],
-            results: [{ kind: "guarantee", about: "Some concept invariant", verdict: "held", files: [], mark: "tested" }],
-            testCheck: { head: "h", result: "passed", report: true, reviewer: "ran", guarantees: [] },
-        };
-        const marked = markResults(j);
-        expect(marked.results?.[0].mark).toBeUndefined();
-        const read = parseJudgmentsBlock(renderJudgmentsBlock(marked));
-        expect(read.ok ? read.judgments?.results?.[0].mark : "unread").toBeUndefined();
-        expect(read.ok).toBe(true);
-    });
-
-    it("marks every guarantee judged when the verdict carries no check, such as a hand-built pull request with no test run (1087:G26)", () => {
+    it("shows no result for a guarantee when the verdict carries no check, such as a hand-built pull request with no test run (1272:G18)", () => {
         const j: Judgments = { items: [], findings: [], deferred: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [] }] };
-        expect(markResults(j).results?.[0].mark).toBe("judged");
+        const out = applyTestResults(j);
+        expect(out.results?.[0].mark).toBeUndefined();
+        expect(out.testResults).toBeUndefined();
     });
 
-    it("reads a mark back, and refuses one that is not tested, judged or failing", () => {
+    it("reads the guarantee ID as the leading token of the row, so 'G3 — text' is G3 and G30 never matches G3 (1272:G13)", () => {
+        expect(guaranteeIdOf("G3 — keeps the thing")).toBe("G3");
+        expect(guaranteeIdOf("G30")).toBe("G30");
+        expect(guaranteeIdOf("Some concept invariant")).toBeNull();
+    });
+
+    it("reads the testResults field back, and refuses a result that is not passed, failed or none (1272:G27)", () => {
+        const body = renderJudgmentsBlock({ items: [], testResults: [{ guarantee: "G1", result: "failed" }] });
+        const parsed = parseJudgmentsBlock(body);
+        expect(parsed.ok && parsed.judgments?.testResults).toEqual([{ guarantee: "G1", result: "failed" }]);
+        const bad = renderJudgmentsBlock({ items: [], testResults: [{ guarantee: "G1", result: "great" as never }] });
+        expect(parseJudgmentsBlock(bad).ok).toBe(false);
+    });
+
+    it("still reads a grade a verdict written before this change carries, and refuses one that is not tested, judged or failing (1272:G27)", () => {
         const body = renderJudgmentsBlock({ items: [], results: [{ kind: "guarantee", about: "G1", verdict: "held", files: [], mark: "failing" }] });
         const parsed = parseJudgmentsBlock(body);
         expect(parsed.ok && parsed.judgments?.results?.[0].mark).toBe("failing");

@@ -3,15 +3,15 @@
  *
  * The toolkit decides the mechanical cases from the test-run result, from git and from the record:
  * a named test that was skipped, disabled, not run or failed; an epic-qualified tag present at the
- * base and missing at the head; and a tag naming a guarantee the record does not carry. A
- * fresh-context test-fit reviewer then judges, per guarantee, whether the passing named tests
- * exercise its text; {@link applyFit} records its answer. The check covers only this epic's tags.
- * Which file counts as suite configuration differs per repository, so the reviewer is given every
- * changed file and judges it (R1).
+ * base and missing at the head; and a tag naming a guarantee the record does not carry. It reports
+ * each guarantee's named tests as a fact about the tests, never as a grade (epic #1272, D5). The
+ * check covers only this epic's tags. Which file counts as suite configuration differs per
+ * repository, so the weakening review is given every changed file and judges it (R1).
  */
 
-import { type Judgments, type TestCheck, type TestCheckGuarantee } from "@nexus/pr-acceptance/judgments-block";
-import { FAILING_NOTE, departsFromGuarantee, type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
+import { type Judgments, type TestCheck, type TestCheckGuarantee, type Weakening } from "@nexus/pr-acceptance/judgments-block";
+import { FAILING_NOTE, departsFromGuarantee, type DepartureDraft, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
+import { compareOwnChange } from "@nexus/pr-worktree/landed-change";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
 import { failingSinceByGuarantee, newestTrustedResult, prComments, type Outcome, type TestRunResult } from "./test-run.js";
@@ -20,6 +20,12 @@ import { failingSinceByGuarantee, newestTrustedResult, prComments, type Outcome,
 export interface SourceTag {
     tag: string;
     file: string;
+    /** The line the tag sits on, when the scan kept it (epic #1272, D8). */
+    line?: number;
+    /** Whether that line is a comment line (epic #1272, D8). */
+    comment?: boolean;
+    /** For a Go file, the test function a comment-only tag belongs to; a guess from the file layout (epic #1272, D8). */
+    func?: string;
 }
 
 /** A low finding the check reports; it never blocks (D8). */
@@ -28,6 +34,8 @@ export interface CheckFinding {
     severity: "low";
     summary: string;
     files: string[];
+    /** For a missing-tag finding: the tag that is gone, so a weakened-test finding for the same test can replace it (epic #1272, G5). */
+    tag?: string;
 }
 
 export interface MechanicalCheck {
@@ -39,6 +47,52 @@ export interface MechanicalCheck {
     changedFiles: string[];
     /** With `--since`: the guarantees an answer run on a moved head judges again (G35). Absent without it. */
     rejudgeGuarantees?: string[];
+    /**
+     * Whether the weakening review runs (epic #1272, D2, G6): on every full run, and on a moved head
+     * when the pull request's own changed files differ or the earlier verdict predates the review;
+     * otherwise the earlier lists carry forward.
+     */
+    weakeningReview: "run" | "carry";
+    /** With `--since`: the files whose own change differs since the earlier head; the reviewer gets exactly these. */
+    weakeningFiles?: string[];
+}
+
+/** The fix text of every finding the weakening review produces; it also tells them from model-written findings. */
+export const WEAKENING_FIX = "Restore what the change took out of the test or the suite run, or answer on the pull request why it no longer applies.";
+
+/** What a suite-weakening finding judges. */
+export const SUITE_WEAKENING_ABOUT = "suite weakening";
+
+/**
+ * One high finding per reported weakening (epic #1272, D1, G1, G2). Nexus sets the severity and the
+ * anchor itself: the kind, the file and, for a weakened test, the test's full name, so a rerun of the
+ * review finds the same item and its answer again (G28).
+ */
+export function weakeningFindings(w: Weakening): FindingDraft[] {
+    return [
+        ...w.tests.map((t): FindingDraft => ({
+            about: `weakened test: ${t.name}`,
+            severity: "high",
+            summary: `${t.name} in ${t.file} was weakened or deleted against the base: it lost ${t.lost}. ${t.reason}`,
+            files: [t.file],
+            fix: WEAKENING_FIX,
+        })),
+        ...w.suite.map((s): FindingDraft => ({
+            about: SUITE_WEAKENING_ABOUT,
+            severity: "high",
+            summary: `${s.file} weakens how the suite runs. ${s.reason}`,
+            files: [s.file],
+            fix: WEAKENING_FIX,
+        })),
+    ];
+}
+
+/** The check's findings without a missing-tag finding that a weakened test carrying that tag in the same file already reports (G5). */
+export function withoutShadowedMissingTag(findings: readonly CheckFinding[], w: Weakening | undefined): CheckFinding[] {
+    return findings.filter((f) => {
+        if (f.tag === undefined || w === undefined) return true;
+        return !w.tests.some((t) => f.files.includes(t.file) && tagsIn(t.name).some((x) => x.tag === f.tag));
+    });
 }
 
 /** Every guarantee ID the record lists, in order, including those under "Existing behaviour to preserve". */
@@ -124,8 +178,14 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         }
     }
     const ours = (tags: readonly SourceTag[]): Array<SourceTag & { id: string }> =>
-        tags.flatMap((s) => tagsIn(s.tag).filter((x) => x.epic === epic).map((x) => ({ tag: x.tag, file: s.file, id: x.id })));
+        tags.flatMap((s) => tagsIn(s.tag).filter((x) => x.epic === epic).map((x) => ({ ...s, tag: x.tag, id: x.id })));
     const atHead = ours(input.headTags);
+    // A tag whose every occurrence in a test file sits on a comment line (epic #1272, D8).
+    const commentOnly = new Set<string>();
+    for (const s of atHead) {
+        const key = `${s.tag}\u0000${s.file}`;
+        if (s.comment === true && !atHead.some((x) => x.tag === s.tag && x.file === s.file && x.comment !== true)) commentOnly.add(key);
+    }
     for (const s of atHead) {
         const g = rows.get(s.id);
         if (g === undefined) {
@@ -133,6 +193,18 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
             continue;
         }
         addFile(g, s.file);
+        if (commentOnly.has(`${s.tag}\u0000${s.file}`)) {
+            // A comment-only tag counts for nothing; it is named from the source alone, with or without a report (epic #1272, D8, G21).
+            if (!ran.has(`${s.tag}\u0000${s.file}`) && !g.rejected.some((r) => r.name.startsWith(`${s.tag} in ${s.file}`))) {
+                const first = atHead.find((x) => x.tag === s.tag && x.file === s.file && x.line !== undefined) ?? s;
+                const where = first.line === undefined ? s.file : `${s.file}:${first.line}`;
+                g.rejected.push({
+                    name: `${s.tag} in ${where}${first.func === undefined ? "" : ` (${first.func})`}`,
+                    reason: "the tag is in a comment, not in a test name, so it is not counted",
+                });
+            }
+            continue;
+        }
         // A tag in a file that ran other tests is fixture text, not a dropped file; only a tag that ran nowhere, or a file absent from the report, is not run (G17).
         const dropped = !ranInSource.has(s.tag) || !filesInReport.has(s.file);
         if (result !== null && result.report && dropped && !ranAnywhere.has(s.tag) && !ran.has(`${s.tag}\u0000${s.file}`) && !g.rejected.some((r) => r.name.endsWith(`in ${s.file}`) && r.name.startsWith(s.tag))) {
@@ -152,6 +224,7 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
             severity: "low",
             summary: `a named test tagged ${t} at the base is missing at the head, so it no longer counts as evidence${known.has(id) ? ` for ${id}` : ""}.`,
             files,
+            tag: t,
         });
     }
     const outcome: TestCheck["result"] = result === null ? "none" : result.exitStatus === 0 ? "passed" : "failed";
@@ -163,42 +236,38 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         guarantees: [...rows.values()],
         ...(result !== null && input.failingSince !== undefined && Object.keys(input.failingSince).length > 0 ? { failingSince: input.failingSince } : {}),
     };
-    if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
-    else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so every guarantee is marked judged.";
-    else if (outcome === "failed") check.note = "The suite failed at the head, so the test-fit reviewer did not run.";
-    return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles] };
-}
-
-/** One guarantee's fit, as the test-fit reviewer recorded it (G19). */
-export interface Fit {
-    id: string;
-    fits: boolean;
-    reason: string;
+    if (result === null) check.note = `No named test result is shown: no test-run result exists for ${input.head}. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
+    // The check's own words, never the test-run comment's reason, which an earlier release worded as a grade (epic #1272, D5, G18).
+    else if (!result.report) check.note = "No named test result is shown: the test command wrote no report at this head, so no named test can be read from it. Declare a test command that writes a report, run `nexus test-run --pr <N>` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).";
+    else if (outcome === "failed") check.note = "The suite failed at the head.";
+    return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles], weakeningReview: "run" };
 }
 
 /**
- * The check with the reviewer's fits recorded (D7, G19, G20): only for a guarantee with a passing
- * named test, and only when the reviewer ran. `reused` names guarantees whose earlier fit is kept.
+ * The check a verdict records (epic #1272, D5, D10): no guarantee carries a fit, since the test-fit
+ * judgment is gone, and every fit field is set to null so an earlier release still reads the block.
+ * The reviewer state stays ran, skipped or reused, now for the weakening review.
  */
-export function applyFit(check: TestCheck, fits: readonly Fit[], earlier: TestCheck | null = null, reuse: readonly string[] = []): TestCheck {
-    const ran = check.result === "passed" && check.report;
-    const byId = new Map(fits.map((f) => [f.id, f]));
-    const before = new Map((earlier?.guarantees ?? []).map((g) => [g.id, g]));
-    const guarantees = check.guarantees.map((g) => {
-        if (!ran || g.passed.length === 0) return { ...g, fit: null };
-        const prior = reuse.includes(g.id) ? before.get(g.id)?.fit ?? null : null;
-        const f = prior ?? (byId.has(g.id) ? { fits: byId.get(g.id)?.fits === true, reason: byId.get(g.id)?.reason ?? "" } : null);
-        return { ...g, fit: f };
-    });
-    return { ...check, reviewer: !ran ? "skipped" : reuse.length > 0 && fits.length === 0 ? "reused" : fits.length === 0 ? "skipped" : "ran", guarantees };
+export function applyFit(check: TestCheck, review: MechanicalCheck["weakeningReview"] = "run"): TestCheck {
+    return { ...check, reviewer: review === "carry" ? "reused" : "ran", guarantees: check.guarantees.map((g) => ({ ...g, fit: null })) };
+}
+
+/**
+ * Whether an earlier verdict's weakening review may carry forward without running again (epic #1272, D2,
+ * G6, G29): it carries the lists and a check that does not record the review as skipped. A verdict that
+ * predates the review, or whose review an unchanged-head answer run recorded as skipped, is reviewed on
+ * the next moved head, even when only a trunk merge moved it.
+ */
+export function earlierWeakeningReviewed(judgments: { weakening?: unknown; testCheck?: { reviewer: string } } | null | undefined): boolean {
+    return judgments?.weakening !== undefined && judgments.testCheck !== undefined && judgments.testCheck.reviewer !== "skipped";
 }
 
 /**
  * The guarantees an answer-recording run on a moved head judges again (G35). Every one when a file
  * that can change how the suite runs changed. Otherwise a guarantee is judged again when a changed
  * file is one of the test files the earlier check or the new check names for it, when its passing
- * named tests differ from the earlier check's, or when it has a passing named test now and no
- * earlier fit to keep (the earlier check had none, or none for it).
+ * named tests differ from the earlier check's, or when it has a passing named test now and the
+ * earlier check did not cover it.
  */
 export function rejudgeSince(earlier: TestCheck | null, current: TestCheck, changedSince: readonly string[]): string[] {
     if (changedSince.some(isSuiteConfig)) return current.guarantees.map((g) => g.id);
@@ -209,21 +278,56 @@ export function rejudgeSince(earlier: TestCheck | null, current: TestCheck, chan
             const prior = before.get(g.id);
             if ([...g.files, ...(prior?.files ?? [])].some((f) => changed.has(f))) return true;
             if (g.passed.length === 0) return false;
-            if (prior?.fit == null) return true;
+            if (prior === undefined) return true;
             return g.passed.length !== prior.passed.length || g.passed.some((n) => !prior.passed.includes(n));
         })
         .map((g) => g.id);
 }
 
-/** The epic-qualified tags in the test files at `sha`. */
+/** Whether a source line is a comment line in the common languages (epic #1272, D8). */
+function isCommentLine(text: string): boolean {
+    return /^\s*(\/\/|\/\*|\*|#|--|<!--|;)/.test(text);
+}
+
+/** The Go test function a comment on `line` (1-based) belongs to: the one that holds it, or the next one. A guess from the layout. */
+function goTestFunction(source: string, line: number): string | undefined {
+    const lines = source.split(/\r?\n/);
+    const decl = /^func\s+((?:Test|Benchmark|Fuzz|Example)\w*)\s*\(/;
+    for (let i = line - 1; i >= 0; i--) {
+        if (i < line - 1 && /^}/.test(lines[i])) break;
+        const m = decl.exec(lines[i]);
+        if (m !== null) return m[1];
+    }
+    for (let i = line; i < lines.length; i++) {
+        const m = decl.exec(lines[i]);
+        if (m !== null) return m[1];
+    }
+    return undefined;
+}
+
+/**
+ * The epic-qualified tags in the test files at `sha`, each with its line and whether that line is a
+ * comment (epic #1272, D8). A Go tag on a comment line also names the test function it belongs to.
+ */
 export function sourceTags(run: Runner, cwd: string, sha: string): SourceTag[] {
     // Whole lines, not the bare match, so the shared matcher sees the characters around each tag.
-    const r = run("git", ["grep", "-I", "-E", "[0-9]+:G[0-9]+", sha, "--"], { cwd });
+    const r = run("git", ["grep", "-I", "-n", "-E", "[0-9]+:G[0-9]+", sha, "--"], { cwd });
     const out: SourceTag[] = [];
+    const sources = new Map<string, string | null>();
     for (const line of r.stdout.split(/\r?\n/)) {
-        const m = /^[^:]+:([^:]+):(.*)$/.exec(line);
+        const m = /^[^:]+:([^:]+):(\d+):(.*)$/.exec(line);
         if (m === null || !isTestFile(m[1])) continue;
-        for (const t of tagsIn(m[2])) out.push({ file: m[1], tag: t.tag });
+        const comment = isCommentLine(m[3]);
+        for (const t of tagsIn(m[3])) {
+            const entry: SourceTag = { file: m[1], tag: t.tag, line: Number(m[2]), comment };
+            if (comment && m[1].endsWith(".go")) {
+                if (!sources.has(m[1])) sources.set(m[1], run("git", ["show", `${sha}:${m[1]}`], { cwd }).stdout || null);
+                const source = sources.get(m[1]);
+                const func = source === null || source === undefined ? undefined : goTestFunction(source, entry.line as number);
+                if (func !== undefined) entry.func = func;
+            }
+            out.push(entry);
+        }
     }
     return out;
 }
@@ -239,6 +343,8 @@ export interface CheckRunInput {
     since?: string;
     /** With `since`: the check the earlier verdict recorded, or null when it recorded none (G35). */
     earlier?: TestCheck | null;
+    /** With `since`: whether the earlier verdict's weakening review may carry: it has lists and its check does not record the review as skipped (epic #1272, G6, G29). */
+    earlierWeakening?: boolean;
 }
 
 /** Read what the check needs from git and the pull request, and run its mechanical half. */
@@ -262,6 +368,11 @@ export function runMechanicalCheck(run: Runner, input: CheckRunInput): Outcome<M
     if (input.since !== undefined) {
         // The plain diff between the two heads, so a trunk merge counts (G35); a diff that fails judges everything again.
         const since = run("git", ["diff", "--name-only", input.since, head], { cwd: input.cwd });
+        // The pull request's own change, as the answer run computes it: a trunk merge or a rebase alone changes nothing (G6).
+        const own = compareOwnChange(run, input.cwd, { base: input.base, earlierHead: input.since, head });
+        const ownFiles = own.ok ? own.files.filter((f) => f.status === "changed").map((f) => f.path) : null;
+        mech.weakeningReview = ownFiles === null || ownFiles.length > 0 || input.earlierWeakening !== true ? "run" : "carry";
+        mech.weakeningFiles = ownFiles ?? mech.changedFiles;
         mech.rejudgeGuarantees = since.status === 0 ? rejudgeSince(input.earlier ?? null, mech.check, since.stdout.split(/\r?\n/).filter((l) => l.trim() !== "")) : mech.check.guarantees.map((g) => g.id);
     }
     return { ok: true, value: mech };
@@ -275,7 +386,7 @@ export function parseMechanicalCheck(text: string): MechanicalCheck | null {
         const check = doc["check"] as TestCheck | undefined;
         if (typeof check !== "object" || check === null || typeof check.head !== "string" || !Array.isArray(check.guarantees)) return null;
         if (!Array.isArray(doc["findings"]) || (doc["reviewer"] !== "run" && doc["reviewer"] !== "skip")) return null;
-        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], ...(Array.isArray(doc["rejudgeGuarantees"]) ? { rejudgeGuarantees: doc["rejudgeGuarantees"] as string[] } : {}) };
+        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], weakeningReview: doc["weakeningReview"] === "carry" ? "carry" : "run", ...(Array.isArray(doc["weakeningFiles"]) ? { weakeningFiles: doc["weakeningFiles"] as string[] } : {}), ...(Array.isArray(doc["rejudgeGuarantees"]) ? { rejudgeGuarantees: doc["rejudgeGuarantees"] as string[] } : {}) };
     } catch {
         return null;
     }
@@ -283,42 +394,25 @@ export function parseMechanicalCheck(text: string): MechanicalCheck | null {
 
 export type VerdictCheckOutcome =
     | { ok: true; value: { testCheck: TestCheck; findings: CheckFinding[] } }
-    | { ok: false; code: "test-check-stale" | "test-fit-incomplete"; message: string };
+    | { ok: false; code: "test-check-stale"; message: string };
 
 /**
- * The check a verdict records (G21): the mechanical check with the reviewer's fits, refused when it
- * was made for another head than the one the verdict analyzes, and refused when a guarantee with a
- * passing named test has no fit, from the draft or from an earlier verdict (G19). `reuse` keeps the earlier fit of
- * guarantees an answer-recording run does not judge again (G35).
+ * The check a verdict records (G21): the mechanical check, refused when it was made for another
+ * head than the one the verdict analyzes. No fit is asked for (epic #1272, D5).
  */
-export function verdictTestCheck(mech: MechanicalCheck, fits: readonly Fit[], head: string | null, earlier: TestCheck | null = null, reuse: readonly string[] = []): VerdictCheckOutcome {
+export function verdictTestCheck(mech: MechanicalCheck, head: string | null): VerdictCheckOutcome {
     if (head !== null && mech.check.head !== head) return { ok: false, code: "test-check-stale", message: `the test check was made for ${mech.check.head}, not the analyzed head ${head}. Run nexus test-check again at this head.` };
-    const ran = mech.check.result === "passed" && mech.check.report;
-    if (ran) {
-        const fitted = new Set(fits.map((f) => f.id));
-        const before = new Map((earlier?.guarantees ?? []).map((g) => [g.id, g]));
-        const missing = mech.check.guarantees
-            .filter((g) => g.passed.length > 0 && !fitted.has(g.id) && !(reuse.includes(g.id) && before.get(g.id)?.fit != null))
-            .map((g) => g.id);
-        if (missing.length > 0) {
-            return {
-                ok: false,
-                code: "test-fit-incomplete",
-                message: `the draft's testFit leaves out ${missing.join(", ")}, each with a passing named test. Add a fit (id, fits, reason) for each from the test-fit reviewer and run the ID step again; nothing was written.`,
-            };
-        }
-    }
-    return { ok: true, value: { testCheck: applyFit(mech.check, fits, earlier, reuse), findings: mech.findings } };
+    return { ok: true, value: { testCheck: applyFit(mech.check, mech.weakeningReview), findings: mech.findings } };
 }
 
-/** The check when no test check was run for a moved head (G35): every guarantee judged, naming nexus test-run. */
+/** The check when no test check was run for a moved head (G35): no named test result shown, naming nexus test-run. */
 export function noResultCheck(head: string, guarantees: readonly string[]): TestCheck {
     return {
         head,
         result: "none",
         report: false,
         reviewer: "skipped",
-        note: `No test-run result exists for ${head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`,
+        note: `No named test result is shown: no test-run result exists for ${head}. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`,
         guarantees: guarantees.map((id) => ({ id, passed: [], failing: [], rejected: [], fit: null, files: [] })),
     };
 }

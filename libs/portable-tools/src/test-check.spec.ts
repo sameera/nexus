@@ -177,34 +177,31 @@ describe("the mechanical test check (1087:G17, 1087:G18, 1087:G20, 1087:G34)", (
     });
 });
 
-describe("the reviewer's fit, recorded for the same head (1087:G19, 1087:G21)", () => {
-    it("records one reason per guarantee with named tests, and ignores a fit for a guarantee with none (1087:G19)", () => {
+describe("the check a verdict records carries no fit (epic #1272, D5, D10; 1272:G13, 1272:G27)", () => {
+    it("sets every guarantee's fit explicitly to null, so an earlier release still reads the block (1272:G27)", () => {
         const c = check();
-        const fitted = applyFit(c.check, [
-            { id: "G1", fits: true, reason: "asserts the one" },
-            { id: "G3", fits: true, reason: "nothing to judge" },
-        ]);
-        expect(fitted.reviewer).toBe("ran");
-        expect(fitted.guarantees.find((g) => g.id === "G1")?.fit).toEqual({ fits: true, reason: "asserts the one" });
-        expect(fitted.guarantees.find((g) => g.id === "G3")?.fit).toBeNull();
+        const withFit = { ...c.check, guarantees: c.check.guarantees.map((g) => ({ ...g, fit: { fits: true, reason: "old" } })) };
+        const recorded = applyFit(withFit);
+        expect(recorded.guarantees.every((g) => g.fit === null)).toBe(true);
+        expect(recorded.guarantees.every((g) => Object.prototype.hasOwnProperty.call(g, "fit"))).toBe(true);
     });
 
-    it("records the reviewer as skipped when the suite passed but no fit was given and none reused (1087:G19)", () => {
-        expect(applyFit(check().check, []).reviewer).toBe("skipped");
+    it("records the reviewer state for the weakening review: ran, or reused when it is carried (1272:G27)", () => {
+        expect(applyFit(check().check, "run").reviewer).toBe("ran");
+        expect(applyFit(check().check, "carry").reviewer).toBe("reused");
+        expect(["ran", "skipped", "reused"]).toContain(applyFit(check({ result: result({ exitStatus: 1 }) }).check).reviewer);
     });
 
-    it("records no fit when the reviewer did not run (1087:G20)", () => {
-        const c = check({ result: result({ exitStatus: 1 }) });
-        const fitted = applyFit(c.check, [{ id: "G1", fits: true, reason: "x" }]);
-        expect(fitted.reviewer).toBe("skipped");
-        expect(fitted.guarantees.every((g) => g.fit === null)).toBe(true);
+    it("keeps each guarantee's named tests as recorded (1272:G13)", () => {
+        const c = check();
+        expect(applyFit(c.check).guarantees.map((g) => [g.id, g.passed, g.failing])).toEqual(c.check.guarantees.map((g) => [g.id, g.passed, g.failing]));
     });
 });
 
 describe("an answer-recording run on a moved head (1087:G35)", () => {
     it("re-judges only the guarantees whose named test files changed, and all of them when the suite configuration changed", () => {
         const now = check().check;
-        const prev = applyFit(now, [{ id: "G1", fits: true, reason: "ok" }]);
+        const prev = applyFit(now);
         expect(rejudgeSince(prev, now, ["src/other.ts"])).toEqual([]);
         expect(rejudgeSince(prev, now, ["src/a.spec.ts"])).toEqual(["G1", "G2"]);
         expect(rejudgeSince(prev, now, ["package.json"])).toEqual(["G1", "G2", "G3", "G4"]);
@@ -212,13 +209,13 @@ describe("an answer-recording run on a moved head (1087:G35)", () => {
 
     it("re-judges a guarantee whose earlier named test file changed, though the new check no longer names it (1087:G35)", () => {
         const now = check({ headTags: [tag("7:G1", "src/c.spec.ts")], result: result({ tests: [{ name: "holds one too (7:G1)", file: "src/c.spec.ts", outcome: "passed" }] }) }).check;
-        const prev = applyFit(check().check, [{ id: "G1", fits: true, reason: "ok" }]);
+        const prev = applyFit(check().check);
         expect(rejudgeSince(prev, now, ["src/a.spec.ts"])).toEqual(["G1", "G2"]);
     });
 
-    it("re-judges a guarantee whose passing tests differ from the earlier check's, and one with a passing test but no earlier fit (1087:G35)", () => {
+    it("re-judges a guarantee whose passing tests differ from the earlier check's, and one with a passing test the earlier check did not cover (1087:G35)", () => {
         const now = check().check;
-        const prev = applyFit(now, [{ id: "G1", fits: true, reason: "ok" }]);
+        const prev = applyFit(now);
         expect(rejudgeSince(null, now, ["src/other.ts"])).toEqual(["G1"]);
         const renamed = { ...prev, guarantees: prev.guarantees.map((g) => (g.id === "G1" ? { ...g, passed: ["an older name (7:G1)"] } : g)) };
         expect(rejudgeSince(renamed, now, ["src/other.ts"])).toEqual(["G1"]);
@@ -231,27 +228,31 @@ describe("the check a verdict records (1087:G21, 1087:G35)", () => {
         const mech = parseMechanicalCheck(JSON.stringify(check()));
         expect(mech).not.toBeNull();
         if (mech === null) return;
-        expect(verdictTestCheck(mech, [{ id: "G1", fits: true, reason: "asserts the one" }], HEAD).ok).toBe(true);
-        const stale = verdictTestCheck(mech, [], "z".repeat(40));
+        expect(verdictTestCheck(mech, HEAD).ok).toBe(true);
+        const stale = verdictTestCheck(mech, "z".repeat(40));
         expect(stale.ok).toBe(false);
     });
 
-    it("keeps the earlier fit of a guarantee the answer run does not judge again (1087:G35)", () => {
-        const earlier = applyFit(check().check, [{ id: "G1", fits: false, reason: "asserts nothing" }]);
-        const mech = check();
-        const r = verdictTestCheck(mech, [], HEAD, earlier, ["G1"]);
-        expect(r.ok && r.value.testCheck.guarantees.find((g) => g.id === "G1")?.fit).toEqual({ fits: false, reason: "asserts nothing" });
-        expect(r.ok && r.value.testCheck.reviewer).toBe("reused");
+    it("never refuses for a guarantee with a passing named test and no fit (1272:G13)", () => {
+        const mech = parseMechanicalCheck(JSON.stringify(check()));
+        expect(mech).not.toBeNull();
+        if (mech === null) return;
+        const r = verdictTestCheck(mech, HEAD);
+        expect(r.ok).toBe(true);
+        expect(r.ok && r.value.testCheck.guarantees.find((g) => g.id === "G1")?.passed.length).toBeGreaterThan(0);
+        expect(r.ok && r.value.testCheck.guarantees.every((g) => g.fit === null)).toBe(true);
     });
 
-    it("accepts a check made without a result and an empty test-fit, and keeps its note and findings (1087:G18, 1087:G34)", () => {
+    it("accepts a check made without a result, and keeps its note and findings (1087:G18, 1087:G34)", () => {
         const mech = parseMechanicalCheck(JSON.stringify(check({ result: null, baseTags: [tag("7:G1", "src/gone.spec.ts")], headTags: [] })));
         expect(mech).not.toBeNull();
         if (mech === null) return;
-        const r = verdictTestCheck(mech, [], HEAD);
+        const r = verdictTestCheck(mech, HEAD);
         expect(r.ok).toBe(true);
         if (!r.ok) return;
         expect(r.value.testCheck.note).toMatch(/nexus test-run/);
+        expect(r.value.testCheck.note).toMatch(/no named test result is shown/i);
+        expect(r.value.testCheck.note).not.toMatch(/judged/);
         expect(r.value.findings).toHaveLength(1);
         expect(r.value.testCheck.guarantees.every((g) => g.fit === null && g.passed.length === 0)).toBe(true);
     });
@@ -264,7 +265,7 @@ describe("the check a verdict records (1087:G21, 1087:G35)", () => {
     });
 });
 
-describe("a failing named test is one departure from its guarantee (1087:G25)", () => {
+describe("a failing named test is one departure from its guarantee (1087:G25, 1272:G23)", () => {
     const failing = (): ReturnType<typeof check>["check"] => check({ result: result({ exitStatus: 1, tests: [{ name: "holds one (7:G1)", file: "src/a.spec.ts", outcome: "failed" }] }) }).check;
 
     it("adds one critical departure citing the failing test when the code reading found none", () => {
@@ -512,5 +513,119 @@ describe("source tags need clean edges in the file text (1087:G2)", () => {
     it("counts a real tag, even when the line holds colons and several tags", () => {
         const { cwd, sha } = repo('it("a: b (1087:G3) and (a1087:G4) and (1087:G5)");\n');
         expect(sourceTags(defaultRunner, cwd, sha).map((t) => [t.file, t.tag])).toEqual([["src/a.spec.ts", "1087:G3"], ["src/a.spec.ts", "1087:G5"]]);
+    });
+});
+
+describe("a guarantee with no named test raises no finding, marked as UI, I/O or timing or not (1272:G11)", () => {
+    const MARKED = "## Guarantees\n\n### A\n\n- G1. One. No named test: UI. Serves: none. (D1)\n- G2. Two. Serves: none. (D1)\n";
+
+    it("gives the same check for a marked and an unmarked guarantee with no tag anywhere (1272:G11)", () => {
+        const run = (record: string) =>
+            mechanicalTestCheck({ epic: 7, head: HEAD, guarantees: recordGuaranteeIds(record), result: result({ tests: [] }), headTags: [], baseTags: [], changedFiles: [] });
+        const marked = run(MARKED);
+        expect(marked.findings).toEqual([]);
+        expect(run(MARKED.replace("No named test: UI. ", "")).findings).toEqual([]);
+    });
+});
+
+describe("a tag found only in a comment is named on its guarantee's row (1272:G21, 1272:G22)", () => {
+    function repo(files: Record<string, string>): { cwd: string; sha: string } {
+        const cwd = mkdtempSync(join(tmpdir(), "tc-cmt-"));
+        const git = (...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+        git("init", "-q");
+        for (const [name, text] of Object.entries(files)) {
+            mkdirSync(join(cwd, name.split("/").slice(0, -1).join("/") || "."), { recursive: true });
+            writeFileSync(join(cwd, name), text);
+        }
+        git("add", ".");
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+        return { cwd, sha: git("rev-parse", "HEAD") };
+    }
+    const GO = ["package a", "", "// 7:G1 holds the first guarantee", "func TestFirst(t *testing.T) {", "\tt.Log(1)", "}", ""].join("\n");
+    const run = (headTags: SourceTag[], res: TestRunResult | null) =>
+        mechanicalTestCheck({ epic: 7, head: HEAD, guarantees: recordGuaranteeIds(RECORD), result: res, headTags, baseTags: [], changedFiles: [] });
+
+    it("names the file, line and test function of a Go test whose tag sits only in a comment, with no test-run result at all (1272:G21)", () => {
+        const { cwd, sha } = repo({ "a_test.go": GO });
+        const row = run(sourceTags(defaultRunner, cwd, sha), null).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.rejected).toHaveLength(1);
+        expect(row?.rejected[0].name).toMatch(/a_test\.go/);
+        expect(row?.rejected[0].name).toMatch(/3/);
+        expect(row?.rejected[0].name).toMatch(/TestFirst/);
+        expect(row?.rejected[0].reason).toMatch(/comment/);
+        expect(row?.rejected[0].reason).toMatch(/not counted/);
+        expect(row?.passed).toEqual([]);
+    });
+
+    it("names it the same way when a report exists and lists no test carrying the tag (1272:G21)", () => {
+        const { cwd, sha } = repo({ "a_test.go": GO });
+        const res = result({ tests: [{ name: "TestFirst", file: "a_test.go", outcome: "passed" }] });
+        const row = run(sourceTags(defaultRunner, cwd, sha), res).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.rejected).toHaveLength(1);
+        expect(row?.rejected[0].reason).toMatch(/comment/);
+    });
+
+    it("raises no finding for it, and counts nothing for the guarantee (1272:G21)", () => {
+        const { cwd, sha } = repo({ "a_test.go": GO });
+        const mech = run(sourceTags(defaultRunner, cwd, sha), null);
+        expect(mech.findings).toEqual([]);
+    });
+
+    it("does not call a tag comment-only when a line of the same file also carries it outside a comment (1272:G22)", () => {
+        const { cwd, sha } = repo({ "src/a.spec.ts": '// 7:G1 note\nit("holds (7:G1)", () => {});\n' });
+        const res = result({ tests: [{ name: "holds (7:G1)", file: "src/a.spec.ts", outcome: "passed" }] });
+        const row = run(sourceTags(defaultRunner, cwd, sha), res).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.passed).toEqual(["holds (7:G1)"]);
+        expect(row?.rejected).toEqual([]);
+    });
+
+    it("counts a Go subtest whose name carries the tag, from the report, as today (1272:G20)", () => {
+        const { cwd, sha } = repo({ "a_test.go": 'package a\n\nfunc TestFirst(t *testing.T) {\n\tt.Run("holds (7:G1)", func(t *testing.T) {})\n}\n' });
+        const res = result({ tests: [{ name: "TestFirst/holds_(7:G1)", file: "a_test.go", outcome: "passed" }] });
+        const row = run(sourceTags(defaultRunner, cwd, sha), res).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.passed).toEqual(["TestFirst/holds_(7:G1)"]);
+        expect(row?.rejected).toEqual([]);
+    });
+
+    it("keeps a test in another language counting exactly as before (1272:G22)", () => {
+        const mech = check();
+        const g1 = mech.check.guarantees.find((g) => g.id === "G1");
+        expect(g1?.passed).toEqual(["holds one (7:G1)"]);
+        expect(g1?.rejected).toEqual([]);
+    });
+
+    it("keeps tag matching strict: a tag touched by a letter or digit never counts (1272:G22)", () => {
+        const { cwd, sha } = repo({ "src/a.spec.ts": "// x7:G1 and 7:G1x\n" });
+        expect(sourceTags(defaultRunner, cwd, sha)).toEqual([]);
+    });
+});
+
+describe("a test-run result with no report gets the check's own note (epic #1272, D5; 1272:G18)", () => {
+    it("says no named test result is shown and names nexus test-run, never copying the test-run comment's reason (1272:G18)", () => {
+        const stale = "The test command wrote no report, so every guarantee is marked judged.";
+        const c = check({ result: result({ report: false, reason: stale, tests: [] }) });
+        expect(c.check.note).not.toContain(stale);
+        expect(c.check.note).not.toMatch(/judged/i);
+        expect(c.check.note).toMatch(/no named test result is shown/i);
+        expect(c.check.note).toContain("nexus test-run");
+        expect(c.check.guarantees.every((g) => g.passed.length === 0 && g.failing.length === 0)).toBe(true);
+    });
+
+    it("property: whatever reason text and exit status the result carries, the note is the same fixed note naming nexus test-run (1272:G18)", () => {
+        let s = 1272;
+        const r = (): number => {
+            s = (s * 1664525 + 1013904223) >>> 0;
+            return s / 2 ** 32;
+        };
+        const words = ["every", "guarantee", "is", "marked", "judged", "tested", "no", "report", "nexus", "x"];
+        const notes = new Set<string | undefined>();
+        for (let i = 0; i < 200; i++) {
+            const reason = r() < 0.2 ? null : `reason-${i}: ${Array.from({ length: 1 + Math.floor(r() * 8) }, () => words[Math.floor(r() * words.length)]).join(" ")}`;
+            const c = check({ result: result({ report: false, reason, tests: [], exitStatus: r() < 0.5 ? 0 : 1 }) });
+            expect(c.check.note).toContain("nexus test-run");
+            if (reason !== null) expect(c.check.note).not.toContain(reason);
+            notes.add(c.check.note);
+        }
+        expect(notes.size).toBe(1);
     });
 });
