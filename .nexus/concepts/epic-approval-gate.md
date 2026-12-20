@@ -1,8 +1,8 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id"]
-last_updated_by: "#1261"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id", "stage-eval-trial", "eval-gate-script"]
+last_updated_by: "#1281"
 status: active
 verification: verified
 ---
@@ -52,6 +52,8 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [initiative-context](initiative-context.md) — the consent choice also shows the split reasoning, the deferred scope and the context summary, so every kept sentence was seen.
 - [issue-artifact-assets](issue-artifact-assets.md) — the digest names the files that become issue artifacts; they are attached only after approval, once the issues are filed.
 - [criterion-id](criterion-id.md) — files every story with criterion IDs already in its text, so the approved story body never changes to add one.
+- [stage-eval-trial](stage-eval-trial.md) — the first eval task runs this stage in intent mode and approves the digest as drafted, with no person present.
+- [eval-gate-script](eval-gate-script.md) — a gate script answers this gate's approval stop by its fixed option labels; with no approval answer, a trial creates no issue.
 
 ## Decision Log
 
@@ -134,3 +136,7 @@ Criterion IDs are assigned when the epic is filed and stay in each story's text,
 ### 2026-12-19 — #1261 — The feature is asked where filing needs it, not before drafting
 
 The stage used to stop before drafting to ask which feature the epic belongs under. Sizing, drafting, the reading list and the epic gate never read the feature, so the lead was stopped early for an answer only filing needs. For a single epic the feature question is now a second question in the approval stop, so a scope sized M or smaller reaches its first stop with the draft ready. On the oversized path it comes straight after the stubs choice, before any stub is filed. Consent to a new feature issue moves with the question, in each option's description. A draft left by an older version offers its recorded feature as the default.
+
+### 2026-12-20 — #1281 — Reciprocal links from stage-eval-trial and eval-gate-script
+
+Mechanical reciprocity fan-out. The first eval task runs the epic stage in intent mode and approves its digest as drafted, with no person present. Its gate script answers the approval stop by the gate's fixed option labels, and a trial whose script omits the approval answer stops with no issue created. Nothing about this gate's own behaviour changed.
