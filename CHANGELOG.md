@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.53.0
+
+- **`/nxs.analyze --pr <N> --resolve` on an unchanged head is no longer refused for a missing
+  weakening review.** An answer run on a head that has not moved never runs the review. When the
+  earlier verdict has no weakening lists, the new verdict writes empty lists and records the review
+  as skipped. The next answer run whose head moves runs the review over the pull request's own
+  changes, even when only a trunk merge moved it.
+
 ## 1.52.0
 
 - **Go tests count for the guarantees they name.** `nexus implement` now tells a story session, the

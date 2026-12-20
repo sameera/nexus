@@ -12,7 +12,7 @@ import { type PrAnswer } from "@nexus/pr-acceptance/waiver";
 import { defaultRunner, type Runner } from "@nexus/workspace/run";
 import { describe, expect, it } from "vitest";
 import { workList } from "./implement.js";
-import { mechanicalTestCheck, recordGuaranteeIds, runMechanicalCheck, weakeningFindings, withoutShadowedMissingTag, type CheckFinding } from "./test-check.js";
+import { earlierWeakeningReviewed, mechanicalTestCheck, recordGuaranteeIds, runMechanicalCheck, weakeningFindings, withoutShadowedMissingTag, type CheckFinding } from "./test-check.js";
 
 const RECORD = "## Guarantees\n\n- G1. One.\n- G2. Two.\n";
 
@@ -207,5 +207,20 @@ describe("a weakening finding keeps its ID across reruns (1272:G28)", () => {
         const two: Weakening = { tests: [w.tests[0], { ...w.tests[0], name: "holds two (7:G2)" }], suite: [] };
         const ids = assignItemIds(null, [], weakeningFindings(two)).findings.map((f) => f.id);
         expect(new Set(ids).size).toBe(2);
+    });
+});
+
+describe("an earlier review carries only when it ran (property) (1272:G29, 1272:G6)", () => {
+    it("carries exactly when the earlier verdict has lists and a check that does not record the review as skipped, for every combination (property) (1272:G29, 1272:G6)", () => {
+        const weakenings: Array<Weakening | undefined> = [undefined, { tests: [], suite: [] }, { tests: [], suite: [{ file: "vitest.config.ts", reason: "r" }] }];
+        const reviewers: Array<string | undefined> = [undefined, "ran", "reused", "skipped"];
+        for (const weakening of weakenings) {
+            for (const reviewer of reviewers) {
+                const judgments = { ...(weakening === undefined ? {} : { weakening }), ...(reviewer === undefined ? {} : { testCheck: { reviewer } }) };
+                const expected = weakening !== undefined && reviewer !== undefined && reviewer !== "skipped";
+                expect(earlierWeakeningReviewed(judgments)).toBe(expected);
+            }
+        }
+        expect(earlierWeakeningReviewed(null)).toBe(false);
     });
 });

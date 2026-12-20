@@ -340,9 +340,11 @@ asked for: the test-fit judgment is gone.
 The weakening review (§2.0) follows its own rule: the file prints `weakeningReview`. On `"run"` — the
 pull request's own changed files differ since the earlier verdict's head (the same own-change set the
 re-judge uses; `weakeningFiles` lists them, and the reviewer gets those files), or the earlier verdict
-predates the review — run it and put `weakening` in the draft; the ID step refuses an answer run
+predates the review or its test check records the review as skipped — run it and put `weakening` in the draft; the ID step refuses an answer run
 that needs it and has none. On `"carry"` — a trunk merge or a rebase alone — run no reviewer: the
-earlier lists and findings carry forward. A later verdict always writes the `weakening` field, even with both lists empty. Ask the toolkit:
+earlier lists and findings carry forward. An unchanged head never runs the review and is never
+refused for lacking one: the toolkit carries the earlier lists, or, when that verdict has none, writes
+empty lists and records the review as skipped, so the next moved head runs it. A later verdict always writes the `weakening` field, even with both lists empty. Ask the toolkit:
 
 ```bash
 nexus verdict-scope --pr <N> --repo <repoIdentity> --head <analyzedHead> --base <base> --stories <n,...> --epic-level <epicLevel> --record-hash "$RECORD_HASH" --out "<run>/scope.json" --dir "$wtPath"

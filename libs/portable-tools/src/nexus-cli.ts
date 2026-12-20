@@ -111,7 +111,7 @@ import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from 
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
 import { runTestRun, testRunDeps } from "./test-run.js";
-import { WEAKENING_FIX, addFailingDepartures, applyFit, weakeningFindings, withoutShadowedMissingTag, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
+import { WEAKENING_FIX, addFailingDepartures, applyFit, earlierWeakeningReviewed, weakeningFindings, withoutShadowedMissingTag, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -2693,14 +2693,18 @@ function runVerdictItemsScoped(
     const analyzedHead = flags.facts?.head ?? flags.mech?.check.head;
     // Epic #1272, D2, G6: the weakening review runs again only when it must; otherwise the earlier lists and findings carry forward.
     const priorWeakening = earlier.judgments.weakening;
-    let weakening = priorWeakening;
+    // G29: an unchanged head reads no code, so it never runs the review and is never refused for lacking one. A review
+    // that never ran is recorded as skipped, with empty lists when there are none, so the next moved head runs it.
+    const unchanged = scope.scope.mode === "unchanged";
+    const reviewSkipped = unchanged && !earlierWeakeningReviewed(earlier.judgments);
+    let weakening = priorWeakening ?? (unchanged ? { tests: [], suite: [] } : undefined);
     let checkFindings = flags.mech?.findings ?? [];
     if (flags.mech !== undefined) {
-        const review = scope.scope.mode === "unchanged" && priorWeakening !== undefined ? "carry" : flags.mech.weakeningReview;
+        const review = unchanged ? "carry" : flags.mech.weakeningReview;
         if (review === "run") {
             if (rejudged?.weakening === undefined) {
                 io.stderr(
-                    "verdict-items weakening-incomplete: the weakening review runs on this answer run (the pull request's own changed files differ since the earlier verdict, or that verdict predates the review), and the draft carries no weakening lists. Add `weakening: { tests, suite }`, both lists empty when it found nothing; nothing was written.",
+                    "verdict-items weakening-incomplete: the weakening review runs on this answer run (the pull request's own changed files differ since the earlier verdict, or that verdict predates the review or records it as skipped), and the draft carries no weakening lists. Add `weakening: { tests, suite }`, both lists empty when it found nothing; nothing was written.",
                 );
                 return 1;
             }
@@ -2740,6 +2744,8 @@ function runVerdictItemsScoped(
         const ids = prior !== undefined ? prior.guarantees.map((g) => g.id) : flags.recordIds;
         if (ids !== undefined) merged.judgments.testCheck = noResultCheck(analyzedHead, ids);
     }
+    // On an unchanged head the check's reviewer state says whether the earlier review carries or never ran (D10, G29).
+    if (unchanged && merged.judgments.testCheck !== undefined) merged.judgments.testCheck = { ...merged.judgments.testCheck, reviewer: reviewSkipped ? "skipped" : "reused" };
     addFailingDepartures(merged.judgments);
     merged.judgments = applyTestResults(merged.judgments);
     // Epic #1096, D4: every run, answer-recording runs included, works the criterion marks out again from the stories as they stand.
@@ -3800,7 +3806,7 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
             return 1;
         }
         earlier = read.earlier?.judgments?.testCheck ?? null;
-        earlierWeakening = read.earlier?.judgments?.weakening !== undefined;
+        earlierWeakening = earlierWeakeningReviewed(read.earlier?.judgments);
     }
     const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: sinceHead, earlier, earlierWeakening: earlierWeakening }) });
     if (!r.ok) {

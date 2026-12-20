@@ -647,6 +647,67 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         expect(carried?.guarantees[0].passed).toEqual(["a (7:G1)"]);
     });
 
+    const weakeningOf = (dir: string) => {
+        const parsed = parseJudgmentsBlock(fs.readFileSync(path.join(dir, "block.md"), "utf8"));
+        return parsed.ok ? parsed.judgments?.weakening : undefined;
+    };
+
+    it("on an unchanged head whose earlier verdict has no weakening lists, is not refused and records the review as skipped with empty lists (1272:G29, 1272:G6)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-skipped-");
+        // What `nexus test-check` without --since writes: weakeningReview "run".
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })], [], { weakeningReview: "run" })));
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"] })]) });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(weakeningOf(dir)).toEqual({ tests: [], suite: [] });
+        expect(testCheckOf(dir)?.reviewer).toBe("skipped");
+    });
+
+    it("on an unchanged head with no check given and no earlier weakening lists, records the review as skipped with empty lists (1272:G29)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-skipped-nocheck-");
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"] })]) });
+        const { code, io } = await runCli(dir, ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--out", path.join(dir, "block.md")], [verdictComment(earlier, "2026-11-01T00:00:00Z")]);
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(weakeningOf(dir)).toEqual({ tests: [], suite: [] });
+        expect(testCheckOf(dir)?.reviewer).toBe("skipped");
+    });
+
+    it("on an unchanged head whose earlier verdict recorded the review as skipped, keeps it skipped rather than reused (1272:G29)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-skipped-again-");
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })])));
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: { ...priorCheck([row("G1", { passed: ["a (7:G1)"] })]), reviewer: "skipped" }, weakening: { tests: [], suite: [] } });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(testCheckOf(dir)?.reviewer).toBe("skipped");
+    });
+
+    it("on an unchanged head whose earlier verdict reviewed, carries the lists and records the review as reused (1272:G29, 1272:G6)", async () => {
+        const dir = makeTmpDir("cli-verdict-items-unchanged-reused-");
+        fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mechanical([row("G1", { passed: ["a (7:G1)"] })], [], { weakeningReview: "run" })));
+        const lists = { tests: [], suite: [{ file: "vitest.config.ts", reason: "pins the clock" }] };
+        const earlier = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", testCheck: priorCheck([row("G1", { passed: ["a (7:G1)"] })]), weakening: lists });
+        const { code, io } = await runCli(
+            dir,
+            ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", scopeFile(dir), "--test-check", path.join(dir, "check.json"), "--out", path.join(dir, "block.md")],
+            [verdictComment(earlier, "2026-11-01T00:00:00Z")],
+        );
+        expect(io.err.join("\n")).toBe("");
+        expect(code).toBe(0);
+        expect(weakeningOf(dir)).toEqual(lists);
+        expect(testCheckOf(dir)?.reviewer).toBe("reused");
+    });
+
     it("refuses a check made without --since on a moved head, naming the command, and writes nothing (1087:G24, 1087:G27)", async () => {
         const dir = makeTmpDir("cli-verdict-items-notsince-");
         fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [] }));
@@ -708,8 +769,8 @@ describe("nexus test-check --since — the guarantees an answer run on a moved h
     }
 
     /** The newest verdict on the pull request: a receipt at `head` with a judgments block, or none. */
-    function earlierVerdict(head: string, testCheck: unknown): unknown {
-        const block = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", ...(testCheck === undefined ? {} : { testCheck }) } as Parameters<typeof renderJudgmentsBlock>[0]);
+    function earlierVerdict(head: string, testCheck: unknown, weakening?: unknown): unknown {
+        const block = renderJudgmentsBlock({ items: [], findings: [], deferred: [], results: [], epicLevel: "skip", ...(testCheck === undefined ? {} : { testCheck }), ...(weakening === undefined ? {} : { weakening }) } as Parameters<typeof renderJudgmentsBlock>[0]);
         return { body: `<!-- nexus:analyze-receipt -->\n\`\`\`yaml\nhead: ${head}\npr: 7\nstories: [1]\nrecord_hash: ${"d".repeat(64)}\n\`\`\`\n${block.slice(block.indexOf(JUDGMENTS_MARKER))}`, createdAt: "2026-11-01T00:00:00Z", authorAssociation: "OWNER" };
     }
 
@@ -778,6 +839,19 @@ describe("nexus test-check --since — the guarantees an answer run on a moved h
         const { list } = await rejudge(dir, first.slice(0, 9), { earlier: earlierVerdict(first, undefined) });
         expect(list).toEqual([]);
     });
+
+    for (const [reviewer, expected] of [
+        ["skipped", "run"],
+        ["ran", "carry"],
+        ["reused", "carry"],
+    ] as const) {
+        it(`on a head the pull request's own changes left alone, ${expected === "run" ? "runs the weakening review when the earlier check records it as skipped" : `carries the lists when the earlier check records the review as ${reviewer}`} (1272:G6, 1272:G29)`, async () => {
+            const { dir, first } = repo();
+            const earlierCheck = { head: first, result: "passed", report: true, reviewer, guarantees: [row("G1", { files: ["src/a.spec.ts"] }), row("G2", { files: ["src/b.spec.ts"] })] };
+            const { file } = await rejudge(dir, first, { earlier: earlierVerdict(first, earlierCheck, { tests: [], suite: [] }) });
+            expect((JSON.parse(fs.readFileSync(file, "utf8")) as { weakeningReview: string }).weakeningReview).toBe(expected);
+        });
+    }
 
     it("lists every guarantee when the two heads cannot be compared (1087:G35)", async () => {
         const { dir } = repo();

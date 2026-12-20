@@ -253,6 +253,16 @@ export function applyFit(check: TestCheck, review: MechanicalCheck["weakeningRev
 }
 
 /**
+ * Whether an earlier verdict's weakening review may carry forward without running again (epic #1272, D2,
+ * G6, G29): it carries the lists and a check that does not record the review as skipped. A verdict that
+ * predates the review, or whose review an unchanged-head answer run recorded as skipped, is reviewed on
+ * the next moved head, even when only a trunk merge moved it.
+ */
+export function earlierWeakeningReviewed(judgments: { weakening?: unknown; testCheck?: { reviewer: string } } | null | undefined): boolean {
+    return judgments?.weakening !== undefined && judgments.testCheck !== undefined && judgments.testCheck.reviewer !== "skipped";
+}
+
+/**
  * The guarantees an answer-recording run on a moved head judges again (G35). Every one when a file
  * that can change how the suite runs changed. Otherwise a guarantee is judged again when a changed
  * file is one of the test files the earlier check or the new check names for it, when its passing
@@ -333,7 +343,7 @@ export interface CheckRunInput {
     since?: string;
     /** With `since`: the check the earlier verdict recorded, or null when it recorded none (G35). */
     earlier?: TestCheck | null;
-    /** With `since`: whether the earlier verdict carries the weakening review's lists; one that does not predates the review (epic #1272, G6). */
+    /** With `since`: whether the earlier verdict's weakening review may carry: it has lists and its check does not record the review as skipped (epic #1272, G6, G29). */
     earlierWeakening?: boolean;
 }
 
