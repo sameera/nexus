@@ -1,4 +1,4 @@
-import { issueCreates, type CannedTable } from "./fake-gh.js";
+import { issueCreates, type CannedRoute, type CannedTable } from "./fake-gh.js";
 import type { GateScript } from "./gate.js";
 import type { JournalEntry } from "./journal.js";
 import type { TrialTask } from "./trial-runner.js";
@@ -42,11 +42,27 @@ export const APPROVE_ALL_SCRIPT: GateScript = [
 ];
 
 /**
+ * The stage's own read of the epic's address, for the feature README it writes when features
+ * live in the docs tree: `gh issue view <EPIC> [-R <repo>] --json url -q .url`. One route per
+ * canned number, so each answers with its own issue's address.
+ */
+function issueUrlReads(repo: string, numbers: number[]): CannedRoute[] {
+    return numbers.map((n: number): CannedRoute => ({
+        match: { pattern: `^issue view ${n}( -R \\S+)? --json url\\b` },
+        result: { stdout: `https://github.com/${repo}/issues/${n}\n` },
+    }));
+}
+
+/**
  * The canned table for the declared settings: the filing commands' lookups, label creation,
- * issue creates, read-backs and sub-issue links. A call outside it fails the trial by name.
+ * issue creates, read-backs and sub-issue links, and the stage's own read of the epic's address
+ * for the feature README, with its repository-address fallback. A call outside it fails the
+ * trial by name.
  */
 export const FIRST_TASK_GITHUB: CannedTable = [
     { match: "auth status", result: {} },
+    ...issueUrlReads(REPO, CANNED_NUMBERS),
+    { match: { pattern: "^repo view( -R \\S+)? --json url\\b" }, result: { stdout: `https://github.com/${REPO}\n` } },
     { match: "repo view", result: { stdout: `${REPO}\n` } },
     { match: "label create", result: {} },
     { match: "label list", result: { stdout: "[]\n" } },

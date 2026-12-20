@@ -37,3 +37,8 @@
 - **Choice:** `first-task.eval.ts` holds the paid pass and negative-control trials; `first-task.spec.ts` runs the same tasks through the runner with a fake query that files through the trial's `gh`.
 - **Why:** The graders and the verdicts are proven on every ordinary run without a model; the paid trial proves only the stage.
 - **Refuted alternative:** Prove the graders only through the paid trial.
+
+## 2026-12-20 — The epic's address read gets one canned route per canned number
+- **Choice:** The first task's table answers `issue view <n> --json url` with one route per canned number, each giving that issue's own address.
+- **Why:** The fake gh answers from a fixed table with no templating, and a per-number route keeps the README link tied to the issue actually filed.
+- **Refuted alternative:** Teach the fake gh to echo the matched number into its answer.

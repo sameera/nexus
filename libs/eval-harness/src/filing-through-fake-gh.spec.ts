@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeTrialPrograms } from "./bin-programs";
 import { githubReasons, issueCreates, type CannedTable } from "./fake-gh";
+import { approveAllTask, CANNED_NUMBERS, FIRST_TASK_GITHUB } from "./first-task";
 import { readJournal, type JournalEntry } from "./journal";
 import { CHECKOUT, cleanTmpDirs, makeTmpDir } from "./test-support";
 
@@ -104,6 +105,60 @@ describe("the filing commands reach the fake gh", () => {
         const out = s.nexus(["create-epic", "epic.md", "--yes"]);
         expect(out.status).not.toBe(0);
         expect(githubReasons(readJournal(s.journal))[0]).toContain("gh auth status");
+    });
+});
+
+/** A scratch repository seeded as the first task seeds it, answered from the first task's own table. */
+function firstTaskScratch(): Scratch & { gh: (args: string[]) => SpawnSyncReturns<string> } {
+    const dir: string = makeTmpDir("first-task-filing-");
+    const repo: string = path.join(dir, "repo");
+    fs.mkdirSync(path.join(dir, "records"));
+    fs.mkdirSync(path.join(dir, "home"));
+    const journal: string = path.join(dir, "records", "journal.jsonl");
+    fs.writeFileSync(journal, "");
+    for (const [file, content] of Object.entries(approveAllTask().seed)) {
+        fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+        fs.writeFileSync(path.join(repo, file), content);
+    }
+    const run = path.join(repo, "run");
+    fs.mkdirSync(path.join(run, "stories"), { recursive: true });
+    fs.writeFileSync(path.join(run, "epic.filing.md"), '---\nepic: "Notes count"\ntype: enhancement\ncomplexity: S\nfeature: "Notes CLI"\nfeature_path: "docs/features/notes-cli"\n---\n\n# Epic: Notes count\n\nBody\n');
+    fs.writeFileSync(
+        path.join(run, "stories", "STORY-101.01.md"),
+        '---\nref: "STORY-101.01"\ntitle: "Count the notes"\nblocked_by: none\nlabels: [story]\nparent: "#101"\n---\n\nStory body\n',
+    );
+    spawnSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env: {}, encoding: "utf8" });
+    const programs = writeTrialPrograms(dir, CHECKOUT, { routes: FIRST_TASK_GITHUB, journal });
+    const env: Record<string, string> = {
+        HOME: path.join(dir, "home"),
+        PATH: [programs.fakeGhDir, programs.shimDir, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter),
+    };
+    return {
+        repo,
+        journal,
+        nexus: (args) => spawnSync("nexus", args, { cwd: repo, env, encoding: "utf8" }),
+        gh: (args) => spawnSync("gh", args, { cwd: repo, env, encoding: "utf8" }),
+    };
+}
+
+describe("the first task's canned table answers the stage's filing path", () => {
+    it("(1281:G21) answers every call the filing commands and the stage's own reads make, the feature README's issue URL included", () => {
+        const s = firstTaskScratch();
+        const epic: number = CANNED_NUMBERS[0];
+        for (const read of [["workspace", "docs-root"], ["planning-dir", "list"], ["feature-issue", "features"], ["config", "resolve", "epic-repo"], ["abs-doc-path", "docs/product/context.md"]]) {
+            expect(s.nexus(read).status).toBe(0);
+        }
+        expect(s.nexus(["feature-issue", "lookup", "--feature-path", "docs/features/notes-cli", "--ledger", "run/feature/.nxs-created.json"]).status).toBe(0);
+        expect(s.nexus(["create-epic", "run/epic.filing.md"]).status).toBe(0);
+        expect(fs.readFileSync(path.join(s.repo, "run", "epic.filing.md"), "utf8")).toContain(`link: "#${epic}"`);
+        const stories = s.nexus(["create-story", "run/stories"]);
+        expect(stories.status).toBe(0);
+        const url = s.gh(["issue", "view", String(epic), "--json", "url", "-q", ".url"]);
+        expect(url.status).toBe(0);
+        expect(url.stdout.trim()).toBe(`https://github.com/acme/app/issues/${epic}`);
+        const repoUrl = s.gh(["repo", "view", "--json", "url", "-q", ".url"]);
+        expect(repoUrl.stdout.trim()).toBe("https://github.com/acme/app");
+        expect(githubReasons(readJournal(s.journal))).toEqual([]);
     });
 });
 

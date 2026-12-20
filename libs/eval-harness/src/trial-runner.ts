@@ -10,7 +10,7 @@ import { appendJournal, readJournal } from "./journal.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkQuery } from "./sdk-query.js";
 import { createTrialFolder, resolveTrialsRoot, type TrialFolder } from "./trial-folder.js";
-import { buildTrialEnv, requireCredential } from "./trial-env.js";
+import { buildTrialEnv, requireCredential, type TrialCredential } from "./trial-env.js";
 
 export interface TrialTask {
     name: string;
@@ -92,13 +92,13 @@ function installFromCheckout(folder: TrialFolder, checkout: string, env: Record<
 
 /** Run one trial of one task. Never reuses or deletes a trial folder. */
 export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
-    const apiKey: string = requireCredential(opts.env);
+    const credential: TrialCredential = requireCredential(opts.env);
     const boundary: BoundaryRoots = opts.boundary ?? defaultBoundary(opts);
     const before = takeFingerprint(boundary);
 
     const folder: TrialFolder = createTrialFolder({ root: opts.trialsRoot ?? resolveTrialsRoot(), taskName: opts.task.name });
     const programs = writeTrialPrograms(folder.dir, opts.checkout, { routes: opts.task.github ?? [], journal: folder.journal });
-    const env: Record<string, string> = buildTrialEnv({ home: folder.home, config: folder.config, apiKey, ...programs });
+    const env: Record<string, string> = buildTrialEnv({ home: folder.home, config: folder.config, credential, ...programs });
 
     const reasons: string[] = [];
     let model: string | undefined = opts.model;

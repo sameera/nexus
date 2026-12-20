@@ -8,7 +8,12 @@ import { CHECKOUT, cleanTmpDirs, makeRng, makeTmpDir } from "./test-support";
 
 afterEach(cleanTmpDirs);
 
+const OAUTH_ENV = { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-test" };
 const API_KEY_ENV = { ANTHROPIC_API_KEY: "sk-test-key" };
+
+function filesUnder(dir: string): string[] {
+    return fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).map((f: string) => path.basename(f));
+}
 
 const idleQuery: QueryFn = async function* () {
     yield { type: "system", subtype: "init", model: "model-from-init" };
@@ -24,7 +29,7 @@ function options(overrides: Partial<TrialOptions> = {}): TrialOptions {
         task: { name: "demo", invocation: "/nxs.epic add a thing", seed: { "docs/product/context.md": "# ctx\n" } },
         checkout: CHECKOUT,
         trialsRoot: makeTmpDir("trials-"),
-        env: API_KEY_ENV,
+        env: OAUTH_ENV,
         query: idleQuery,
         timeoutMs: 120000,
         boundary: { checkout: path.join(boundary, "checkout"), account: path.join(boundary, "account") },
@@ -141,10 +146,10 @@ describe("a trial's environment", () => {
             SOME_RANDOM_VAR: "1",
         };
         const result: TrialResult = await runTrial({ ...options(), env: hostile, query: spy });
-        expect(seen.ANTHROPIC_API_KEY).toBe("sk-test-key");
+        expect(seen.CLAUDE_CODE_OAUTH_TOKEN).toBe("oauth");
         expect(seen.HOME).toBe(result.folder.home);
         expect(seen.CLAUDE_CONFIG_DIR).toBe(result.folder.config);
-        for (const leaked of ["GITHUB_TOKEN", "GH_TOKEN", "GH_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "XDG_CONFIG_HOME", "SOME_RANDOM_VAR"]) {
+        for (const leaked of ["GITHUB_TOKEN", "GH_TOKEN", "GH_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "XDG_CONFIG_HOME", "SOME_RANDOM_VAR"]) {
             expect(seen).not.toHaveProperty(leaked);
         }
         const values: string[] = Object.values(seen);
@@ -152,6 +157,37 @@ describe("a trial's environment", () => {
         const entries: string[] = seen.PATH.split(path.delimiter);
         expect(entries[0]).toBe(path.join(result.folder.dir, "bin", "fake-gh"));
         expect(entries[1]).toBe(path.join(result.folder.dir, "bin", "shim"));
+    });
+
+    it("(1281:G6) runs on the subscription token, or on an API key when only that is set, and passes exactly one", async () => {
+        const seenEnv = async (env: Record<string, string>): Promise<Record<string, string>> => {
+            let seen: Record<string, string> = {};
+            const spy: QueryFn = async function* ({ options: o }) {
+                seen = o.env;
+                yield { type: "result" };
+            };
+            await runTrial({ ...options(), env, query: spy });
+            return seen;
+        };
+        const subscription: Record<string, string> = await seenEnv(OAUTH_ENV);
+        expect(subscription.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-test");
+        expect(subscription).not.toHaveProperty("ANTHROPIC_API_KEY");
+
+        const keyOnly: Record<string, string> = await seenEnv({ ...API_KEY_ENV, CLAUDE_CODE_OAUTH_TOKEN: " " });
+        expect(keyOnly.ANTHROPIC_API_KEY).toBe("sk-test-key");
+        expect(keyOnly).not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
+
+        const both: Record<string, string> = await seenEnv({ ...API_KEY_ENV, ...OAUTH_ENV });
+        expect(both.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-test");
+        expect(both).not.toHaveProperty("ANTHROPIC_API_KEY");
+    });
+
+    it("(1281:G6) never copies the maintainer's login file into the trial", async () => {
+        const maintainerHome: string = makeTmpDir("maintainer-home-");
+        fs.mkdirSync(path.join(maintainerHome, ".claude"));
+        fs.writeFileSync(path.join(maintainerHome, ".claude", ".credentials.json"), "{\"claudeAiOauth\":{}}");
+        const result: TrialResult = await runTrial({ ...options(), env: { ...OAUTH_ENV, HOME: maintainerHome, CLAUDE_CONFIG_DIR: path.join(maintainerHome, ".claude") } });
+        expect(filesUnder(result.folder.dir)).not.toContain(".credentials.json");
     });
 
     it("(1281:G6) property: no extra variable ever reaches the trial", async () => {
@@ -166,7 +202,7 @@ describe("a trial's environment", () => {
                 seen = o.env;
                 yield { type: "result" };
             };
-            await runTrial({ ...options(), env: { ...API_KEY_ENV, ...extra }, query: spy });
+            await runTrial({ ...options(), env: { ...OAUTH_ENV, ...extra }, query: spy });
             expect(Object.keys(seen).filter((k) => k.startsWith("VAR_"))).toEqual([]);
         }
     });
@@ -199,14 +235,16 @@ describe("a trial's environment", () => {
 });
 
 describe("starting a trial", () => {
-    it("(1281:G9) refuses to start without the credential, names it, and creates no folder", async () => {
-        const opts: TrialOptions = options({ env: { CLAUDE_CODE_OAUTH_TOKEN: "subscription-login", PATH: "/usr/bin" } });
-        await expect(runTrial(opts)).rejects.toThrow(/ANTHROPIC_API_KEY/);
+    it("(1281:G9) refuses to start without a credential, names both accepted variables, and creates no folder", async () => {
+        const opts: TrialOptions = options({ env: { ANTHROPIC_AUTH_TOKEN: "other", PATH: "/usr/bin" } });
+        const refusal: Promise<TrialResult> = runTrial(opts);
+        await expect(refusal).rejects.toThrow(/CLAUDE_CODE_OAUTH_TOKEN/);
+        await expect(refusal).rejects.toThrow(/ANTHROPIC_API_KEY/);
         expect(fs.readdirSync(opts.trialsRoot as string)).toEqual([]);
     });
 
     it("(1281:G9) an empty credential counts as missing", async () => {
-        await expect(runTrial(options({ env: { ANTHROPIC_API_KEY: "" } }))).rejects.toThrow(/ANTHROPIC_API_KEY/);
+        await expect(runTrial(options({ env: { CLAUDE_CODE_OAUTH_TOKEN: "", ANTHROPIC_API_KEY: "" } }))).rejects.toThrow(/CLAUDE_CODE_OAUTH_TOKEN/);
     });
 
     it("(1281:G31) the result names the model the trial ran on", async () => {

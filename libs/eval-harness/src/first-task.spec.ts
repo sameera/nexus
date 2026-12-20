@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { approveAllShortfalls, approveAllTask, createsBeforeApproval, issuesCreated, subIssueLinks, withoutApprovalTask } from "./first-task";
+import { approveAllShortfalls, approveAllTask, CANNED_NUMBERS, createsBeforeApproval, issuesCreated, subIssueLinks, withoutApprovalTask } from "./first-task";
 import { githubReasons } from "./fake-gh";
 import type { GateQuestionSpec, GateStop } from "./gate";
 import { readJournal, type JournalEntry } from "./journal";
@@ -24,14 +24,14 @@ const stageStandIn: QueryFn = async function* ({ options }) {
     if (decision.behavior === "deny") {
         return;
     }
-    const gh = (args: string[]): void => {
-        spawnSync("gh", args, { cwd: options.cwd, env: options.env, encoding: "utf8" });
-    };
+    const gh = (args: string[]): string => spawnSync("gh", args, { cwd: options.cwd, env: options.env, encoding: "utf8" }).stdout;
     gh(["auth", "status"]);
     gh(["label", "create", "epic"]);
-    gh(["issue", "create", "--title", "Epic: notes count", "--body-file", "-"]);
+    const epic: string = gh(["issue", "create", "--title", "Epic: notes count", "--body-file", "-"]).trim().split("/").pop() ?? "";
     gh(["issue", "create", "--title", "Story: count command", "--body-file", "-"]);
     gh(["api", "graphql", "-f", "query=mutation { addSubIssue }"]);
+    const epicUrl: string = gh(["issue", "view", epic, "--json", "url", "-q", ".url"]).trim();
+    fs.writeFileSync(path.join(options.cwd, "docs", "features", "README.md"), `- [#${epic}](${epicUrl})\n`);
     yield { type: "result", subtype: "success" };
 };
 
@@ -63,6 +63,7 @@ describe("the first task's records", () => {
         expect(issuesCreated(journal)).toHaveLength(2);
         expect(subIssueLinks(journal)).toHaveLength(1);
         expect(createsBeforeApproval(journal)).toEqual([]);
+        expect(fs.readFileSync(path.join(result.folder.repo, "docs", "features", "README.md"), "utf8")).toContain(`(https://github.com/acme/app/issues/${CANNED_NUMBERS[0]})`);
     });
 
     it("(1281:G30) a trial without the approval stop fails at the approval question and creates nothing", async () => {
