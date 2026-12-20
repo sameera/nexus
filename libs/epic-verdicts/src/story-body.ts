@@ -2,9 +2,10 @@
  * The one read of a story issue's body, and the repository it is read from (issue #1233).
  *
  * Stories are filed into `story-repo`, which may be another repository than the epic's, and either
- * may be written with a host in front. The filing check of a decision record and the verdict step
- * both judge a record's criterion citations against the live stories, so they read through here: two
- * reads that resolved the repository differently would judge one citation against two issues.
+ * may be written with a host in front, as a URL or with a trailing `.git`. The filing check of a
+ * decision record, the verdict step and the check before a verdict is published all judge criterion
+ * citations against the live stories, so they read through here: two reads that resolved the
+ * repository differently would judge one citation against two issues, or find only one of them.
  */
 
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";

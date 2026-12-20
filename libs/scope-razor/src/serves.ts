@@ -30,8 +30,8 @@ const STATEMENT: RegExp = /\bServes:/gi;
 const WELL_FORMED: RegExp = /\bServes:[ \t]*([^.]*)\.(?<rest>.*)$/i;
 const REF: RegExp = /^(\d+):AC(\d+)$/;
 const CLOSING_CITATION: RegExp = /^[ \t]*(?:\((?:D\d+)(?:[ \t]*,[ \t]*D\d+)*\)\.?)?[ \t]*$/;
-/** Text that ends in a decision citation, the form `recordSections` reads a guarantee's decisions from. */
-const ENDS_IN_CITATION = /\(D\d+(?:\s*,\s*D\d+)*\)[\s.,;:]*$/;
+/** A decision ID inside brackets, however the citation is worded: `(D2)`, `(D2 and D3)`, `(see D2)`. */
+const BRACKETED_DECISION = /[([][^()[\]]*\bD\d+\b/;
 
 /** Read the serves statement out of a guarantee's text (marker, ID and labels already removed or not). */
 export function readServes(guaranteeText: string): ServesReading {
@@ -124,14 +124,17 @@ export function applyPendingChanges(body: string, changes: readonly PendingChang
 }
 
 /**
- * Whether a guarantee's serves statement comes after its decision citation. A guarantee's decisions
- * are read from the citation that closes its text, so one written before the statement is lost to
- * every later reader. This is a fault of a draft and not of the statement: `readServes` still reads
- * it, so a record approved in that form stays a citing record and keeps its criterion marks.
+ * Whether a guarantee cites its decisions only before its serves statement, where no later reader
+ * finds them. Whether they are found is the record reader's own answer (`g.decisions`), so this check
+ * cannot drift from it: a citation before the statement is fine when the closing one is read. A
+ * decision named in plain prose, with no brackets, is not a citation. This is a fault of a draft and
+ * not of the statement: `readServes` still reads it, so a record approved in that form stays a citing
+ * record and keeps its criterion marks.
  */
-function statementAfterCitation(guaranteeText: string): boolean {
-    const text: string = stripLabels(guaranteeText);
-    return ENDS_IN_CITATION.test(text.slice(0, text.search(STATEMENT)));
+function decisionsLostBeforeStatement(g: SectionGuarantee): boolean {
+    if (g.decisions.length > 0) return false;
+    const text: string = stripLabels(g.text);
+    return BRACKETED_DECISION.test(text.slice(0, text.search(STATEMENT)));
 }
 
 /** One guarantee at fault. */
@@ -160,9 +163,10 @@ export function epicCarriesIds(stories: ReadonlyMap<number, string>): boolean {
 }
 
 /**
- * Every guarantee of a new-format draft whose serves statement is missing, malformed, placed after
- * its decision citation, or cites a criterion that is not live. Empty when the epic carries no
- * criterion IDs: the rule then does not apply, and a statement a lead wrote anyway is not judged.
+ * Every guarantee of a new-format draft whose serves statement is missing or malformed, that cites
+ * its decisions only before the statement, or that cites a criterion that is not live. Empty when the
+ * epic carries no criterion IDs: the rule then does not apply, and a statement a lead wrote anyway is
+ * not judged.
  */
 export function servesFindings(draft: string, stories: ReadonlyMap<number, string>): ServesFinding[] {
     if (!epicCarriesIds(stories)) return [];
@@ -179,8 +183,8 @@ export function servesFindings(draft: string, stories: ReadonlyMap<number, strin
             findings.push({ id: g.id, line: g.line, message: `${name} has a malformed serves statement: ${reading.reason}` });
             continue;
         }
-        if (statementAfterCitation(g.text)) {
-            findings.push({ id: g.id, line: g.line, message: `${name} has its serves statement after a decision citation; put the citation last, after the statement, or the decisions it names are not read` });
+        if (decisionsLostBeforeStatement(g)) {
+            findings.push({ id: g.id, line: g.line, message: `${name} cites its decisions only before its serves statement, where they are not read; end it with the decision citation, after the statement` });
         }
         if (reading.kind === "refs") {
             for (const ref of reading.refs) {

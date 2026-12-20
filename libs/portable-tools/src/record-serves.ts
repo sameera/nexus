@@ -5,8 +5,8 @@
  * serves statement naming the criteria it serves, or saying it serves none. Before the record is
  * created or updated, the stage runs this command: it reads the epic's stories from GitHub as they
  * stand now, counts the record's own pending story changes as applied, and reports every guarantee
- * whose statement is missing, malformed, after its decision citation, or cites a criterion that is not
- * live.
+ * whose statement is missing or malformed, that cites its decisions only before the statement, or that
+ * cites a criterion that is not live.
  *
  * The command writes nothing: no file, and no issue. It exits 1 with each fault named when filing
  * must stop, and when a story cannot be read, because unread is not "no criteria".

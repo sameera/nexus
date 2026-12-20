@@ -57,11 +57,11 @@ describe("an epic filed before this change is analyzed as today (1095:G14)", () 
         const calls: string[][] = [];
         const run: Runner = (cmd, args) => {
             calls.push([cmd, ...args]);
-            return { status: 0, stdout: bodies[args[2]!]!, stderr: "" };
+            return { status: 0, stdout: JSON.stringify({ body: bodies[args[1].split("/").at(-1) ?? ""] }), stderr: "" };
         };
         expect(checkCriterionCitations(run, ".", judgments("#10 AC1", "11:AC1", "11:AC2"), "o/r").ok).toBe(true);
         expect(calls.length).toBe(2);
-        expect(calls.every((c) => c[0] === "gh" && c[1] === "issue" && c[2] === "view")).toBe(true);
+        expect(calls.every((c) => c[0] === "gh" && c[1] === "api" && c.length === 3)).toBe(true);
     });
 
     it("holds for any mix of stories with and without IDs: each is judged by its own form (1095:G14)", () => {

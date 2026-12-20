@@ -95,22 +95,27 @@ describe("an unknown criterion ID is reported and nothing is applied (1095:G12)"
         const calls: string[][] = [];
         const run: Runner = (cmd, args) => {
             calls.push([cmd, ...args]);
-            return { status: 0, stdout: WITH_IDS, stderr: "" };
+            return { status: 0, stdout: JSON.stringify({ body: WITH_IDS }), stderr: "" };
         };
         const r = checkCriterionCitations(run, ".", judgments([result("1171:AC9")]), "o/r");
         expect(r.ok).toBe(false);
         if (r.ok) return;
         expect(r.error.message).toContain("1171:AC9");
-        expect(calls.every((c) => c[0] === "gh" && c[1] === "issue" && c[2] === "view")).toBe(true);
+        expect(calls.every((c) => c[0] === "gh" && c[1] === "api" && c.length === 3)).toBe(true);
     });
 
     it("refuses when a cited story cannot be read, never reading that as no criteria (1095:G12)", () => {
         const run: Runner = () => ({ status: 1, stdout: "", stderr: "boom" });
-        expect(checkCriterionCitations(run, ".", judgments([result("1171:AC1")]), "o/r").ok).toBe(false);
+        const r = checkCriterionCitations(run, ".", judgments([result("1171:AC1")]), "o/r");
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.message).toContain("1171");
+        expect(r.error.message).toContain("o/r");
+        expect(r.error.message).toContain("boom");
     });
 
     it("approves a verdict whose citations all name live criteria (1095:G12)", () => {
-        const run: Runner = () => ({ status: 0, stdout: WITH_IDS, stderr: "" });
+        const run: Runner = () => ({ status: 0, stdout: JSON.stringify({ body: WITH_IDS }), stderr: "" });
         expect(checkCriterionCitations(run, ".", judgments([result("1171:AC1")]), "o/r").ok).toBe(true);
     });
 });

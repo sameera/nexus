@@ -828,7 +828,7 @@ a record approved without serves statements is revised without them, and the che
 apply. The command reads each story of the epic from GitHub as it stands now, in the repository
 `<root>` declares for stories, and writes nothing.
 **A non-zero exit stops the run: file nothing.** It names every guarantee that has no statement,
-has a malformed one, has one after its decision citation, or cites an ID that names no live criterion
+has a malformed one, cites its decisions only before the statement, or cites an ID that names no live criterion
 of the epic, and it names a story it cannot read. Report each line verbatim. Fix the statement in the draft and run the check again; never
 delete a guarantee or invent a statement to get past it. It runs again on the final text, see Phase 3.6.
 
