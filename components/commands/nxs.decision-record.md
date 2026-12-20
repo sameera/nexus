@@ -557,6 +557,15 @@ machine blocks, hashes, label names, shell commands and Given / When / Then line
       ID, write no statement on any guarantee. A revision of an approved record whose guarantees
       carry no such statement adds none, in either record format. Cutting a guarantee removes its
       citations with it.
+      **No-test statement (optional, per guarantee).** A guarantee about UI, I/O or timing
+      behaviour, which a unit test cannot check well, carries one more sentence on the same line,
+      directly before its serves statement (or before its closing decision citation when it has
+      none): `No named test: UI.`, `No named test: I/O.` or `No named test: timing.`. Example: "The
+      panel stays open after a save. No named test: UI. Serves: 1203:AC1. (D2)". No other value,
+      no second statement and no other position is allowed. Mark a guarantee only when a unit test
+      cannot check it well; every other guarantee gets a named test from `nexus implement`. The
+      lead sees the mark at the checkpoint before approving. A record filed without any marks is
+      unchanged, and a revision adds none unless the lead asks.
     - **Risks and dependencies**.
     - **Concept-store changes**, always. Open with the pages-read sentence from Phase 0.6 as a plain
       line, not a list item, so the section reader still lists only declared changes. Then list the
@@ -832,6 +841,18 @@ has a malformed one, cites its decisions only before the statement, or cites an 
 of the epic, and it names a story it cannot read. Report each line verbatim. Fix the statement in the draft and run the check again; never
 delete a guarantee or invent a statement to get past it. It runs again on the final text, see Phase 3.6.
 
+**Then check the no-test statements** (new format only), beside the serves check:
+
+```bash
+nexus record-no-test --draft "<scratch>/record-body.labelled.md"
+```
+
+**A non-zero exit stops the run: file nothing.** It names every guarantee whose no-test statement
+names a value other than UI, I/O or timing, is repeated, or sits anywhere but directly before the
+serves statement (or the closing decision citation). Report each line verbatim, fix the statement
+in the draft and run the check again. A draft with no statement passes. It runs again on the final
+text, see Phase 3.6.
+
 **Then check the Concept-store changes** (new format only), beside the amendment check:
 
 ```bash
@@ -1037,6 +1058,14 @@ can break one, and the as-built mode, which has no checkpoint, meets the check o
 
 ```bash
 nexus record-serves --draft "<scratch>/record-body.md" --epic "${QDIR}/epic.md" --root "<root>" [--approved "<scratch>/approved-body.md"]
+```
+
+**A non-zero exit stops the run: file nothing.** Report each line verbatim.
+
+**Then check the no-test statements on the final text**, for the same reason:
+
+```bash
+nexus record-no-test --draft "<scratch>/record-body.md"
 ```
 
 **A non-zero exit stops the run: file nothing.** Report each line verbatim.

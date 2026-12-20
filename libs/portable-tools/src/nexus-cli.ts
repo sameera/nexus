@@ -132,6 +132,7 @@ import { RELEASE_PACKAGE_NAME, releaseVersion } from "@nexus/release-identity/re
 import { authoredComponentRoot, checkoutComponentRoot, COMPONENT_PAYLOAD_DIRNAME, hashComponentTree } from "./vendor-components.js";
 import { runRecordAmendments } from "./record-amendments.js";
 import { runRecordApply } from "./record-apply.js";
+import { runRecordNoTest } from "./record-no-test.js";
 import { runRecordServes } from "./record-serves.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
@@ -686,6 +687,18 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      2 on a usage error.",
         ].join("\n"),
         run: (argv, io) => runRecordServes(argv, io),
+    },
+    "record-no-test": {
+        summary: "Check that each no-test statement of a drafted decision record names UI, I/O or timing and sits in the right place.",
+        usage: [
+            "  nexus record-no-test --draft <path>",
+            "      Read-only: writes no file and edits no issue. Checks every guarantee's 'No named test:",
+            "      UI.', 'No named test: I/O.' or 'No named test: timing.' statement: no other value, one",
+            "      statement at most, and directly before the serves statement or the closing decision",
+            "      citation. A draft with no statement passes. Prints { command, findings }. Exits 1",
+            "      naming each guarantee at fault; 2 on a usage error.",
+        ].join("\n"),
+        run: (argv, io) => runRecordNoTest(argv, io),
     },
     "prose-verify": {
         summary: "Prove a translated artifact kept its machine-read regions byte-identical and every tracked item intact.",

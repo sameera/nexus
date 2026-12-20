@@ -45,6 +45,7 @@ import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdict
 import { type ArtifactAddress, parseArtifactUrl } from "@nexus/delivery-config/issue-artifacts";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
+import { noTestGuarantees } from "@nexus/scope-razor/no-test";
 import { REPORT_ENV, isTestRunResultBody, isTrustedResult, parseJunitReport, runTestRun, testRunDeps, prComments, type TestCaseOutcome } from "./test-run.js";
 import { claudeOffersAuto, onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
@@ -358,14 +359,19 @@ export const TEST_FIRST_RULE =
  * run built from an approved record; a retroactive run has no guarantee IDs until after the build.
  * The tag form is the one {@link guaranteeTag} writes and the test-name readers match.
  */
-export function namedTestRule(epic: number): string {
+export function namedTestRule(epic: number, noTest: readonly string[] = []): string {
+    const marked = noTest.length > 0;
     return (
-        `Name tests after the record's guarantees. For every guarantee of the record, including those under 'Existing behaviour to preserve', ` +
+        `Name tests after the record's guarantees. For every guarantee of the record${marked ? ` except ${noTest.join(", ")}` : ""}, including those under 'Existing behaviour to preserve', ` +
         `write at least one test whose full name carries the epic-qualified ID \`${guaranteeTag(epic, "G<n>")}\`: the epic's issue number, a colon and the guarantee's ID, ` +
         `with no spaces and no letter or digit touching it on either side, such as \`(${guaranteeTag(epic, "G3")})\` or \`(${guaranteeTag(epic, "G3")}, ${guaranteeTag(epic, "G5")})\`. ` +
         "A test whose name carries only a bare ID such as `(G3)` counts for nothing. " +
         "For a guarantee about pure logic, at least one of its named tests is a property test, written with the test runner or property-testing library the repository already has. " +
-        "Add no dependency to write these tests."
+        "Add no dependency to write these tests." +
+        (marked
+            ? ` The record marks ${noTest.join(", ")} as "No named test" (UI, I/O or timing behaviour): write no test named after ${noTest.length === 1 ? "it" : "them"}, ` +
+              "and add no slow, end-to-end or timing-dependent test only to cover it; analyze reads the code for it."
+            : "")
     );
 }
 
@@ -395,7 +401,7 @@ export function storyOfPrompt(prompt: string): number | null {
  * blocked. It names that story and the committed stories it waits on, and no other. A current HLD
  * page adds one paragraph to it (epic #971).
  */
-export function storyPrompt(epic: number, scope: StoryScope, turns: number, testCommand: string, ref: ResolvedRef, page: HldPage | null = null, retro: RetroGuidance | null = null): string {
+export function storyPrompt(epic: number, scope: StoryScope, turns: number, testCommand: string, ref: ResolvedRef, page: HldPage | null = null, retro: RetroGuidance | null = null, noTest: readonly string[] = []): string {
     const s = scope.story;
     const refs = (ns: readonly number[]): string => ns.map((n) => `#${n}`).join(", ");
     const waits =
@@ -403,7 +409,7 @@ export function storyPrompt(epic: number, scope: StoryScope, turns: number, test
             ? `Story #${s} waits on no other story. `
             : `Story #${s} waits on ${refs(scope.waitsOn)}, already committed on this branch; read their commits to see what they built, and leave them as they are. `;
     const tests = scope.last
-        ? "In this session, write named tests for the guarantees the decisions this story delivers carry. This is the last story this run builds, so also write one for every guarantee that still has no named test on this branch. "
+        ? "In this session, write named tests for the guarantees the decisions this story delivers carry. This is the last story this run builds, so also write one for every guarantee that still has no named test on this branch" + (noTest.length > 0 ? `, except ${noTest.join(", ")}` : "") + ". "
         : "In this session, write named tests for the guarantees the decisions this story delivers carry; leave a guarantee another story delivers to that story's session. ";
     return (
         `${storyMark(epic, s)} on this branch in exactly one new commit whose message ends with a line reading exactly 'Closes #${s}', ` +
@@ -420,7 +426,7 @@ export function storyPrompt(epic: number, scope: StoryScope, turns: number, test
               "a decision delivered by another story or by an issue outside this epic is not yours to build. " +
               "If the Approval brief lists 'Before implementation' items, make sure each is done before you build; if one is not done and cannot be done from this checkout, end with outcome (b). " +
               "Leave 'Delivered by another epic' and 'Committed follow-up' items and Concept-store changes alone — other issues and /nxs.distill deliver them. " +
-              `${namedTestRule(epic)} ${tests}`) +
+              `${namedTestRule(epic, noTest)} ${tests}`) +
         `Before you start, read the story's section of the epic and the decisions it delivers. ${TEST_FIRST_RULE} ${FOCUSED_TESTS_RULE} ` +
         "Stay on the current branch. Never amend, rebase or reset a commit that was on the branch when this session started, and never use a force operation. " +
         `A fix you find to an earlier story goes in this story's one commit, which carries no other 'Closes', 'Fixes' or 'Resolves' line than 'Closes #${s}': the calling command accepts exactly one new commit, claiming only #${s}. ` +
@@ -822,7 +828,7 @@ function describeItem(i: Item): string {
  * that governs the code it changes, not only what an item cites, and an item whose fix needs a
  * choice between designs is an escalation (epic #1151, D3).
  */
-export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number, ref: ResolvedRef): string {
+export function fixPrompt(epic: number, round: number, rounds: number, items: readonly Item[], testCommand: string, fixTurns: number, ref: ResolvedRef, noTest: readonly string[] = []): string {
     return [
         "/goal Either (a) every item on this round's work list is fixed in the code on this branch, named as an escalation, or left alone with the reason in the final message, " +
             `the fixes are committed, the full test suite passes, and the final message ends with one line per escalation, each beginning exactly '${ESCALATION_PREFIX}', ` +
@@ -849,7 +855,7 @@ export function fixPrompt(epic: number, round: number, rounds: number, items: re
             `End your final message with one line per escalation, beginning exactly '${ESCALATION_PREFIX}', then the item's ID and the reason. ` +
             "When every item is an escalation, change nothing and commit nothing. The calling command pushes your fixes, then stops the run so the lead can decide each escalation.",
         "",
-        "Fix each fixable item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + FOCUSED_TESTS_RULE + " " + namedTestRule(epic) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
+        "Fix each fixable item with the smallest change that satisfies what it cites. Test first: write or amend the test that pins the behaviour before the code that satisfies it. " + FOCUSED_TESTS_RULE + " " + namedTestRule(epic, noTest) + " Never make an item disappear instead of fixing it: do not weaken, skip or delete a test, and do not edit the epic or the decision record.",
         "",
         "Never answer a departure, a finding or a deferred-scope proposal. Post no comment on the pull request, and above all no answer line (`<ID> — accepted: <reason>`, `<ID> — waived: <reason>`, `<ID> — approved`). The calling command stops the run if an answer line appears or changes during this round.",
         "",
@@ -1111,6 +1117,12 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         const facts = resolved.value;
         // D1: the facts every session is told; the record number changes only when an as-built record is filed.
         let recordNumber: number | null = facts.record?.number ?? null;
+        // Epic #1272, D4: the guarantees the record marks as needing no named test, read fresh for every prompt that carries the rule.
+        const markedGuarantees = (): string[] => {
+            if (recordNumber === null) return [];
+            const st = deps.recordState(cwd, recordNumber, facts.issuesRepo);
+            return st.ok ? noTestGuarantees(st.value.body) : [];
+        };
         const resolvedRef = (): ResolvedRef => ({ epicPath: facts.epicPath, record: recordNumber, issuesRepo: facts.issuesRepo });
         // D1: the flag removes this one refusal, and only when the epic has no record at all.
         const retroactive = input.retroactive && facts.record === null;
@@ -1547,7 +1559,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const resultsBefore = pr === null ? null : readResultRows(pr, stage);
                 const end = await runStage(
                     stage,
-                    storyPrompt(epic, { story, waitsOn, last: i === remaining.length - 1 }, input.turns, testCommand, resolvedRef(), page === null ? null : { copy: pageCopyPath(epic), url: page.url }, retro),
+                    storyPrompt(epic, { story, waitsOn, last: i === remaining.length - 1 }, input.turns, testCommand, resolvedRef(), page === null ? null : { copy: pageCopyPath(epic), url: page.url }, retro, retro === null ? markedGuarantees() : []),
                     codeModel,
                     input.harnessArgs,
                     implementingModel,
@@ -1805,7 +1817,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 7. Fix round: it sorts every item before it edits anything (D7).
             const fixStage = `fix (round ${round})`;
             const headBefore = deps.headSha(cwd);
-            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef()), fixModel, input.harnessArgs, fixOn);
+            const fix = await guarded(fixStage, fixPrompt(epic, round, input.rounds, work, testCommand, input.fixTurns, resolvedRef(), markedGuarantees()), fixModel, input.harnessArgs, fixOn);
             // Epic #1151, D4: the round's fixable items are fixed and committed even when another item escalates.
             const escalations = prefixedLines(fix.finalMessage, ESCALATION_PREFIX);
             const escalated = escalations.length === 0 ? "" : `escalation, for the lead to decide or to revise the record: ${escalations.join("; ")}.`;

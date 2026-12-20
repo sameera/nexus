@@ -514,3 +514,15 @@ describe("source tags need clean edges in the file text (1087:G2)", () => {
         expect(sourceTags(defaultRunner, cwd, sha).map((t) => [t.file, t.tag])).toEqual([["src/a.spec.ts", "1087:G3"], ["src/a.spec.ts", "1087:G5"]]);
     });
 });
+
+describe("a guarantee with no named test raises no finding, marked as UI, I/O or timing or not (1272:G11)", () => {
+    const MARKED = "## Guarantees\n\n### A\n\n- G1. One. No named test: UI. Serves: none. (D1)\n- G2. Two. Serves: none. (D1)\n";
+
+    it("gives the same check for a marked and an unmarked guarantee with no tag anywhere (1272:G11)", () => {
+        const run = (record: string) =>
+            mechanicalTestCheck({ epic: 7, head: HEAD, guarantees: recordGuaranteeIds(record), result: result({ tests: [] }), headTags: [], baseTags: [], changedFiles: [] });
+        const marked = run(MARKED);
+        expect(marked.findings).toEqual([]);
+        expect(run(MARKED.replace("No named test: UI. ", "")).findings).toEqual([]);
+    });
+});

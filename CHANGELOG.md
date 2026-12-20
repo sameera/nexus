@@ -5,6 +5,20 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.50.0
+
+- **`nexus implement` stops asking for a named test for a guarantee about UI, I/O or timing
+  behaviour.** A decision record can now mark such a guarantee inside its own sentence, with `No
+  named test: UI.`, `No named test: I/O.` or `No named test: timing.`, placed directly before its
+  serves statement. `/nxs.decision-record` drafts the mark, shows it at the checkpoint before you
+  approve, and refuses any other value or position through the new `nexus record-no-test`
+  check, which also runs on the final text. The implement command reads the marks and leaves a
+  marked guarantee out of the named-test instruction in every story session, the last story's
+  sweep and every fix round, and tells the session to add no slow, end-to-end or timing-dependent
+  test only to cover it. Every other guarantee still gets a named test. Analyze raises no finding
+  for a guarantee with no named test, marked or not. A record filed before this release has no
+  marks, so all its guarantees still get named tests; revise the record to mark one.
+
 ## 1.49.0
 
 - **`/nxs.analyze` ranks a weakened test high, so `nexus implement` fixes it before the pull

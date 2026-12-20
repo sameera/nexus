@@ -3272,3 +3272,76 @@ describe("a flaky test in the story's own files fails the story (epic #1257, sto
         }
     });
 });
+
+describe("implement asks for no named test for a guarantee the record marks as UI, I/O or timing (epic #1272, story #1274, D4)", () => {
+    const recordBody = (marks: Record<string, string>): string =>
+        [
+            "# Decision Record: X",
+            "",
+            "## Guarantees",
+            "",
+            "### Group",
+            "",
+            ...["G1", "G2", "G3"].map((id) => `- ${id}. A guarantee text. ${marks[id] ?? ""} Serves: none. (D1)`),
+            "",
+            "## Design rationale and mechanism",
+            "",
+        ].join("\n");
+    const marked = ["G2"];
+    const story = (noTest: readonly string[], last = false): string => storyPrompt(1272, { story: 1, waitsOn: [], last }, 40, "npm test", REF, null, null, noTest);
+
+    it("leaves a marked guarantee out of the story session's named-test instruction and says to add no slow test for it (1272:G9)", () => {
+        const prompt = story(marked);
+        expect(prompt).toMatch(/every guarantee of the record except G2/);
+        expect(prompt).toMatch(/write no test named after it/);
+        expect(prompt).toMatch(/no slow, end-to-end or timing-dependent test/);
+    });
+
+    it("leaves a marked guarantee out of the last story's sweep and a fix round (1272:G9)", () => {
+        expect(story(marked, true)).toMatch(/still has no named test on this branch, except G2/);
+        const fix = fixPrompt(1272, 1, 3, [], "npm test", 20, REF, ["G2", "G3"]);
+        expect(fix).toMatch(/every guarantee of the record except G2, G3/);
+        expect(fix).toMatch(/no slow, end-to-end or timing-dependent test/);
+    });
+
+    it("still asks for a named test for every guarantee when none is marked, in every prompt that carries the rule (1272:G10)", () => {
+        for (const prompt of [story([]), story([], true), fixPrompt(1272, 1, 3, [], "npm test", 20, REF)]) {
+            expect(prompt).toMatch(/For every guarantee of the record, including those under 'Existing behaviour to preserve', write at least one test/);
+            expect(prompt).not.toMatch(/except G\d/);
+            expect(prompt).not.toMatch(/No named test/);
+        }
+    });
+
+    it("gives a story session and a fix round the same named-test text, so a marked record changes both alike (1272:G10, 1272:G12)", () => {
+        const rule = (p: string): string => /Name tests after[\s\S]*?(?:analyze reads the code for it\.|Add no dependency to write these tests\.)/.exec(p)?.[0] ?? "";
+        expect(rule(story(marked))).not.toBe("");
+        expect(rule(story(marked))).toBe(rule(fixPrompt(1272, 1, 3, [], "npm test", 20, REF, marked)));
+    });
+
+    it("sends the same story-session text to Claude Code and Codex (1272:G12)", async () => {
+        const w = world({ asBuilt: { state: "CLOSED", stateReason: "COMPLETED", body: recordBody({ G2: "No named test: timing." }) } });
+        const claude = await run(w);
+        const prompts = claude.sessions.filter((s) => kindOf(s).startsWith("story")).map(promptText);
+        expect(prompts.length).toBeGreaterThan(0);
+        for (const p of prompts) expect(p).toMatch(/except G2/);
+        const codex = await run(world({ asBuilt: { state: "CLOSED", stateReason: "COMPLETED", body: recordBody({ G2: "No named test: timing." }) } }), { harness: "codex" });
+        const codexPrompts = codex.sessions.filter((s) => kindOf(s).startsWith("story")).map(promptText);
+        expect(codexPrompts.map((p) => /except G2/.test(p))).toEqual(codexPrompts.map(() => true));
+    });
+
+    it("reads the marks from the approved record for story sessions and fix rounds alike (1272:G9)", async () => {
+        const w = world({ verdicts: [judged(finding("F1", "high")), judged()], asBuilt: { state: "CLOSED", stateReason: "COMPLETED", body: recordBody({ G3: "No named test: I/O." }) } });
+        const r = await run(w);
+        const fix = r.sessions.find((s) => kindOf(s) === "fix");
+        expect(fix).toBeDefined();
+        expect(promptText(fix as SessionSpec)).toMatch(/except G3/);
+        for (const s of r.sessions.filter((x) => kindOf(x).startsWith("story"))) expect(promptText(s)).toMatch(/except G3/);
+    });
+
+    it("keeps the named-test instruction for every guarantee when the record is unreadable or has no marks (1272:G10)", async () => {
+        for (const asBuilt of [null, { state: "CLOSED", stateReason: "COMPLETED", body: recordBody({}) }]) {
+            const r = await run(world({ asBuilt }));
+            for (const s of r.sessions.filter((x) => kindOf(x).startsWith("story"))) expect(promptText(s)).not.toMatch(/except G\d/);
+        }
+    });
+});
