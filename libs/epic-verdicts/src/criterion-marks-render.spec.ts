@@ -36,6 +36,7 @@ describe("the verdict's evidence section with each criterion's citing guarantees
         const body: string = renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body;
         const rows: string[] = body.split("\n").filter((l) => /^\| (#924 AC1|924:AC1)\b/.test(l));
         expect(rows).toHaveLength(1);
+        expect(rows[0]).toContain("met");
         expect(rows[0]).toContain("cited by G2");
         expect(body).not.toContain("not judged");
     });

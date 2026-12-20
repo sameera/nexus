@@ -453,6 +453,22 @@ describe("a guarantee row states a fact about its named tests, never a grade (ep
         expect(rowOf(render(old), "G2")).toMatch(/no named test result shown/);
     });
 
+    it("matches a guarantee's result by its exact ID, never on a G30 row or a concept-invariant row (1272:G13)", () => {
+        const j = judgments();
+        j.results = [
+            { kind: "guarantee", about: "G3 — keeps the thing", verdict: "held", files: [] },
+            { kind: "guarantee", about: "G30 — other", verdict: "held", files: [] },
+            { kind: "guarantee", about: "Some concept invariant", verdict: "held", files: [] },
+        ];
+        j.testResults = [{ guarantee: "G3", result: "passed" }];
+        const lines = render(j).split("\n");
+        const row = (prefix: string): string => lines.find((l) => l.startsWith(`| ${prefix}`)) ?? "";
+        expect(row("G3 — keeps the thing")).toMatch(/named test passed at the head/);
+        expect(row("G30 — other")).not.toMatch(/named test passed/);
+        expect(row("G30 — other")).toMatch(/no named test result shown/);
+        expect(row("Some concept invariant")).not.toMatch(/named test/);
+    });
+
     it("leaves every guarantee's held, broken or unconfirmed verdict as it was, whatever its test result (1272:G14)", () => {
         for (const result of ["passed", "failed", "none"] as const) {
             const body = render(withResults([{ guarantee: "G1", result }, { guarantee: "G2", result }]));
