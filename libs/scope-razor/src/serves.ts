@@ -30,6 +30,8 @@ const STATEMENT: RegExp = /\bServes:/gi;
 const WELL_FORMED: RegExp = /\bServes:[ \t]*([^.]*)\.(?<rest>.*)$/i;
 const REF: RegExp = /^(\d+):AC(\d+)$/;
 const CLOSING_CITATION: RegExp = /^[ \t]*(?:\((?:D\d+)(?:[ \t]*,[ \t]*D\d+)*\)\.?)?[ \t]*$/;
+/** A decision ID inside brackets, however the citation is worded: `(D2)`, `(D2 and D3)`, `(see D2)`. */
+const BRACKETED_DECISION = /[([][^()[\]]*\bD\d+\b/;
 
 /** Read the serves statement out of a guarantee's text (marker, ID and labels already removed or not). */
 export function readServes(guaranteeText: string): ServesReading {
@@ -121,6 +123,20 @@ export function applyPendingChanges(body: string, changes: readonly PendingChang
     return result;
 }
 
+/**
+ * Whether a guarantee cites its decisions only before its serves statement, where no later reader
+ * finds them. Whether they are found is the record reader's own answer (`g.decisions`), so this check
+ * cannot drift from it: a citation before the statement is fine when the closing one is read. A
+ * decision named in plain prose, with no brackets, is not a citation. This is a fault of a draft and
+ * not of the statement: `readServes` still reads it, so a record approved in that form stays a citing
+ * record and keeps its criterion marks.
+ */
+function decisionsLostBeforeStatement(g: SectionGuarantee): boolean {
+    if (g.decisions.length > 0) return false;
+    const text: string = stripLabels(g.text);
+    return BRACKETED_DECISION.test(text.slice(0, text.search(STATEMENT)));
+}
+
 /** One guarantee at fault. */
 export interface ServesFinding {
     id: string | undefined;
@@ -147,9 +163,10 @@ export function epicCarriesIds(stories: ReadonlyMap<number, string>): boolean {
 }
 
 /**
- * Every guarantee of a new-format draft whose serves statement is missing, malformed, or cites a
- * criterion that is not live. Empty when the epic carries no criterion IDs: the rule then does not
- * apply, and a statement a lead wrote anyway is not judged.
+ * Every guarantee of a new-format draft whose serves statement is missing or malformed, that cites
+ * its decisions only before the statement, or that cites a criterion that is not live. Empty when the
+ * epic carries no criterion IDs: the rule then does not apply, and a statement a lead wrote anyway is
+ * not judged.
  */
 export function servesFindings(draft: string, stories: ReadonlyMap<number, string>): ServesFinding[] {
     if (!epicCarriesIds(stories)) return [];
@@ -160,9 +177,16 @@ export function servesFindings(draft: string, stories: ReadonlyMap<number, strin
         const reading: ServesReading = readServes(g.text);
         if (reading.kind === "absent") {
             findings.push({ id: g.id, line: g.line, message: `${name} has no serves statement; end it with "Serves: <story>:AC<k>." or "Serves: none." before its decision citation` });
-        } else if (reading.kind === "malformed") {
+            continue;
+        }
+        if (reading.kind === "malformed") {
             findings.push({ id: g.id, line: g.line, message: `${name} has a malformed serves statement: ${reading.reason}` });
-        } else if (reading.kind === "refs") {
+            continue;
+        }
+        if (decisionsLostBeforeStatement(g)) {
+            findings.push({ id: g.id, line: g.line, message: `${name} cites its decisions only before its serves statement, where they are not read; end it with the decision citation, after the statement` });
+        }
+        if (reading.kind === "refs") {
             for (const ref of reading.refs) {
                 const ids: Set<number> | undefined = live.get(ref.story);
                 if (ids === undefined) findings.push({ id: g.id, line: g.line, message: `${name} cites ${ref.text}, but story ${ref.story} is not a story of this epic` });

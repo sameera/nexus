@@ -91,6 +91,51 @@ describe("filing stops on a wrong statement and names the guarantee (1096:G2)", 
         expect(found.map((f) => f.id)).toEqual(["G1", "G2", "G3", "G4", "G5"]);
     });
 
+    it.each([
+        ["directly before it", "A holds (D2). Serves: 1203:AC1."],
+        ["directly before it, with several decisions", "A holds. (D1, D2) Serves: none."],
+        ["a dash between them", "A holds (D2) — Serves: 1203:AC1."],
+        ["a sentence between them", "A holds (D2). It never retries. Serves: none."],
+        ["decisions joined by a word", "A holds (D2 and D3). Serves: 1203:AC1."],
+        ["an emphasised citation", "A holds *(D2)*. Serves: 1203:AC1."],
+        ["a citation that says more than the ID", "A holds (see D2). Serves: none."],
+        ["a citation in square brackets", "A holds [D2]. Serves: none."],
+        ["a citation of a range", "A holds (D2–D4), always. Serves: none."],
+    ])("names a guarantee that cites its decisions only before the statement, where none is read: %s (#1233, 1096:G2, 1096:G16)", (_form: string, guarantee: string) => {
+        const draft: string = record("Fine. Serves: none. (D1)", guarantee);
+        expect(recordSections(draft).guarantees[1].decisions).toEqual([]);
+        expect(servesFindings(draft, STORIES).map((f) => f.id)).toEqual(["G2"]);
+    });
+
+    it.each([
+        ["the citation last", "A holds. Serves: 1203:AC1. (D2)"],
+        ["no decision cited at all", "A holds (on a retry too). Serves: none."],
+        ["a citation in mid-sentence and the closing one", "A holds, as the retry rule (D2) says. Serves: 1203:AC1. (D1)"],
+        ["a decision named in plain prose, which is no citation", "A holds, as D2 says. Serves: none."],
+        ["a product named like a decision", "A row stays in the D1 database (and its replica). Serves: none."],
+    ])("accepts a guarantee with %s (#1233, 1096:G2)", (_form: string, guarantee: string) => {
+        expect(servesFindings(record(guarantee), STORIES)).toEqual([]);
+    });
+
+    it("reports a misplaced statement and a citation in it that is not live in the same run (#1233)", () => {
+        const found = servesFindings(record("A holds (D2). Serves: 1203:AC9."), STORIES);
+        expect(found.map((f) => f.id)).toEqual(["G1", "G1"]);
+        expect(found.map((f) => f.message).join("\n")).toMatch(/1203:AC9/);
+    });
+
+    it("passes a statement only when the guarantee's decisions are read from it (property) (#1233, 1096:G16)", () => {
+        const next: () => number = rng(23);
+        for (let i = 0; i < 200; i++) {
+            const ds: string = Array.from({ length: 1 + Math.floor(next() * 3) }, () => `D${1 + Math.floor(next() * 9)}`).join(", ");
+            const statement = `Serves: ${next() < 0.5 ? "none" : "1203:AC1, 1203:AC2"}.`;
+            const between: string = ["", "It never retries. ", "— "][Math.floor(next() * 3)];
+            const after: boolean = next() < 0.5;
+            const draft: string = record(after ? `Holds (${ds}). ${between}${statement}` : `Holds. ${statement} (${ds})`);
+            const read: boolean = recordSections(draft).guarantees[0].decisions.length > 0;
+            expect(servesFindings(draft, STORIES).length === 0).toBe(read);
+        }
+    });
+
     it("names a citation that is not a live criterion: unknown, removed, or of another story (1096:G2)", () => {
         const draft: string = record("A. Serves: 1203:AC9. (D1)", "B. Serves: 1203:AC3. (D1)", "C. Serves: 9999:AC1. (D1)");
         const found = servesFindings(draft, STORIES);
@@ -166,6 +211,13 @@ describe("an epic without criterion IDs needs no statement (1096:G5)", () => {
             const lines: string[] = Array.from({ length: 1 + Math.floor(next() * 5) }, () => (next() < 0.5 ? "x. (D1)" : `x. Serves: ${Math.floor(next() * 99)}:AC1. (D1)`));
             expect(servesFindings(record(...lines), plain)).toEqual([]);
         }
+    });
+});
+
+describe("a record approved with a statement after the decision citation still reads as it did (#1233)", () => {
+    it("stays a citing record and keeps the criteria it cites", () => {
+        expect(isCitingRecord(record("A holds (D2). Serves: 1203:AC1."))).toBe(true);
+        expect(readServes("A holds (D2). Serves: 1203:AC1.")).toEqual({ kind: "refs", refs: [{ story: 1203, id: 1, text: "1203:AC1" }] });
     });
 });
 

@@ -5,7 +5,8 @@
  * serves statement naming the criteria it serves, or saying it serves none. Before the record is
  * created or updated, the stage runs this command: it reads the epic's stories from GitHub as they
  * stand now, counts the record's own pending story changes as applied, and reports every guarantee
- * whose statement is missing, malformed or cites a criterion that is not live.
+ * whose statement is missing or malformed, that cites its decisions only before the statement, or that
+ * cites a criterion that is not live.
  *
  * The command writes nothing: no file, and no issue. It exits 1 with each fault named when filing
  * must stop, and when a story cannot be read, because unread is not "no criteria".
@@ -13,7 +14,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
+import { readStoryBody, storyRepoAt } from "@nexus/epic-verdicts/story-body";
 import { commitmentsIn, type Commitment, type UnreadableCommitment } from "@nexus/scope-razor/amendments";
 import { recordFormat } from "@nexus/scope-razor/record";
 import { applyPendingChanges, epicCarriesIds, isCitingRecord, servesFindings, type PendingChange, type ServesFinding } from "@nexus/scope-razor/serves";
@@ -86,28 +87,18 @@ export async function runRecordServes(argv: string[], io: ServesIo, run: Runner 
         return 1;
     }
 
-    const repo: string = resolvePublishingKey(root, "story-repo") || resolvePublishingKey(root, "epic-repo");
+    const repo: string | null = storyRepoAt(root);
     const stories: Map<number, string> = new Map();
     for (const story of storyNumbers(epic)) {
-        const r = run("gh", ["api", `repos/${repo === "" ? "{owner}/{repo}" : repo}/issues/${story}`], { cwd: root });
-        let body: string | undefined;
-        if (r.status === 0) {
-            try {
-                const doc: unknown = JSON.parse(r.stdout);
-                const raw: unknown = doc !== null && typeof doc === "object" ? (doc as Record<string, unknown>)["body"] : undefined;
-                body = typeof raw === "string" ? raw : r.stdout.trim() === "" ? undefined : "";
-            } catch {
-                body = undefined;
-            }
-        }
-        if (body === undefined) {
-            io.stderr(`record-serves story-unreadable: story ${story} cannot be read (${r.stderr.trim() || "no usable answer from gh"}), so the guarantees' criteria cannot be checked; nothing is filed`);
+        const r = readStoryBody(run, root, repo, story);
+        if (!r.ok) {
+            io.stderr(`record-serves story-unreadable: story ${story} cannot be read${repo === null ? "" : ` from ${repo}`} (${r.reason}), so the guarantees' criteria cannot be checked; nothing is filed`);
             return 1;
         }
         const changes: PendingChange[] = (commitments as Commitment[])
             .filter((c: Commitment) => c.issue === story && c.old !== undefined && c.new !== undefined && !/^unresolved\b/i.test(c.recorded))
             .map((c: Commitment) => ({ story, old: c.old as string, new: c.new as string }));
-        stories.set(story, applyPendingChanges(body, changes));
+        stories.set(story, applyPendingChanges(r.body, changes));
     }
 
     if (!epicCarriesIds(stories)) return skip("no criterion of the epic carries an ID");

@@ -13,6 +13,7 @@ import { type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { type StoryCriteria, readStoryCriteria } from "@nexus/scope-razor/criterion-ids";
 import { type EpicVerdictsDiagnostic } from "./diagnostic.js";
 import { type Runner } from "./run.js";
+import { readStoryBody } from "./story-body.js";
 
 /** A criterion citation: the qualified `1169:AC2`, the older `#1169 AC2`, or `#1169 position 4`. */
 const CITATION: RegExp = /#?(\d+):AC(\d+)\b|#(\d+)[ \t]+AC(\d+)\b|#(\d+)[ \t]+position[ \t]+(\d+)\b/g;
@@ -84,25 +85,25 @@ export function criterionCitationProblems(judgments: Judgments, stories: Readonl
 }
 
 /**
- * Read each cited story from `issuesRepo` and judge the citations. A story that cannot be read
+ * Read each cited story from `storyRepo` and judge the citations. A story that cannot be read
  * refuses, because unread is not "no criteria". Reads only; writes nothing.
  */
 export function checkCriterionCitations(
     run: Runner,
     cwd: string,
     judgments: Judgments,
-    issuesRepo: string,
+    storyRepo: string,
 ): { ok: true } | { ok: false; error: EpicVerdictsDiagnostic } {
     const bodies: Map<number, string> = new Map();
     for (const story of citedStories(judgments)) {
-        const r = run("gh", ["issue", "view", String(story), "--repo", issuesRepo, "--json", "body", "--jq", ".body"], { cwd });
-        if (r.status !== 0) {
+        const r = readStoryBody(run, cwd, storyRepo, story);
+        if (!r.ok) {
             return {
                 ok: false,
-                error: { problem: "criterion-citation", message: `story ${story} cannot be read from ${issuesRepo}, so the criteria the drafted verdict names in it cannot be checked (${r.stderr.trim() || "gh failed"}). Nothing is published.` },
+                error: { problem: "criterion-citation", message: `story ${story} cannot be read from ${storyRepo}, so the criteria the drafted verdict names in it cannot be checked (${r.reason}). Nothing is published.` },
             };
         }
-        bodies.set(story, r.stdout);
+        bodies.set(story, r.body);
     }
     const problems: CitationProblem[] = criterionCitationProblems(judgments, bodies);
     if (problems.length === 0) return { ok: true };

@@ -297,6 +297,14 @@ function phase(stage: string, name: string): string {
     return (next === -1 ? rest : rest.slice(0, next)).replace(/\s+/g, " ");
 }
 
+describe("the serves check reads the stories from the repository of the checkout the stage runs on (#1233)", () => {
+    it("passes the resolved root on every run of the check", () => {
+        const runs: string[] = component("commands/nxs.decision-record.md").split("\n").filter((l: string) => l.startsWith("nexus record-serves "));
+        expect(runs.length).toBeGreaterThan(0);
+        for (const run of runs) expect(run).toContain('--root "<root>"');
+    });
+});
+
 describe("the checkpoint checks promised epic and story changes against the live issues (story #791, D8, D10)", () => {
     const stage: string = component("commands/nxs.decision-record.md");
     const checkpoint: string = phase(stage, "Phase 3.5");

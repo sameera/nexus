@@ -71,8 +71,8 @@ function ghRepo(nameWithOwner: string, seen: string[][] = []): Runner {
             return { status: 0, stdout: `${nameWithOwner}\n`, stderr: "" };
         }
         // A story issue filed before criterion IDs: the check reads it and finds no ID, so positional names stand.
-        if (cmd === "gh" && args[0] === "issue" && args[1] === "view") {
-            return { status: 0, stdout: "## Acceptance Criteria\n\n- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n- [ ] e\n- [ ] f\n", stderr: "" };
+        if (cmd === "gh" && args[0] === "api" && /\/issues\/\d+$/.test(args.at(-1) ?? "")) {
+            return { status: 0, stdout: JSON.stringify({ body: "## Acceptance Criteria\n\n- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n- [ ] e\n- [ ] f\n" }), stderr: "" };
         }
         return { status: 1, stdout: "", stderr: `unexpected: ${cmd} ${args.join(" ")}` };
     };
@@ -455,5 +455,29 @@ describe("checkVerdictPublish — criterion names are checked at the publish bou
         if (r.ok) return;
         expect(r.error.problem).toBe("criterion-citation");
         expect(r.error.message).toContain("117:AC9");
+    });
+
+    it("reads a cited story from the story repository, as the ID step does, never the same number in the epic's (#1233)", () => {
+        const cited: Result = { kind: "criterion", about: "117:AC2", verdict: "met", files: [] };
+        const drafted = fixtureBody({ high: 0, issuesRepo: "geo-nexus/docs", judgments: renderJudgmentsBlock({ items: [], results: [cited], keyDecisions: KEY }) });
+        const run: Runner = (cmd, args) => {
+            if (args[0] === "repo") return { status: 0, stdout: "geo-nexus/giccp\n", stderr: "" };
+            const at = args.indexOf("--hostname");
+            const asked = `${at === -1 ? "github.com" : args[at + 1]} ${args.at(-1)}`;
+            const stories: Record<string, string> = {
+                "github.com repos/geo-nexus/stories/issues/117": "## Acceptance Criteria\n\n- [ ] AC2: live\n",
+                "ghe.corp repos/geo-nexus/stories/issues/117": "## Acceptance Criteria\n\n- [ ] AC2: live\n",
+                "github.com repos/geo-nexus/docs/issues/117": "## Acceptance Criteria\n\n- [ ] AC7: another issue\n",
+            };
+            return asked in stories ? { status: 0, stdout: JSON.stringify({ body: stories[asked] }), stderr: "" } : { status: 1, stdout: "", stderr: "not found" };
+        };
+        // Every written form the ID step reads a story in is read here too, or a verdict it wrote would be refused.
+        for (const form of ["geo-nexus/stories", "geo-nexus/stories.git", "geo-nexus/stories/", "ghe.corp/geo-nexus/stories", "https://ghe.corp/geo-nexus/stories.git"]) {
+            const declared = checkVerdictPublish(run, checkout(`github:\n  epic-repo: geo-nexus/docs\n  story-repo: ${form}\n`), drafted);
+            expect(declared.ok, form).toBe(true);
+        }
+        // With no story repository declared, the story is the epic repository's, where AC2 is no criterion.
+        const inherited = checkVerdictPublish(run, checkout("github:\n  epic-repo: geo-nexus/docs\n"), drafted);
+        expect(inherited.ok).toBe(false);
     });
 });

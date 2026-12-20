@@ -820,15 +820,16 @@ A new BLOCKER risk is model-added, so it appears on the cut list below like any 
 into the draft, because the check counts the record's own pending story changes as applied:
 
 ```bash
-nexus record-serves --draft "<scratch>/record-body.labelled.md" --epic "${QDIR}/epic.md" [--approved "<scratch>/approved-body.md"]
+nexus record-serves --draft "<scratch>/record-body.labelled.md" --epic "${QDIR}/epic.md" --root "<root>" [--approved "<scratch>/approved-body.md"]
 ```
 
 On a `--revise` run, save the approved body (`gh issue view <record> $REPO_ARG --json body --jq .body`) to `<scratch>/approved-body.md` and pass it as `--approved`:
 a record approved without serves statements is revised without them, and the check then does not
-apply. The command reads each story of the epic from GitHub as it stands now, and writes nothing.
+apply. The command reads each story of the epic from GitHub as it stands now, in the repository
+`<root>` declares for stories, and writes nothing.
 **A non-zero exit stops the run: file nothing.** It names every guarantee that has no statement,
-has a malformed one, or cites an ID that names no live criterion of the epic, and it names a story it
-cannot read. Report each line verbatim. Fix the statement in the draft and run the check again; never
+has a malformed one, cites its decisions only before the statement, or cites an ID that names no live criterion
+of the epic, and it names a story it cannot read. Report each line verbatim. Fix the statement in the draft and run the check again; never
 delete a guarantee or invent a statement to get past it. It runs again on the final text, see Phase 3.6.
 
 **Then check the Concept-store changes** (new format only), beside the amendment check:
@@ -1035,7 +1036,7 @@ approved.
 can break one, and the as-built mode, which has no checkpoint, meets the check only here:
 
 ```bash
-nexus record-serves --draft "<scratch>/record-body.md" --epic "${QDIR}/epic.md" [--approved "<scratch>/approved-body.md"]
+nexus record-serves --draft "<scratch>/record-body.md" --epic "${QDIR}/epic.md" --root "<root>" [--approved "<scratch>/approved-body.md"]
 ```
 
 **A non-zero exit stops the run: file nothing.** Report each line verbatim.
