@@ -527,3 +527,75 @@ describe("a guarantee with no named test raises no finding, marked as UI, I/O or
         expect(run(MARKED.replace("No named test: UI. ", "")).findings).toEqual([]);
     });
 });
+
+describe("a tag found only in a comment is named on its guarantee's row (1272:G21, 1272:G22)", () => {
+    function repo(files: Record<string, string>): { cwd: string; sha: string } {
+        const cwd = mkdtempSync(join(tmpdir(), "tc-cmt-"));
+        const git = (...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+        git("init", "-q");
+        for (const [name, text] of Object.entries(files)) {
+            mkdirSync(join(cwd, name.split("/").slice(0, -1).join("/") || "."), { recursive: true });
+            writeFileSync(join(cwd, name), text);
+        }
+        git("add", ".");
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+        return { cwd, sha: git("rev-parse", "HEAD") };
+    }
+    const GO = ["package a", "", "// 7:G1 holds the first guarantee", "func TestFirst(t *testing.T) {", "\tt.Log(1)", "}", ""].join("\n");
+    const run = (headTags: SourceTag[], res: TestRunResult | null) =>
+        mechanicalTestCheck({ epic: 7, head: HEAD, guarantees: recordGuaranteeIds(RECORD), result: res, headTags, baseTags: [], changedFiles: [] });
+
+    it("names the file, line and test function of a Go test whose tag sits only in a comment, with no test-run result at all (1272:G21)", () => {
+        const { cwd, sha } = repo({ "a_test.go": GO });
+        const row = run(sourceTags(defaultRunner, cwd, sha), null).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.rejected).toHaveLength(1);
+        expect(row?.rejected[0].name).toMatch(/a_test\.go/);
+        expect(row?.rejected[0].name).toMatch(/3/);
+        expect(row?.rejected[0].name).toMatch(/TestFirst/);
+        expect(row?.rejected[0].reason).toMatch(/comment/);
+        expect(row?.rejected[0].reason).toMatch(/not counted/);
+        expect(row?.passed).toEqual([]);
+    });
+
+    it("names it the same way when a report exists and lists no test carrying the tag (1272:G21)", () => {
+        const { cwd, sha } = repo({ "a_test.go": GO });
+        const res = result({ tests: [{ name: "TestFirst", file: "a_test.go", outcome: "passed" }] });
+        const row = run(sourceTags(defaultRunner, cwd, sha), res).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.rejected).toHaveLength(1);
+        expect(row?.rejected[0].reason).toMatch(/comment/);
+    });
+
+    it("raises no finding for it, and counts nothing for the guarantee (1272:G21)", () => {
+        const { cwd, sha } = repo({ "a_test.go": GO });
+        const mech = run(sourceTags(defaultRunner, cwd, sha), null);
+        expect(mech.findings).toEqual([]);
+    });
+
+    it("does not call a tag comment-only when a line of the same file also carries it outside a comment (1272:G22)", () => {
+        const { cwd, sha } = repo({ "src/a.spec.ts": '// 7:G1 note\nit("holds (7:G1)", () => {});\n' });
+        const res = result({ tests: [{ name: "holds (7:G1)", file: "src/a.spec.ts", outcome: "passed" }] });
+        const row = run(sourceTags(defaultRunner, cwd, sha), res).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.passed).toEqual(["holds (7:G1)"]);
+        expect(row?.rejected).toEqual([]);
+    });
+
+    it("counts a Go subtest whose name carries the tag, from the report, as today (1272:G20)", () => {
+        const { cwd, sha } = repo({ "a_test.go": 'package a\n\nfunc TestFirst(t *testing.T) {\n\tt.Run("holds (7:G1)", func(t *testing.T) {})\n}\n' });
+        const res = result({ tests: [{ name: "TestFirst/holds_(7:G1)", file: "a_test.go", outcome: "passed" }] });
+        const row = run(sourceTags(defaultRunner, cwd, sha), res).check.guarantees.find((g) => g.id === "G1");
+        expect(row?.passed).toEqual(["TestFirst/holds_(7:G1)"]);
+        expect(row?.rejected).toEqual([]);
+    });
+
+    it("keeps a test in another language counting exactly as before (1272:G22)", () => {
+        const mech = check();
+        const g1 = mech.check.guarantees.find((g) => g.id === "G1");
+        expect(g1?.passed).toEqual(["holds one (7:G1)"]);
+        expect(g1?.rejected).toEqual([]);
+    });
+
+    it("keeps tag matching strict: a tag touched by a letter or digit never counts (1272:G22)", () => {
+        const { cwd, sha } = repo({ "src/a.spec.ts": "// x7:G1 and 7:G1x\n" });
+        expect(sourceTags(defaultRunner, cwd, sha)).toEqual([]);
+    });
+});

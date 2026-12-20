@@ -20,6 +20,12 @@ import { failingSinceByGuarantee, newestTrustedResult, prComments, type Outcome,
 export interface SourceTag {
     tag: string;
     file: string;
+    /** The line the tag sits on, when the scan kept it (epic #1272, D8). */
+    line?: number;
+    /** Whether that line is a comment line (epic #1272, D8). */
+    comment?: boolean;
+    /** For a Go file, the test function a comment-only tag belongs to; a guess from the file layout (epic #1272, D8). */
+    func?: string;
 }
 
 /** A low finding the check reports; it never blocks (D8). */
@@ -172,8 +178,14 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
         }
     }
     const ours = (tags: readonly SourceTag[]): Array<SourceTag & { id: string }> =>
-        tags.flatMap((s) => tagsIn(s.tag).filter((x) => x.epic === epic).map((x) => ({ tag: x.tag, file: s.file, id: x.id })));
+        tags.flatMap((s) => tagsIn(s.tag).filter((x) => x.epic === epic).map((x) => ({ ...s, tag: x.tag, id: x.id })));
     const atHead = ours(input.headTags);
+    // A tag whose every occurrence in a test file sits on a comment line (epic #1272, D8).
+    const commentOnly = new Set<string>();
+    for (const s of atHead) {
+        const key = `${s.tag}\u0000${s.file}`;
+        if (s.comment === true && !atHead.some((x) => x.tag === s.tag && x.file === s.file && x.comment !== true)) commentOnly.add(key);
+    }
     for (const s of atHead) {
         const g = rows.get(s.id);
         if (g === undefined) {
@@ -181,6 +193,18 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
             continue;
         }
         addFile(g, s.file);
+        if (commentOnly.has(`${s.tag}\u0000${s.file}`)) {
+            // A comment-only tag counts for nothing; it is named from the source alone, with or without a report (epic #1272, D8, G21).
+            if (!ran.has(`${s.tag}\u0000${s.file}`) && !g.rejected.some((r) => r.name.startsWith(`${s.tag} in ${s.file}`))) {
+                const first = atHead.find((x) => x.tag === s.tag && x.file === s.file && x.line !== undefined) ?? s;
+                const where = first.line === undefined ? s.file : `${s.file}:${first.line}`;
+                g.rejected.push({
+                    name: `${s.tag} in ${where}${first.func === undefined ? "" : ` (${first.func})`}`,
+                    reason: "the tag is in a comment, not in a test name, so it is not counted",
+                });
+            }
+            continue;
+        }
         // A tag in a file that ran other tests is fixture text, not a dropped file; only a tag that ran nowhere, or a file absent from the report, is not run (G17).
         const dropped = !ranInSource.has(s.tag) || !filesInReport.has(s.file);
         if (result !== null && result.report && dropped && !ranAnywhere.has(s.tag) && !ran.has(`${s.tag}\u0000${s.file}`) && !g.rejected.some((r) => r.name.endsWith(`in ${s.file}`) && r.name.startsWith(s.tag))) {
@@ -249,15 +273,50 @@ export function rejudgeSince(earlier: TestCheck | null, current: TestCheck, chan
         .map((g) => g.id);
 }
 
-/** The epic-qualified tags in the test files at `sha`. */
+/** Whether a source line is a comment line in the common languages (epic #1272, D8). */
+function isCommentLine(text: string): boolean {
+    return /^\s*(\/\/|\/\*|\*|#|--|<!--|;)/.test(text);
+}
+
+/** The Go test function a comment on `line` (1-based) belongs to: the one that holds it, or the next one. A guess from the layout. */
+function goTestFunction(source: string, line: number): string | undefined {
+    const lines = source.split(/\r?\n/);
+    const decl = /^func\s+((?:Test|Benchmark|Fuzz|Example)\w*)\s*\(/;
+    for (let i = line - 1; i >= 0; i--) {
+        if (i < line - 1 && /^}/.test(lines[i])) break;
+        const m = decl.exec(lines[i]);
+        if (m !== null) return m[1];
+    }
+    for (let i = line; i < lines.length; i++) {
+        const m = decl.exec(lines[i]);
+        if (m !== null) return m[1];
+    }
+    return undefined;
+}
+
+/**
+ * The epic-qualified tags in the test files at `sha`, each with its line and whether that line is a
+ * comment (epic #1272, D8). A Go tag on a comment line also names the test function it belongs to.
+ */
 export function sourceTags(run: Runner, cwd: string, sha: string): SourceTag[] {
     // Whole lines, not the bare match, so the shared matcher sees the characters around each tag.
-    const r = run("git", ["grep", "-I", "-E", "[0-9]+:G[0-9]+", sha, "--"], { cwd });
+    const r = run("git", ["grep", "-I", "-n", "-E", "[0-9]+:G[0-9]+", sha, "--"], { cwd });
     const out: SourceTag[] = [];
+    const sources = new Map<string, string | null>();
     for (const line of r.stdout.split(/\r?\n/)) {
-        const m = /^[^:]+:([^:]+):(.*)$/.exec(line);
+        const m = /^[^:]+:([^:]+):(\d+):(.*)$/.exec(line);
         if (m === null || !isTestFile(m[1])) continue;
-        for (const t of tagsIn(m[2])) out.push({ file: m[1], tag: t.tag });
+        const comment = isCommentLine(m[3]);
+        for (const t of tagsIn(m[3])) {
+            const entry: SourceTag = { file: m[1], tag: t.tag, line: Number(m[2]), comment };
+            if (comment && m[1].endsWith(".go")) {
+                if (!sources.has(m[1])) sources.set(m[1], run("git", ["show", `${sha}:${m[1]}`], { cwd }).stdout || null);
+                const source = sources.get(m[1]);
+                const func = source === null || source === undefined ? undefined : goTestFunction(source, entry.line as number);
+                if (func !== undefined) entry.func = func;
+            }
+            out.push(entry);
+        }
     }
     return out;
 }

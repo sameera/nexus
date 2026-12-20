@@ -23,6 +23,11 @@ describe("the weakening review and analyze's limits (epic #1087)", () => {
         expect(ANALYZE).toContain("Do not run the application or the test suite.");
     });
 
+    it("never runs the test suite inside analyze, in the test check or anywhere else (1272:G25)", () => {
+        expect(TEST_CHECK).toMatch(/Never run\s+the test suite yourself/);
+        expect(ANALYZE).toContain("Do not run the application or the test suite.");
+    });
+
     it("writes nothing for a run without a pull request (1087:G28)", () => {
         expect(TEST_CHECK).toMatch(/Without a pull request no suite result exists: skip this step and write nothing\./);
     });

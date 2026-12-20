@@ -723,6 +723,13 @@ describe("the work list holds only Critical and High items (story #930: G10, G11
         expect(fix).not.toContain("F4");
     });
 
+    it("never puts a low test-check finding on a fix round's work list (1272:G26)", async () => {
+        const r = await run(world({ verdicts: [judged(finding("F1", "high"), finding("F2", "low")), judged(finding("F2", "low"))] }));
+        const fix = promptText(sessionOf(r, "fix"));
+        expect(fix).toContain("F1 (high");
+        expect(fix).not.toContain("F2");
+    });
+
     it("finishes with a Low item still open, and never runs a fix round for Low items alone", async () => {
         const r = await run(world({ verdicts: [judged(finding("F1", "low"))] }));
         expect(r.code).toBe(0);
@@ -3295,6 +3302,14 @@ describe("implement asks for no named test for a guarantee the record marks as U
         expect(prompt).toMatch(/every guarantee of the record except G2/);
         expect(prompt).toMatch(/write no test named after it/);
         expect(prompt).toMatch(/no slow, end-to-end or timing-dependent test/);
+    });
+
+    it("tells a story session, the sweep and a fix round to carry a Go tag in a subtest name, never only in a comment (1272:G19)", () => {
+        for (const prompt of [story([]), story([], true), fixPrompt(1272, 1, 3, [], "npm test", 20, REF)]) {
+            expect(prompt).toMatch(/Go/);
+            expect(prompt).toMatch(/subtest/);
+            expect(prompt).toMatch(/never only in a comment/);
+        }
     });
 
     it("leaves a marked guarantee out of the last story's sweep and a fix round (1272:G9)", () => {

@@ -366,6 +366,7 @@ export function namedTestRule(epic: number, noTest: readonly string[] = []): str
         `write at least one test whose full name carries the epic-qualified ID \`${guaranteeTag(epic, "G<n>")}\`: the epic's issue number, a colon and the guarantee's ID, ` +
         `with no spaces and no letter or digit touching it on either side, such as \`(${guaranteeTag(epic, "G3")})\` or \`(${guaranteeTag(epic, "G3")}, ${guaranteeTag(epic, "G5")})\`. ` +
         "A test whose name carries only a bare ID such as `(G3)` counts for nothing. " +
+        "In a language whose test function names cannot hold a colon, with Go as the example, put the tag in a subtest or display name (in Go, a `t.Run` name), never only in a comment: a tag only in a comment counts for nothing. " +
         "For a guarantee about pure logic, at least one of its named tests is a property test, written with the test runner or property-testing library the repository already has. " +
         "Add no dependency to write these tests." +
         (marked

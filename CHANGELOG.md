@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.52.0
+
+- **Go tests count for the guarantees they name.** `nexus implement` now tells a story session, the
+  last story's sweep and every fix round to carry a guarantee tag in a subtest name (in Go, a
+  `t.Run` name) and never only in a comment, in a language whose test function names cannot hold a
+  colon. A Go subtest named that way is counted for its guarantee in the `nexus test-run` result
+  when the declared command writes a report that lists subtests. `/nxs.analyze` now finds a tag that
+  sits only on a comment line in a test file and names it on its guarantee's row in the verdict, by
+  file and line and, for Go, by test function, with the reason that a tag in a comment is not
+  counted. It does this with or without a test-run report and raises no finding for it. A test in
+  any other language counts as before.
+
 ## 1.51.0
 
 - **`/nxs.analyze` and `/nxs.close` stop grading a guarantee by its named test.** The verdict now

@@ -70,3 +70,18 @@ describe("the epic-qualified guarantee tag (1087:G1, 1087:G2)", () => {
         }
     });
 });
+
+describe("a Go subtest name carries the tag like any other test name (1272:G20, 1272:G22)", () => {
+    it("property: a tag in a Go-style subtest path is found for its own epic, and a letter or digit touching it stops it counting (1272:G20, 1272:G22)", () => {
+        const r = rng(1272);
+        for (let i = 0; i < 200; i++) {
+            const epic = 1 + Math.floor(r() * 5000);
+            const id = `G${1 + Math.floor(r() * 40)}`;
+            const lead = `TestThing${pick(r, ["", "/sub"])}${pick(r, ["/", "_", " ", "(", "/holds_("])}`;
+            const tail = pick(r, ["", ")", " later", "/more"]);
+            expect(guaranteesNamed(`${lead}${epic}:${id}${tail}`, epic)).toEqual([id]);
+            expect(guaranteesNamed(`${lead}${epic}:${id}x${tail}`, epic)).toEqual([]);
+            expect(guaranteesNamed(`${lead}x${epic}:${id}${tail}`, epic)).toEqual([]);
+        }
+    });
+});
