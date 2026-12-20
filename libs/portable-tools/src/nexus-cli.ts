@@ -54,7 +54,7 @@ import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
 import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
 import { coverageFor, ghStoryReader } from "./criterion-coverage.js";
-import { markResults, type Judgments, type RecordKeyDecisions, type TestCheck, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
+import { markResults, type Judgments, type RecordKeyDecisions, type TestCheck, type Weakening, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
 import { readPrWaivers } from "@nexus/pr-acceptance/waiver";
 import { resolveVerdictRepos } from "@nexus/epic-verdicts/verdict-repos";
@@ -111,7 +111,7 @@ import { migrateComponents, REPO_COMPONENT_DIRNAME, type MigrationResult } from 
 import { detectEnvironmentDefects, makeEnvironmentGuard } from "./environment-guard.js";
 import { runCli as runDeriveEntryDiff } from "./derive-entry-diff.js";
 import { runTestRun, testRunDeps } from "./test-run.js";
-import { addFailingDepartures, applyFit, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
+import { WEAKENING_FIX, addFailingDepartures, applyFit, weakeningFindings, withoutShadowedMissingTag, withFailingDepartures, noResultCheck, parseMechanicalCheck, recordGuaranteeIds, runMechanicalCheck, verdictTestCheck, type MechanicalCheck } from "./test-check.js";
 import { DEFAULT_FIX_TURNS, DEFAULT_ROUNDS, DEFAULT_TURNS, implementEpicDeps, runImplementEpic, type Harness as ImplementHarness } from "./implement.js";
 import { runCli as runDriftAdvisory } from "./drift-advisory.js";
 import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
@@ -537,7 +537,9 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      (item-incomplete), naming its ID, its subject and the field; nothing is written then.",
             "      The draft may carry scopeDrift and notes, each a list of text; the block carries both.",
             "      --test-check is the file nexus test-check --out wrote for the analyzed head; the draft's testFit:",
-            "      [{ id, fits, reason }] is the test-fit reviewer's one reason per guarantee. The block records the",
+            "      [{ id, fits, reason }] is the test-fit reviewer's one reason per guarantee, and weakening:",
+            "      { tests, suite } is the weakening review's lists (required on a full run and when weakeningReview",
+            "      is run); every entry becomes a high finding. The block records the",
             "      check for the same head (refused as test-check-stale for another), and its low findings join the",
             "      findings. On an answer run a moved head without --test-check records no result: every guarantee judged.",
             "      --record-body and --record-hash (the record issue body and the digest the verdict stamps)",
@@ -1014,7 +1016,7 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      record's guarantees, and the epic-qualified tags (<epic>:G<n>) in the test files at the base and the",
             "      head. Sort each guarantee's named tests into passed, failing and rejected (skipped, disabled or not",
             "      run), and report as low findings a tag the record does not carry and a named test present at the",
-            "      base but missing at the head. Prints { check, findings, reviewer, changedFiles } and writes it to",
+            "      base but missing at the head. Prints { check, findings, reviewer, weakeningReview, changedFiles } and writes it to",
             "      --out. reviewer is run only when the suite passed at the head with a report; with no result for the",
             "      head the check names nexus test-run. With --since (an answer run on a moved head) it adds",
             "      rejudgeGuarantees: the guarantees to judge again, every one when a suite configuration file changed",
@@ -2449,6 +2451,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         return 1;
     }
     let testCheck: TestCheck | undefined;
+    let weakening: Weakening | undefined;
     let checkFindings: FindingDraft[] = [];
     if (mech !== undefined) {
         const merged = verdictTestCheck(mech, draft.testFit ?? [], facts?.head ?? null);
@@ -2457,12 +2460,19 @@ function runVerdictItems(argv: string[], io: CliIo): number {
             return 1;
         }
         testCheck = merged.value.testCheck;
-        checkFindings = merged.value.findings.map((f) => ({ ...f, fix: CHECK_FINDING_FIX }));
+        // Epic #1272, D1, D2: the weakening review runs on every full analyze; Nexus ranks what it reports high.
+        if (draft.weakening === undefined) {
+            io.stderr("verdict-items weakening-incomplete: the draft carries no weakening lists. Run the weakening review (section 2.0) and add `weakening: { tests, suite }`, both lists empty when it found nothing; nothing was written.");
+            return 1;
+        }
+        weakening = draft.weakening;
+        checkFindings = [...withoutShadowedMissingTag(merged.value.findings, weakening).map((f) => ({ ...f, fix: CHECK_FINDING_FIX })), ...weakeningFindings(weakening)];
     }
     // Epic #1087, G25: a failing named test is one critical departure from its guarantee, never also a finding.
     const departures = withFailingDepartures(draft.departures, testCheck);
     const judged: Judgments = assignItemIds(registry.registry, departures, [...draft.findings, ...checkFindings]);
     if (testCheck !== undefined) judged.testCheck = testCheck;
+    if (weakening !== undefined) judged.weakening = weakening;
     if (draft.results !== undefined) judged.results = draft.results;
     if (draft.epicLevel !== undefined) judged.epicLevel = draft.epicLevel;
     judged.keyDecisions = { record: record ?? null, stubs: draft.stubs ?? [] };
@@ -2565,6 +2575,29 @@ function addCheckFindings(judgments: Judgments, found: readonly { about: string;
     }
 }
 
+/**
+ * Record the weakening review's findings in an answer run's judgments (epic #1272, D1, G28). A
+ * finding is the earlier one when its anchor (kind, and for a test its full name) and file match, so
+ * it keeps its ID and any answer; an earlier one the review no longer reports is marked unfound.
+ */
+function addWeakeningFindings(judgments: Judgments, found: readonly FindingDraft[]): void {
+    let next = 1 + Math.max(0, ...judgments.findings.map((f) => splitItemId(f.id)?.n ?? 0));
+    const own = judgments.findings.filter((f) => f.fix === WEAKENING_FIX);
+    const claimed = new Set<string>();
+    for (const f of found) {
+        const match = own.find((x) => !claimed.has(x.id) && x.about === f.about && x.files.join("\u0000") === f.files.join("\u0000"));
+        if (match !== undefined) {
+            claimed.add(match.id);
+            Object.assign(match, { found: true, severity: "high", summary: f.summary });
+            continue;
+        }
+        const id = `F${next++}`;
+        claimed.add(id);
+        judgments.findings.push({ id, kind: "finding", found: true, severity: "high", about: f.about, summary: f.summary, files: f.files, answer: null, fix: WEAKENING_FIX });
+    }
+    for (const x of own) if (!claimed.has(x.id)) x.found = false;
+}
+
 function runVerdictItemsScoped(
     flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[]; recordText?: string },
     usage: string,
@@ -2644,6 +2677,25 @@ function runVerdictItemsScoped(
     const prior = earlier.judgments.testCheck;
     // The head this run analyzed: the facts', else the check's; never the earlier verdict's, which a moved head has left.
     const analyzedHead = flags.facts?.head ?? flags.mech?.check.head;
+    // Epic #1272, D2, G6: the weakening review runs again only when it must; otherwise the earlier lists and findings carry forward.
+    const priorWeakening = earlier.judgments.weakening;
+    let weakening = priorWeakening;
+    let checkFindings = flags.mech?.findings ?? [];
+    if (flags.mech !== undefined) {
+        const review = scope.scope.mode === "unchanged" && priorWeakening !== undefined ? "carry" : flags.mech.weakeningReview;
+        if (review === "run") {
+            if (rejudged?.weakening === undefined) {
+                io.stderr(
+                    "verdict-items weakening-incomplete: the weakening review runs on this answer run (the pull request's own changed files differ since the earlier verdict, or that verdict predates the review), and the draft carries no weakening lists. Add `weakening: { tests, suite }`, both lists empty when it found nothing; nothing was written.",
+                );
+                return 1;
+            }
+            weakening = rejudged.weakening;
+            addWeakeningFindings(merged.judgments, weakeningFindings(weakening));
+        }
+        checkFindings = withoutShadowedMissingTag(checkFindings, weakening);
+    }
+    if (weakening !== undefined) merged.judgments.weakening = weakening;
     if (flags.mech !== undefined && scope.scope.mode === "unchanged" && prior === undefined) {
         // An earlier verdict from before the check: record the check given, with no fit, as this run takes no draft (G26).
         if (analyzedHead !== undefined && flags.mech.check.head !== analyzedHead) {
@@ -2651,7 +2703,7 @@ function runVerdictItemsScoped(
             return 1;
         }
         merged.judgments.testCheck = applyFit(flags.mech.check, []);
-        addCheckFindings(merged.judgments, flags.mech.findings);
+        addCheckFindings(merged.judgments, checkFindings);
     } else if (flags.mech !== undefined) {
         if (scope.scope.mode === "moved" && flags.mech.rejudgeGuarantees === undefined) {
             io.stderr(
@@ -2668,7 +2720,7 @@ function runVerdictItemsScoped(
             return 1;
         }
         merged.judgments.testCheck = tc.value.testCheck;
-        addCheckFindings(merged.judgments, tc.value.findings);
+        addCheckFindings(merged.judgments, withoutShadowedMissingTag(tc.value.findings, weakening));
     } else if (prior !== undefined && scope.scope.mode === "unchanged") {
         merged.judgments.testCheck = prior;
     } else if (scope.scope.mode === "moved" && analyzedHead !== undefined) {
@@ -3713,6 +3765,7 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
     }
     const cwd = f["--dir"] === undefined ? io.cwd : path.resolve(io.cwd, f["--dir"]);
     let earlier: TestCheck | null = null;
+    let earlierWeakening = false;
     let sinceHead = f["--since"];
     if (f["--since"] !== undefined) {
         // The check the earlier verdict recorded, read as the answer run's own ID step reads it, so the re-judge set and the refusal agree (G35).
@@ -3735,8 +3788,9 @@ function runTestCheckCli(argv: string[], io: CliIo): number {
             return 1;
         }
         earlier = read.earlier?.judgments?.testCheck ?? null;
+        earlierWeakening = read.earlier?.judgments?.weakening !== undefined;
     }
-    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: sinceHead, earlier }) });
+    const r = runMechanicalCheck(closeMigrationRunner, { cwd, pr, epic, recordBody, base: f["--base"], head: f["--head"] ?? null, ...(f["--since"] === undefined ? {} : { since: sinceHead, earlier, earlierWeakening: earlierWeakening }) });
     if (!r.ok) {
         io.stderr(`test-check read-failure: ${r.message}`);
         return 1;

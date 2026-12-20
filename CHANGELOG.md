@@ -5,6 +5,26 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.49.0
+
+- **`/nxs.analyze` ranks a weakened test high, so `nexus implement` fixes it before the pull
+  request is ready.** The test check now has a weakening review. It looks at every existing test
+  in a changed test file, tagged or not, and at every changed file for a change that weakens how the
+  suite runs, such as a clock pinned for every test. It reads the decision record too, so a test
+  change a decision calls for is not reported. Each weakened or deleted test, and each suite
+  weakening it reports, is a high finding that Nexus ranks itself, so the implement command puts it
+  on a fix round's work list and does not mark the pull request ready while it is open. An
+  engineer's answer on the pull request, with a reason, stops it blocking like any other high
+  finding, and the finding keeps its ID and answer when the review runs again. A tag naming a
+  guarantee the record does not carry, and a named test whose tag is missing at the head, stay low;
+  when a weakened test carries that missing tag in the same file, only the high finding shows. The
+  review runs on every full analyze, with or without a test-run result. On an answer run with a
+  moved head it runs again only when the pull request's own changed files differ since the
+  earlier verdict, or that verdict predates the review; a trunk merge or rebase alone reuses the
+  earlier result. The ID step now refuses a draft with no `weakening` lists when the review runs.
+  Expect more fix rounds from reports that misread a deliberate test change; answer the finding on
+  the pull request to clear it.
+
 ## 1.48.0
 
 - **`/nxs.decision-record` refuses a guarantee that cites its decisions only before its serves

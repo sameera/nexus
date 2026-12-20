@@ -10,8 +10,9 @@
  * changed file and judges it (R1).
  */
 
-import { type Judgments, type TestCheck, type TestCheckGuarantee } from "@nexus/pr-acceptance/judgments-block";
-import { FAILING_NOTE, departsFromGuarantee, type DepartureDraft } from "@nexus/epic-verdicts/verdict-items";
+import { type Judgments, type TestCheck, type TestCheckGuarantee, type Weakening } from "@nexus/pr-acceptance/judgments-block";
+import { FAILING_NOTE, departsFromGuarantee, type DepartureDraft, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
+import { compareOwnChange } from "@nexus/pr-worktree/landed-change";
 import { git, type Runner } from "@nexus/workspace/run";
 import { tagsIn } from "./guarantee-tags.js";
 import { failingSinceByGuarantee, newestTrustedResult, prComments, type Outcome, type TestRunResult } from "./test-run.js";
@@ -28,6 +29,8 @@ export interface CheckFinding {
     severity: "low";
     summary: string;
     files: string[];
+    /** For a missing-tag finding: the tag that is gone, so a weakened-test finding for the same test can replace it (epic #1272, G5). */
+    tag?: string;
 }
 
 export interface MechanicalCheck {
@@ -39,6 +42,52 @@ export interface MechanicalCheck {
     changedFiles: string[];
     /** With `--since`: the guarantees an answer run on a moved head judges again (G35). Absent without it. */
     rejudgeGuarantees?: string[];
+    /**
+     * Whether the weakening review runs (epic #1272, D2, G6): on every full run, and on a moved head
+     * when the pull request's own changed files differ or the earlier verdict predates the review;
+     * otherwise the earlier lists carry forward.
+     */
+    weakeningReview: "run" | "carry";
+    /** With `--since`: the files whose own change differs since the earlier head; the reviewer gets exactly these. */
+    weakeningFiles?: string[];
+}
+
+/** The fix text of every finding the weakening review produces; it also tells them from model-written findings. */
+export const WEAKENING_FIX = "Restore what the change took out of the test or the suite run, or answer on the pull request why it no longer applies.";
+
+/** What a suite-weakening finding judges. */
+export const SUITE_WEAKENING_ABOUT = "suite weakening";
+
+/**
+ * One high finding per reported weakening (epic #1272, D1, G1, G2). Nexus sets the severity and the
+ * anchor itself: the kind, the file and, for a weakened test, the test's full name, so a rerun of the
+ * review finds the same item and its answer again (G28).
+ */
+export function weakeningFindings(w: Weakening): FindingDraft[] {
+    return [
+        ...w.tests.map((t): FindingDraft => ({
+            about: `weakened test: ${t.name}`,
+            severity: "high",
+            summary: `${t.name} in ${t.file} was weakened or deleted against the base: it lost ${t.lost}. ${t.reason}`,
+            files: [t.file],
+            fix: WEAKENING_FIX,
+        })),
+        ...w.suite.map((s): FindingDraft => ({
+            about: SUITE_WEAKENING_ABOUT,
+            severity: "high",
+            summary: `${s.file} weakens how the suite runs. ${s.reason}`,
+            files: [s.file],
+            fix: WEAKENING_FIX,
+        })),
+    ];
+}
+
+/** The check's findings without a missing-tag finding that a weakened test carrying that tag in the same file already reports (G5). */
+export function withoutShadowedMissingTag(findings: readonly CheckFinding[], w: Weakening | undefined): CheckFinding[] {
+    return findings.filter((f) => {
+        if (f.tag === undefined || w === undefined) return true;
+        return !w.tests.some((t) => f.files.includes(t.file) && tagsIn(t.name).some((x) => x.tag === f.tag));
+    });
 }
 
 /** Every guarantee ID the record lists, in order, including those under "Existing behaviour to preserve". */
@@ -152,6 +201,7 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
             severity: "low",
             summary: `a named test tagged ${t} at the base is missing at the head, so it no longer counts as evidence${known.has(id) ? ` for ${id}` : ""}.`,
             files,
+            tag: t,
         });
     }
     const outcome: TestCheck["result"] = result === null ? "none" : result.exitStatus === 0 ? "passed" : "failed";
@@ -166,7 +216,7 @@ export function mechanicalTestCheck(input: CheckInput): MechanicalCheck {
     if (result === null) check.note = `No test-run result exists for ${input.head}, so every guarantee is marked judged. Run \`nexus test-run --pr <N>\` at this head, then run /nxs.analyze --pr <N> (a full run, not --resolve).`;
     else if (!result.report) check.note = result.reason ?? "The test command wrote no report, so every guarantee is marked judged.";
     else if (outcome === "failed") check.note = "The suite failed at the head, so the test-fit reviewer did not run.";
-    return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles] };
+    return { check, findings, reviewer: outcome === "passed" && result?.report === true ? "run" : "skip", changedFiles: [...input.changedFiles], weakeningReview: "run" };
 }
 
 /** One guarantee's fit, as the test-fit reviewer recorded it (G19). */
@@ -239,6 +289,8 @@ export interface CheckRunInput {
     since?: string;
     /** With `since`: the check the earlier verdict recorded, or null when it recorded none (G35). */
     earlier?: TestCheck | null;
+    /** With `since`: whether the earlier verdict carries the weakening review's lists; one that does not predates the review (epic #1272, G6). */
+    earlierWeakening?: boolean;
 }
 
 /** Read what the check needs from git and the pull request, and run its mechanical half. */
@@ -262,6 +314,11 @@ export function runMechanicalCheck(run: Runner, input: CheckRunInput): Outcome<M
     if (input.since !== undefined) {
         // The plain diff between the two heads, so a trunk merge counts (G35); a diff that fails judges everything again.
         const since = run("git", ["diff", "--name-only", input.since, head], { cwd: input.cwd });
+        // The pull request's own change, as the answer run computes it: a trunk merge or a rebase alone changes nothing (G6).
+        const own = compareOwnChange(run, input.cwd, { base: input.base, earlierHead: input.since, head });
+        const ownFiles = own.ok ? own.files.filter((f) => f.status === "changed").map((f) => f.path) : null;
+        mech.weakeningReview = ownFiles === null || ownFiles.length > 0 || input.earlierWeakening !== true ? "run" : "carry";
+        mech.weakeningFiles = ownFiles ?? mech.changedFiles;
         mech.rejudgeGuarantees = since.status === 0 ? rejudgeSince(input.earlier ?? null, mech.check, since.stdout.split(/\r?\n/).filter((l) => l.trim() !== "")) : mech.check.guarantees.map((g) => g.id);
     }
     return { ok: true, value: mech };
@@ -275,7 +332,7 @@ export function parseMechanicalCheck(text: string): MechanicalCheck | null {
         const check = doc["check"] as TestCheck | undefined;
         if (typeof check !== "object" || check === null || typeof check.head !== "string" || !Array.isArray(check.guarantees)) return null;
         if (!Array.isArray(doc["findings"]) || (doc["reviewer"] !== "run" && doc["reviewer"] !== "skip")) return null;
-        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], ...(Array.isArray(doc["rejudgeGuarantees"]) ? { rejudgeGuarantees: doc["rejudgeGuarantees"] as string[] } : {}) };
+        return { check, findings: doc["findings"] as CheckFinding[], reviewer: doc["reviewer"], changedFiles: Array.isArray(doc["changedFiles"]) ? (doc["changedFiles"] as string[]) : [], weakeningReview: doc["weakeningReview"] === "carry" ? "carry" : "run", ...(Array.isArray(doc["weakeningFiles"]) ? { weakeningFiles: doc["weakeningFiles"] as string[] } : {}), ...(Array.isArray(doc["rejudgeGuarantees"]) ? { rejudgeGuarantees: doc["rejudgeGuarantees"] as string[] } : {}) };
     } catch {
         return null;
     }

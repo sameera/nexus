@@ -363,6 +363,28 @@ export interface TestCheck {
     guarantees: TestCheckGuarantee[];
 }
 
+/** A test the weakening review reported as weakened or deleted against the base (epic #1272, D1). */
+export interface WeakenedTest {
+    file: string;
+    /** The test's full name. */
+    name: string;
+    /** The assertion or check lost against the base. */
+    lost: string;
+    reason: string;
+}
+
+/** A change the weakening review reported as weakening how the whole suite runs (epic #1272, D1). */
+export interface SuiteWeakening {
+    file: string;
+    reason: string;
+}
+
+/** The weakening review's two lists; always written with a check, even when both are empty (epic #1272, D2). */
+export interface Weakening {
+    tests: WeakenedTest[];
+    suite: SuiteWeakening[];
+}
+
 export interface Judgments {
     /** The departures. */
     items: Departure[];
@@ -383,6 +405,8 @@ export interface Judgments {
     notes?: string[];
     /** The test check (epic #1087, D7); absent in a block written before it was carried. */
     testCheck?: TestCheck;
+    /** The weakening review's lists (epic #1272, D2); absent in a block written before the review existed. */
+    weakening?: Weakening;
     /** The criterion marks (epic #1096, D4); absent on a record filed before them and in a block written before they were carried. */
     coverage?: CoverageEntry[];
     /** The coverage gaps (epic #1096, D5): `<story>:AC<k>` of each live criterion no guarantee cites; absent on a record filed before citations. */
@@ -409,6 +433,7 @@ export function renderJudgmentsBlock(judgments: {
     scopeDrift?: readonly string[];
     notes?: readonly string[];
     testCheck?: TestCheck;
+    weakening?: Weakening;
     coverage?: readonly CoverageEntry[];
     gaps?: readonly string[];
 }): string {
@@ -420,6 +445,7 @@ export function renderJudgmentsBlock(judgments: {
     if (judgments.scopeDrift !== undefined) doc["scopeDrift"] = judgments.scopeDrift;
     if (judgments.notes !== undefined) doc["notes"] = judgments.notes;
     if (judgments.testCheck !== undefined) doc["testCheck"] = judgments.testCheck;
+    if (judgments.weakening !== undefined) doc["weakening"] = judgments.weakening;
     if (judgments.coverage !== undefined) doc["coverage"] = judgments.coverage;
     if (judgments.gaps !== undefined) doc["gaps"] = judgments.gaps;
     return `${JUDGMENTS_MARKER}\n${ENCODED_OPEN}${deflateRawSync(JSON.stringify(doc)).toString("base64")} -->\n`;
@@ -524,6 +550,11 @@ export function parseJudgmentsBlock(body: string): ParsedJudgments {
         const tc = readTestCheck(doc["testCheck"]);
         if (tc === null) return fail("the judgments block's testCheck is unreadable");
         judgments.testCheck = tc;
+    }
+    if (doc["weakening"] !== undefined) {
+        const w = readWeakening(doc["weakening"]);
+        if (w === null) return fail("the judgments block's weakening is unreadable");
+        judgments.weakening = w;
     }
     return { ok: true, judgments };
 }
@@ -862,4 +893,24 @@ function readTestCheck(raw: unknown): TestCheck | null {
     const since = r["failingSince"];
     if (typeof since === "object" && since !== null && !Array.isArray(since) && Object.values(since).every((v) => typeof v === "string")) out.failingSince = { ...(since as Record<string, string>) };
     return out;
+}
+
+/** Read the weakening review's lists, or null when they are not the two lists of entries. */
+export function readWeakening(raw: unknown): Weakening | null {
+    if (typeof raw !== "object" || raw === null) return null;
+    const r = raw as Record<string, unknown>;
+    const text = (x: unknown): x is string => typeof x === "string" && x.trim() !== "";
+    const rec = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
+    if (!Array.isArray(r["tests"]) || !Array.isArray(r["suite"])) return null;
+    const tests: WeakenedTest[] = [];
+    for (const t of r["tests"]) {
+        if (!rec(t) || !text(t["file"]) || !text(t["name"]) || !text(t["lost"]) || !text(t["reason"])) return null;
+        tests.push({ file: t["file"], name: t["name"], lost: t["lost"], reason: t["reason"] });
+    }
+    const suite: SuiteWeakening[] = [];
+    for (const t of r["suite"]) {
+        if (!rec(t) || !text(t["file"]) || !text(t["reason"])) return null;
+        suite.push({ file: t["file"], reason: t["reason"] });
+    }
+    return { tests, suite };
 }

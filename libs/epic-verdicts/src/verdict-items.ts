@@ -38,8 +38,10 @@ import {
     type Result,
     openItems,
     parseJudgmentsBlock,
+    type Weakening,
     readFixAndLocation,
     readResults,
+    readWeakening,
     splitItemId,
 } from "@nexus/pr-acceptance/judgments-block";
 import { verifyReceipt } from "@nexus/pr-acceptance/verify";
@@ -95,6 +97,8 @@ export type ParsedDraft =
           notes?: string[];
           /** The test-fit reviewer's judgment per guarantee (epic #1087, D7); absent when it did not run. */
           testFit?: Array<{ id: string; fits: boolean; reason: string }>;
+          /** The weakening review's lists (epic #1272, D1); absent when it did not run. Nexus ranks every entry. */
+          weakening?: Weakening;
       }
     | { ok: false; message: string };
 
@@ -163,6 +167,11 @@ export function parseItemDraft(text: string): ParsedDraft {
             fits.push({ id: f["id"] as string, fits: f["fits"], reason: f["reason"] as string });
         }
         parsed.testFit = fits;
+    }
+    if (doc["weakening"] !== undefined) {
+        const w = readWeakening(doc["weakening"]);
+        if (w === null) return { ok: false, message: "the draft's weakening is not { tests: [{ file, name, lost, reason }], suite: [{ file, reason }] }" };
+        parsed.weakening = w;
     }
     return parsed;
 }

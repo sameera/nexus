@@ -342,7 +342,13 @@ no test-run result for that head it carries the note naming `nexus test-run` and
 it prints `reviewer: "run"`, run the test-fit reviewer again for exactly the guarantees to re-judge
 (you may add more) and put only those in `testFit`; the rest keep their earlier fit. When it prints
 `skip` (no result, or a suite that failed), run no reviewer and put nothing in `testFit`.
-The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test:
+The ID step refuses a `testFit` that leaves out a re-judged guarantee with a passing named test.
+The weakening review (§2.0) follows its own rule: the file prints `weakeningReview`. On `"run"` — the
+pull request's own changed files differ since the earlier verdict's head (the same own-change set the
+re-judge uses; `weakeningFiles` lists them, and the reviewer gets those files), or the earlier verdict
+predates the review — run it and put `weakening` in the draft; the ID step refuses an answer run
+that needs it and has none. On `"carry"` — a trunk merge or a rebase alone — run no reviewer: the
+earlier lists and findings carry forward. A later verdict always writes the `weakening` field, even with both lists empty. Ask the toolkit:
 
 ```bash
 nexus verdict-scope --pr <N> --repo <repoIdentity> --head <analyzedHead> --base <base> --stories <n,...> --epic-level <epicLevel> --record-hash "$RECORD_HASH" --out "<run>/scope.json" --dir "$wtPath"
@@ -494,7 +500,7 @@ the test suite yourself** — analyze reads code; the lead or `nexus implement` 
     named tests into passed, failing and rejected (skipped, disabled or not run, each with its
     reason), and lists low findings for a tag the record does not carry and for a named test present
     at the base but missing at the head. With no result for the head, or a suite that failed there,
-    it prints `reviewer: "skip"`.
+    it prints `reviewer: "skip"` — which skips only the test-fit reviewer, never the weakening review.
 
 2. **Test-fit reviewer — only when it printed `reviewer: "run"`.** Never run it when the suite
    failed at the head. Start one fresh-context, read-only subagent. Give it only: each guarantee's
@@ -508,15 +514,34 @@ the test suite yourself** — analyze reads code; the lead or `nexus implement` 
    test it returns one entry: whether the tests make real assertions, whether they were weakened
    against the base, whether they exercise the guarantee's text, and one reason.
 
-3. **Record it.** Put the reviewer's answer in the draft as `testFit: [{ id, fits, reason }]`, one
-   per guarantee it judged; `fits` is true when at least one of its passing named tests makes real
+3. **Weakening review — on every full run, with or without a test-run result.** Start one
+   fresh-context, read-only subagent. Give it: the record's guarantees and decisions (the record
+   body), every changed test file at the head and at the base (`git show <base>:<file>`), tagged or
+   not, and the full `changedFiles` list, so it reads any diff it needs itself and decides which
+   changes alter how the suite runs or reports. **Never give it this conversation, the build or fix
+   transcript, or your own reading of the code.** It edits nothing and posts nothing. It looks at
+   every existing test in a changed test file, whether or not the test carries a guarantee tag, and
+   reports a test the pull request weakened or deleted against the base only when it can name the
+   assertion or check the head lost; it also reports each changed file that weakens how the whole
+   suite runs, such as a clock pinned for every test. A test change that a decision in the record
+   calls for is not a weakening: it never reports one. It returns two lists, which you put in the
+   draft as `weakening: { tests: [{ file, name, lost, reason }], suite: [{ file, reason }] }` —
+   `name` is the test's full name — writing the field even when both lists are empty. **Write no
+   finding for them and choose no severity:** the ID step turns each entry into a **high** finding
+   itself, so the implement command's fix round acts on it, and an engineer's answer on the pull
+   request stops it blocking like any other high finding. A tag naming a guarantee the record does
+   not carry, and a named test tagged at the base but missing at the head, stay **low** findings
+   the toolkit adds; when a weakened test names that missing tag in the same file, the toolkit
+   keeps only the high one.
+
+4. **Record the fit.** Put the test-fit reviewer's answer in the draft as `testFit: [{ id, fits,
+   reason }]`, one per guarantee it judged; `fits` is true when at least one of its passing named tests makes real
    assertions, was not weakened, and exercises the guarantee (a guarantee with another sound test
-   still fits). Add a **low** finding (`about` the guarantee's `G<n>`) for each test the
-   reviewer found weakened, and a **low** finding (`about: "test check"`) for each change it found
-   that weakens how the suite runs. A low finding never blocks. Pass the check to the ID step with
+   still fits). Add no finding for a weakened test or a suite change: the
+   weakening review reports those. Pass the check to the ID step with
    `--test-check "<run>/test-check.json"` (§2.6): the toolkit records the check in the verdict for
-   the same head, adds its own low findings, and refuses a check made for another head or a `testFit`
-   that leaves out a guarantee with a passing named test.
+   the same head, adds its own findings, and refuses a check made for another head, a `testFit`
+   that leaves out a guarantee with a passing named test, or a draft with no `weakening` field.
 
 Without a pull request no suite result exists: skip this step and write nothing.
 

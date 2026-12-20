@@ -408,7 +408,7 @@ describe("nexus verdict-items — the evidence mark of a full run (epic #1087)",
             fixture,
             JSON.stringify({ repoView: { status: 0, stdout: "acme/widget\n" }, prView: { "7": { status: 0, stdout: JSON.stringify({ comments: [] }) } } }),
         );
-        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], ...draft }));
+        fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], weakening: { tests: [], suite: [] }, ...draft }));
         const args = ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--draft", path.join(dir, "draft.json"), "--out", path.join(dir, "block.md")];
         if (mech !== undefined) {
             fs.writeFileSync(path.join(dir, "check.json"), JSON.stringify(mech));
@@ -460,6 +460,8 @@ describe("nexus verdict-items — a test fit that covers every guarantee with a 
         findings,
         reviewer: "run",
         changedFiles: [],
+        // These cases are about the test-fit check, not the weakening review, which the answer run then carries forward.
+        weakeningReview: "carry",
         ...extra,
     });
 
@@ -766,7 +768,7 @@ describe("nexus test-check --since — the guarantees an answer run on a moved h
             const { list, file } = await rejudge(dir, first, { earlier: earlierVerdict(first, earlierCheck(first)), tests: TESTS });
             expect([...list].sort()).toEqual(["G1", "G2"]);
             fs.writeFileSync(path.join(dir, "scope.json"), JSON.stringify({ mode: "moved", reason: null, earlier: { head: first, at: "2026-11-01T00:00:00Z" }, changedFiles: ["unrelated.txt"], rejudge: { items: [], results: [] }, unlisted: [], lines: [] }));
-            fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], testFit: list.map((id) => ({ id, fits: true, reason: "asserted" })) }));
+            fs.writeFileSync(path.join(dir, "draft.json"), JSON.stringify({ departures: [], weakening: { tests: [], suite: [] }, testFit: list.map((id) => ({ id, fits: true, reason: "asserted" })) }));
             const { code, io } = await runUnder(
                 dir,
                 ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--scope", path.join(dir, "scope.json"), "--draft", path.join(dir, "draft.json"), "--test-check", file, "--out", path.join(dir, "block.md")],
