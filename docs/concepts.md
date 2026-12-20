@@ -4,7 +4,7 @@
 
 # Concept Atlas
 
-Orientation map of the concept store — 149 active concepts. Each links to its full page
+Orientation map of the concept store — 152 active concepts. Each links to its full page
 (behavior, invariants, decision history); code locations live in the matching
 `.nexus/anchors/<slug>.md` sidecar.
 
@@ -87,6 +87,7 @@ Orientation map of the concept store — 149 active concepts. Each links to its 
 - [Hub Settings Layer](../.nexus/concepts/hub-settings-layer.md) — The hub layer is the step in the publishing precedence chain between a checkout's own settings and the built-in values.
 - [Implement Suite Retry](../.nexus/concepts/implement-suite-retry.md) — The unattended implement command runs the declared test suite at four suite points, and it runs a failing suite again before it stops.
 - [Landed Change Record](../.nexus/concepts/landed-change-record.md) — A drain records each fix or intake change on the feature its entry names.
+- [Pointing Install](../.nexus/concepts/pointing-install.md) — The second of the two contents an account's install location can hold: one pointer per payload file at a maintainer's authored checkout, rather than a copy of a release.
 - [Range-Entry Diff Derivation](../.nexus/concepts/range-entry-diff.md) — Range-entry diff derivation turns the range list a close stamped into the change sets a drain reads.
 - [Removal Gate](../.nexus/concepts/removal-gate.md) — At the design-record checkpoint a plain approval files the record as drafted, and a typed number cuts one line.
 - [Retroactive Implementation](../.nexus/concepts/retroactive-implementation.md) — A lead can build an epic that has no decision record by passing the retroactive option to the unattended implement command.
@@ -108,12 +109,12 @@ Orientation map of the concept store — 149 active concepts. Each links to its 
 - [Intake Approval Gate](../.nexus/concepts/intake-approval-gate.md) — The intake approval gate is the one stop where the lead approves what a landed change records.
 - [Issue Artifact Assets](../.nexus/concepts/issue-artifact-assets.md) — A filing stage carries a local file, such as a diagram, a screen mockup or a design page, onto the issue it files as one of the hosting platform's own issue artifacts.
 - [Named Test Tag](../.nexus/concepts/named-test-tag.md) — A named test is linked to one decision-record guarantee by a tag in its name: the epic's issue number, a colon and the guarantee's ID.
-- [Pointing Install](../.nexus/concepts/pointing-install.md) — The second of the two contents an account's install location can hold: one pointer per payload file at a maintainer's authored checkout, rather than a copy of a release.
 - [Prose Translation](../.nexus/concepts/prose-translation.md) — Nexus's plain-language rules split by who executes each rule.
 - [Release Gate](../.nexus/concepts/release-gate.md) — The tag and the public publish are blocked while any shipped component body reaches a toolkit capability by an in-repository path the payload does not carry.
 - [Remote Identity Normalization](../.nexus/concepts/remote-identity-normalization.md) — A single git remote can be written many equivalent ways — as a secure-shell address or a web address, with or without a trailing suffix, with an upper- or lower-cased host.
 - [Scratch Capture](../.nexus/concepts/scratch-capture.md) — Scratch capture is the committed per-user surface inside an epic's queue entry where an engineer's agent records decision stubs and working notes at the moment of choosing.
 - [Settings Key Catalogue](../.nexus/concepts/settings-key-catalogue.md) — One table declares every settings key exactly once: the name it is written under, the name the resolver carries it under, and the built-in it falls back to.
+- [Stage Eval Trial](../.nexus/concepts/stage-eval-trial.md) — A trial runs one Nexus stage from start to finish with no person present, in a new scratch repository, and ends with a pass or fail verdict.
 - [Test-Run Command](../.nexus/concepts/test-run-command.md) — A separate test-run command, with no model, runs the declared test command at a pull request's head on a clean checkout.
 - [Pull-Request Verdict Layout](../.nexus/concepts/verdict-layout.md) — The published verdict on a pull request has one fixed layout.
 - [Writer Stamp](../.nexus/concepts/writer-stamp.md) — Every artifact the toolkit writes that a later stage reads back records which release wrote it.
@@ -125,6 +126,7 @@ Orientation map of the concept store — 149 active concepts. Each links to its 
 - [Discovery Ruling](../.nexus/concepts/discovery-ruling.md) — A ruling lets the lead end a line of decisions early in a discovery by declaring a claimable ticket beyond the destination.
 - [Distill Run Record and Cleanup](../.nexus/concepts/distill-run-record.md) — The distill run record is the scratch folder that holds one distill run's log, outcome and live-run marker, keyed by the epic's number.
 - [Epic Coverage Run](../.nexus/concepts/epic-coverage-run.md) — Analyze, addressed at an epic, reports each story as shipped, unrecorded, unshipped or excluded, read from the records on the epic issue.
+- [Eval Gate Script](../.nexus/concepts/eval-gate-script.md) — A gate script is an eval task's ordered list of the stops a stage is expected to make.
 - [Finding Severity](../.nexus/concepts/finding-severity.md) — Concept validation reports two classes of finding: blocking ones that fail the run, and advisories that never do.
 - [Fog Referral Gate](../.nexus/concepts/fog-referral-gate.md) — The epic stage tests whether an intent's functional goals can be stated at all, before it measures how big they are.
 - [Gold-plating](../.nexus/concepts/gold-plating.md) — Gold-plating is the production of heavy, elaborate artifacts ahead of validated need — volume manufactured on speculation about what might matter rather than distilled from what has been decided.
@@ -140,6 +142,7 @@ Orientation map of the concept store — 149 active concepts. Each links to its 
 - [Decision Record Review](../.nexus/concepts/decision-review.md) — The decision-review skill lets the lead review an epic's decision record before approving it.
 - [Discovery Graph](../.nexus/concepts/discovery-graph.md) — The discovery graph is one drawing of a whole discovery, built by a plain command from the committed discovery store.
 - [Domain Taxonomy](../.nexus/concepts/domain-taxonomy.md) — Domain taxonomy is a curated, two-level grouping for concept pages — domains and optional subdomains — authored in a registry that lives beside the atlas.
+- [Eval GitHub Fake](../.nexus/concepts/eval-github-fake.md) — During an eval trial, a stand-in GitHub command sits first on the path and answers every GitHub call from the task's canned table.
 - [Initiative Filing](../.nexus/concepts/initiative-filing.md) — Initiative filing is the run that files an accepted initiative and its stubs, in a fixed order.
 - [Issue Absence as a Fact](../.nexus/concepts/issue-absence-fact.md) — A number that names no issue is a fact the lookup reports, not a failure it raises.
 - [Ranked Pull Request Review](../.nexus/concepts/ranked-review.md) — The code-review skill takes the findings of Claude Code's own review of a pull request and ranks them, so the author can tell which findings to fix in this pull request and which can wait.

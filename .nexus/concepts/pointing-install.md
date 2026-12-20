@@ -1,8 +1,8 @@
 ---
 title: "Pointing Install"
 aliases: ["pointing install", "checkout-pointing mode", "two possible contents", "maintainer's edit-and-rerun loop", "pointers at a checkout", "point the install location at a checkout"]
-touches: ["install-location", "authored-component-root", "environment-guard", "release-template-lookup"]
-last_updated_by: "#1028"
+touches: ["install-location", "authored-component-root", "environment-guard", "release-template-lookup", "stage-eval-trial"]
+last_updated_by: "#1281"
 status: active
 verification: verified
 ---
@@ -35,6 +35,7 @@ The release read-out names which content is present and, here, the checkout the 
 - [authored-component-root](authored-component-root.md) — the directory inside the checkout these pointers resolve, reached through that root's one definition rather than a name repeated here.
 - [environment-guard](environment-guard.md) — the duplicate diagnostic that compares resolved real paths, which is why this arrangement needs no exemption from the one-set rule.
 - [release-template-lookup](release-template-lookup.md) — answers from the checkout these pointers name, so a maintainer's template edit is live with no rebuild.
+- [stage-eval-trial](stage-eval-trial.md) — each eval trial installs Nexus into its own empty configuration as these pointers, so a trial runs uncommitted edits.
 
 ## Decision Log
 
@@ -45,3 +46,7 @@ Born of the split at install-location's capacity: once the authored tree moved o
 ### 2026-11-14 — #1028 — Reciprocal link from release-template-lookup
 
 Mechanical reciprocity fan-out. The release template lookup answers from the checkout these pointers name, whichever executable is running, so templates follow the same edit-and-rerun loop as components. Nothing about this content's own behaviour changed.
+
+### 2026-12-20 — #1281 — Reciprocal link from stage-eval-trial
+
+Mechanical reciprocity fan-out. An eval trial installs Nexus into its own empty configuration as pointers into the maintainer's checkout, so the stage a trial runs is the checkout's working tree. Nothing about this content's own behaviour changed.
