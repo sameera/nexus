@@ -2,7 +2,7 @@
 title: "Durable Close Record"
 aliases: ["close comment", "durable close rationale", "close machine block", "closing rationale"]
 touches: ["ephemeral-handoff-entry", "committed-queue", "distiller", "conformance-gate", "record-digest", "backlog-stub", "writer-stamp", "pipeline-store-exclusion", "multi-pr-close", "shipped-ledger", "guarantee-evidence"]
-last_updated_by: "#1087"
+last_updated_by: "#1272"
 status: active
 verification: verified
 ---
@@ -37,7 +37,7 @@ The close stage always posted its rationale onto the epic issue; that side effec
 - [pipeline-store-exclusion](pipeline-store-exclusion.md) — close derives its deviation rationale from a diff withholding every member.
 - [multi-pr-close](multi-pr-close.md) — supplies the list-shaped range and every waived story this comment carries onto the epic issue.
 - [shipped-ledger](shipped-ledger.md) — the records the stamped range originates in, one per merged pull request.
-- [guarantee-evidence](guarantee-evidence.md) — the per-guarantee evidence lines close copies into the close record and this comment.
+- [guarantee-evidence](guarantee-evidence.md) — the per-guarantee test results close copies into the close record and this comment.
 
 ## Decision Log
 
@@ -84,3 +84,7 @@ Mechanical reciprocity fan-out. Template seeding was retired, so its edge is rem
 ### 2026-11-29 — #1087 — Reciprocal link from guarantee-evidence
 
 Mechanical reciprocity fan-out. The new guarantee-evidence page touches this page, so this page mirrors the edge.
+
+### 2026-12-20 — #1272 — Close states each guarantee's test result, not an evidence grade
+
+Close now states each guarantee's newest test result in the close record and this comment, under a section no longer named for evidence. It reads a verdict published before epic #1272 by mapping tested to passed, failing to failed and judged to nothing, because adopters have open epics whose verdicts carry the old marks. Refuted alternative: read only new-format verdicts and show old ones as nothing. It is simpler, but it drops real pass and fail results from epics already in flight.

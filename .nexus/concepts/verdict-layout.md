@@ -2,7 +2,7 @@
 title: "Pull-Request Verdict Layout"
 aliases: ["verdict layout", "verdict headline", "blocked headline", "clear to merge", "verdict sections", "collapsed detail", "verdict body"]
 touches: ["conformance-gate", "pr-verdict-answers", "guarantee-evidence", "criterion-evidence"]
-last_updated_by: "#1096"
+last_updated_by: "#1272"
 status: active
 verification: verified
 ---
@@ -32,8 +32,8 @@ The verdict ends with two machine blocks, the receipt and then the judgments blo
 
 - [conformance-gate](conformance-gate.md) — the gate that publishes this layout, and whose blocked state the headline states.
 - [pr-verdict-answers](pr-verdict-answers.md) — supplies the items, IDs and answer lines that each section shows.
-- [guarantee-evidence](guarantee-evidence.md) — the evidence mark each guarantee row shows, apart from the code verdict.
-- [criterion-evidence](criterion-evidence.md) — the criterion mark on each evidence row and the one line of coverage gaps under "Worth a look".
+- [guarantee-evidence](guarantee-evidence.md) — the test result each guarantee row shows, apart from the code verdict.
+- [criterion-evidence](criterion-evidence.md) — the citing guarantees on each criterion's evidence row and the one line of coverage gaps under "Worth a look".
 
 ## Decision Log
 
@@ -52,3 +52,7 @@ Mechanical reciprocity fan-out. The new guarantee-evidence page touches this pag
 ### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
 
 The verdict on a citing record now shows a mark on each cited criterion's evidence row and lists the uncited criteria on one line under "Worth a look". Neither enters the headline or any count.
+
+### 2026-12-20 — #1272 — Guarantee rows show a test result, and criterion rows show their citing guarantees
+
+Epic #1272 replaced each guarantee's tested, judged or failing mark with a plain test result: passed at the head, failed at the head, or nothing. A criterion's evidence row now lists the guarantees that cite it instead of a mark. The machine block keeps its old fields in forms earlier releases accept, and the new values go in new optional fields. Refuted alternative: write passed, failed or nothing into the old mark field. It keeps the block smaller, but every earlier release would refuse the verdict.

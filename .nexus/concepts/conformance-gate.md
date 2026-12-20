@@ -1,8 +1,8 @@
 ---
 title: "Conformance Gate"
 aliases: ["analyze receipt", "conformance receipt", "analyze-close gate", "the receipt"]
-touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence", "criterion-id", "criterion-evidence"]
-last_updated_by: "#1096"
+touches: ["nexus-pipeline", "decision-record", "record-digest", "pr-driven-flow", "durable-close-record", "writer-stamp", "fix-lane", "pipeline-store-exclusion", "intake-lane", "pr-story-resolution", "shipped-ledger", "verdict-repository-scoping", "published-verdict-selection", "close-and-distill-command", "pr-verdict-answers", "story-evidence-report", "reading-list", "epic-completion-judgment", "verdict-layout", "guarantee-evidence", "criterion-id", "criterion-evidence", "test-weakening-review"]
+last_updated_by: "#1272"
 status: active
 verification: verified
 ---
@@ -68,9 +68,10 @@ that as a literal value no reader can mistake for a waiver.
 - [story-evidence-report](story-evidence-report.md) — the close report that reads the story fingerprints this gate records in its pull-request receipt.
 - [reading-list](reading-list.md) — supplies the pages whose invariants the gate checks, read as they stood before the change.
 - [epic-completion-judgment](epic-completion-judgment.md) — where the epic-level judgment happens; split from this page.
-- [guarantee-evidence](guarantee-evidence.md) — the evidence mark this gate's verdict gives each guarantee, computed from the test-run result and the test check.
+- [guarantee-evidence](guarantee-evidence.md) — the test result this gate's verdict shows for each guarantee, computed from the test-run result and the test check.
 - [criterion-id](criterion-id.md) — the stable name each criterion is cited by in a verdict, checked by the verdict step.
-- [criterion-evidence](criterion-evidence.md) — the criterion marks and coverage gaps this gate's pull-request verdict carries, which never change a judgment or a count.
+- [criterion-evidence](criterion-evidence.md) — the criterion guarantee lists and coverage gaps this gate's pull-request verdict carries, which never change a judgment or a count.
+- [test-weakening-review](test-weakening-review.md) — the review in this gate's test check whose weakened-test findings Nexus ranks high.
 
 ## Decision Log
 
@@ -192,3 +193,7 @@ Analyze now cites criteria by stable ID, so a reader of this gate learns how a c
 ### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
 
 The gate's pull-request verdict now carries criterion marks and coverage gaps, computed by the toolkit after the gate's judgments. Neither changes a judgment, a count or whether the gate blocks.
+
+### 2026-12-20 — #1272 — The verdict shows test results, and Nexus ranks weakening findings
+
+Epic #1272 replaced the evidence mark this gate gave each guarantee with a plain test result, and replaced criterion marks with lists of citing guarantees. Nexus, not the analyze model, now ranks a weakened test or a change that weakens how the suite runs as a high finding, so the implement command's fix round acts on it. That review now has its own page, test-weakening-review, linked from this one. The verdict's machine block keeps its old fields readable by earlier releases, as invariant 7 requires. Refuted alternative: change only the analyze instruction from low to high. Severity would still be a model choice, and no test could pin it.

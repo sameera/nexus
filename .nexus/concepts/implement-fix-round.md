@@ -1,8 +1,8 @@
 ---
 title: "Implement Fix Round"
 aliases: ["fix round", "fix agent", "fix round escalation", "implement escalation", "fix work list"]
-touches: ["implement-fix-loop", "harness-model-selection"]
-last_updated_by: "#1151"
+touches: ["implement-fix-loop", "harness-model-selection", "test-weakening-review"]
+last_updated_by: "#1272"
 status: active
 verification: verified
 ---
@@ -25,9 +25,14 @@ The planning model runs every fix round. The fix agent's instructions do not cha
 
 - [implement-fix-loop](implement-fix-loop.md) — the loop that gives each round its work list, pushes its commits and stops the run on an escalation.
 - [harness-model-selection](harness-model-selection.md) — supplies the planning model each fix round runs on.
+- [test-weakening-review](test-weakening-review.md) — its weakened-test findings are high, so a fix round's work list carries them.
 
 ## Decision Log
 
 ### 2026-12-11 — #1151 — Split from implement-fix-loop
 
 Epic #1151 rewrote the fix round's rules, and the implement-fix-loop page went over its word cap. What one fix round reads, sorts, fixes and escalates moved here, with the model it runs on. The epic changed two of those rules. First, the fix agent reads every record decision and guarantee that governs the code it changes, and an item that needs a choice between designs is an escalation. Before, the agent read only what an item cited. On one run an item was a conflict between two record decisions, the agent followed the suggested fix without reading the other decision, and the result was a departure. Refuted alternative: keep the citing-only reads and let analyze catch the departure in the next round. It is cheaper per round. It lost because the departure is then found one round late, after a wasted fix and a wasted analyze. Second, a round that finds an escalation still fixes, commits and pushes every fixable item. Before, any escalation meant the round changed nothing, and on one run a single escalation held back six fixable items. Refuted alternative: keep all-or-nothing rounds, so the lead never sees a half-fixed pull request. It lost because the fixable work does not depend on the escalation and is otherwise redone on the next run. The cost is that the pull request holds a pushed head that no verdict has judged. The push after an escalation is followed by no head wait and no test run, because the run stops there. Refuted alternative: run the test run on the pushed head before stopping.
+
+### 2026-12-20 — #1272 — Reciprocal link from test-weakening-review
+
+A weakened test or a change that weakens how the suite runs is now a high finding, so it lands on a fix round's work list. The fix round's own rules did not change.
