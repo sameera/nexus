@@ -5,6 +5,28 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.47.0
+
+- **`nexus implement` runs a failing test suite again before it stops.** At each of the four points
+  where it runs the suite (the base commit, an unpublished commit on a resumed run, a story's commit
+  and the head before an analyze round) it now puts the checkout back to the tested commit and runs
+  the suite again, at most twice more, and starts no attempt after one passes. A suite that passes
+  on a retry no longer stops the run; the output names the tests that failed earlier and calls them
+  flaky. After three failures the run stops with one of three endings: a real failure naming the
+  tests that failed in every attempt, an unstable environment naming the failing tests of each
+  attempt (two tests are the same only when name and file both match), or a real failure when an
+  attempt did not say which tests failed or did not finish. A suite that cannot be run, a refused
+  test run and a result that cannot be posted still stop the run with no retry. Before an analyze
+  round the pull request still gets one test-run result, from the last attempt; `nexus test-run` run
+  by hand still runs once. One line of the pull request's status section names every flaky test a
+  retry excused, with the suite point and commit, and later rewrites of the section keep it. A
+  failed story's commit is kept or set aside by the failures of all attempts together. A flaky test
+  in a story's own files fails the story's check, both right after the story is built and when a
+  resumed run checks an unpublished story commit; so does a flaky test that cannot be traced to a
+  source file, or an earlier attempt that named no failing test. A flaky test in a file the commit
+  did not change passes. A failed check stops the run as before, and the commit is set aside. A
+  commit that claims no story is not held to this rule.
+
 ## 1.46.0
 
 - **`/nxs.epic` no longer stops before drafting to ask which feature the epic belongs under.** It

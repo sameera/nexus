@@ -234,7 +234,17 @@ export interface ImplementDeps {
      * D3, D10): the head it ran at, whether the command exited 0, and its exit status. The result is
      * posted on the pull request whether it passed or failed.
      */
-    testRun(cwd: string, pr: number, command: string): Outcome<{ head: string; passed: boolean; exitStatus: number | null }>;
+    testRun(cwd: string, pr: number, command: string): Outcome<{ head: string; passed: boolean; exitStatus: number | null; cases: TestCaseOutcome[] | null; body: string }>;
+    /**
+     * Post the rendered result of the last attempt `testRun` made on pull request `pr`. `testRun` posts
+     * nothing itself, so a retried suite leaves one result and not one per attempt (epic #1257, D3).
+     */
+    postResult(cwd: string, pr: number, body: string): boolean;
+    /**
+     * Put the checkout back to commit `sha` before a retry (epic #1257, D6): discard every uncommitted
+     * change, new files included but files git ignores excepted, and confirm the checkout is at `sha`.
+     */
+    restore(cwd: string, sha: string): Outcome<null>;
     /** The head commit GitHub reports for pull request `pr` (epic #1151, D6). */
     prHead(cwd: string, pr: number): Outcome<string>;
     /** The current time in milliseconds. */
@@ -699,18 +709,57 @@ export function issueRef(n: number, issuesRepo: string, prRepo: string): string 
     return sameRepo(issuesRepo, prRepo) ? `#${n}` : `${issuesRepo}#${n}`;
 }
 
-/** The status section, between its markers. */
-export function statusSection(text: string): string {
-    return `${STATUS_OPEN}\n**Run status (\`nexus implement\`):** ${text}\n${STATUS_CLOSE}`;
+/** The start of the one line of the status section that names the flaky tests a retry excused (epic #1257, D7). */
+export const FLAKY_PREFIX = "**Flaky tests a retry excused:** ";
+
+/** The flaky entries a body's status section already shows, so a re-run adds to them and a rewrite keeps them. */
+export function flakyEntries(body: string): string[] {
+    const start = body.indexOf(STATUS_OPEN);
+    const end = body.indexOf(STATUS_CLOSE);
+    if (start === -1 || end <= start) return [];
+    const line = body
+        .slice(start, end)
+        .split("\n")
+        .find((l) => l.startsWith(FLAKY_PREFIX));
+    if (line === undefined) return [];
+    return line
+        .slice(FLAKY_PREFIX.length)
+        .replace(/\.$/, "")
+        .split("; ")
+        .map((e) => e.trim())
+        .filter((e) => e !== "");
 }
 
-/** `body` with its status section rewritten, or the section appended when it has none (D11). */
-export function withStatus(body: string, text: string): string {
-    const section = statusSection(text);
+/** `existing` entries followed by the `added` ones not already there. */
+export function mergeFlaky(existing: readonly string[], added: readonly string[]): string[] {
+    return [...new Set([...existing, ...added])];
+}
+
+/** The status section, between its markers; one line more names the flaky tests a retry excused, when there are any. */
+export function statusSection(text: string, flaky: readonly string[] = []): string {
+    const line = flaky.length === 0 ? "" : `${FLAKY_PREFIX}${flaky.join("; ")}.\n`;
+    return `${STATUS_OPEN}\n**Run status (\`nexus implement\`):** ${text}\n${line}${STATUS_CLOSE}`;
+}
+
+/**
+ * `body` with its status section rewritten, or the section appended when it has none (D11). The flaky
+ * line the section already holds is kept, with `flaky` added to it, so no rewrite drops it (epic #1257, D7).
+ */
+export function withStatus(body: string, text: string, flaky: readonly string[] = []): string {
+    const section = statusSection(text, mergeFlaky(flakyEntries(body), flaky));
     const start = body.indexOf(STATUS_OPEN);
     const end = body.indexOf(STATUS_CLOSE);
     if (start !== -1 && end > start) return body.slice(0, start) + section + body.slice(end + STATUS_CLOSE.length);
     return `${body.trimEnd()}\n\n${section}\n`;
+}
+
+/** `body` with `flaky` added to its status section's flaky line and nothing else changed; `body` itself when it has no section. */
+export function withFlaky(body: string, flaky: readonly string[]): string {
+    const start = body.indexOf(STATUS_OPEN);
+    const end = body.indexOf(STATUS_CLOSE);
+    if (start === -1 || end <= start) return body;
+    const text = /\*\*Run status \(`nexus implement`\):\*\* (.*)/.exec(body.slice(start, end))?.[1] ?? "";
+    return withStatus(body, text, flaky);
 }
 
 /**
@@ -723,7 +772,7 @@ export const RETROACTIVE_NOTICE = "This epic was built without a decision record
  * The draft pull request's body: the claims, then any extra sections the run adds outside the
  * status section, then the status section (D4).
  */
-export function prBody(epic: number, stories: readonly number[], issuesRepo: string, prRepo: string, status: string, extra: readonly string[] = []): string {
+export function prBody(epic: number, stories: readonly number[], issuesRepo: string, prRepo: string, status: string, extra: readonly string[] = [], flaky: readonly string[] = []): string {
     return [
         `Implements the story sub-issues of ${issueRef(epic, issuesRepo, prRepo)}, one commit per story in blocked-by order.`,
         "",
@@ -732,7 +781,7 @@ export function prBody(epic: number, stories: readonly number[], issuesRepo: str
         "The epic itself closes through `nexus close`, not by merge.",
         "",
         ...extra.flatMap((section) => [section, ""]),
-        statusSection(status),
+        statusSection(status, flaky),
         "",
     ].join("\n");
 }
@@ -855,6 +904,121 @@ export function failingTestList(tests: readonly TestCaseOutcome[]): string {
     return shown.join("; ") + (tests.length > FAILING_NAMED ? `; and ${tests.length - FAILING_NAMED} more` : "");
 }
 
+/** How many attempts a suite point gets: the first run and at most two retries (epic #1257, D1). */
+export const SUITE_ATTEMPTS = 3;
+
+/** One failed attempt of the suite: whether it finished, and the failing tests its report names. */
+export interface FailedAttempt {
+    exitStatus: number | null;
+    failing: TestCaseOutcome[];
+    /** Whether the suite finished and its report names at least one failing test (epic #1257, D2). */
+    named: boolean;
+}
+
+const sameTest = (a: TestCaseOutcome, b: TestCaseOutcome): boolean => a.name === b.name && a.file === b.file;
+
+/** A failed attempt from what the suite run said. An unfinished suite names no test, even with a partial report. */
+export function failedAttempt(exitStatus: number | null, report: readonly TestCaseOutcome[] | null): FailedAttempt {
+    const failing = report === null || exitStatus === null ? [] : report.filter((t) => t.outcome === "failed");
+    return { exitStatus, failing, named: failing.length > 0 };
+}
+
+/** How three failed attempts end (epic #1257, D2). */
+export type FailureEnding =
+    | { kind: "real"; tests: TestCaseOutcome[] }
+    | { kind: "unstable"; perAttempt: TestCaseOutcome[][] }
+    | { kind: "unnamed"; unnamed: number[]; perAttempt: TestCaseOutcome[][] };
+
+/**
+ * Sort failed attempts by the tests each names. A test is the same test when its name and its file both
+ * match. Any attempt that names no test is a real failure; so is a test that failed in every attempt;
+ * otherwise the environment is unstable.
+ */
+export function classifyFailures(attempts: readonly FailedAttempt[]): FailureEnding {
+    const perAttempt = attempts.map((a) => a.failing);
+    const unnamed = attempts.flatMap((a, i) => (a.named ? [] : [i + 1]));
+    if (unnamed.length > 0 || attempts.length === 0) return { kind: "unnamed", unnamed, perAttempt };
+    const everyTime = attempts[0].failing.filter((t) => attempts.every((a) => a.failing.some((u) => sameTest(t, u))));
+    return everyTime.length > 0 ? { kind: "real", tests: everyTime } : { kind: "unstable", perAttempt };
+}
+
+/** The tests of `attempts`, each once. */
+export function distinctTests(lists: readonly (readonly TestCaseOutcome[])[]): TestCaseOutcome[] {
+    const out: TestCaseOutcome[] = [];
+    for (const t of lists.flat()) if (!out.some((u) => sameTest(t, u))) out.push(t);
+    return out;
+}
+
+/** What a stop says about how three failed attempts ended. */
+export function endingText(ending: FailureEnding): string {
+    if (ending.kind === "real") return `Real failure: ${failingTestList(ending.tests)} failed in all ${SUITE_ATTEMPTS} attempts.`;
+    const each = ending.perAttempt.map((t, i) => `attempt ${i + 1}: ${t.length === 0 ? "none named" : failingTestList(t)}`).join("; ");
+    if (ending.kind === "unstable") return `The environment is unstable: no test failed in all ${SUITE_ATTEMPTS} attempts, so none is a real failure. Failing tests by attempt: ${each}.`;
+    const which = ending.unnamed.map((n) => `attempt ${n}`).join(", ");
+    return `Real failure: ${which} named no failing test (it did not finish, wrote no readable report, or its report names none). Failing tests by attempt: ${each}.`;
+}
+
+/** How the suite ended at a suite point. */
+export type SuiteEnd<T> =
+    | { kind: "error"; message: string }
+    | { kind: "restore"; message: string }
+    | { kind: "pass"; value: T; earlier: FailedAttempt[] }
+    | { kind: "fail"; value: T; attempts: FailedAttempt[]; ending: FailureEnding };
+
+/**
+ * Run the suite at one suite point (epic #1257, D1, D6): after a failure, put the checkout back to the tested
+ * commit and run again, until one attempt passes or three have failed. A suite that cannot be run is not retried.
+ */
+export function attemptSuite<T extends { exitStatus: number | null; report: TestCaseOutcome[] | null }>(
+    runOnce: () => { ok: true; value: T } | { ok: false; message: string },
+    restore: () => { ok: true } | { ok: false; message: string },
+    say: (line: string) => void,
+    where: string,
+): SuiteEnd<T> {
+    const failed: FailedAttempt[] = [];
+    for (let n = 1; ; n++) {
+        const r = runOnce();
+        if (!r.ok) return { kind: "error", message: r.message };
+        if (r.value.exitStatus === 0) return { kind: "pass", value: r.value, earlier: failed };
+        const a = failedAttempt(r.value.exitStatus, r.value.report);
+        failed.push(a);
+        say(`implement: attempt ${n} of ${SUITE_ATTEMPTS} failed at ${where}${a.failing.length === 0 ? "; it named no failing test" : `; failing: ${failingTestList(a.failing)}`}.`);
+        if (n === SUITE_ATTEMPTS) return { kind: "fail", value: r.value, attempts: failed, ending: classifyFailures(failed) };
+        const back = restore();
+        if (!back.ok) return { kind: "restore", message: `the checkout could not be put back to the tested commit before attempt ${n + 1}: ${back.message}` };
+        say(`implement: running the test command again at ${where} (attempt ${n + 1} of ${SUITE_ATTEMPTS}).`);
+    }
+}
+
+/** The tests a retry excused, each once, with the file as the report gave it. */
+export function excusedTests(earlier: readonly FailedAttempt[]): TestCaseOutcome[] {
+    return distinctTests(earlier.map((a) => a.failing));
+}
+
+/**
+ * The story check's verdict on a suite that passed only on a retry (epic #1257, D4): null when every earlier
+ * failure is a named test traced to a file the commit did not change; otherwise why the check fails. A
+ * flaky test in a file the commit changed may be a defect the story added, and one that is filed under no
+ * file, or an attempt that named no test, cannot be shown to be outside the story.
+ */
+export function flakyStoryFailure(earlier: readonly FailedAttempt[], changed: readonly string[] | null): string | null {
+    const silent = earlier.flatMap((a, i) => (a.named ? [] : [i + 1]));
+    if (silent.length > 0) return `the suite passed only on a retry, and attempt ${silent.join(", ")} named no failing test, so the earlier failure cannot be shown to be outside the story.`;
+    const tests = excusedTests(earlier);
+    const untraced = tests.filter((t) => !isFilePath(t.file));
+    if (untraced.length > 0) return `the suite passed only on a retry, and ${failingTestList(untraced)} failed earlier and cannot be traced to a file, so it cannot be shown to be outside the story.`;
+    if (changed === null) return "the suite passed only on a retry, and the files the commit changed could not be read, so the flaky tests cannot be checked against them.";
+    const own = tests.filter((t) => changed.some((c) => sameFile(t.file, c)));
+    if (own.length > 0) return `${failingTestList(own)} is flaky: it failed earlier and passed on a retry, in a file this commit changed.`;
+    return null;
+}
+
+/** The flaky-line entry for one excused test, one entry per test and suite point. */
+export function flakyEntry(t: TestCaseOutcome, point: string, sha: string): string {
+    const clean = (x: string): string => x.replace(/\s+/g, " ").replace(/;/g, ",").trim();
+    return `${clean(t.name)}${t.file === "" ? "" : ` (${clean(t.file)})`} at ${clean(point)}, ${sha.slice(0, 12)}`;
+}
+
 /** One answer line per comment, as `<url>\t<id>\t<verb>\t<reason>`, so an edit changes a row (G14). */
 function answerRows(answers: readonly PrAnswer[]): Set<string> {
     return new Set(answers.map((a) => [a.url, a.id, a.verb, a.reason].join("\t")));
@@ -901,10 +1065,25 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         throw new RunStop(stage, reason);
     };
 
+    // Epic #1257, D7: every flaky test a retry excused in this run, for the one line of the status section that names them.
+    const flaky: string[] = [];
     const setStatus = (text: string): boolean => {
         if (pr === null) return true;
         const body = deps.prBody(cwd, pr);
-        return body !== null && deps.editPrBody(cwd, pr, withStatus(body, text));
+        return body !== null && deps.editPrBody(cwd, pr, withStatus(body, text, flaky));
+    };
+    // What the run says about a suite point that passed only on a retry, and the flaky line that records it.
+    const excuse = (point: string, sha: string, earlier: readonly FailedAttempt[]): void => {
+        if (earlier.length === 0) return;
+        const tests = excusedTests(earlier);
+        const silent = earlier.flatMap((a, i) => (a.named ? [] : [i + 1]));
+        if (tests.length > 0) say(`implement: flaky: ${failingTestList(tests)} failed at ${point} and passed on a retry.`);
+        if (silent.length > 0) say(`implement: attempt ${silent.join(", ")} failed at ${point} and named no failing test, then a retry passed.`);
+        for (const t of tests) flaky.push(flakyEntry(t, point, sha));
+        if (pr !== null && tests.length > 0) {
+            const body = deps.prBody(cwd, pr);
+            if (body === null || !deps.editPrBody(cwd, pr, withFlaky(body, flaky))) fail("pull-request", `the flaky tests a retry excused could not be written to the status section of PR #${pr}.`);
+        }
     };
 
     // D6: the built and pending stories, while any is pending; null before the run knows them.
@@ -1086,14 +1265,17 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const at = deps.detach(cwd, baseSha);
             if (!at.ok) baseFailure = `the checkout could not be moved to the base commit ${baseSha} to run the test command: ${at.message}`;
             else {
-                const t = deps.runTests(cwd, testCommand);
-                if (!t.ok) baseFailure = `the test command \`${testCommand}\` could not be run at the base commit ${baseSha}: ${t.message}`;
-                else if (t.value.exitStatus !== 0) {
-                    const failing = (t.value.report ?? []).filter((c) => c.outcome === "failed");
+                const where = `the base commit ${baseSha}`;
+                const t = attemptSuite(() => deps.runTests(cwd, testCommand), () => deps.restore(cwd, baseSha), say, where);
+                if (t.kind === "error") baseFailure = `the test command \`${testCommand}\` could not be run at the base commit ${baseSha}: ${t.message}`;
+                else if (t.kind === "restore") baseFailure = `${t.message} (at the base commit ${baseSha}).`;
+                else if (t.kind === "fail") {
+                    const exit = t.value.exitStatus;
                     baseFailure =
-                        `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at the base commit ${baseSha}, before any story's change` +
-                        `${failing.length === 0 ? "" : `; failing: ${failingTestList(failing)}`}. Make the base pass the test command, or re-run if the failure is flaky. No agent session ran.`;
+                        `the test command \`${testCommand}\` ${exit === null ? "did not finish" : `exited ${exit}`} at the base commit ${baseSha}, before any story's change, in all ${SUITE_ATTEMPTS} attempts. ` +
+                        `${endingText(t.ending)} Make the base pass the test command. No agent session ran.`;
                 } else {
+                    excuse(where, baseSha, t.earlier);
                     const left = deps.changes(cwd);
                     if (left === null) baseFailure = `the working tree could not be read after the test command ran at the base commit ${baseSha}.`;
                     else if (left.length > 0) baseFailure = `the test command \`${testCommand}\` left changes in the checkout at the base commit ${baseSha} (${left.join(", ")}).`;
@@ -1135,10 +1317,17 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                     const at = deps.detach(cwd, c.sha);
                     if (!at.ok) condition = `the checkout could not be moved to commit ${sha} to run the test command: ${at.message}`;
                     else {
-                        const t = deps.runTests(cwd, testCommand);
-                        if (!t.ok) condition = `the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`;
-                        else if (t.value.exitStatus !== 0) condition = `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`;
-                        else {
+                        const where = `commit ${sha}`;
+                        const t = attemptSuite(() => deps.runTests(cwd, testCommand), () => deps.restore(cwd, c.sha), say, where);
+                        if (t.kind === "error") condition = `the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`;
+                        else if (t.kind === "restore") condition = `${t.message} (at commit ${sha}).`;
+                        else if (t.kind === "fail") {
+                            const exit = t.value.exitStatus;
+                            condition = `the test command \`${testCommand}\` ${exit === null ? "did not finish" : `exited ${exit}`} at commit ${sha}. It failed in all ${SUITE_ATTEMPTS} attempts. ${endingText(t.ending)}`;
+                        } else {
+                            const own = story === null || t.earlier.length === 0 ? null : flakyStoryFailure(t.earlier, deps.changedFiles(cwd, good, c.sha));
+                            if (own !== null) condition = `the test command \`${testCommand}\` failed at commit ${sha} and passed on a retry; ${own}`;
+                            else excuse(where, c.sha, t.earlier);
                             // The next story session must start on a clean tree, as the story check requires.
                             const left = deps.changes(cwd);
                             if (left === null) condition = `the working tree could not be read after the test command ran at commit ${sha}.`;
@@ -1270,15 +1459,26 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const left = deps.changes(cwd);
             if (left === null) return no("the working tree could not be read for uncommitted changes.");
             if (left.length > 0) return no(`the session left uncommitted changes (${left.join(", ")}); the story's one commit must hold all of its work.`);
-            const t = deps.runTests(cwd, testCommand);
-            if (!t.ok) return no(`the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`);
-            if (t.value.exitStatus !== 0) {
-                const condition = `the test command \`${testCommand}\` ${t.value.exitStatus === null ? "did not finish" : `exited ${t.value.exitStatus}`} at commit ${sha}.`;
-                // Epic #1151, D5: a suite that finished and fails only in tests of files the commit did not change keeps the commit.
-                const changed = t.value.exitStatus === null ? null : deps.changedFiles(cwd, since, tip);
-                const untouched = changed === null ? null : untouchedFailure(t.value.report, changed);
+            const where = `commit ${sha}`;
+            const t = attemptSuite(() => deps.runTests(cwd, testCommand), () => deps.restore(cwd, tip), say, where);
+            if (t.kind === "error") return no(`the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`);
+            if (t.kind === "restore") return no(`${t.message} (at commit ${sha}).`);
+            if (t.kind === "fail") {
+                const exit = t.value.exitStatus;
+                const condition = `the test command \`${testCommand}\` ${exit === null ? "did not finish" : `exited ${exit}`} at commit ${sha}. It failed in all ${SUITE_ATTEMPTS} attempts. ${endingText(t.ending)}`;
+                // Epic #1151, D5; epic #1257, D5: the commit is kept only when every attempt names its failing tests and
+                // every failing test of every attempt is filed under a file the commit did not change.
+                const everyNamed = t.attempts.every((a) => a.named);
+                const changed = !everyNamed ? null : deps.changedFiles(cwd, since, tip);
+                const failing = distinctTests(t.attempts.map((a) => a.failing));
+                const untouched = changed === null ? null : untouchedFailure(failing, changed);
                 return untouched === null ? no(condition) : { ok: false, condition, untouched };
             }
+            if (t.earlier.length > 0) {
+                const own = flakyStoryFailure(t.earlier, deps.changedFiles(cwd, since, tip));
+                if (own !== null) return no(`the test command \`${testCommand}\` failed at commit ${sha} and passed on a retry; ${own}`);
+            }
+            excuse(where, tip, t.earlier);
             return { ok: true, tip, all };
         };
         const onBranch = (stage: string): void => {
@@ -1320,7 +1520,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                     const found = deps.openPr(cwd, branch);
                     if (!found.ok) return fail("pull-request", found.message);
                     if (found.value === null) {
-                        const opened = deps.createPr(cwd, { base, branch, title: `epic #${epic}: ${facts.title}`, body: prBody(epic, facts.stories, facts.issuesRepo, prRepo, progress, extra) });
+                        const opened = deps.createPr(cwd, { base, branch, title: `epic #${epic}: ${facts.title}`, body: prBody(epic, facts.stories, facts.issuesRepo, prRepo, progress, extra, flaky) });
                         if (!opened.ok) return fail("pull-request", opened.message);
                         pr = opened.value;
                         say(`implement: draft PR #${pr}`);
@@ -1417,9 +1617,11 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
         prRepo = repo;
         // D3: Nexus runs the suite before every analyze round, including in a run that built nothing.
         const testNote = `test command \`${testCommand}\`, run by Nexus before every analyze round`;
-        const body = prBody(epic, facts.stories, facts.issuesRepo, prRepo, `implemented; analyze runs next (${testNote}).`, extra);
         const existing = deps.openPr(cwd, branch);
         if (!existing.ok) fail("pull-request", existing.message);
+        // Epic #1257, D7: the rewritten body keeps the flaky line the pull request already shows.
+        if (existing.ok && existing.value !== null) flaky.splice(0, flaky.length, ...mergeFlaky(flakyEntries(deps.prBody(cwd, existing.value) ?? ""), flaky));
+        const body = prBody(epic, facts.stories, facts.issuesRepo, prRepo, `implemented; analyze runs next (${testNote}).`, extra, flaky);
         if (existing.ok && existing.value !== null) {
             pr = existing.value;
             if (!deps.editPrBody(cwd, pr, body)) fail("pull-request", `the body of PR #${pr} could not be rewritten to claim every story.`);
@@ -1518,15 +1720,30 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             // 3c. Head wait (epic #1151, D6, G17, G18): GitHub reports the pushed commit as the head before the test run.
             await waitForHead(pushedHead);
             // 3d. Test run (epic #1087, D3, D10): Nexus runs the fixed command at the head before every analyze round.
-            const tr = deps.testRun(cwd, prNum, testCommand);
-            if (!tr.ok) return fail("test-run", `the test command could not be run for PR #${prNum}: ${tr.message}`);
-            if (!tr.value.passed) {
-                fail(
+            // Epic #1257, D1, D3: a failing suite is run again at the same head; only the last attempt's result is posted.
+            const testedHead = deps.headSha(cwd);
+            if (testedHead === null) return fail("test-run", `the head of the checkout could not be read, so the test command was not run for PR #${prNum}.`);
+            const ts = attemptSuite(
+                () => {
+                    const a = deps.testRun(cwd, prNum, testCommand);
+                    return a.ok ? { ok: true, value: { ...a.value, report: a.value.cases } } : a;
+                },
+                () => deps.restore(cwd, testedHead),
+                say,
+                `head ${testedHead}`,
+            );
+            if (ts.kind === "error") return fail("test-run", `the test command could not be run for PR #${prNum}: ${ts.message}`);
+            if (ts.kind === "restore") return fail("test-run", `${ts.message} (at head ${testedHead}). No result was posted on PR #${prNum}.`);
+            if (!deps.postResult(cwd, prNum, ts.value.body)) return fail("test-run", `the result of the test command could not be posted on PR #${prNum}.`);
+            if (ts.kind === "fail") {
+                return fail(
                     "test-run",
-                    `the test command \`${testCommand}\` failed at head ${tr.value.head} (${tr.value.exitStatus === null ? "it did not finish" : `exit ${tr.value.exitStatus}`}). The failing result is on PR #${prNum}, which stays a draft.`,
+                    `the test command \`${testCommand}\` failed at head ${ts.value.head} (${ts.value.exitStatus === null ? "it did not finish" : `exit ${ts.value.exitStatus}`}) in all ${SUITE_ATTEMPTS} attempts. ${endingText(ts.ending)} ` +
+                        `The last attempt's failing result is on PR #${prNum}, which stays a draft.`,
                 );
             }
-            passedHead = tr.value.head;
+            excuse(`head ${ts.value.head}, before ${round === 0 ? "the first analyze round" : `analyze round ${round}`}`, ts.value.head, ts.earlier);
+            passedHead = ts.value.head;
 
             // 4. Analyze, published on the pull request every time (D5).
             const stage = round === 0 ? "analyze" : `analyze (round ${round})`;
@@ -1701,10 +1918,23 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
         },
         testCommandSetting: (root) => resolvePublishingKey(root, TEST_COMMAND_KEY),
         testRun: (cwd, pr, command) => {
-            const r = runTestRun(testRunDeps(run), { cwd, pr, command }, { stdout: () => undefined, stderr: (l) => process.stderr.write(`${l}\n`) });
-            if (r.result === null) return { ok: false, message: "nexus test-run refused; its reason is printed above" };
-            if (!r.posted) return { ok: false, message: "the result could not be posted on the pull request" };
-            return ok({ head: r.result.head, passed: r.code === 0, exitStatus: r.result.exitStatus });
+            const r = runTestRun(testRunDeps(run), { cwd, pr, command, post: false }, { stdout: () => undefined, stderr: (l) => process.stderr.write(`${l}\n`) });
+            if (r.result === null || r.body === undefined) return { ok: false, message: "nexus test-run refused; its reason is printed above" };
+            return ok({ head: r.result.head, passed: r.code === 0, exitStatus: r.result.exitStatus, cases: r.cases ?? null, body: r.body });
+        },
+        postResult: (cwd, pr, body) => testRunDeps(run).postComment(cwd, pr, body),
+        restore: (cwd, sha) => {
+            const reset = run("git", ["reset", "--hard", "-q", sha], { cwd });
+            if (reset.status !== 0) return err(reset, "git reset");
+            // New files are removed too; files git ignores (caches, builds) are left alone.
+            const clean = run("git", ["clean", "-fdq"], { cwd });
+            if (clean.status !== 0) return err(clean, "git clean");
+            const at = git(run, cwd, "rev-parse", "HEAD");
+            const want = git(run, cwd, "rev-parse", `${sha}^{commit}`);
+            if (at === null || at !== want) return { ok: false, message: `the checkout is at ${at ?? "an unreadable commit"}, not ${sha}` };
+            const left = run("git", ["status", "--porcelain"], { cwd });
+            if (left.status !== 0) return err(left, "git status");
+            return left.stdout.trim() === "" ? ok(null) : { ok: false, message: `changes remain after the reset (${left.stdout.trim().split("\n").length} paths)` };
         },
         prHead: (cwd, pr) => {
             const r = run("gh", ["pr", "view", String(pr), "--json", "headRefOid", "--jq", ".headRefOid"], { cwd });
