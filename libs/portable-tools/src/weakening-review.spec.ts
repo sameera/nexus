@@ -210,16 +210,28 @@ describe("a weakening finding keeps its ID across reruns (1272:G28)", () => {
     });
 });
 
+/** A small seeded generator, so the property test repeats exactly and adds no dependency. */
+function rng(seed: number): () => number {
+    let s = seed >>> 0;
+    return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 2 ** 32;
+    };
+}
+
 describe("an earlier review carries only when it ran (property) (1272:G29, 1272:G6)", () => {
-    it("carries exactly when the earlier verdict has lists and a check that does not record the review as skipped, for every combination (property) (1272:G29, 1272:G6)", () => {
-        const weakenings: Array<Weakening | undefined> = [undefined, { tests: [], suite: [] }, { tests: [], suite: [{ file: "vitest.config.ts", reason: "r" }] }];
-        const reviewers: Array<string | undefined> = [undefined, "ran", "reused", "skipped"];
-        for (const weakening of weakenings) {
-            for (const reviewer of reviewers) {
-                const judgments = { ...(weakening === undefined ? {} : { weakening }), ...(reviewer === undefined ? {} : { testCheck: { reviewer } }) };
-                const expected = weakening !== undefined && reviewer !== undefined && reviewer !== "skipped";
-                expect(earlierWeakeningReviewed(judgments)).toBe(expected);
-            }
+    it("carries exactly when the earlier verdict has lists and a check that does not record the review as skipped, over generated verdicts (property) (1272:G29, 1272:G6)", () => {
+        const r = rng(1272);
+        const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+        const reviewers = ["ran", "reused", "skipped"] as const;
+        for (let i = 0; i < 500; i++) {
+            const hasLists = r() < 0.5;
+            const hasCheck = r() < 0.7;
+            const reviewer = pick(reviewers);
+            const tests = Array.from({ length: Math.floor(r() * 3) }, (_, k) => ({ file: `src/t${k}.spec.ts`, name: `t${k}`, lost: "an assertion", reason: "r" }));
+            const suite = Array.from({ length: Math.floor(r() * 3) }, (_, k) => ({ file: `cfg${k}.ts`, reason: "r" }));
+            const judgments = { ...(hasLists ? { weakening: { tests, suite } } : {}), ...(hasCheck ? { testCheck: { reviewer } } : {}) };
+            expect(earlierWeakeningReviewed(judgments)).toBe(hasLists && hasCheck && reviewer !== "skipped");
         }
         expect(earlierWeakeningReviewed(null)).toBe(false);
     });
