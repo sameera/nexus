@@ -6,6 +6,7 @@
  * of it. A story that cannot be read stops the run.
  */
 
+import { readStoryBody } from "@nexus/epic-verdicts/story-body";
 import { criterionGaps, criterionMarks, guaranteeMarks, type Citation, type CoverageEntry, type Judgments } from "@nexus/pr-acceptance/judgments-block";
 import { readStoryCriteria } from "@nexus/scope-razor/criterion-ids";
 import { recordSections } from "@nexus/scope-razor/record";
@@ -17,17 +18,11 @@ export type CoverageResult = { ok: true; coverage: CoverageEntry[] | undefined; 
 /** One story's issue body, or undefined when it cannot be read. */
 export type StoryReader = (story: number) => string | undefined;
 
-/** Read a story issue body from the issues repository through `gh`. */
-export function ghStoryReader(run: Runner, cwd: string, issuesRepo: string): StoryReader {
+/** Read a story issue body from the repository stories are filed into through `gh`. */
+export function ghStoryReader(run: Runner, cwd: string, storyRepo: string): StoryReader {
     return (story: number): string | undefined => {
-        const r = run("gh", ["api", `repos/${issuesRepo}/issues/${story}`], { cwd });
-        if (r.status !== 0) return undefined;
-        try {
-            const body: unknown = (JSON.parse(r.stdout) as Record<string, unknown>)["body"];
-            return typeof body === "string" ? body : "";
-        } catch {
-            return undefined;
-        }
+        const read = readStoryBody(run, cwd, storyRepo, story);
+        return read.ok ? read.body : undefined;
     };
 }
 

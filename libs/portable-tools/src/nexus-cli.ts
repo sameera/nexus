@@ -31,6 +31,7 @@ import { resolveAbsDocPath } from "@nexus/abs-doc-path/resolve";
 import { defaultRunner as closeMigrationRunner, git } from "@nexus/workspace/run";
 import { closePreflight } from "@nexus/workspace/close-role";
 import { closeCommandDeps, renderCloseOutcome, runCloseCommand, type CloseTarget } from "@nexus/epic-verdicts/close-command";
+import { storyRepoAt } from "@nexus/epic-verdicts/story-body";
 import { canonicalIssuesRepo, fetchRecordIn, issuesRepoHost, issuesRepoPath, onIssuesHost, sameIssuesRepo } from "@nexus/epic-verdicts/verdict-repos";
 import { closeRecoveryDeps, runCloseRecovery } from "@nexus/epic-verdicts/close-recovery";
 import { relocateQueue, renderRelocateFailure, renderRelocateOutcome } from "./queue-relocate.js";
@@ -676,7 +677,8 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      Read-only: writes no file and edits no issue. Reads each story the epic lists from",
             "      GitHub, counts the record's own pending story changes as applied, and checks every",
             "      guarantee's 'Serves: <story>:AC<k>, ... .' or 'Serves: none.' statement. Applies only",
-            "      when a live criterion of the epic carries an ID. With --approved, a record approved",
+            "      when a live criterion of the epic carries an ID. The stories are read from story-repo,",
+            "      else epic-repo, as --root declares them. With --approved, a record approved",
             "      without such statements is not checked (a revision adds none). Prints { command,",
             "      applies, findings }. Exits 1 naming each guarantee at fault, or a story it cannot read;",
             "      2 on a usage error.",
@@ -2486,8 +2488,10 @@ function withCriterionMarks(judgments: Judgments, recordText: string | undefined
     delete judgments.coverage;
     delete judgments.gaps;
     if (facts === undefined) return { ok: true };
-    const made = coverageFor({ recordBody: recordText, covered: facts.stories.map((s) => s.number), judgments, readStory: ghStoryReader(closeMigrationRunner, cwd, issuesRepo) });
-    if (!made.ok) return made;
+    // Issue #1233: the stories are where they were filed, which is not always the epic's repository.
+    const storyRepo: string = storyRepoAt(cwd) ?? issuesRepo;
+    const made = coverageFor({ recordBody: recordText, covered: facts.stories.map((s) => s.number), judgments, readStory: ghStoryReader(closeMigrationRunner, cwd, storyRepo) });
+    if (!made.ok) return { ok: false, message: `${made.message} Stories are read from ${storyRepo}.` };
     if (made.coverage !== undefined) judgments.coverage = made.coverage;
     if (made.gaps !== undefined) judgments.gaps = made.gaps;
     return { ok: true };

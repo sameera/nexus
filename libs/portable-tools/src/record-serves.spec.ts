@@ -145,6 +145,59 @@ describe("a revision of a record approved without statements adds none (1096:G6)
     });
 });
 
+describe("the stories are read from the repository they were filed in (#1233)", () => {
+    /** A `gh` that holds the stories of one repository on one host, and nothing anywhere else. */
+    function ghAt(host: string, repo: string, bodies: Record<number, string>): Runner {
+        return (_cmd: string, args: string[]): RunResult => {
+            const at: number = args.indexOf("--hostname");
+            const asked = `${at === -1 ? "github.com" : args[at + 1]} ${args.find((a: string) => a.startsWith("repos/"))}`;
+            const story: string | undefined = Object.keys(bodies).find((n: string) => asked === `${host} repos/${repo}/issues/${n}`);
+            if (story === undefined) return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+            return { status: 0, stdout: JSON.stringify({ body: bodies[Number(story)] }), stderr: "" };
+        };
+    }
+    function checkout(settings: string): string {
+        const dir: string = workdir({ "draft.md": record(["A holds. Serves: 1203:AC1. (D1)"]) });
+        fs.mkdirSync(path.join(dir, ".nexus", "config"), { recursive: true });
+        fs.writeFileSync(path.join(dir, ".nexus", "config", "settings.yml"), settings);
+        return dir;
+    }
+    const BOTH: Record<number, string> = { 1203: WITH_IDS, 1204: WITH_IDS };
+
+    it.each([
+        ["a story repository with a host in front", "github:\n  epic-repo: acme/plan\n  story-repo: ghe.corp/acme/stories\n", "ghe.corp", "acme/stories"],
+        ["an epic repository with a host in front", "github:\n  epic-repo: ghe.corp/acme/plan\n", "ghe.corp", "acme/plan"],
+        ["a story repository written as a URL", "github:\n  story-repo: https://ghe.corp/acme/stories.git\n", "ghe.corp", "acme/stories"],
+        ["a plain story repository, ahead of the epic's", "github:\n  epic-repo: acme/plan\n  story-repo: acme/stories\n", "github.com", "acme/stories"],
+        ["no declared repository, as the checkout's own", "github: {}\n", "github.com", "{owner}/{repo}"],
+    ])("reads %s", async (_case: string, settings: string, host: string, repo: string) => {
+        const r = await check(checkout(settings), ghAt(host, repo, BOTH));
+        expect(r.err).toBe("");
+        expect(r.code).toBe(0);
+    });
+
+    it("takes the repository from --root, not from the directory it runs in", async () => {
+        const root: string = checkout("github:\n  story-repo: acme/stories\n");
+        const elsewhere: string = workdir({ "draft.md": record(["A holds. Serves: 1203:AC1. (D1)"]) });
+        expect((await check(elsewhere, ghAt("github.com", "acme/stories", BOTH), ["--root", root])).code).toBe(0);
+    });
+
+    it("stops on an answer from gh that is not an issue, because unread is not no criteria (1096:G3)", async () => {
+        const dir: string = workdir({ "draft.md": record(["A holds. Serves: none. (D1)"]) });
+        for (const stdout of ["", "not json", "null", "[]"]) {
+            const r = await check(dir, () => ({ status: 0, stdout, stderr: "" }));
+            expect(r.code).toBe(1);
+            expect(r.err).toMatch(/story-unreadable/);
+        }
+    });
+
+    it("reads a story filed with an empty body as one with no criteria", async () => {
+        const dir: string = workdir({ "draft.md": record(["A holds. Serves: 1203:AC1. (D1)"]) });
+        const r = await check(dir, (_cmd: string, args: string[]) => ({ status: 0, stdout: JSON.stringify({ body: args[1].endsWith("/1204") ? null : WITH_IDS }), stderr: "" }));
+        expect(r.code).toBe(0);
+    });
+});
+
 describe("usage errors", () => {
     it("exits 2 with no draft", async () => {
         const dir: string = workdir({});

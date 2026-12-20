@@ -267,6 +267,15 @@ export interface Citation {
     serves: readonly string[];
 }
 
+/**
+ * The criterion a citation names, or null when it names none. Read as numbers, so a zero-padded
+ * `1203:AC02` is AC2 to the marks and to the gaps alike (G10).
+ */
+function citedCriterion(ref: string): { story: number; id: number } | null {
+    const m = /^(\d+):AC(\d+)$/.exec(ref);
+    return m === null ? null : { story: Number(m[1]), id: Number(m[2]) };
+}
+
 const SEVERITY: readonly EvidenceMark[] = ["tested", "judged", "failing"];
 
 /**
@@ -279,10 +288,9 @@ export function criterionMarks(citations: readonly Citation[], guaranteeMarks: R
     const byCriterion = new Map<string, { story: number; id: number; guarantees: string[] }>();
     for (const c of citations) {
         for (const ref of c.serves) {
-            const m = /^(\d+):AC(\d+)$/.exec(ref);
-            if (m === null) continue;
-            const story = Number(m[1]);
-            const id = Number(m[2]);
+            const named = citedCriterion(ref);
+            if (named === null) continue;
+            const { story, id } = named;
             if (live.get(story)?.has(id) !== true) continue;
             const key = `${story}:AC${id}`;
             const entry = byCriterion.get(key) ?? { story, id, guarantees: [] };
@@ -307,7 +315,12 @@ export function criterionMarks(citations: readonly Citation[], guaranteeMarks: R
  */
 export function criterionGaps(citations: readonly Citation[], live: ReadonlyMap<number, ReadonlySet<number>>): string[] {
     const cited = new Set<string>();
-    for (const c of citations) for (const ref of c.serves) cited.add(ref);
+    for (const c of citations) {
+        for (const ref of c.serves) {
+            const named = citedCriterion(ref);
+            if (named !== null) cited.add(`${named.story}:AC${named.id}`);
+        }
+    }
     const gaps: Array<{ story: number; id: number }> = [];
     for (const [story, ids] of live) for (const id of ids) if (!cited.has(`${story}:AC${id}`)) gaps.push({ story, id });
     return gaps.sort((a, b) => a.story - b.story || a.id - b.id).map((g) => `${g.story}:AC${g.id}`);

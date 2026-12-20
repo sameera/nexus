@@ -49,6 +49,11 @@
       "import": "./src/story-prs.ts",
       "default": "./src/story-prs.ts"
     },
+    "./story-body": {
+      "types": "./src/story-body.ts",
+      "import": "./src/story-body.ts",
+      "default": "./src/story-body.ts"
+    },
     "./verdict-repos": {
       "types": "./src/verdict-repos.ts",
       "import": "./src/verdict-repos.ts",

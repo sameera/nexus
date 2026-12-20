@@ -5,6 +5,24 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.48.0
+
+- **`/nxs.decision-record` refuses a serves statement written after the decision citation.** A
+  guarantee such as `A holds (D2). Serves: 1203:AC1.` used to be filed, and later stages then read
+  no decisions for it. The check now names the guarantee, and filing stops until the citation is
+  last. A record already approved in that form keeps its criterion marks in `/nxs.analyze`; a
+  revision of it has to move the statement.
+- **`/nxs.decision-record` and `/nxs.analyze` read each story from the repository it was filed in.**
+  Both now use the story repository, or the epic repository when none is declared, on the host its
+  setting names. Before, a setting with a host in front, such as one on GitHub Enterprise, made
+  every story unreadable and stopped the run, and `/nxs.analyze` looked for the stories in the epic
+  repository even when a separate story repository was declared. The message that stops a run on an
+  unreadable story now names the repository. `/nxs.decision-record` takes these settings from the
+  checkout it resolved, not from the directory the command happens to run in.
+- **`/nxs.analyze` no longer lists a criterion both as marked and as a coverage gap.** A guarantee
+  that cited a criterion with a leading zero, such as `1203:AC02`, gave `1203:AC2` a mark and also
+  listed it as a gap. It now gets the mark only.
+
 ## 1.47.0
 
 - **`nexus implement` runs a failing test suite again before it stops.** At each of the four points

@@ -84,22 +84,22 @@ export function criterionCitationProblems(judgments: Judgments, stories: Readonl
 }
 
 /**
- * Read each cited story from `issuesRepo` and judge the citations. A story that cannot be read
+ * Read each cited story from `storyRepo` and judge the citations. A story that cannot be read
  * refuses, because unread is not "no criteria". Reads only; writes nothing.
  */
 export function checkCriterionCitations(
     run: Runner,
     cwd: string,
     judgments: Judgments,
-    issuesRepo: string,
+    storyRepo: string,
 ): { ok: true } | { ok: false; error: EpicVerdictsDiagnostic } {
     const bodies: Map<number, string> = new Map();
     for (const story of citedStories(judgments)) {
-        const r = run("gh", ["issue", "view", String(story), "--repo", issuesRepo, "--json", "body", "--jq", ".body"], { cwd });
+        const r = run("gh", ["issue", "view", String(story), "--repo", storyRepo, "--json", "body", "--jq", ".body"], { cwd });
         if (r.status !== 0) {
             return {
                 ok: false,
-                error: { problem: "criterion-citation", message: `story ${story} cannot be read from ${issuesRepo}, so the criteria the drafted verdict names in it cannot be checked (${r.stderr.trim() || "gh failed"}). Nothing is published.` },
+                error: { problem: "criterion-citation", message: `story ${story} cannot be read from ${storyRepo}, so the criteria the drafted verdict names in it cannot be checked (${r.stderr.trim() || "gh failed"}). Nothing is published.` },
             };
         }
         bodies.set(story, r.stdout);

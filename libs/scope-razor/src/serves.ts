@@ -30,6 +30,8 @@ const STATEMENT: RegExp = /\bServes:/gi;
 const WELL_FORMED: RegExp = /\bServes:[ \t]*([^.]*)\.(?<rest>.*)$/i;
 const REF: RegExp = /^(\d+):AC(\d+)$/;
 const CLOSING_CITATION: RegExp = /^[ \t]*(?:\((?:D\d+)(?:[ \t]*,[ \t]*D\d+)*\)\.?)?[ \t]*$/;
+/** Text that ends in a decision citation, the form `recordSections` reads a guarantee's decisions from. */
+const ENDS_IN_CITATION = /\(D\d+(?:\s*,\s*D\d+)*\)[\s.,;:]*$/;
 
 /** Read the serves statement out of a guarantee's text (marker, ID and labels already removed or not). */
 export function readServes(guaranteeText: string): ServesReading {
@@ -121,6 +123,17 @@ export function applyPendingChanges(body: string, changes: readonly PendingChang
     return result;
 }
 
+/**
+ * Whether a guarantee's serves statement comes after its decision citation. A guarantee's decisions
+ * are read from the citation that closes its text, so one written before the statement is lost to
+ * every later reader. This is a fault of a draft and not of the statement: `readServes` still reads
+ * it, so a record approved in that form stays a citing record and keeps its criterion marks.
+ */
+function statementAfterCitation(guaranteeText: string): boolean {
+    const text: string = stripLabels(guaranteeText);
+    return ENDS_IN_CITATION.test(text.slice(0, text.search(STATEMENT)));
+}
+
 /** One guarantee at fault. */
 export interface ServesFinding {
     id: string | undefined;
@@ -147,9 +160,9 @@ export function epicCarriesIds(stories: ReadonlyMap<number, string>): boolean {
 }
 
 /**
- * Every guarantee of a new-format draft whose serves statement is missing, malformed, or cites a
- * criterion that is not live. Empty when the epic carries no criterion IDs: the rule then does not
- * apply, and a statement a lead wrote anyway is not judged.
+ * Every guarantee of a new-format draft whose serves statement is missing, malformed, placed after
+ * its decision citation, or cites a criterion that is not live. Empty when the epic carries no
+ * criterion IDs: the rule then does not apply, and a statement a lead wrote anyway is not judged.
  */
 export function servesFindings(draft: string, stories: ReadonlyMap<number, string>): ServesFinding[] {
     if (!epicCarriesIds(stories)) return [];
@@ -160,9 +173,16 @@ export function servesFindings(draft: string, stories: ReadonlyMap<number, strin
         const reading: ServesReading = readServes(g.text);
         if (reading.kind === "absent") {
             findings.push({ id: g.id, line: g.line, message: `${name} has no serves statement; end it with "Serves: <story>:AC<k>." or "Serves: none." before its decision citation` });
-        } else if (reading.kind === "malformed") {
+            continue;
+        }
+        if (reading.kind === "malformed") {
             findings.push({ id: g.id, line: g.line, message: `${name} has a malformed serves statement: ${reading.reason}` });
-        } else if (reading.kind === "refs") {
+            continue;
+        }
+        if (statementAfterCitation(g.text)) {
+            findings.push({ id: g.id, line: g.line, message: `${name} has its serves statement after a decision citation; put the citation last, after the statement, or the decisions it names are not read` });
+        }
+        if (reading.kind === "refs") {
             for (const ref of reading.refs) {
                 const ids: Set<number> | undefined = live.get(ref.story);
                 if (ids === undefined) findings.push({ id: g.id, line: g.line, message: `${name} cites ${ref.text}, but story ${ref.story} is not a story of this epic` });

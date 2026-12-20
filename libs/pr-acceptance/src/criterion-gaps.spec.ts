@@ -20,14 +20,22 @@ describe("a criterion no guarantee cites is a gap (1096:G12)", () => {
         expect(criterionGaps(cites, live)).toEqual(["1203:AC1", "1203:AC3"]);
     });
 
+    it("takes a zero-padded citation as the criterion it names: marked, and not a gap (#1233, 1096:G10)", () => {
+        const live = new Map([[1203, new Set([1, 2])]]);
+        const cites: Citation[] = [{ guarantee: "G1", serves: ["1203:AC02"] }, { guarantee: "G2", serves: ["01203:AC2"] }];
+        expect(criterionMarks(cites, new Map(), live)).toEqual([{ criterion: "1203:AC2", mark: "judged", guarantees: ["G1", "G2"] }]);
+        expect(criterionGaps(cites, live)).toEqual(["1203:AC1"]);
+    });
+
     it("gives every live criterion exactly a mark or a gap, never both and never neither (property) (1096:G10, 1096:G12)", () => {
+        const pad = (n: number, width: number): string => String(n).padStart(width, "0");
         const next: () => number = rng(11);
         for (let i = 0; i < 200; i++) {
             const live = new Map<number, Set<number>>();
             for (const story of [1, 2, 3]) live.set(story, new Set(Array.from({ length: Math.floor(next() * 6) }, () => 1 + Math.floor(next() * 8))));
             const cites: Citation[] = Array.from({ length: Math.floor(next() * 6) }, (_, k) => ({
                 guarantee: `G${k + 1}`,
-                serves: Array.from({ length: Math.floor(next() * 4) }, () => `${1 + Math.floor(next() * 4)}:AC${1 + Math.floor(next() * 9)}`),
+                serves: Array.from({ length: Math.floor(next() * 4) }, () => `${pad(1 + Math.floor(next() * 4), 1 + Math.floor(next() * 2))}:AC${pad(1 + Math.floor(next() * 9), 1 + Math.floor(next() * 3))}`),
             }));
             const marked = new Set(criterionMarks(cites, new Map(), live).map((e) => e.criterion));
             const gaps = new Set(criterionGaps(cites, live));

@@ -30,6 +30,7 @@ import { checkCriterionCitations } from "./criterion-citations.js";
 import { type EpicVerdictsDiagnostic } from "./diagnostic.js";
 import { PASSING_MARK } from "./verdict-render.js";
 import { type Runner } from "./run.js";
+import { storyRepoAt } from "./story-body.js";
 import { resolveVerdictRepos, type VerdictRepos } from "./verdict-repos.js";
 
 /**
@@ -121,7 +122,8 @@ export function checkVerdictPublish(run: Runner, cwd: string, body: string): Che
     const judged = checkJudgments(body, parsed);
     if (!judged.ok) return judged;
     // Every criterion the verdict names is checked against the live stories before anything is published (epic #1095, D5).
-    const cited = checkCriterionCitations(run, cwd, judged.judgments, issuesRepo);
+    // They are read where the ID step reads them, so the two cannot judge one citation against two issues (#1233).
+    const cited = checkCriterionCitations(run, cwd, judged.judgments, storyRepoAt(cwd) ?? issuesRepo);
     if (!cited.ok) return cited;
     return fitToPlatform(body, judged.judgments, resolved.repos);
 }

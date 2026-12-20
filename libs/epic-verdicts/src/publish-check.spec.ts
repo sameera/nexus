@@ -456,4 +456,20 @@ describe("checkVerdictPublish — criterion names are checked at the publish bou
         expect(r.error.problem).toBe("criterion-citation");
         expect(r.error.message).toContain("117:AC9");
     });
+
+    it("reads a cited story from the story repository, as the ID step does, never the same number in the epic's (#1233)", () => {
+        const cited: Result = { kind: "criterion", about: "117:AC2", verdict: "met", files: [] };
+        const drafted = fixtureBody({ high: 0, issuesRepo: "geo-nexus/docs", judgments: renderJudgmentsBlock({ items: [], results: [cited], keyDecisions: KEY }) });
+        const run: Runner = (cmd, args) => {
+            if (args[0] === "repo") return { status: 0, stdout: "geo-nexus/giccp\n", stderr: "" };
+            const stories: Record<string, string> = { "geo-nexus/stories": "## Acceptance Criteria\n\n- [ ] AC2: live\n", "geo-nexus/docs": "## Acceptance Criteria\n\n- [ ] AC7: another issue\n" };
+            const body: string | undefined = stories[args[args.indexOf("--repo") + 1]];
+            return body === undefined ? { status: 1, stdout: "", stderr: "not found" } : { status: 0, stdout: body, stderr: "" };
+        };
+        const declared = checkVerdictPublish(run, checkout("github:\n  epic-repo: geo-nexus/docs\n  story-repo: geo-nexus/stories\n"), drafted);
+        expect(declared.ok).toBe(true);
+        // With no story repository declared, the story is the epic repository's, where AC2 is no criterion.
+        const inherited = checkVerdictPublish(run, checkout("github:\n  epic-repo: geo-nexus/docs\n"), drafted);
+        expect(inherited.ok).toBe(false);
+    });
 });
