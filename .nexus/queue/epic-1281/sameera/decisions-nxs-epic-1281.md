@@ -1,0 +1,14 @@
+## 2026-12-20 — Harness lives in its own library, libs/eval-harness
+- **Choice:** New workspace library with its own ordinary config and a separate `vitest.eval.config.mts` for trial files.
+- **Why:** The root project list matches only `libs/*/vitest.config.mts`, so a differently named config keeps trial files out of the ordinary run.
+- **Refuted alternative:** Trial files inside portable-tools gated by an environment variable.
+
+## 2026-12-20 — Agent SDK loaded by dynamic import inside the default query
+- **Choice:** `sdk-query.ts` imports the SDK only when a trial runs; the runner takes the query function as an option.
+- **Why:** The ordinary run can then exercise the runner with a fake query: zero model calls, no SDK load.
+- **Refuted alternative:** Static import of the SDK in the runner.
+
+## 2026-12-20 — Placeholder fake gh until #1289
+- **Choice:** The trial's first-on-path `gh` exits 1 naming the call; recording and canned answers wait for #1289.
+- **Why:** Keeps a real `gh` unreachable now without building #1289's behaviour in this story.
+- **Refuted alternative:** Leave the path without a fake until #1289.

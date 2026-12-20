@@ -30,6 +30,7 @@ const WAIVED: ReadonlyMap<string, string> = new Map([
     ["libs/portable-tools/src/migrate-components.ts", "the migration verb's read of a member repository's loaded path"],
     ["libs/portable-tools/src/environment-guard.ts", "the duplicate guard's read of the loaded path"],
     ["libs/portable-tools/src/release-gate.ts", "the shipped-body scanner's adopter-facing path pattern"],
+    ["libs/eval-harness/src/trial-runner.ts", "the boundary comparison's default read of the account's install location"],
     ["libs/portable-tools/src/component-invocations.ts", "the invocation gate's adopter-facing repo-bound-artifact pattern"],
 ]);
 
