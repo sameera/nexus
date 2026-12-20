@@ -42,7 +42,8 @@
         "nexus:seed-registry": "tsx libs/portable-tools/src/nexus-cli.ts seed-registry",
         "nexus:release-gate": "tsx libs/portable-tools/src/release-gate.ts",
         "nexus:build-release": "tsx libs/portable-tools/src/pack-release.ts",
-        "prepack": "pnpm nexus:build-release"
+        "prepack": "pnpm nexus:build-release",
+        "eval": "vitest run --config libs/eval-harness/vitest.eval.config.mts"
     },
     "dependencies": {
         "yaml": "^2.9.0"

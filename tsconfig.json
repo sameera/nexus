@@ -41,6 +41,9 @@
     },
     {
       "path": "./libs/scope-razor"
+    },
+    {
+      "path": "./libs/eval-harness"
     }
   ]
 }

@@ -1,0 +1,137 @@
+import { appendJournal } from "./journal.js";
+import type { Decision } from "./permission.js";
+
+/** How a script entry recognises one question: by option labels first, else by a text pattern. */
+export interface GateMatcher {
+    /** Every listed label must be among the question's option labels. */
+    labels?: string[];
+    /** A regular expression tested against the question text, used where no labels are fixed. */
+    pattern?: string;
+}
+
+export interface GateQuestionSpec {
+    match: GateMatcher;
+    /** The exact option labels the gate must offer, in order. */
+    options?: string[];
+    /** The answer, by option label or by zero-based position. */
+    answer: { label: string } | { position: number };
+}
+
+/** One stop of the stage. A stop can carry several questions, answered by one entry. */
+export interface GateStop {
+    name: string;
+    questions: GateQuestionSpec[];
+}
+
+export type GateScript = GateStop[];
+
+interface AskedQuestion {
+    question: string;
+    options: string[];
+}
+
+export interface Gate {
+    /** Answers one question-tool call, or refuses it and interrupts the run. */
+    onQuestion: (input: Record<string, unknown>) => Promise<Decision>;
+    /** The reasons the gate script fails the trial, once the stage has ended. */
+    finish: () => string[];
+}
+
+function readQuestions(input: Record<string, unknown>): AskedQuestion[] {
+    const raw: unknown = input.questions;
+    if (!Array.isArray(raw)) {
+        return [];
+    }
+    return raw.map((q: unknown): AskedQuestion => {
+        const item = q as { question?: unknown; options?: unknown };
+        const options: unknown[] = Array.isArray(item.options) ? item.options : [];
+        return {
+            question: typeof item.question === "string" ? item.question : "",
+            options: options.map((o: unknown) => (typeof o === "string" ? o : String((o as { label?: unknown }).label ?? ""))),
+        };
+    });
+}
+
+function matches(spec: GateQuestionSpec, asked: AskedQuestion): boolean {
+    const { labels, pattern } = spec.match;
+    if (labels !== undefined) {
+        return labels.every((label: string) => asked.options.includes(label));
+    }
+    if (pattern !== undefined) {
+        return new RegExp(pattern, "i").test(asked.question);
+    }
+    return false;
+}
+
+function describeSpec(spec: GateQuestionSpec): string {
+    const { labels, pattern } = spec.match;
+    return labels !== undefined ? `a question offering ${JSON.stringify(labels)}` : `a question matching /${pattern}/`;
+}
+
+function resolveAnswer(spec: GateQuestionSpec, asked: AskedQuestion): string | undefined {
+    if ("label" in spec.answer) {
+        return asked.options.includes(spec.answer.label) ? spec.answer.label : undefined;
+    }
+    return asked.options[spec.answer.position];
+}
+
+/** A gate that answers from the script, in order, and writes each stop to the journal. */
+export function createGate(script: GateScript, journalFile: string): Gate {
+    let next = 0;
+    const failures: string[] = [];
+
+    function refuse(status: string, asked: AskedQuestion[], reason: string): Decision {
+        appendJournal(journalFile, { kind: "gate", status, stop: script[next]?.name ?? null, questions: asked, reason });
+        failures.push(reason);
+        return { behavior: "deny", message: `The trial script refused this question: ${reason}`, interrupt: true };
+    }
+
+    async function onQuestion(input: Record<string, unknown>): Promise<Decision> {
+        const asked: AskedQuestion[] = readQuestions(input);
+        const stop: GateStop | undefined = script[next];
+        const shown: string = asked.map((q: AskedQuestion) => `"${q.question}"`).join(", ");
+        if (stop === undefined) {
+            return refuse("unexpected", asked, `the stage asked ${shown} but the script expects no further question`);
+        }
+        const expected = `the stop "${stop.name}" (${stop.questions.map(describeSpec).join("; ")})`;
+        if (asked.length !== stop.questions.length) {
+            return refuse("unexpected", asked, `the stage asked ${asked.length} question(s) ${shown} but the script expects ${expected}`);
+        }
+        for (let i = 0; i < asked.length; i++) {
+            if (!matches(stop.questions[i], asked[i])) {
+                return refuse("unexpected", asked, `the stage asked "${asked[i].question}" but the script expects ${expected}`);
+            }
+        }
+        for (let i = 0; i < asked.length; i++) {
+            const stated: string[] | undefined = stop.questions[i].options;
+            if (stated !== undefined && JSON.stringify(stated) !== JSON.stringify(asked[i].options)) {
+                return refuse("options-mismatch", asked, `"${asked[i].question}" offered ${JSON.stringify(asked[i].options)} but the script states ${JSON.stringify(stated)}`);
+            }
+        }
+        const answers: Record<string, string> = {};
+        const recorded = asked.map((q: AskedQuestion, i: number) => {
+            const answer: string | undefined = resolveAnswer(stop.questions[i], q);
+            if (answer !== undefined) {
+                answers[q.question] = answer;
+            }
+            return { ...q, answer };
+        });
+        const unanswerable: AskedQuestion | undefined = asked.find((_q: AskedQuestion, i: number) => recorded[i].answer === undefined);
+        if (unanswerable !== undefined) {
+            return refuse("options-mismatch", asked, `"${unanswerable.question}" offers no option for the scripted answer in ${expected}`);
+        }
+        appendJournal(journalFile, { kind: "gate", status: "answered", stop: stop.name, questions: recorded });
+        next += 1;
+        return { behavior: "allow", updatedInput: { ...input, answers } };
+    }
+
+    function finish(): string[] {
+        const reasons: string[] = [...failures];
+        for (const stop of script.slice(next)) {
+            reasons.push(`the gate "${stop.name}" never fired`);
+        }
+        return reasons;
+    }
+
+    return { onQuestion, finish };
+}

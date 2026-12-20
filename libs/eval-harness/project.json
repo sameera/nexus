@@ -1,0 +1,8 @@
+{
+  "name": "@nexus/eval-harness",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/eval-harness/src",
+  "projectType": "library",
+  "tags": [],
+  "targets": {}
+}
