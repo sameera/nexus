@@ -202,7 +202,7 @@ describe("a trial with a gate script", () => {
         const query: QueryFn = ({ options }) =>
             (async function* () {
                 received = await options.canUseTool("AskUserQuestion", stopInput(ask("Done?", ["Done"])));
-                yield { type: "result" };
+                yield { type: "result", subtype: "success" };
             })();
         const result = await runTrial(trialOptions(query, [{ name: "end", questions: [{ match: { labels: ["Done"] }, answer: { label: "Done" } }] }]));
         expect(result.verdict).toBe("pass");
@@ -214,7 +214,7 @@ describe("a trial with a gate script", () => {
         const surprise: QueryFn = ({ options }) =>
             (async function* () {
                 await options.canUseTool("AskUserQuestion", stopInput(ask("Surprise?", ["Yes", "No"])));
-                yield { type: "result" };
+                yield { type: "result", subtype: "success" };
             })();
         const script: GateScript = [{ name: "end", questions: [{ match: { labels: ["Done"] }, answer: { label: "Done" } }] }];
         const failed = await runTrial(trialOptions(surprise, script));
@@ -222,7 +222,7 @@ describe("a trial with a gate script", () => {
         expect(failed.reasons.join("\n")).toContain("Surprise?");
 
         const silent: QueryFn = async function* () {
-            yield { type: "result" };
+            yield { type: "result", subtype: "success" };
         };
         const missed = await runTrial(trialOptions(silent, script));
         expect(missed.verdict).toBe("fail");
