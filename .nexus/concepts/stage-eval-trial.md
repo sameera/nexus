@@ -2,7 +2,7 @@
 title: "Stage Eval Trial"
 aliases: ["eval harness", "eval trial", "trial folder", "eval target", "boundary fingerprint", "trial verdict"]
 touches: ["eval-gate-script", "eval-github-fake", "pointing-install", "epic-approval-gate"]
-last_updated_by: "#1281"
+last_updated_by: "#1342"
 status: active
 verification: verified
 ---
@@ -36,3 +36,7 @@ Each trial gets a new folder outside the checkout and outside the system tempora
 ### 2026-12-20 — #1281 — A trial runs a stage unattended in a new, kept folder
 
 A maintainer who changed a stage had no way to check that it still ran. Each trial gets a new folder that is never reused or deleted, so a second trial finds nothing from the first and graders can read the records afterwards. The environment is built from a short list so a shell profile cannot put the installed release or the real GitHub command back on the path. Trials run on the maintainer's subscription through a token set for the eval target, never through a copy of the maintainer's login file. Trials sit under a separate eval target so a maintainer with a credential exported never starts a paid trial from the ordinary run. Refuted: one reusable scratch repository per task, reset before each trial, which is cheaper but silently breaks isolation when the reset misses a path, and stops two trials of one task from running at once.
+
+### 2026-12-22 — #1342 — A trial fails when the stage ends without a completion report
+
+A trial used to pass whenever it collected no failure reason. So a stage that stopped after its gate, and never reached its completion report, still passed. The analyze verdict on #1340 found this as F1. Now a trial fails when the run ends without a successful result, and the verdict names the kind of result it got. A task can also require the completion report. For such a task, the trial fails when the stage's final message does not carry the Blocked on me, Changed and Found headings in that order. The report check runs only when the gate script found nothing wrong, so one failure is not reported twice.
