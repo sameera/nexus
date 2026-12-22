@@ -82,6 +82,7 @@ export function approveAllTask(): TrialTask {
         seed: SEED,
         gate: APPROVE_ALL_SCRIPT,
         github: FIRST_TASK_GITHUB,
+        expectsCompletionReport: true,
     };
 }
 

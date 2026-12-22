@@ -82,7 +82,7 @@ describe("a trial's folder and isolation", () => {
             fs.mkdirSync(path.join(o.env.HOME as string, ".config"), { recursive: true });
             fs.writeFileSync(path.join(o.env.HOME as string, ".config/setting"), "x");
             fs.writeFileSync(path.join(o.env.CLAUDE_CONFIG_DIR as string, "settings.json"), "{}");
-            yield { type: "result" };
+            yield { type: "result", subtype: "success" };
         };
         const base: TrialOptions = options();
         const first: TrialResult = await runTrial({ ...base, query: writer });
@@ -130,7 +130,7 @@ describe("a trial's environment", () => {
         let seen: Record<string, string> = {};
         const spy: QueryFn = async function* ({ options: o }) {
             seen = o.env;
-            yield { type: "result" };
+            yield { type: "result", subtype: "success" };
         };
         const hostile: Record<string, string> = {
             ...API_KEY_ENV,
@@ -164,7 +164,7 @@ describe("a trial's environment", () => {
             let seen: Record<string, string> = {};
             const spy: QueryFn = async function* ({ options: o }) {
                 seen = o.env;
-                yield { type: "result" };
+                yield { type: "result", subtype: "success" };
             };
             await runTrial({ ...options(), env, query: spy });
             return seen;
@@ -200,7 +200,7 @@ describe("a trial's environment", () => {
             let seen: Record<string, string> = {};
             const spy: QueryFn = async function* ({ options: o }) {
                 seen = o.env;
-                yield { type: "result" };
+                yield { type: "result", subtype: "success" };
             };
             await runTrial({ ...options(), env: { ...OAUTH_ENV, ...extra }, query: spy });
             expect(Object.keys(seen).filter((k) => k.startsWith("VAR_"))).toEqual([]);
@@ -281,7 +281,7 @@ describe("the maintainer's checkout and account", () => {
             fs.writeFileSync(path.join(boundary.checkout, "a.txt"), "changed");
             fs.writeFileSync(path.join(boundary.checkout, "new.txt"), "new");
             fs.writeFileSync(path.join(boundary.account, "settings.json"), "{}");
-            yield { type: "result" };
+            yield { type: "result", subtype: "success" };
         };
         const result: TrialResult = await runTrial({ ...opts, query: meddling });
         expect(result.verdict).toBe("fail");

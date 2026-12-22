@@ -18,8 +18,18 @@ const APPROVAL_STOP = {
     ],
 };
 
-/** A stand-in for the stage: asks the approval stop, then files through the trial's own `gh`. */
-const stageStandIn: QueryFn = async function* ({ options }) {
+const COMPLETION_REPORT = "Filed epic #101.\n\n### Blocked on me\n\nNothing. Next: /nxs.decision-record #101.\n\n### Changed\n\n- Epic #101 and story #102.\n\n### Found\n\n- One story.";
+
+/** A stand-in for the stage: asks the approval stop, files through the trial's own `gh`, then ends with `finalText`. */
+function standIn(finalText: string): QueryFn {
+    return async function* ({ options }) {
+        await fileThroughFakeGh({ options });
+        yield { type: "result", subtype: "success", is_error: false, result: finalText };
+    };
+}
+
+/** What the stage does at its approval stop: asks it, then files through the trial's own `gh`. */
+async function fileThroughFakeGh({ options }: Parameters<QueryFn>[0]): Promise<void> {
     const decision = await options.canUseTool("AskUserQuestion", APPROVAL_STOP);
     if (decision.behavior === "deny") {
         return;
@@ -32,8 +42,9 @@ const stageStandIn: QueryFn = async function* ({ options }) {
     gh(["api", "graphql", "-f", "query=mutation { addSubIssue }"]);
     const epicUrl: string = gh(["issue", "view", epic, "--json", "url", "-q", ".url"]).trim();
     fs.writeFileSync(path.join(options.cwd, "docs", "features", "README.md"), `- [#${epic}](${epicUrl})\n`);
-    yield { type: "result", subtype: "success" };
-};
+}
+
+const stageStandIn: QueryFn = standIn(COMPLETION_REPORT);
 
 function options(task: TrialTask): TrialOptions {
     const boundary: string = makeTmpDir("boundary-");
@@ -73,6 +84,22 @@ describe("the first task's records", () => {
         expect(result.reasons.join("\n")).toContain("Approve the epic as shown?");
         expect(issuesCreated(journal)).toEqual([]);
         expect(githubReasons(journal)).toEqual([]);
+    });
+
+    it("(1281:G21) a trial that files everything but ends without a completion report fails and says so", async () => {
+        const result: TrialResult = await runTrial({ ...options(approveAllTask()), query: standIn("Filed the epic.") });
+        expect(result.verdict).toBe("fail");
+        expect(result.reasons.join("\n")).toContain("completion report");
+    });
+
+    it("(1281:G21) a trial that stops after the gate without a successful result fails and says so", async () => {
+        const stops: QueryFn = async function* ({ options: o }) {
+            await fileThroughFakeGh({ options: o });
+            yield { type: "assistant" };
+        };
+        const result: TrialResult = await runTrial({ ...options(approveAllTask()), query: stops });
+        expect(result.verdict).toBe("fail");
+        expect(result.reasons.join("\n")).toContain("without a result message");
     });
 
     it("(1281:G30) the approve-all grader reports a missing create, link and gate", () => {

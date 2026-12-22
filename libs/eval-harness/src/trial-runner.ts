@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { writeTrialPrograms } from "./bin-programs.js";
+import { completionReportReasons, resultReasons } from "./completion-report.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
 import { githubReasons, type CannedTable } from "./fake-gh.js";
 import { createGate, type Gate, type GateScript } from "./gate.js";
@@ -22,6 +23,8 @@ export interface TrialTask {
     gate?: GateScript;
     /** The canned answers for GitHub; a call with no matching answer fails the trial. */
     github?: CannedTable;
+    /** When true, the stage's final message must be a completion report, or the trial fails. */
+    expectsCompletionReport?: boolean;
 }
 
 export interface TrialQueryOptions {
@@ -116,6 +119,8 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
     const query: QueryFn = opts.query ?? sdkQuery;
+    const messages: unknown[] = [];
+    let streamFailed = false;
     try {
         const stream = query({
             prompt: opts.task.invocation,
@@ -133,19 +138,28 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
         });
         for await (const message of stream) {
             fs.appendFileSync(folder.transcript, JSON.stringify(message) + "\n");
+            messages.push(message);
             const m = message as { type?: string; subtype?: string; model?: string };
             if (m.type === "system" && m.subtype === "init" && typeof m.model === "string") {
                 observedModel = m.model;
             }
         }
     } catch (error) {
+        streamFailed = true;
         if (!timedOut) {
             reasons.push(`stage error: ${error instanceof Error ? error.message : String(error)}`);
         }
     } finally {
         clearTimeout(timer);
     }
-    for (const reason of gate?.finish() ?? []) {
+    const gateReasons: string[] = gate?.finish() ?? [];
+    if (!streamFailed && !timedOut) {
+        reasons.push(...resultReasons(messages));
+        if (opts.task.expectsCompletionReport === true && gateReasons.length === 0) {
+            reasons.push(...completionReportReasons(messages));
+        }
+    }
+    for (const reason of gateReasons) {
         reasons.push(`gate: ${reason}`);
     }
     reasons.push(...githubReasons(readJournal(folder.journal)));
