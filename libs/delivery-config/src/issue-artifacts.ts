@@ -227,7 +227,8 @@ function createArgs(issue: string, asset: DeclaredAsset): string[] {
         // An artifact is a document, a page or a link: a picture rides on a document named after it.
         return [...base, "--name", asset.filename, "--body", mediaCaption(asset), "--attach", `${asset.file}#${asset.filename}`];
     }
-    return [...base, `${asset.file}#${asset.filename}`, "--name", asset.filename];
+    // gh refuses a name given both as `<file>#<name>` and by `--name`.
+    return [...base, asset.file, "--name", asset.filename];
 }
 
 type Gh = (args: string[]) => RunResult;

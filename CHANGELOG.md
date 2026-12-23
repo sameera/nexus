@@ -5,6 +5,14 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.53.1
+
+- **`nexus assets add` and `nexus assets attach` work again for HTML, Markdown, text and `.url`
+  files.** Every such file was refused by `gh` with "specify the name with `#<name>` or `--name`, not
+  both", because Nexus gave the artifact's name twice. It now gives it once, and the artifact is
+  still named after the file. This also restores asset attachment in `/nxs.epic` and
+  `/nxs.decision-record`, and publishing in `/nxs.hld`. Images and videos were not affected.
+
 ## 1.53.0
 
 - **`/nxs.analyze --pr <N> --resolve` on an unchanged head is no longer refused for a missing
