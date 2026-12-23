@@ -37,6 +37,15 @@ interface Artifact {
     body: string;
 }
 
+/** Split `<file>#<name>` the way gh does: an existing path wins, then the longest prefix that exists. */
+function splitFileArg(arg: string): { file: string; name: string } {
+    if (fs.existsSync(arg)) return { file: arg, name: "" };
+    for (let at: number = arg.lastIndexOf("#"); at > 0; at = arg.lastIndexOf("#", at - 1)) {
+        if (fs.existsSync(arg.slice(0, at))) return { file: arg.slice(0, at), name: arg.slice(at + 1) };
+    }
+    return { file: arg, name: "" };
+}
+
 /** A GitHub stand-in holding one issue's body and artifacts, recording every request. */
 function fakeGitHub(body: string, options: { available?: boolean; failCreate?: boolean; opaqueBodies?: boolean; existing?: Artifact[] } = {}) {
     const calls: string[][] = [];
@@ -52,9 +61,21 @@ function fakeGitHub(body: string, options: { available?: boolean; failCreate?: b
             if (args[2] === "create") {
                 if (options.failCreate) return { status: 1, stdout: "", stderr: "HTTP 403: Resource not accessible" };
                 const nameAt: number = args.indexOf("--name");
-                const name: string = nameAt === -1 ? path.basename(args[4]) : args[nameAt + 1];
+                const flagName: string = nameAt === -1 ? "" : args[nameAt + 1];
                 const bodyAt: number = args.indexOf("--body");
-                const content: string = bodyAt !== -1 ? args[bodyAt + 1] : fs.readFileSync(args[4].split("#")[0], "utf8");
+                let name: string = flagName;
+                let content: string;
+                if (bodyAt !== -1) {
+                    content = args[bodyAt + 1];
+                } else {
+                    const source = splitFileArg(args[4]);
+                    if (source.name !== "" && flagName !== "") {
+                        return { status: 1, stdout: "", stderr: "specify the name with `#<name>` or `--name`, not both" };
+                    }
+                    name = flagName || source.name || path.basename(source.file);
+                    content = fs.readFileSync(source.file, "utf8");
+                    if (path.extname(source.file) === ".url") content = /^URL=(.*)$/m.exec(content)?.[1]?.trim() ?? "";
+                }
                 const number: number = artifacts.length + 1;
                 artifacts.push({ number, name, body: content, url: `https://github.com/acme/app/issues/${args[3]}/artifacts/${number}` });
                 return ok("");
@@ -238,6 +259,56 @@ describe("adding one artifact without touching the body", () => {
         expect(runAssets(["add", "--issue", "9", "--file", "hld/page.md"], io, fakeGitHub("", { failCreate: true }).run)).toBe(1);
         expect(io.err.join("\n")).toContain("HTTP 403");
     });
+});
+
+describe("the arguments gh is given to create an artifact", () => {
+    const FILES: Record<string, string> = {
+        "Saved search mockup.html": "<p>y</p>",
+        "Saved search mockup.htm": "<p>y</p>",
+        "Saved search notes.md": "# Notes",
+        "Saved search notes.markdown": "# Notes",
+        "Saved search notes.txt": "notes",
+        "Saved search runbook.url": "[InternetShortcut]\nURL=https://wiki.example/runbook\n",
+        "mockup.html": "<p>y</p>",
+    };
+
+    for (const [filename, content] of Object.entries(FILES)) {
+        it(`add names ${filename} once, by --name, and passes the bare path`, () => {
+            const root: string = workspace({ [`a/${filename}`]: content });
+            const gh = fakeGitHub("the body");
+            const io = recordingIo(root);
+            expect(runAssets(["add", "--issue", "42", "--file", `a/${filename}`], io, gh.run)).toBe(0);
+            expect(gh.creates()).toEqual([["issue", "artifact", "create", "42", path.join(root, "a", filename), "--name", filename]]);
+            expect(JSON.parse(io.out[0]).name).toBe(filename);
+        });
+
+        it(`attach names ${filename} once, by --name, and passes the bare path`, () => {
+            const root: string = workspace({ [`a/${filename}`]: content });
+            const gh = fakeGitHub(`[it](<a/${filename}>)`);
+            expect(runAssets(["attach", "--issue", "42", "--asset", `a/${filename}`], recordingIo(root), gh.run)).toBe(0);
+            expect(gh.creates()).toEqual([["issue", "artifact", "create", "42", path.join(root, "a", filename), "--name", filename]]);
+            expect(gh.state.body).toBe("[it](https://github.com/acme/app/issues/42/artifacts/1)");
+        });
+    }
+
+    it("passes a path holding a # as it is, since gh takes an existing path before splitting at #", () => {
+        const root: string = workspace({ "issue #12/notes.md": "# Notes" });
+        const gh = fakeGitHub("the body");
+        expect(runAssets(["add", "--issue", "42", "--file", "issue #12/notes.md"], recordingIo(root), gh.run)).toBe(0);
+        expect(gh.creates()).toEqual([["issue", "artifact", "create", "42", path.join(root, "issue #12", "notes.md"), "--name", "notes.md"]]);
+    });
+
+    for (const filename of ["Saved search flow.png", "Saved search demo.mp4"]) {
+        it(`creates a named document carrying ${filename} as its attachment`, () => {
+            const root: string = workspace({ [`a/${filename}`]: "x" });
+            const gh = fakeGitHub("the body");
+            expect(runAssets(["add", "--issue", "42", "--file", `a/${filename}`], recordingIo(root), gh.run)).toBe(0);
+            const file: string = path.join(root, "a", filename);
+            expect(gh.creates()).toEqual([
+                ["issue", "artifact", "create", "42", "--name", filename, "--body", expect.stringContaining(filename), "--attach", `${file}#${filename}`],
+            ]);
+        });
+    }
 });
 
 describe("the command line", () => {
