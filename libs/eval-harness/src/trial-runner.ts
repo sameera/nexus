@@ -6,6 +6,7 @@ import { writeTrialPrograms } from "./bin-programs.js";
 import { completionReportReasons, resultReasons } from "./completion-report.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
 import { githubReasons, type CannedTable } from "./fake-gh.js";
+import { copyFixtures, fixtureProblems, type TrialFixtures } from "./fixtures.js";
 import { createGate, type Gate, type GateScript } from "./gate.js";
 import { appendJournal, readJournal } from "./journal.js";
 import { decideToolUse, type Decision } from "./permission.js";
@@ -19,6 +20,8 @@ export interface TrialTask {
     invocation: string;
     /** Files put into the scratch repository before the stage starts, by relative path. */
     seed: Record<string, string>;
+    /** Files copied beside the inline seed; one the task's definition does not hold fails the trial. */
+    fixtures?: TrialFixtures;
     /** The ordered stops the task expects; each question is answered from it. */
     gate?: GateScript;
     /** The canned answers for GitHub; a call with no matching answer fails the trial. */
@@ -78,6 +81,9 @@ function prepareRepository(folder: TrialFolder, task: TrialTask, env: Record<str
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, content);
     }
+    if (task.fixtures !== undefined) {
+        copyFixtures(task.fixtures, folder.repo);
+    }
     git(folder.repo, ["add", "-A"], env);
     git(folder.repo, ["-c", "user.name=trial", "-c", "user.email=trial@example.invalid", "commit", "-q", "--allow-empty", "-m", "seed"], env);
 }
@@ -100,6 +106,10 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     const before = takeFingerprint(boundary);
 
     const folder: TrialFolder = createTrialFolder({ root: opts.trialsRoot ?? resolveTrialsRoot(), taskName: opts.task.name });
+    const unseedable: string[] = opts.task.fixtures !== undefined ? fixtureProblems(opts.task.fixtures, folder.repo) : [];
+    if (unseedable.length > 0) {
+        return recordResult(folder, opts.task.name, unseedable, opts.model ?? "default");
+    }
     const programs = writeTrialPrograms(folder.dir, opts.checkout, { routes: opts.task.github ?? [], journal: folder.journal });
     const env: Record<string, string> = buildTrialEnv({ home: folder.home, config: folder.config, credential, ...programs });
 
@@ -172,9 +182,13 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     }
 
     model = model ?? observedModel ?? "default";
-    const result: TrialResult = { verdict: reasons.length === 0 ? "pass" : "fail", reasons, model, folder };
-    fs.writeFileSync(folder.result, JSON.stringify({ verdict: result.verdict, reasons, model, task: opts.task.name }, null, 2));
-    return result;
+    return recordResult(folder, opts.task.name, reasons, model);
+}
+
+function recordResult(folder: TrialFolder, task: string, reasons: string[], model: string): TrialResult {
+    const verdict: TrialResult["verdict"] = reasons.length === 0 ? "pass" : "fail";
+    fs.writeFileSync(folder.result, JSON.stringify({ verdict, reasons, model, task }, null, 2));
+    return { verdict, reasons, model, folder };
 }
 
 function defaultBoundary(opts: TrialOptions): BoundaryRoots {
