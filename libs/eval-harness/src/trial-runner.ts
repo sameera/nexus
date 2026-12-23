@@ -8,6 +8,7 @@ import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundar
 import { githubReasons, type CannedTable } from "./fake-gh.js";
 import { copyFixtures, fixtureProblems, type TrialFixtures } from "./fixtures.js";
 import { createGate, type Gate, type GateScript } from "./gate.js";
+import type { Grader, TrialRecords } from "./graders.js";
 import { appendJournal, readJournal } from "./journal.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkQuery } from "./sdk-query.js";
@@ -28,6 +29,8 @@ export interface TrialTask {
     github?: CannedTable;
     /** When true, the stage's final message must be a completion report, or the trial fails. */
     expectsCompletionReport?: boolean;
+    /** The assertions applied to the finished trial's records; each reason one returns fails the trial. */
+    graders?: Grader[];
 }
 
 export interface TrialQueryOptions {
@@ -177,12 +180,26 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
         reasons.push(`timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);
     }
 
+    const records: TrialRecords = { journal: readJournal(folder.journal), repo: folder.repo, checkout: opts.checkout, env };
+    reasons.push(...gradeReasons(opts.task.graders ?? [], records));
+
     for (const change of diffFingerprints(before, takeFingerprint(boundary))) {
         reasons.push(`the trial changed the maintainer's checkout or account: ${change}`);
     }
 
     model = model ?? observedModel ?? "default";
     return recordResult(folder, opts.task.name, reasons, model);
+}
+
+/** A grader that cannot run fails the trial by name, so the result is still recorded. */
+function gradeReasons(graders: Grader[], records: TrialRecords): string[] {
+    return graders.flatMap((grade: Grader): string[] => {
+        try {
+            return grade(records);
+        } catch (error) {
+            return [`grader error: ${error instanceof Error ? error.message : String(error)}`];
+        }
+    });
 }
 
 function recordResult(folder: TrialFolder, task: string, reasons: string[], model: string): TrialResult {
