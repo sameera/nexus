@@ -1,8 +1,8 @@
 ---
 title: "Implement Fix Round"
 aliases: ["fix round", "fix agent", "fix round escalation", "implement escalation", "fix work list"]
-touches: ["implement-fix-loop", "harness-model-selection", "test-weakening-review"]
-last_updated_by: "#1272"
+touches: ["implement-fix-loop", "harness-model-selection", "test-weakening-review", "departure-quote"]
+last_updated_by: "#1352"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ In one fix round of the unattended implement command, a fix agent gets the open 
 
 ## How It Works
 
-The planning model runs every fix round. The fix agent's instructions do not change when the story sessions built from a high-level design page. The agent reads what each item cites. It then reads every decision and guarantee of the record that governs the code its fixes will change, including the guarantees that preserve existing behaviour. It sorts the items. A fix that would contradict a record decision or guarantee, or would need the fixer to choose between designs, still stops the run, after the round's fixable items are pushed. It fixes each fixable item with the smallest change, and commits. Its final message ends with one line per escalation, giving the item and the reason. After a round with fixes and an escalation, the command runs its usual checks on the new commits, pushes them, and stops. It runs no test run on that head, and no verdict has judged it. The next run's first analyze does. A fix session that fails is never pushed, and its stop message also names any escalations.
+The planning model runs every fix round. The fix agent's instructions do not change when the story sessions built from a high-level design page. Each departure on the work list comes with its quoted rule and, when a criterion asked for it, that criterion. The agent reads what each item cites. It then reads every decision and guarantee of the record that governs the code its fixes will change, including the guarantees that preserve existing behaviour. It sorts the items. A fix that would contradict a record decision or guarantee, or would need the fixer to choose between designs, still stops the run, after the round's fixable items are pushed. It fixes each fixable item with the smallest change, and commits. Its final message ends with one line per escalation, giving the item and the reason. After a round with fixes and an escalation, the command runs its usual checks on the new commits, pushes them, and stops. It runs no test run on that head, and no verdict has judged it. The next run's first analyze does. A fix session that fails is never pushed, and its stop message also names any escalations.
 
 ## Key Invariants
 
@@ -26,6 +26,7 @@ The planning model runs every fix round. The fix agent's instructions do not cha
 - [implement-fix-loop](implement-fix-loop.md) — the loop that gives each round its work list, pushes its commits and stops the run on an escalation.
 - [harness-model-selection](harness-model-selection.md) — supplies the planning model each fix round runs on.
 - [test-weakening-review](test-weakening-review.md) — its weakened-test findings are high, so a fix round's work list carries them.
+- [departure-quote](departure-quote.md) — the rule and criterion text each departure on the work list comes with.
 
 ## Decision Log
 
@@ -36,3 +37,7 @@ Epic #1151 rewrote the fix round's rules, and the implement-fix-loop page went o
 ### 2026-12-20 — #1272 — Reciprocal link from test-weakening-review
 
 A weakened test or a change that weakens how the suite runs is now a high finding, so it lands on a fix round's work list. The fix round's own rules did not change.
+
+### 2026-12-24 — #1352 — The work list quotes the rule and the criterion that asked for a departure
+
+A departure that a criterion asked for no longer carries a fix. Without the two quotes, the fix agent could undo the departure and break the criterion without knowing it. The rules for sorting items into fixes and escalations did not change.

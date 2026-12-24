@@ -2,7 +2,7 @@
 title: "Component Invocation Gate"
 aliases: ["code-span invocation scan", "addressing-form classification", "declared-surface check", "pending migration register", "no silent regression to a path"]
 touches: ["verb-reachability", "toolkit-location", "shipped-payload", "release-gate", "portable-tooling", "checkout-only-path-gate", "inert-declaration-removal", "additive-surface-fold", "resolver-skill-gate"]
-last_updated_by: "#1099"
+last_updated_by: "#1085"
 status: active
 verification: verified
 ---
@@ -37,7 +37,7 @@ The span reader tracks the length of the marker opening a fenced block, because 
 - [additive-surface-fold](additive-surface-fold.md) — resolving against the live surface is what forces a fold's order: names first, bodies next, and this gate's memory of the old name last.
 - [shipped-payload](shipped-payload.md) — defines which bodies ship, and so exactly which bodies this gate reads.
 - [release-gate](release-gate.md) — the narrower release-time path precondition this build-time check now keeps green ahead of it.
-- [portable-tooling](portable-tooling.md) — the source-repo gate this check was added to, beside the parity and fingerprint checks already run there.
+- [portable-tooling](portable-tooling.md) — the source-repo gate this check was added to, beside the parity check already run there.
 - [checkout-only-path-gate](checkout-only-path-gate.md) — the sibling scan over the same shipped bodies, checking the locations they name where this one checks invocations.
 - [resolver-skill-gate](resolver-skill-gate.md) — a line scan over the same bodies that catches a prose mention of the resolver skill, which this code-span scan cannot see.
 
@@ -63,3 +63,7 @@ The leader tokens naming a departed runtime, the addressing form for a script ru
 ### 2026-11-29 — #1099 — Reciprocal link from resolver-skill-gate
 
 A second scan over the same shipped bodies now fails on any mention of the resolver skill, prose included, so the two pages link both ways. This page's code-span rule is unchanged. The same change stops treating a runtime given an inline script to evaluate or print as an invocation of a repository file, because such a call runs no file.
+
+### 2026-12-24 — #1085 — The link to portable-tooling no longer names the removed fingerprint pin
+
+The fingerprint pin was removed because nothing built is committed and packing rebuilds first. This page's link to portable-tooling still named it, so that link is corrected. Nothing else this page asserts has changed.

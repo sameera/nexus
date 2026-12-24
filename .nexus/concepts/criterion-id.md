@@ -1,8 +1,8 @@
 ---
 title: "Criterion ID"
 aliases: ["stable criterion ID", "acceptance criterion ID", "AC ID", "qualified criterion reference", "removed criterion line", "criterion position fallback"]
-touches: ["epic-approval-gate", "derived-filing-body", "decision-record", "conformance-gate", "issue-sourced-planning", "criterion-evidence"]
-last_updated_by: "#1096"
+touches: ["epic-approval-gate", "derived-filing-body", "decision-record", "conformance-gate", "issue-sourced-planning", "criterion-evidence", "departure-quote"]
+last_updated_by: "#1352"
 status: active
 verification: verified
 ---
@@ -17,7 +17,7 @@ The epic stage numbers each story's criteria AC1 to ACn in list order when it de
 
 A decision record that amends a story states the new wording, and the record stage checks it. A reword keeps its ID. An addition takes a number above every number the story issue carries. A removal becomes a struck-out line with no checkbox that keeps its ID.
 
-Analyze names a criterion by its ID. In a story that carries IDs, a criterion without one is named by its position among the live criteria and listed as a check by hand. A story filed before this change keeps positional names. The verdict step refuses a verdict that cites a criterion with an ID by its position, and reports an ID that names no live criterion.
+Analyze names a criterion by its ID. In a story that carries IDs, a criterion without one is named by its position among the live criteria and listed as a check by hand. A story filed before this change keeps positional names. The verdict step refuses a verdict that cites a criterion with an ID by its position, and reports an ID that names no live criterion. It also refuses a departure that names, as asking for it, anything but a live criterion of a covered story.
 
 ## Key Invariants
 
@@ -37,6 +37,7 @@ Analyze names a criterion by its ID. In a story that carries IDs, a criterion wi
 - [conformance-gate](conformance-gate.md) — names every criterion by its ID, and the verdict step refuses a positional or unknown citation.
 - [issue-sourced-planning](issue-sourced-planning.md) — the resolver reads the ID as part of the criterion's text, unchanged.
 - [criterion-evidence](criterion-evidence.md) — guarantees cite criteria by qualified ID, and a criterion with an ID that no guarantee cites is a coverage gap.
+- [departure-quote](departure-quote.md) — names the criterion that asked for a departure by this ID and quotes its text.
 
 ## Decision Log
 
@@ -47,3 +48,7 @@ Analyze named a criterion by its position, so an amendment that moved a criterio
 ### 2026-12-14 — #1096 — Reciprocal link from criterion-evidence
 
 A guarantee in a decision record now cites the criteria it serves by their qualified IDs, so a reader of this page learns what those citations feed.
+
+### 2026-12-24 — #1352 — A departure names the criterion that asked for it by its ID
+
+A departure can now name the criterion that asked for it, and the verdict quotes that criterion's text. The verdict step refuses the name when it is not one live criterion of a story the pull request covers, because only a covered story can have asked for what the pull request does.

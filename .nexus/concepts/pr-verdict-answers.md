@@ -1,8 +1,8 @@
 ---
 title: "Pull-Request Verdict Answers"
 aliases: ["verdict item IDs", "departure ID", "item registry", "answer line", "accepted departure", "waived finding", "approved deferred scope", "open-item counts"]
-touches: ["conformance-gate", "published-verdict-selection", "pr-driven-flow", "reading-list", "answer-recording-run", "verdict-layout", "implement-fix-loop"]
-last_updated_by: "#971"
+touches: ["conformance-gate", "published-verdict-selection", "pr-driven-flow", "reading-list", "answer-recording-run", "verdict-layout", "implement-fix-loop", "departure-quote"]
+last_updated_by: "#1352"
 status: active
 verification: verified
 ---
@@ -17,7 +17,7 @@ The items sit in a second machine block on the verdict, which is also the ID reg
 
 An answer line names the ID, a verb and a reason. A departure is accepted, a critical or high finding is waived, and a deferred-scope proposal is approved. Answers are read in the same comment pass as close's waivers, under the same trust rule. When several trusted, well-formed answers name one item, the newest wins.
 
-An open item's resolution shows its fix, then for an answerable item the exact answer line in its own code block, then the command to run afterwards. A medium or low finding gets its fix only, because it cannot be waived. The accept and waive lines stop after the colon, so pasting one unedited applies nothing. An accepted or waived item shows its subject first, then the answer, who gave it and the reason.
+An open item's resolution shows its fix, or the lead's choice when a criterion asked for the departure, then for an answerable item the exact answer line in its own code block, then the command to run afterwards. A medium or low finding gets its fix only, because it cannot be waived. The accept and waive lines stop after the colon, so pasting one unedited applies nothing. An accepted or waived item shows its subject first, then the answer, who gave it and the reason.
 
 ## Key Invariants
 
@@ -36,6 +36,7 @@ An open item's resolution shows its fix, then for an answerable item the exact a
 - [answer-recording-run](answer-recording-run.md) — the later run that records these answers and decides what to judge again; split from this page.
 - [verdict-layout](verdict-layout.md) — sets where each item's fields, resolution and answer line appear in the published verdict.
 - [implement-fix-loop](implement-fix-loop.md) — tracks these item IDs each round and posts answer lines only when a person's earlier text implies them.
+- [departure-quote](departure-quote.md) — the quoted rule and criterion each numbered departure carries, and the choice it shows in place of a fix.
 
 ## Decision Log
 
@@ -66,3 +67,7 @@ Mechanical reciprocity fan-out: the unattended implementation page declares that
 ### 2026-11-05 — #971 — Reciprocal link from implement-fix-loop
 
 Mechanical reciprocity fan-out: the unattended implementation page split, and its analyze and fix rounds moved to the implement-fix-loop page. The edge that read item IDs and posted answer lines moved with them, so this page now links the loop page instead of the command page.
+
+### 2026-12-24 — #1352 — A departure a criterion asked for shows a choice, not a fix
+
+When a criterion asked for the departure, the rule and the criterion disagree and no code change settles it. The item therefore shows the lead's choice where the fix used to be: accept the departure and update the rule, or keep the rule and change the criterion and the code. Accepting still takes the same answer line. The quoted rule and criterion travel with the item in the registry, so a later run shows them again.

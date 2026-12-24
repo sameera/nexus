@@ -1,8 +1,8 @@
 ---
 title: "Release Changelog"
 aliases: ["changelog", "adopter-language changelog", "release notes", "release entry", "no-change statement", "breaking in words"]
-touches: ["release-identity", "published-package"]
-last_updated_by: "#252"
+touches: ["release-identity", "published-package", "release-bump-check"]
+last_updated_by: "#1085"
 status: active
 verification: verified
 ---
@@ -35,9 +35,14 @@ The entry is authored in the repository and its section is published on the proj
 
 - [release-identity](release-identity.md) — the newest entry names the release's one version, and is one of the three declarations the identity check compares.
 - [published-package](published-package.md) — every release of that package carries an entry here, which is what an adopter reviews instead of their own diff.
+- [release-bump-check](release-bump-check.md) — asks for an entry here when a shipped change needs a version bump, and never reads the entry.
 
 ## Decision Log
 
 ### 2026-08-27 — #252 — The changelog's rules are executed, not documented
 
 The story exists because a release-day habit fails silently, so stating the rules in the procedure would be the very habit it replaces; the suite runs them against the live entry instead, and a release cannot be cut past a red suite. The releases page is the changelog's home because the registry listing is the weaker surface and the two are not exclusive. The suite's coverage gap — it checks what an entry says, never whether the entry accounts for the release's actual component diff — is written down and handed to the author with the diff command to run, rather than left implied. Refuted: deriving the release's context facts from its own diff and failing when the entry does not account for them; stronger, but it needs a tag history the project does not have yet and would fail on a shallow or tagless checkout over a fact a human still has to judge.
+
+### 2026-12-24 — #1085 — Reciprocal link from release-bump-check
+
+Mechanical reciprocity fan-out: release-bump-check asks for a changelog entry in its failure message and checks nothing about that entry. Nothing this page already asserted has changed.
