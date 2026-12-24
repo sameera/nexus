@@ -1,8 +1,8 @@
 ---
 title: "Epic Reading List"
 aliases: ["reading list", "list builder", "overflow page", "pages-read sentence", "declared change", "concept departure"]
-touches: ["epic-approval-gate", "decision-record", "conformance-gate", "grep-native-retrieval", "distiller", "pr-verdict-answers", "initiative-context"]
-last_updated_by: "#850"
+touches: ["epic-approval-gate", "decision-record", "conformance-gate", "grep-native-retrieval", "distiller", "pr-verdict-answers", "initiative-context", "departure-quote"]
+last_updated_by: "#1352"
 status: active
 verification: verified
 ---
@@ -34,6 +34,7 @@ The epic stage builds the list without a model. A page is a direct match when it
 - [distiller](distiller.md) — never reads the list; it infers its own concept mapping.
 - [pr-verdict-answers](pr-verdict-answers.md) — numbers and answers a concept departure like any other.
 - [initiative-context](initiative-context.md) — never an input: a promoted stub's list is built from its own body and the draft.
+- [departure-quote](departure-quote.md) — quotes a contradicted invariant and links its page as it was checked; a name not on the checked list stops publishing.
 
 ## Decision Log
 
@@ -43,3 +44,7 @@ The distiller wrote a page for every concept a closed epic touched, but no later
 ### 2026-11-09 — #850 — Reciprocal link from initiative-context
 
 Mechanical reciprocity fan-out: a promoted stub's list is built from the stub body and the draft, never from its initiative's kept context, so a plan covering the whole initiative cannot crowd out the pages this stub needs.
+
+### 2026-12-24 — #1352 — Reciprocal link from departure-quote
+
+Mechanical reciprocity fan-out: departure-quote takes the text and page link of a broken invariant from the list the gate checked. Nothing this page already asserted has changed.
