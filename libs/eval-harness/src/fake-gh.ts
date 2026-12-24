@@ -124,6 +124,7 @@ export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
     }
 
     const matched: boolean = answer !== undefined;
+    const given: GhAnswer = answer ?? { status: 1, stdout: "", stderr: `fake gh: no canned answer for: gh ${text}\n` };
     fs.writeFileSync(config.state, JSON.stringify(positions));
     appendJournal(config.journal, {
         kind: "gh-call",
@@ -133,8 +134,10 @@ export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
         bodies,
         outcome: matched ? "answered" : "unmatched",
         route: routeIndex,
+        status: given.status,
+        stdout: given.stdout,
     });
-    return answer ?? { status: 1, stdout: "", stderr: `fake gh: no canned answer for: gh ${text}\n` };
+    return given;
 }
 
 /** The reasons the journal's GitHub calls fail the trial: each call with no canned answer, named. */

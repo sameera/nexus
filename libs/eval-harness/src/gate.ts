@@ -13,8 +13,10 @@ export interface GateQuestionSpec {
     match: GateMatcher;
     /** The exact option labels the gate must offer, in order. */
     options?: string[];
-    /** The answer, by option label or by zero-based position. */
-    answer: { label: string } | { position: number };
+    /** The answer, by option label, by zero-based position, or as typed text. */
+    answer: { label: string } | { position: number } | { text: string };
+    /** The stage may leave this question out of the stop; a stop of only such questions need not fire. */
+    optional?: boolean;
 }
 
 /** One stop of the stage. A stop can carry several questions, answered by one entry. */
@@ -69,10 +71,31 @@ function describeSpec(spec: GateQuestionSpec): string {
 }
 
 function resolveAnswer(spec: GateQuestionSpec, asked: AskedQuestion): string | undefined {
+    if ("text" in spec.answer) {
+        return spec.answer.text;
+    }
     if ("label" in spec.answer) {
         return asked.options.includes(spec.answer.label) ? spec.answer.label : undefined;
     }
     return asked.options[spec.answer.position];
+}
+
+/**
+ * The script question for each asked one, in order; only an optional one may be passed over.
+ * Undefined when the asked questions do not make up the stop.
+ */
+function pair(specs: GateQuestionSpec[], asked: AskedQuestion[]): GateQuestionSpec[] | undefined {
+    const paired: GateQuestionSpec[] = [];
+    let at = 0;
+    for (const spec of specs) {
+        if (at < asked.length && matches(spec, asked[at])) {
+            paired.push(spec);
+            at++;
+        } else if (spec.optional !== true) {
+            return undefined;
+        }
+    }
+    return at === asked.length ? paired : undefined;
 }
 
 /** A gate that answers from the script, in order, and writes each stop to the journal. */
@@ -94,23 +117,19 @@ export function createGate(script: GateScript, journalFile: string): Gate {
             return refuse("unexpected", asked, `the stage asked ${shown} but the script expects no further question`);
         }
         const expected = `the stop "${stop.name}" (${stop.questions.map(describeSpec).join("; ")})`;
-        if (asked.length !== stop.questions.length) {
+        const specs: GateQuestionSpec[] | undefined = pair(stop.questions, asked);
+        if (specs === undefined) {
             return refuse("unexpected", asked, `the stage asked ${asked.length} question(s) ${shown} but the script expects ${expected}`);
         }
         for (let i = 0; i < asked.length; i++) {
-            if (!matches(stop.questions[i], asked[i])) {
-                return refuse("unexpected", asked, `the stage asked "${asked[i].question}" but the script expects ${expected}`);
-            }
-        }
-        for (let i = 0; i < asked.length; i++) {
-            const stated: string[] | undefined = stop.questions[i].options;
+            const stated: string[] | undefined = specs[i].options;
             if (stated !== undefined && JSON.stringify(stated) !== JSON.stringify(asked[i].options)) {
                 return refuse("options-mismatch", asked, `"${asked[i].question}" offered ${JSON.stringify(asked[i].options)} but the script states ${JSON.stringify(stated)}`);
             }
         }
         const answers: Record<string, string> = {};
         const recorded = asked.map((q: AskedQuestion, i: number) => {
-            const answer: string | undefined = resolveAnswer(stop.questions[i], q);
+            const answer: string | undefined = resolveAnswer(specs[i], q);
             if (answer !== undefined) {
                 answers[q.question] = answer;
             }
@@ -127,7 +146,7 @@ export function createGate(script: GateScript, journalFile: string): Gate {
 
     function finish(): string[] {
         const reasons: string[] = [...failures];
-        for (const stop of script.slice(next)) {
+        for (const stop of script.slice(next).filter((s: GateStop) => s.questions.some((q: GateQuestionSpec) => q.optional !== true))) {
             reasons.push(`the gate "${stop.name}" never fired`);
         }
         return reasons;

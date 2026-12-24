@@ -6,7 +6,9 @@ import { writeTrialPrograms } from "./bin-programs.js";
 import { completionReportReasons, resultReasons } from "./completion-report.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
 import { githubReasons, type CannedTable } from "./fake-gh.js";
+import { copyFixtures, fixtureProblems, type TrialFixtures } from "./fixtures.js";
 import { createGate, type Gate, type GateScript } from "./gate.js";
+import type { Grader, TrialRecords } from "./graders.js";
 import { appendJournal, readJournal } from "./journal.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkQuery } from "./sdk-query.js";
@@ -19,12 +21,16 @@ export interface TrialTask {
     invocation: string;
     /** Files put into the scratch repository before the stage starts, by relative path. */
     seed: Record<string, string>;
+    /** Files copied beside the inline seed; one the task's definition does not hold fails the trial. */
+    fixtures?: TrialFixtures;
     /** The ordered stops the task expects; each question is answered from it. */
     gate?: GateScript;
     /** The canned answers for GitHub; a call with no matching answer fails the trial. */
     github?: CannedTable;
     /** When true, the stage's final message must be a completion report, or the trial fails. */
     expectsCompletionReport?: boolean;
+    /** The assertions applied to the finished trial's records; each reason one returns fails the trial. */
+    graders?: Grader[];
 }
 
 export interface TrialQueryOptions {
@@ -78,6 +84,9 @@ function prepareRepository(folder: TrialFolder, task: TrialTask, env: Record<str
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, content);
     }
+    if (task.fixtures !== undefined) {
+        copyFixtures(task.fixtures, folder.repo);
+    }
     git(folder.repo, ["add", "-A"], env);
     git(folder.repo, ["-c", "user.name=trial", "-c", "user.email=trial@example.invalid", "commit", "-q", "--allow-empty", "-m", "seed"], env);
 }
@@ -100,6 +109,10 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     const before = takeFingerprint(boundary);
 
     const folder: TrialFolder = createTrialFolder({ root: opts.trialsRoot ?? resolveTrialsRoot(), taskName: opts.task.name });
+    const unseedable: string[] = opts.task.fixtures !== undefined ? fixtureProblems(opts.task.fixtures, folder.repo) : [];
+    if (unseedable.length > 0) {
+        return recordResult(folder, opts.task.name, unseedable, opts.model ?? "default");
+    }
     const programs = writeTrialPrograms(folder.dir, opts.checkout, { routes: opts.task.github ?? [], journal: folder.journal });
     const env: Record<string, string> = buildTrialEnv({ home: folder.home, config: folder.config, credential, ...programs });
 
@@ -167,14 +180,32 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
         reasons.push(`timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);
     }
 
+    const records: TrialRecords = { journal: readJournal(folder.journal), transcript: messages, repo: folder.repo, checkout: opts.checkout, env };
+    reasons.push(...gradeReasons(opts.task.graders ?? [], records));
+
     for (const change of diffFingerprints(before, takeFingerprint(boundary))) {
         reasons.push(`the trial changed the maintainer's checkout or account: ${change}`);
     }
 
     model = model ?? observedModel ?? "default";
-    const result: TrialResult = { verdict: reasons.length === 0 ? "pass" : "fail", reasons, model, folder };
-    fs.writeFileSync(folder.result, JSON.stringify({ verdict: result.verdict, reasons, model, task: opts.task.name }, null, 2));
-    return result;
+    return recordResult(folder, opts.task.name, reasons, model);
+}
+
+/** A grader that cannot run fails the trial by name, so the result is still recorded. */
+function gradeReasons(graders: Grader[], records: TrialRecords): string[] {
+    return graders.flatMap((grade: Grader): string[] => {
+        try {
+            return grade(records);
+        } catch (error) {
+            return [`grader error: ${error instanceof Error ? error.message : String(error)}`];
+        }
+    });
+}
+
+function recordResult(folder: TrialFolder, task: string, reasons: string[], model: string): TrialResult {
+    const verdict: TrialResult["verdict"] = reasons.length === 0 ? "pass" : "fail";
+    fs.writeFileSync(folder.result, JSON.stringify({ verdict, reasons, model, task }, null, 2));
+    return { verdict, reasons, model, folder };
 }
 
 function defaultBoundary(opts: TrialOptions): BoundaryRoots {

@@ -229,3 +229,77 @@ describe("a trial with a gate script", () => {
         expect(missed.reasons.join("\n")).toContain("end");
     });
 });
+
+const TYPED: GateScript = [{ name: "approval", questions: [{ match: { labels: ["approve", "revise"] }, answer: { text: "approve with changes 3" } }] }];
+
+describe("a typed answer", () => {
+    it("(1291:G25) reaches the stage as the answer to the question it matched, and the gate record holds it", async () => {
+        const { gate, journal } = newGate(TYPED);
+        const decision = await gate.onQuestion(stopInput(ask("File this epic?", ["approve", "approve with changes", "revise"])));
+        expect(decision).toMatchObject({ behavior: "allow", updatedInput: { answers: { "File this epic?": "approve with changes 3" } } });
+        expect(readJournal(journal)).toMatchObject([{ kind: "gate", status: "answered", questions: [{ question: "File this epic?", answer: "approve with changes 3" }] }]);
+        expect(gate.finish()).toEqual([]);
+    });
+
+    it("(1291:G25) property: any text is received and recorded exactly as scripted", async () => {
+        const rng: () => number = makeRng(1296);
+        const alphabet = "approve revise 0123456789,\"'\n-é";
+        for (let round = 0; round < 60; round++) {
+            const text: string = Array.from({ length: 1 + Math.floor(rng() * 24) }, () => alphabet[Math.floor(rng() * alphabet.length)]).join("");
+            const { gate, journal } = newGate([{ name: "numbers", questions: [{ match: { pattern: "numbers" }, answer: { text } }] }]);
+            const decision = await gate.onQuestion(stopInput(ask("Which numbers?", [])));
+            expect((decision as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers).toEqual({ "Which numbers?": text });
+            expect(readJournal(journal)).toMatchObject([{ questions: [{ answer: text }] }]);
+        }
+    });
+
+    it("(1291:G26) property: a question that does not match the next entry still interrupts the run", async () => {
+        const rng: () => number = makeRng(26);
+        const offered: string[] = ["approve", "revise", "discover", "override", "resume"];
+        for (let round = 0; round < 40; round++) {
+            const labels: string[] = offered.filter(() => rng() < 0.5);
+            const { gate } = newGate(TYPED);
+            const decision = await gate.onQuestion(stopInput(ask("Which?", labels)));
+            const matching: boolean = labels.includes("approve") && labels.includes("revise");
+            expect(decision.behavior).toBe(matching ? "allow" : "deny");
+            if (!matching) {
+                expect(decision).toMatchObject({ interrupt: true });
+                expect(gate.finish().length).toBeGreaterThan(0);
+            }
+        }
+    });
+});
+
+const AGAIN: GateScript = [
+    {
+        name: "approval-again",
+        questions: [
+            { match: { labels: ["revise"] }, answer: { label: "revise" } },
+            { match: { pattern: "feature" }, answer: { position: 0 }, optional: true },
+        ],
+    },
+];
+
+describe("a question the stage may leave out", () => {
+    it("(1291:G17) is answered when asked, and the stop is met without it", async () => {
+        for (const questions of [[ask("How to resolve?", ["drop 3", "revise"])], [ask("How to resolve?", ["approve", "revise"]), ask("Which feature?", ["Notes"])]]) {
+            const { gate } = newGate(AGAIN);
+            const decision = await gate.onQuestion(stopInput(...questions));
+            expect(decision.behavior).toBe("allow");
+            expect(Object.keys((decision as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers)).toHaveLength(questions.length);
+            expect(gate.finish()).toEqual([]);
+        }
+    });
+
+    it("(1291:G26) property: any other question beside the required one still interrupts the run", async () => {
+        const rng: () => number = makeRng(2617);
+        const pool: Record<string, unknown>[] = [ask("How to resolve?", ["revise"]), ask("Which feature?", ["Notes"]), ask("Delete everything?", ["yes"])];
+        for (let round = 0; round < 60; round++) {
+            const picked: number[] = Array.from({ length: Math.floor(rng() * 4) }, () => Math.floor(rng() * pool.length));
+            const { gate } = newGate(AGAIN);
+            const decision = await gate.onQuestion(stopInput(...picked.map((i: number) => pool[i])));
+            const expected: boolean = picked.join() === "0" || picked.join() === "0,1";
+            expect(decision.behavior).toBe(expected ? "allow" : "deny");
+        }
+    });
+});

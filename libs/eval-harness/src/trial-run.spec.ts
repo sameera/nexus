@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { runTrial, type QueryFn, type TrialOptions, type TrialResult } from "./trial-runner";
+import { runTrial, type QueryFn, type TrialOptions, type TrialResult, type TrialTask } from "./trial-runner";
 import type { BoundaryRoots } from "./boundary";
 import { readJournal } from "./journal";
 import { CHECKOUT, cleanTmpDirs, makeRng, makeTmpDir } from "./test-support";
@@ -210,7 +211,6 @@ describe("a trial's environment", () => {
     it("(1281:G5) the trial runs the checkout's own nexus, and its components are pointers into the checkout", async () => {
         const result: TrialResult = await runTrial(options());
         const shim: string = path.join(result.folder.dir, "bin", "shim", "nexus");
-        const { spawnSync } = await import("node:child_process");
         const run = spawnSync(shim, ["version"], {
             cwd: result.folder.repo,
             env: { HOME: result.folder.home, CLAUDE_CONFIG_DIR: result.folder.config, PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` },
@@ -289,5 +289,180 @@ describe("the maintainer's checkout and account", () => {
         expect(text).toContain("a.txt");
         expect(text).toContain("new.txt");
         expect(text).toContain("settings.json");
+    });
+});
+
+/** A directory beside a task's definition holding the given files. */
+function fixtureDir(files: Record<string, string | Buffer>): string {
+    const dir: string = makeTmpDir("definition-");
+    for (const [rel, content] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+        fs.writeFileSync(path.join(dir, rel), content);
+    }
+    return dir;
+}
+
+/** Every file of a scratch repository outside `.git`, by relative path, with its bytes. */
+function repoSnapshot(repo: string): Record<string, string> {
+    const snapshot: Record<string, string> = {};
+    for (const rel of fs.readdirSync(repo, { recursive: true, encoding: "utf8" }).sort()) {
+        if (rel.split(path.sep)[0] !== ".git" && fs.statSync(path.join(repo, rel)).isFile()) {
+            snapshot[rel] = fs.readFileSync(path.join(repo, rel)).toString("base64");
+        }
+    }
+    return snapshot;
+}
+
+function committed(repo: string): string[] {
+    const run = spawnSync("git", ["ls-tree", "-r", "--name-only", "HEAD"], { cwd: repo, encoding: "utf8" });
+    return run.stdout.split("\n").filter((l) => l !== "").sort();
+}
+
+/** A stage that records what the scratch repository holds at its first step. */
+function firstStepSpy(): { query: QueryFn; seen: Array<Record<string, string>> } {
+    const seen: Array<Record<string, string>> = [];
+    const query: QueryFn = async function* ({ options: o }) {
+        seen.push(repoSnapshot(o.cwd));
+        yield { type: "result", subtype: "success" };
+    };
+    return { query, seen };
+}
+
+function seededTask(fixtures: TrialTask["fixtures"], seed: Record<string, string> = {}): TrialTask {
+    return { name: "seeded", invocation: "/nxs.epic --resume", seed, fixtures };
+}
+
+const b64 = (content: string | Buffer): string => Buffer.from(content).toString("base64");
+
+describe("a task's seed files", () => {
+    it("(1291:G1) every named seed file is in place, unchanged and committed, before the stage's first step", async () => {
+        const binary: Buffer = Buffer.from([0, 255, 13, 10, 0, 137, 80]);
+        const dir: string = fixtureDir({ "discovery/discovery.md": "# Found\r\n", "asset.png": binary });
+        const spy = firstStepSpy();
+        const result: TrialResult = await runTrial({
+            ...options(),
+            query: spy.query,
+            task: seededTask({ dir, files: { ".nexus/discovery/d1/discovery.md": "discovery/discovery.md", "mock.png": "asset.png" } }),
+        });
+
+        expect(result.reasons).toEqual([]);
+        expect(spy.seen).toEqual([{ ".nexus/discovery/d1/discovery.md": b64("# Found\r\n"), "mock.png": b64(binary) }]);
+        expect(committed(result.folder.repo)).toEqual([".nexus/discovery/d1/discovery.md", "mock.png"]);
+    });
+
+    it("(1291:G1) a seed file under an ignored path is in place and stays untracked", async () => {
+        const dir: string = fixtureDir({ "epic.md": "draft" });
+        const spy = firstStepSpy();
+        const result: TrialResult = await runTrial({
+            ...options(),
+            query: spy.query,
+            task: seededTask({ dir, files: { ".nexus/tmp/planning/run-1/epic.md": "epic.md" } }, { ".gitignore": ".nexus/tmp/\n" }),
+        });
+
+        expect(spy.seen[0][".nexus/tmp/planning/run-1/epic.md"]).toBe(b64("draft"));
+        expect(committed(result.folder.repo)).toEqual([".gitignore"]);
+    });
+
+    it("(1291:G1) property: any set of named seed files arrives byte for byte at its named place", async () => {
+        const rng: () => number = makeRng(1293);
+        const sources: Record<string, Buffer> = {};
+        const files: Record<string, string> = {};
+        const expected: Record<string, string> = {};
+        for (let i = 0; i < 30; i++) {
+            const content: Buffer = Buffer.from(Array.from({ length: Math.floor(rng() * 200) }, () => Math.floor(rng() * 256)));
+            const folders: string = "d/".repeat(Math.floor(rng() * 4));
+            const target = `t${i % 3}/${folders}file ${i}é`;
+            sources[`s${i % 4}/source-${i}`] = content;
+            files[target] = `s${i % 4}/source-${i}`;
+            expected[target] = b64(content);
+        }
+        const spy = firstStepSpy();
+        await runTrial({ ...options(), query: spy.query, task: seededTask({ dir: fixtureDir(sources), files }) });
+
+        expect(spy.seen[0]).toEqual(expected);
+    });
+
+    it("(1291:G2) a task that names no seed files starts with only what it seeds inline", async () => {
+        const seed: Record<string, string> = { "docs/product/context.md": "# ctx\n", "README.md": "# r\n" };
+        for (const fixtures of [undefined, { dir: fixtureDir({ "unnamed.md": "not asked for" }), files: {} }]) {
+            const spy = firstStepSpy();
+            const result: TrialResult = await runTrial({ ...options(), query: spy.query, task: seededTask(fixtures, seed) });
+
+            expect(spy.seen).toEqual([{ "README.md": b64("# r\n"), "docs/product/context.md": b64("# ctx\n") }]);
+            expect(committed(result.folder.repo)).toEqual(["README.md", "docs/product/context.md"]);
+        }
+    });
+
+    it("(1291:G2) property: for any inline seed, the repository holds exactly that seed", async () => {
+        const rng: () => number = makeRng(12);
+        for (let i = 0; i < 3; i++) {
+            const seed: Record<string, string> = {};
+            for (let n = Math.floor(rng() * 5); n >= 0; n--) {
+                seed[`p${Math.floor(rng() * 3)}/f${n}.md`] = `body ${rng()}`;
+            }
+            const spy = firstStepSpy();
+            await runTrial({ ...options(), query: spy.query, task: seededTask(undefined, seed) });
+
+            expect(spy.seen[0]).toEqual(Object.fromEntries(Object.entries(seed).map(([k, v]) => [k, b64(v)])));
+        }
+    });
+
+    it("(1291:G3, 1291:G24) a later trial finds none of an earlier trial's seed files, and the earlier folder is kept", async () => {
+        const dir: string = fixtureDir({ "epic.md": "draft" });
+        const base: TrialOptions = options();
+        const first: TrialResult = await runTrial({ ...base, task: seededTask({ dir, files: { "drafts/epic.md": "epic.md" } }) });
+        const spy = firstStepSpy();
+        const second: TrialResult = await runTrial({ ...base, query: spy.query, task: seededTask(undefined) });
+
+        expect(spy.seen).toEqual([{}]);
+        expect(second.folder.dir).not.toBe(first.folder.dir);
+        expect(fs.readFileSync(path.join(first.folder.repo, "drafts/epic.md"), "utf8")).toBe("draft");
+        expect(fs.readFileSync(path.join(dir, "epic.md"), "utf8")).toBe("draft");
+    });
+
+    it("(1291:G3) property: no seed file is placed outside the trial's own scratch repository", async () => {
+        const outside: string = path.join(makeTmpDir("outside-"), "escaped.txt");
+        const dir: string = fixtureDir({ "a.md": "a" });
+        for (const target of [outside, "../escaped.txt", "a/../../escaped.txt", "..", ""]) {
+            const spy = firstStepSpy();
+            const result: TrialResult = await runTrial({ ...options(), query: spy.query, task: seededTask({ dir, files: { [target]: "a.md" } }) });
+
+            expect(result.verdict).toBe("fail");
+            expect(spy.seen).toEqual([]);
+            expect(fs.existsSync(path.join(result.folder.dir, "escaped.txt"))).toBe(false);
+        }
+        expect(fs.existsSync(outside)).toBe(false);
+    });
+
+    it("(1291:G4) a seed file the definition does not hold fails the trial before the stage runs, naming it", async () => {
+        const dir: string = fixtureDir({ "present.md": "here", "folder/inner.md": "x" });
+        const spy = firstStepSpy();
+        const result: TrialResult = await runTrial({
+            ...options(),
+            query: spy.query,
+            task: seededTask({ dir, files: { "a.md": "present.md", "b.md": "absent.md", "c.md": "folder" } }),
+        });
+
+        expect(result.verdict).toBe("fail");
+        expect(spy.seen).toEqual([]);
+        expect(result.reasons.join("\n")).toContain("absent.md");
+        expect(result.reasons.join("\n")).toContain("folder");
+        expect(result.reasons.join("\n")).not.toContain("present.md");
+        expect(JSON.parse(fs.readFileSync(result.folder.result, "utf8"))).toMatchObject({ verdict: "fail", reasons: result.reasons });
+    });
+
+    it("(1291:G4) property: any source outside the definition is refused by name", async () => {
+        const rng: () => number = makeRng(4);
+        const beside: string = fixtureDir({ "def/held.md": "held", "secret.md": "not the definition's" });
+        const dir: string = path.join(beside, "def");
+        const sources: string[] = ["../secret.md", path.join(beside, "secret.md"), `gone-${Math.floor(rng() * 1e6)}.md`, `held.md/${Math.floor(rng() * 1e6)}`];
+        for (const source of sources) {
+            const spy = firstStepSpy();
+            const result: TrialResult = await runTrial({ ...options(), query: spy.query, task: seededTask({ dir, files: { "in.md": source } }) });
+
+            expect(result.verdict).toBe("fail");
+            expect(spy.seen).toEqual([]);
+            expect(result.reasons.join("\n")).toContain(source);
+        }
     });
 });
