@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { recordSections } from "@nexus/scope-razor/record";
+import { deriveRepoIdentity } from "@nexus/workspace/identity";
 import type { CliIo } from "./nexus-cli.js";
 import { readListedPages } from "./reading-list.js";
 
@@ -26,6 +27,8 @@ export interface PageInvariant {
 export interface ListedInvariant extends PageInvariant {
     page: string;
     covered: boolean;
+    /** The page at the base commit; absent when the checkout names no hosted repository. */
+    url?: string;
 }
 
 export interface InvariantReport {
@@ -94,11 +97,19 @@ function git(root: string, args: string[]): string {
     return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
 
+/** The address of a page at the commit it was read from, or undefined when the checkout names no hosted repository. */
+function pageLinks(root: string, base: string, store: string): ((page: string) => string) | undefined {
+    const { identity, source } = deriveRepoIdentity(root);
+    if (source === "directory-name" || !/^[\w-]+(?:\.[\w-]+)+(?:\/[^/\s]+){2,}$/.test(identity)) return undefined;
+    const commit: string = git(root, ["rev-parse", `${base}^{commit}`]).trim();
+    return (page: string): string => `https://${identity}/blob/${commit}/${store}/${page}.md`;
+}
+
 export function runConceptInvariants(argv: string[], io: CliIo): number {
     const flags: Record<string, string> = {};
     for (let i = 0; i < argv.length; i++) if (argv[i].startsWith("--")) flags[argv[i].slice(2)] = argv[++i] ?? "";
     if (flags.epic === undefined || flags.base === undefined) {
-        io.stderr("usage: nexus concept-invariants --epic <epic.md> --base <ref> [--record <record-body.md>] [--root <checkout>] [--store <repo-relative dir>]");
+        io.stderr("usage: nexus concept-invariants --epic <epic.md> --base <ref> [--record <record-body.md>] [--root <checkout>] [--store <repo-relative dir>] [--out <path>]");
         return 2;
     }
     let epic: string;
@@ -142,6 +153,13 @@ export function runConceptInvariants(argv: string[], io: CliIo): number {
             return 1;
         }
     }
-    io.stdout(JSON.stringify(listConceptInvariants(listed, readPage, quotes), null, 4));
+    const report: InvariantReport = listConceptInvariants(listed, readPage, quotes);
+    if (report.invariants.length > 0) {
+        const pageUrl = pageLinks(root, flags.base, store);
+        if (pageUrl !== undefined) for (const inv of report.invariants) inv.url = pageUrl(inv.page);
+    }
+    const text: string = JSON.stringify(report, null, 4);
+    if (flags.out !== undefined) fs.writeFileSync(path.resolve(io.cwd, flags.out), text);
+    io.stdout(text);
     return 0;
 }

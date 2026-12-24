@@ -49,6 +49,11 @@
       "import": "./src/story-prs.ts",
       "default": "./src/story-prs.ts"
     },
+    "./verdict-quotes": {
+      "types": "./src/verdict-quotes.ts",
+      "import": "./src/verdict-quotes.ts",
+      "default": "./src/verdict-quotes.ts"
+    },
     "./story-body": {
       "types": "./src/story-body.ts",
       "import": "./src/story-body.ts",

@@ -53,6 +53,7 @@ import { mergePrecheck } from "@nexus/epic-verdicts/merge-precheck";
 import { checkVerdictPublish } from "@nexus/epic-verdicts/publish-check";
 import { applyAnswers, assignItemIds, openCounts, parseItemDraft, readItemRegistry, recordKeyDecisions, type FindingDraft } from "@nexus/epic-verdicts/verdict-items";
 import { type VerdictFacts, missingFields, parseVerdictFacts, renderVerdict } from "@nexus/epic-verdicts/verdict-render";
+import { parseInvariantList, quoteAskedBy, quoteRules } from "@nexus/epic-verdicts/verdict-quotes";
 import { coverageFor, ghStoryReader } from "./criterion-coverage.js";
 import { applyTestResults, type Judgments, type RecordKeyDecisions, type TestCheck, type Weakening, deferredScopeStatus, parseJudgmentsBlock, renderJudgmentsBlock, splitItemId } from "@nexus/pr-acceptance/judgments-block";
 import { answerScopeDeps, mergeAnswerRun, parseAnswerScope, planAnswerRun, readEarlierVerdict } from "@nexus/epic-verdicts/answer-scope";
@@ -526,9 +527,9 @@ const REGISTRY: Record<string, VerbEntry> = {
         summary: "Number a pull request's departures and findings, apply the answers posted on it, and write the judgments block.",
         usage: [
             "  nexus verdict-items --pr <N> --repo <owner/repo or host/owner/repo> --draft <path> --facts <path> --out <path>",
-            "                      [--record-body <path> --record-hash <digest>] [--dir <startDir>]",
+            "                      [--record-body <path> --record-hash <digest>] [--invariants <path>] [--dir <startDir>]",
             "  nexus verdict-items --pr <N> --repo <owner/repo or host/owner/repo> --scope <path> [--draft <path>] --facts <path> --out <path>",
-            "                      [--record-body <path> --record-hash <digest>] [--dir <startDir>]",
+            "                      [--record-body <path> --record-hash <digest>] [--invariants <path>] [--dir <startDir>]",
             "      --facts is the run facts ({ epic: { ref, title }, pr, repo, issuesRepo, stories: [{ number,",
             "      ref, title }], head, date, nexusVersion, record: { ref, hash } | null, epicLevel: { state,",
             "      lines }, concepts: { pages, checked, notFound } }). With it the step writes the whole verdict",
@@ -536,6 +537,12 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      blocked: true exactly when a critical or high item is open. The model writes no verdict text.",
             "      An open item judged in this run that lacks a field the verdict shows is refused",
             "      (item-incomplete), naming its ID, its subject and the field; nothing is written then.",
+            "      A departure quotes what it departs from: a concept page's invariant from --invariants (the",
+            "      file nexus concept-invariants --out wrote), a guarantee or a decision from --record-body.",
+            "      One that names an invariant the file does not hold is refused (invariant-unknown). A",
+            "      departure's askedBy names the criterion that asks for it; its text is copied from the",
+            "      story, it needs no fix, and one that names no live criterion of a covered story is",
+            "      refused (criterion-unknown).",
             "      The draft may carry scopeDrift and notes, each a list of text; the block carries both.",
             "      --test-check is the file nexus test-check --out wrote for the analyzed head; the draft's",
             "      weakening:",
@@ -557,7 +564,7 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      The draft may carry results: [{ kind: criterion|guarantee|metric, about, verdict, files }]",
             "      and epicLevel (judge|not-run|skip); the block records both for the next answer run.",
             "      Read what analyze judged from --draft ({ departures: [{ departsFrom, summary,",
-            "      breaksGuarantee, files, stub?, supersedes? }], findings?: [{ about, severity, summary,",
+            "      breaksGuarantee, files, stub?, supersedes?, askedBy? }], findings?: [{ about, severity, summary,",
             "      files }] }) and number it against the registry: the judgments block of the pull",
             "      request's newest trusted verdict. An item judging the same thing with a shared file",
             "      keeps its ID; a new one takes the next unused DV or F number; one no longer found stays",
@@ -795,10 +802,11 @@ const REGISTRY: Record<string, VerbEntry> = {
     "concept-invariants": {
         summary: "List the invariants on the epic's reading-list pages as they stood at the change's base, marking those a stated change covers.",
         usage: [
-            "  nexus concept-invariants --epic <epic.md> --base <ref> [--record <record-body.md>] [--root <checkout>]",
+            "  nexus concept-invariants --epic <epic.md> --base <ref> [--record <record-body.md>] [--root <checkout>] [--out <path>]",
             "      Read each listed page from git at <ref> (never the working tree), list every numbered Key",
             "      Invariant that is not struck through and mark each one a declared change in the record covers.",
-            "      Prints JSON with the invariants, any page not found, and the report sentence. In a hub",
+            "      Prints JSON with the invariants, each linked to its page at <ref>, any page not found, and",
+            "      the report sentence; --out also writes it to a file for nexus verdict-items. In a hub",
             "      workspace pass the hub checkout as --root. Exits 1 and prints nothing when the base cannot",
             "      be read while the list is not empty.",
         ].join("\n"),
@@ -2352,11 +2360,12 @@ function runVerdictJudgments(argv: string[], io: CliIo): number {
  */
 function runVerdictItems(argv: string[], io: CliIo): number {
     const usage =
-        "usage: nexus verdict-items --pr <N> --repo <owner/repo or host/owner/repo> [--scope <path>] --draft <path> --facts <path> --out <path> [--record-body <path> --record-hash <digest>] [--dir <startDir>]";
-    const flags: { pr?: number; repo?: string; draft?: string; scope?: string; out?: string; dir?: string; recordBody?: string; recordHash?: string; facts?: string; testCheck?: string } = {};
+        "usage: nexus verdict-items --pr <N> --repo <owner/repo or host/owner/repo> [--scope <path>] --draft <path> --facts <path> --out <path> [--record-body <path> --record-hash <digest>] [--invariants <path>] [--dir <startDir>]";
+    const flags: { pr?: number; repo?: string; draft?: string; scope?: string; out?: string; dir?: string; recordBody?: string; recordHash?: string; facts?: string; testCheck?: string; invariants?: string } = {};
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === "--pr") flags.pr = Number(argv[++i]);
         else if (argv[i] === "--test-check") flags.testCheck = argv[++i];
+        else if (argv[i] === "--invariants") flags.invariants = argv[++i];
         else if (argv[i] === "--facts") flags.facts = argv[++i];
         else if (argv[i] === "--record-body") flags.recordBody = argv[++i];
         else if (argv[i] === "--record-hash") flags.recordHash = argv[++i];
@@ -2410,6 +2419,23 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         }
         facts = parsedFacts.facts;
     }
+    // What each departure quotes: the invariants as the lister read them, and the record's guarantees and decisions.
+    const quotes: QuoteSources = recordText === undefined ? {} : { record: recordSections(recordText) };
+    if (flags.invariants !== undefined) {
+        let listText: string;
+        try {
+            listText = fs.readFileSync(flags.invariants, "utf8");
+        } catch (e) {
+            io.stderr(`verdict-items invariants-malformed: ${flags.invariants} could not be read (${e instanceof Error ? e.message : String(e)}).`);
+            return 1;
+        }
+        const list = parseInvariantList(listText);
+        if (!list.ok) {
+            io.stderr(`verdict-items invariants-malformed: ${list.message}. Pass the file nexus concept-invariants --out wrote.`);
+            return 1;
+        }
+        quotes.invariants = list.invariants;
+    }
     // Epic #1087, D7: the mechanical test check nexus test-check wrote for the analyzed head.
     let mech: MechanicalCheck | undefined;
     if (flags.testCheck !== undefined) {
@@ -2427,7 +2453,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         }
         mech = parsed;
     }
-    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds, recordText }, usage, io);
+    if (flags.scope !== undefined) return runVerdictItemsScoped({ ...(flags as typeof flags & { pr: number; repo: string; scope: string }), record, facts, mech, recordIds, recordText, quotes }, usage, io);
     if (flags.draft === undefined || flags.out === undefined) {
         io.stderr(`${usage}\n--draft is the departures analyze judged; --out is where the judgments block is written.`);
         return 2;
@@ -2455,6 +2481,11 @@ function runVerdictItems(argv: string[], io: CliIo): number {
     const registry = readItemRegistry(closeMigrationRunner, cwd, flags.pr, flags.repo.trim(), repos.repos.issuesRepo);
     if (!registry.ok) {
         io.stderr(`verdict-items ${registry.error.problem}: ${registry.error.message}`);
+        return 1;
+    }
+    const unquoted = quoteCriteria(draft.departures, facts, cwd, repos.repos.issuesRepo);
+    if (unquoted !== null) {
+        io.stderr(unquoted);
         return 1;
     }
     // The answers come through the one comment reader close reads waivers through (D3).
@@ -2499,7 +2530,7 @@ function runVerdictItems(argv: string[], io: CliIo): number {
         return 1;
     }
     const judgedIds = new Set([...marked.items, ...marked.findings].filter((x) => x.found).map((x) => x.id));
-    return writeJudgments(marked, comments.value.answers, { pr: flags.pr, out: flags.out, registry: registry.source, facts, judgedIds }, io);
+    return writeJudgments(marked, comments.value.answers, { pr: flags.pr, out: flags.out, registry: registry.source, facts, judgedIds, quotes }, io);
 }
 
 /**
@@ -2521,13 +2552,27 @@ function withCriterionMarks(judgments: Judgments, recordText: string | undefined
     return { ok: true };
 }
 
+/** Where the text a departure quotes is copied from. */
+type QuoteSources = Parameters<typeof quoteRules>[2];
+
+/** Copy in the text of each criterion that asked for a departure, from the repository stories are filed in; the refusal, or null. */
+function quoteCriteria(departures: Parameters<typeof quoteAskedBy>[0], facts: VerdictFacts | undefined, cwd: string, issuesRepo: string): string | null {
+    const problem = quoteAskedBy(departures, facts?.stories.map((s) => s.number), ghStoryReader(closeMigrationRunner, cwd, storyRepoAt(cwd) ?? issuesRepo));
+    return problem === null ? null : `verdict-items criterion-unknown: ${problem}. Fix askedBy in the draft, or leave it out when no criterion asks for the change; nothing was written.`;
+}
+
 /** Apply the answers to `judged`, write the judgments block and print what the stage reports. */
 function writeJudgments(
     judged: Judgments,
     answers: Parameters<typeof applyAnswers>[1],
-    run: { pr: number; out: string; registry: string; scope?: string; facts?: VerdictFacts; judgedIds: ReadonlySet<string> },
+    run: { pr: number; out: string; registry: string; scope?: string; facts?: VerdictFacts; judgedIds: ReadonlySet<string>; quotes: QuoteSources },
     io: CliIo,
 ): number {
+    const unquoted = quoteRules(judged, run.judgedIds, run.quotes);
+    if (unquoted !== null) {
+        io.stderr(`verdict-items invariant-unknown: ${unquoted}; nothing was written.`);
+        return 1;
+    }
     const answered = applyAnswers(judged, answers);
     const judgments = answered.judgments;
     // An open item judged in this run must carry every field the verdict shows (epic #923, D4).
@@ -2613,7 +2658,7 @@ function addWeakeningFindings(judgments: Judgments, found: readonly FindingDraft
 }
 
 function runVerdictItemsScoped(
-    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[]; recordText?: string },
+    flags: { pr: number; repo: string; scope: string; draft?: string; out?: string; dir?: string; record: RecordKeyDecisions | null | undefined; facts?: VerdictFacts; mech?: MechanicalCheck; recordIds?: string[]; recordText?: string; quotes: QuoteSources },
     usage: string,
     io: CliIo,
 ): number {
@@ -2667,6 +2712,11 @@ function runVerdictItemsScoped(
         io.stderr(
             `verdict-items scope-stale: the newest verdict on PR #${flags.pr} is not the one the scope was computed against (${expected?.head ?? "none"} at ${expected?.at ?? "none"}). Run nexus verdict-scope again.`,
         );
+        return 1;
+    }
+    const unquoted = draft === null || !draft.ok ? null : quoteCriteria(draft.departures, flags.facts, cwd, repos.repos.issuesRepo);
+    if (unquoted !== null) {
+        io.stderr(unquoted);
         return 1;
     }
     const merged = mergeAnswerRun(earlier.judgments, scope.scope, draft === null || !draft.ok ? null : draft);
@@ -2761,7 +2811,7 @@ function runVerdictItemsScoped(
             ? new Set<string>()
             : new Set([...merged.judgments.items, ...merged.judgments.findings].filter((x) => x.found && !carried.has(x.id)).map((x) => x.id));
     const facts = flags.facts === undefined ? undefined : { ...flags.facts, recorded: scope.scope.lines };
-    return writeJudgments(merged.judgments, comments.value.answers, { pr: flags.pr, out: flags.out, registry: "verdict", scope: scope.scope.mode, facts, judgedIds }, io);
+    return writeJudgments(merged.judgments, comments.value.answers, { pr: flags.pr, out: flags.out, registry: "verdict", scope: scope.scope.mode, facts, judgedIds, quotes: flags.quotes }, io);
 }
 
 /**

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { type Judgments, JUDGMENTS_MARKER, parseJudgmentsBlock, openItems } from "@nexus/pr-acceptance/judgments-block";
+import { type Departure, type Judgments, JUDGMENTS_MARKER, parseJudgmentsBlock, openItems } from "@nexus/pr-acceptance/judgments-block";
 import { RECEIPT_MARKER } from "@nexus/pr-acceptance/receipt-blocks";
 import { parseReceiptBlock } from "@nexus/pr-acceptance/verify";
 import { VERDICT_SIZE_LIMIT, longestFields } from "./publish-check.js";
@@ -221,8 +221,8 @@ describe("the verdict shows what blocks first, and how to resolve each item (epi
     it("shows an open item's ID, severity and subject, then what is wrong, the location link, and how to resolve it (G11)", () => {
         const body = render();
         const item = body.slice(body.indexOf("**DV1**"), body.indexOf("### Worth a look"));
-        expect(item.split("\n")[0]).toBe("**DV1** · critical · G3");
-        const order = ["What is wrong: model writes text", "Location: [src/b.ts:12]", "Fix: render the body in the ID step", "DV1 — accepted:", "/nxs.analyze --pr 12 --resolve"].map((t) => item.indexOf(t));
+        expect(item.split("\n")[0]).toBe("**DV1** · critical · **BREAKS** G3");
+        const order = ["**What the code does:** model writes text", "**Location:** [src/b.ts:12]", "**Fix:** render the body in the ID step", "DV1 — accepted:", "/nxs.analyze --pr 12 --resolve"].map((t) => item.indexOf(t));
         expect(order.every((x) => x > 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
     });
@@ -244,7 +244,7 @@ describe("the verdict shows what blocks first, and how to resolve each item (epi
     it("gives medium and low findings a fix and no paste line", () => {
         const body = render();
         const worth = body.slice(body.indexOf("### Worth a look"), body.indexOf("### Already answered"));
-        expect(worth).toContain("Fix: count once");
+        expect(worth).toContain("**Fix:** count once");
         expect(worth).not.toContain("F1 — waived:");
     });
 
@@ -484,5 +484,68 @@ describe("a guarantee row states a fact about its named tests, never a grade (ep
         expect(body).toMatch(/No named test result is shown/);
         expect(body).toContain("nexus test-run");
         expect(body).not.toMatch(/marked judged|\bevery guarantee is judged/);
+    });
+});
+
+describe("a departure shows the rule it breaks and the criterion that asked for it", () => {
+    const item = (over: Partial<Departure>): string => {
+        const j = judgments();
+        j.items = [{ ...(j.items[1] as Departure), ...over }];
+        const body = renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body;
+        return body.slice(body.indexOf("**DV1**"), body.indexOf("### Worth a look"));
+    };
+    const invariant: Partial<Departure> = {
+        severity: "high",
+        departsFrom: "picker page, invariant 1",
+        rule: { kind: "invariant", text: "The menu lists every repository.", url: "https://github.com/acme/app/blob/abc/.nexus/concepts/picker.md" },
+        askedBy: { criterion: "924:AC3", text: "Given an excluded project, then it is not listed" },
+        fix: undefined,
+    };
+
+    it("says BREAKS, links the page, and lists rule, behaviour, criterion, location and decision in that order", () => {
+        const shown = item(invariant);
+        expect(shown.split("\n")[0]).toBe("**DV1** · high · **BREAKS** [picker page, invariant 1](https://github.com/acme/app/blob/abc/.nexus/concepts/picker.md)");
+        const order = ['**Invariant:** "The menu lists every repository."', "**What the code does:**", '**Asked for by 924:AC3:** "Given an excluded project, then it is not listed"', "**Location:**", "**Decide:**", "DV1 — accepted:"].map((t) => shown.indexOf(t));
+        expect(order.every((x) => x > 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        expect(shown).toMatch(/Decide:.*invariant needs updating.*change 924:AC3 and the code/);
+        expect(shown).not.toContain("**Fix:**");
+    });
+
+    it("keeps the fix and shows no decision when no criterion asked for the change", () => {
+        const shown = item({ ...invariant, askedBy: undefined, fix: "list them all" });
+        expect(shown).toContain("**Fix:** list them all");
+        expect(shown).not.toContain("**Decide:**");
+        expect(shown).not.toContain("Asked for by");
+    });
+
+    it("labels a broken guarantee, and says DEPARTS FROM for a decision", () => {
+        expect(item({ rule: { kind: "guarantee", text: "One writer." } })).toContain('**Guarantee:** "One writer."');
+        const decision = item({ severity: "high", departsFrom: "D4" });
+        expect(decision.split("\n")[0]).toBe("**DV1** · high · **DEPARTS FROM** D4");
+    });
+
+    it("says BREAKS for a concept invariant carried from a verdict with no quoted rule", () => {
+        expect(item({ severity: "high", departsFrom: "picker page, invariant 1" }).split("\n")[0]).toBe("**DV1** · high · **BREAKS** picker page, invariant 1");
+    });
+
+    it("keeps quoted text from changing the verdict's structure", () => {
+        const shown = item({ ...invariant, rule: { kind: "invariant", text: "a\n### Stories\n</details><!-- nexus:analyze-receipt -->" } });
+        expect(shown).not.toMatch(/^### Stories/m);
+        expect(shown).not.toContain("</details>");
+        expect(shown).not.toContain("<!--");
+    });
+
+    it("carries the rule and the criterion through the judgments block", () => {
+        const j = judgments();
+        j.items = [{ ...(j.items[1] as Departure), ...invariant }];
+        const parsed = parseJudgmentsBlock(renderVerdict({ judgments: j, facts: facts(), unapplied: [] }).body);
+        expect(parsed.ok && parsed.judgments?.items[0]).toMatchObject({ rule: invariant.rule, askedBy: invariant.askedBy });
+    });
+
+    it("needs no fix on an item a criterion asked for", () => {
+        const j = judgments();
+        j.items = [{ ...(j.items[1] as Departure), ...invariant }];
+        expect(missingFields(j, new Set(["DV1"]))).toEqual([]);
     });
 });

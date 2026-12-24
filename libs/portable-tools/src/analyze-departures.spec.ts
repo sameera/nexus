@@ -114,3 +114,16 @@ describe("coverage gaps in the stage's instructions (1096:G15, 1096:G19)", () =>
         expect(ANALYZE).toContain("Analyze result: critical=<C> high=<H> medium=<M> low=<L> head=<full 40-hex HEAD>");
     });
 });
+
+describe("the draft gives what the verdict quotes", () => {
+    it("names the criterion that asks for a departure by ID, and leaves the quoting to the toolkit", () => {
+        expect(DEPARTURES()).toMatch(/"askedBy": "<<story>:AC<k>>" \| null/);
+        expect(DEPARTURES()).toMatch(/never quote or paraphrase/i);
+    });
+
+    it("hands the ID step the invariant list on every run that judges", () => {
+        const flat = ANALYZE.replace(/\s+/g, " ");
+        expect(flat).toMatch(/nexus concept-invariants [^`]*--out "<run>\/invariants\.json"/);
+        for (const call of flat.match(/nexus verdict-items [^`]*--draft [^`]*/g) ?? []) expect(call).toContain('--invariants "<run>/invariants.json"');
+    });
+});

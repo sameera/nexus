@@ -16,6 +16,7 @@
 
 import {
     type Departure,
+    type DepartureRule,
     type EpicLevel,
     type Finding,
     type Judgments,
@@ -30,6 +31,7 @@ import {
 } from "@nexus/pr-acceptance/judgments-block";
 import { RECEIPT_MARKER } from "@nexus/pr-acceptance/receipt-blocks";
 import { type OpenCounts, type UnappliedAnswer, openCounts } from "./verdict-items.js";
+import { breaksRule } from "./verdict-quotes.js";
 
 /** A story the verdict covers: its number in the issues repository, how the verdict writes it, and its title. */
 export interface VerdictStory {
@@ -155,7 +157,9 @@ export function missingFields(judgments: Judgments, judged: ReadonlySet<string>)
         const subject = subjectOf(item);
         if (subject.trim().length === 0) missing.push({ id: item.id, subject, field: item.kind === "departure" ? "departsFrom" : "about" });
         if (item.summary.trim().length === 0) missing.push({ id: item.id, subject, field: "summary" });
-        if ((item.fix ?? "").trim().length === 0) missing.push({ id: item.id, subject, field: "fix" });
+        // A departure a criterion asked for is a choice between two specs, so it shows that choice and no fix.
+        const asked = item.kind === "departure" && item.askedBy !== undefined;
+        if (!asked && (item.fix ?? "").trim().length === 0) missing.push({ id: item.id, subject, field: "fix" });
         if (item.files.length > 0 && item.location === undefined) missing.push({ id: item.id, subject, field: "location" });
     }
     return missing;
@@ -247,21 +251,32 @@ function worthALookSection(input: VerdictInput): string | null {
  * An open item (G11, G12): its ID, severity and subject; then what is wrong, a link to the location,
  * and how to resolve it — the fix, and for an answerable item the paste line in its own code block,
  * the deferral approval line when a proposal settles it, and the command to run afterwards (D9).
+ * A departure says in its first line that it breaks a rule or departs from a decision, and quotes
+ * the rule before what the code does. When a criterion asked for the change, two specs disagree and
+ * no code change settles it, so the item quotes the criterion and shows the decision in place of a fix.
  * An item carried from before this release shows only the fields it has.
  */
 function openItemLines(item: Departure | Finding, input: VerdictInput, answerable: boolean): string[] {
     const { judgments, facts } = input;
-    const lines = [`**${item.id}** · ${item.severity} · ${inlineText(subjectOf(item))}`, ""];
-    let wrong = `- What is wrong: ${inlineText(item.summary)}`;
+    const lines = [`**${item.id}** · ${item.severity} · ${headingText(item)}`, ""];
+    const rule = item.kind === "departure" ? item.rule : undefined;
+    const askedBy = item.kind === "departure" ? item.askedBy : undefined;
+    if (rule !== undefined) lines.push(field(RULE_LABEL[rule.kind], quoted(rule.text)));
+    let wrong = field(item.kind === "departure" ? "What the code does" : "What is wrong", inlineText(item.summary));
     if (item.kind === "departure" && item.stub !== null) wrong += ` Stub \`${inlineText(item.stub.path)}\` says: ${inlineText(item.stub.reason)}`;
     if (item.kind === "departure" && item.supersededAnswer !== undefined) wrong += ` An earlier ${inlineText(item.supersededAnswer.verb)} by @${inlineText(item.supersededAnswer.author)} was set aside: it was given before the named test failed at this head.`;
     if (item.kind === "departure" && item.supersedes !== null) wrong += ` Supersedes ${inlineText(item.supersedes.decision)}: ${inlineText(item.supersedes.instead)}`;
     lines.push(wrong);
-    if (item.location !== undefined) lines.push(`- Location: ${locationLink(facts, item.location)}`);
-    if (item.fix !== undefined) lines.push(`- Fix: ${inlineText(item.fix)}`);
+    if (askedBy !== undefined) lines.push(field(`Asked for by ${inlineText(askedBy.criterion)}`, quoted(askedBy.text)));
+    if (item.location !== undefined) lines.push(field("Location", locationLink(facts, item.location)));
+    if (item.kind === "departure" && askedBy !== undefined) {
+        const noun = rule?.kind ?? (breaksRule(item) ? "invariant" : "design");
+        lines.push(field("Decide", `Accept the departure, and the ${noun} needs updating. Or keep the ${noun}, and change ${inlineText(askedBy.criterion)} and the code.`));
+    } else if (item.fix !== undefined) lines.push(field("Fix", inlineText(item.fix)));
     if (answerable) {
         const verb = item.kind === "departure" ? "accepted" : "waived";
-        lines.push("- Or answer it on the pull request. Write your reason after the colon; the line applies nothing without one:", "", ...pasteLine(`${item.id} — ${verb}:`));
+        const how = askedBy === undefined ? "Or answer it on the pull request. Write" : "To accept it, answer on the pull request. Write";
+        lines.push(`- ${how} your reason after the colon; the line applies nothing without one:`, "", ...pasteLine(`${item.id} — ${verb}:`));
         const proposal = judgments.deferred.find((ds) => ds.found && ds.settles === item.id && ds.answer === null);
         if (proposal !== undefined) {
             lines.push(`- Or approve deferring ${proposal.id}, the scope it leaves out: ${inlineText(proposal.summary)}`, "", ...pasteLine(`${proposal.id} — approved:`));
@@ -270,6 +285,25 @@ function openItemLines(item: Departure | Finding, input: VerdictInput, answerabl
     }
     for (const a of input.unapplied.filter((u) => u.id === item.id)) lines.push(`- ${unappliedText(a)}`);
     return lines;
+}
+
+const RULE_LABEL: Readonly<Record<DepartureRule["kind"], string>> = { invariant: "Invariant", guarantee: "Guarantee", decision: "Decision" };
+
+function field(label: string, value: string): string {
+    return `- **${label}:** ${value}`;
+}
+
+function quoted(text: string): string {
+    return `"${inlineText(text)}"`;
+}
+
+/** What an item's first line says after its severity: a departure's verb and its rule, linked when the rule has a page. */
+function headingText(item: Departure | Finding): string {
+    const subject = inlineText(subjectOf(item));
+    if (item.kind === "finding") return subject;
+    const url = item.rule?.url;
+    const shown = url === undefined ? subject : `[${subject.replace(/[[\]]/g, "\\$&")}](${safeUrl(url)})`;
+    return `**${breaksRule(item) ? "BREAKS" : "DEPARTS FROM"}** ${shown}`;
 }
 
 /** A paste line in its own code block, inside the item's list (R2). */

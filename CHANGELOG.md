@@ -5,6 +5,20 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.54.0
+
+- **A departure in the `/nxs.analyze` verdict now shows the rule it breaks, so you can decide without
+  opening another page.** Its first line says BREAKS for an invariant or a guarantee and DEPARTS FROM
+  for anything else, and links a concept page's invariant to the page as it was checked. Below it come
+  the rule in its own words, what the code does, and the location. When an acceptance criterion asks
+  for the change, the verdict quotes that criterion in full and replaces the fix with the decision to
+  make: accept the departure and update the rule, or keep the rule and change the criterion and the
+  code. Nexus copies every quote from the concept page, the decision record or the story, and
+  publishes nothing when a departure names an invariant or a criterion that does not exist. A verdict
+  published before this release still reads the same way, and its items show no quotes.
+- **A `nexus implement` fix round is told which criterion asked for a departure**, with the rule and
+  the criterion quoted, so it can see that undoing the change would break the story.
+
 ## 1.53.1
 
 - **`nexus assets add` and `nexus assets attach` work again for HTML, Markdown, text and `.url`

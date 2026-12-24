@@ -393,9 +393,10 @@ and publishes nothing — a failed read is never "no verdict". Follow `mode`:
     result in `rejudge.results`. Then:
 
     ```bash
-    nexus verdict-items --pr <N> --repo <repoIdentity> --scope "<run>/scope.json" --draft "<run>/items.json" --facts "<run>/facts.json" --out "<run>/analyze-review.md" --record-body "<run>/record-body.md" --record-hash "$RECORD_HASH" --dir "$wtPath"
+    nexus verdict-items --pr <N> --repo <repoIdentity> --scope "<run>/scope.json" --draft "<run>/items.json" --facts "<run>/facts.json" --out "<run>/analyze-review.md" --record-body "<run>/record-body.md" --record-hash "$RECORD_HASH" --dir "$wtPath" --invariants "<run>/invariants.json"
     ```
 
+    Run the invariant lister (§2.2b) first, so `<run>/invariants.json` exists for the step to quote from.
     Every other item and result is carried forward unchanged, with its answer, and each
     deferred-scope proposal travels with the item it would settle. The confirmed stubs are carried
     too, unless a changed file bears on one or a stub file itself changed: then hand the whole
@@ -614,7 +615,7 @@ The epic's reading list names concept pages whose recorded invariants the change
 invariant lister, in full mode **and** in degraded mode (with no record, nothing is covered):
 
 ```bash
-nexus concept-invariants --epic "<epic.md>" --base "$BASE" [--record "<run>/record-body.md"] --root "<checkout>"
+nexus concept-invariants --epic "<epic.md>" --base "$BASE" [--record "<run>/record-body.md"] --root "<checkout>" --out "<run>/invariants.json"
 ```
 
 `<checkout>` is the worktree in `--pr` mode (the hub checkout in a hub workspace). The lister reads each listed page **from git at `$BASE`**, the base the change is diffed from, never from the working tree or the head, so a pull request that edits a concept page cannot change what it is checked against. It lists every numbered invariant that is not struck through and marks each one **covered** when a stated change in the record's Concept-store changes quotes it.
@@ -716,7 +717,7 @@ trusted verdict on this pull request as the registry, so an item found again kee
 answer survives a re-run, and it then applies the answers posted on the pull request (§2.6):
 
 ```bash
-nexus verdict-items --pr <N> --repo <repoIdentity> --draft "<run>/items.json" --facts "<run>/facts.json" --out "<run>/analyze-review.md" --record-body "<run>/record-body.md" --record-hash "$RECORD_HASH" --dir "$wtPath"
+nexus verdict-items --pr <N> --repo <repoIdentity> --draft "<run>/items.json" --facts "<run>/facts.json" --out "<run>/analyze-review.md" --record-body "<run>/record-body.md" --record-hash "$RECORD_HASH" --dir "$wtPath" --invariants "<run>/invariants.json"
 ```
 
 In full mode on a pull request, also pass `--test-check "<run>/test-check.json"`, the file the test
@@ -763,17 +764,29 @@ The draft is `{ "departures": [ ... ], "findings": [ ... ], "confirmedStubs": [ 
 per departure: `{ "departsFrom": "<D<n>, G<n>, title or section>", "summary": "<what the code
 does>", "breaksGuarantee": <true|false>, "files": ["<path>", ...], "stub": { "path": "<stub>",
 "reason": "<its reason>" } | null, "supersedes": { "decision": "<D<n> or title>", "instead": "<what
-the code does instead>" } | null, "deferred": "<the record scope left out>" | null }`. One entry
+the code does instead>" } | null, "deferred": "<the record scope left out>" | null,
+"askedBy": "<<story>:AC<k>>" | null }`. One entry
 per **finding** — every finding of §2.1 to §2.4 at any severity, an unmet criterion, a metric not
 moved, "epic-level check not run" alike: `{ "about": "<what it judges: the criterion (<story>:AC<k>), the metric, or the named check>", "severity": "<critical|high|medium|low>", "summary":
 "<what is wrong>", "files": ["<path>", ...], "deferred": "<the missing part of the criterion>" |
 null }`. `deferred` is set only as §2.7 allows. One entry per **confirmed stub**: `{ "path":
 "<stub>", "choice": "<what was chosen>", "reason": "<why>", "refuted": "<the alternative not
-taken, or none>" }`. Every departure and finding also carries `"fix": "<one sentence: what to change in the code to
+taken, or none>" }`. Every departure without `askedBy` and every finding also carries `"fix": "<one sentence: what to change in the code to
 resolve it>"` and, when it has files, `"location": { "file": "<path>", "line": <n> }` — the one
 place at the analyzed head where it shows, which the verdict links at that commit. Add `"scopeDrift": ["<unplanned behaviour>", ...]` (§2.4) and `"notes":
 ["<stories still open, ...>", ...]` when there are any; the judgments block carries both, so a
 recording run shows them again.
+
+**Name the rule and the criterion; never quote or paraphrase either.** The step copies the text of
+what a departure departs from — an invariant from `--invariants`, a guarantee or a decision from
+the record body — and of the criterion in `askedBy`, so `summary` says only what the code does.
+Start `departsFrom` with the name alone: `G3`, `D4` or `<page> page, invariant <n>`. Set `askedBy`
+when an acceptance criterion of a story this pull request covers **requires** the departure, so
+that undoing it would break the criterion. Two specs then disagree and no code change settles it:
+leave `fix` out, and the verdict shows the lead the choice instead. Leave `askedBy` out when the
+criterion only permits the departure or could be met without it. `invariant-unknown` and
+`criterion-unknown` name a rule or a criterion that does not exist: fix the draft.
+
 Cite the same element, or name the same thing judged, and the files it was judged on each run: two
 items are the same when they name the same thing and share a file. The step prints `{ registry,
 items, findings, results, open, answers }` and writes the whole verdict body to `--out`. Each

@@ -3360,3 +3360,13 @@ describe("implement asks for no named test for a guarantee the record marks as U
         }
     });
 });
+
+describe("a fix round's work list", () => {
+    it("names the criterion that asked for a departure, so the round does not fix it by breaking the criterion", () => {
+        const item = { id: "DV1", kind: "departure" as const, found: true, severity: "high" as const, departsFrom: "picker page, invariant 1", summary: "hides some", files: ["a.ts"], stub: null, supersedes: null, answer: null, rule: { kind: "invariant" as const, text: "Lists every repository." }, askedBy: { criterion: "2:AC3", text: "it is not listed" } };
+        const prompt = fixPrompt(7, 1, 3, [item], "npm test", 20, REF);
+        expect(prompt).toContain("2:AC3");
+        expect(prompt).toContain("it is not listed");
+        expect(prompt).toContain("Lists every repository.");
+    });
+});
