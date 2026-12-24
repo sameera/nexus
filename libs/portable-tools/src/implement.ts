@@ -821,7 +821,10 @@ export function supersedingDepartures(items: readonly Item[]): Departure[] {
 function describeItem(i: Item): string {
     const about = i.kind === "departure" ? `departs from ${i.departsFrom}` : `about ${i.about}`;
     const where = i.location === undefined ? (i.files.length > 0 ? i.files.join(", ") : "no file named") : `${i.location.file}:${i.location.line}`;
-    return [`- ${i.id} (${i.severity}, ${about}): ${i.summary}`, `  Where: ${where}`, ...(i.fix === undefined ? [] : [`  Fix: ${i.fix}`])].join("\n");
+    const rule = i.kind === "departure" && i.rule !== undefined ? [`  Rule: "${i.rule.text}"`] : [];
+    // Without this the round could "fix" the departure by breaking the criterion that asked for it.
+    const asked = i.kind === "departure" && i.askedBy !== undefined ? [`  Asked for by ${i.askedBy.criterion}: "${i.askedBy.text}"`] : [];
+    return [`- ${i.id} (${i.severity}, ${about}): ${i.summary}`, ...rule, ...asked, `  Where: ${where}`, ...(i.fix === undefined ? [] : [`  Fix: ${i.fix}`])].join("\n");
 }
 
 /**

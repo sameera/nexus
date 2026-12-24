@@ -10,7 +10,7 @@
  */
 
 import { type Judgments } from "@nexus/pr-acceptance/judgments-block";
-import { type StoryCriteria, readStoryCriteria } from "@nexus/scope-razor/criterion-ids";
+import { type StoryCriteria, liveCriterionTexts, readStoryCriteria } from "@nexus/scope-razor/criterion-ids";
 import { type EpicVerdictsDiagnostic } from "./diagnostic.js";
 import { type Runner } from "./run.js";
 import { readStoryBody } from "./story-body.js";
@@ -69,6 +69,31 @@ function problemFor(c: Citation, story: StoryCriteria): string | null {
     if (!carriesIds) return `story ${c.story} carries no criterion IDs, so its criteria are named AC<k> by position`;
     if (at.id !== undefined) return `position ${c.n} of story ${c.story} has the ID AC${at.id}; name it ${c.story}:AC${at.id}`;
     return null;
+}
+
+/**
+ * The text of the one criterion `name` names, read from its story as it is now. Markdown emphasis is
+ * dropped, since the verdict shows it as a quotation. `covered` limits the stories it may belong to.
+ */
+export function criterionText(
+    name: string,
+    covered: readonly number[] | undefined,
+    readStory: (story: number) => string | undefined,
+): { ok: true; text: string } | { ok: false; reason: string } {
+    const cited: Citation[] = citationsIn(name);
+    if (cited.length !== 1 || cited[0].text !== name.trim()) return { ok: false, reason: "that is not one criterion's name, such as 1169:AC2" };
+    const c: Citation = cited[0];
+    if (covered !== undefined && !covered.includes(c.story)) return { ok: false, reason: `the pull request does not cover story ${c.story}` };
+    const body: string | undefined = readStory(c.story);
+    if (body === undefined) return { ok: false, reason: `story ${c.story} cannot be read` };
+    const story: StoryCriteria = readStoryCriteria(body);
+    const problem: string | null = problemFor(c, story);
+    if (problem !== null) return { ok: false, reason: problem };
+    // In a story with no IDs, `AC<k>` is the criterion's place among the live ones.
+    const byId: boolean = c.kind === "id" && story.live.some((l) => l.id !== undefined);
+    const at = story.live.find((l) => (byId ? l.id : l.position) === c.n);
+    const text: string = at === undefined ? "" : liveCriterionTexts(body)[at.position - 1].replace(/\*\*|__/g, "").trim();
+    return text === "" ? { ok: false, reason: `story ${c.story} gives it no text` } : { ok: true, text };
 }
 
 /** Every citation in the verdict that is unknown, removed, or names an ID'd criterion by position. */

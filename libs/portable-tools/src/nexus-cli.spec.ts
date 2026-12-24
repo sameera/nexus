@@ -3044,3 +3044,79 @@ describe("nexus close --recover (story #867)", () => {
         expect(io.err.join("\n")).toContain("nexus close --recover 830");
     });
 });
+
+describe("nexus verdict-items quotes the rule a departure breaks and the criterion that asked for it", () => {
+    const GH_STANDIN_DIR: string = path.join(__dirname, "..", "corpus", "bin");
+    const STORY = "## Acceptance Criteria\n\n- [ ] AC1: one\n- ~~AC2: gone~~ (removed)\n- [ ] AC3: **Given** an excluded project, **then** it is not listed\n";
+    const departure = (over: Record<string, unknown> = {}) => ({ departsFrom: "picker page, invariant 1", summary: "hides some", breaksGuarantee: false, files: ["a.ts"], location: { file: "a.ts", line: 3 }, askedBy: "2:AC3", ...over });
+    const invariants = { invariants: [{ page: "picker", number: 1, text: "The menu lists every repository.", covered: false, url: "https://github.com/acme/widget/blob/abc/.nexus/concepts/picker.md" }], missing: [], sentence: "" };
+
+    async function verdict(d: Record<string, unknown>, opts: { list?: unknown; record?: string; draft?: unknown; args?: string[]; comments?: unknown[]; dir?: string } = {}): Promise<{ code: number; err: string; body: string; dir: string }> {
+        const dir = opts.dir ?? makeTmpDir("cli-verdict-items-quotes-");
+        const file = (name: string, text: string): string => {
+            fs.writeFileSync(path.join(dir, name), text);
+            return path.join(dir, name);
+        };
+        const fixture = file("gh.json", JSON.stringify({ repoView: { status: 0, stdout: "acme/widget\n" }, prView: { "7": { status: 0, stdout: JSON.stringify({ comments: opts.comments ?? [], reviews: [] }) } }, apiIssue: { "2": { status: 0, stdout: JSON.stringify({ body: STORY }) } } }));
+        const facts = { epic: { ref: "#1", title: "E" }, pr: 7, repo: "acme/widget", issuesRepo: "acme/widget", date: "2026-12-24", head: "a".repeat(40), stories: [{ number: 2, ref: "#2", title: "S" }], record: null, epicLevel: { state: "skip", lines: [] }, concepts: { pages: ["picker"], checked: 1, notFound: [] }, nexusVersion: null };
+        const args = ["verdict-items", "--pr", "7", "--repo", "acme/widget", "--facts", file("facts.json", JSON.stringify(facts)), "--out", path.join(dir, "out.md"), ...(opts.args ?? ["--draft", file("draft.json", JSON.stringify({ departures: [d] }))])];
+        if (opts.list !== null) args.push("--invariants", file("invariants.json", JSON.stringify(opts.list ?? invariants)));
+        if (opts.record !== undefined) args.push("--record-body", file("record.md", opts.record), "--record-hash", "d".repeat(64));
+        fs.rmSync(path.join(dir, "out.md"), { force: true });
+        const prev = { path: process.env.PATH, fixture: process.env.NEXUS_PARITY_GH_FIXTURE };
+        process.env.PATH = [GH_STANDIN_DIR, prev.path].join(path.delimiter);
+        process.env.NEXUS_PARITY_GH_FIXTURE = fixture;
+        try {
+            const io: CapturedIo = makeIo(dir);
+            const code = await runNexusCli(args, io);
+            const out = path.join(dir, "out.md");
+            return { code, err: io.err.join("\n"), body: fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "", dir };
+        } finally {
+            process.env.PATH = prev.path;
+            if (prev.fixture === undefined) delete process.env.NEXUS_PARITY_GH_FIXTURE;
+            else process.env.NEXUS_PARITY_GH_FIXTURE = prev.fixture;
+        }
+    }
+
+    it("copies the invariant from the lister's file and the criterion in full from the story", async () => {
+        const r = await verdict(departure());
+        expect(r.err).toBe("");
+        expect(r.body).toContain("**BREAKS** [picker page, invariant 1](https://github.com/acme/widget/blob/abc/.nexus/concepts/picker.md)");
+        expect(r.body).toContain('"The menu lists every repository."');
+        expect(r.body).toContain('**Asked for by 2:AC3:** "Given an excluded project, then it is not listed"');
+    });
+
+    it("copies a guarantee and a decision from the record, without their citations", async () => {
+        const record = "## Guarantees\n\n- G1. One writer only. Serves: 2:AC1. (D4)\n\n## Design rationale and mechanism\n\n### Decisions and reasons\n\n#### D4 — Write in one place\n\n- **Decision:** One place.\n- **Why:** Simple.\n";
+        const g = await verdict(departure({ departsFrom: "G1", breaksGuarantee: true }), { record });
+        expect(g.err).toBe("");
+        expect(g.body).toContain('**Guarantee:** "One writer only."');
+        const d = await verdict(departure({ departsFrom: "D4" }), { record });
+        expect(d.body).toContain('**Decision:** "Write in one place"');
+    });
+
+    it.each([
+        ["an invariant the list does not hold", departure({ departsFrom: "picker page, invariant 9" }), undefined, /invariant-unknown.*invariant 9/],
+        ["an invariant when no list was passed", departure(), null, /invariant-unknown.*--invariants/],
+        ["a removed criterion", departure({ askedBy: "2:AC2" }), undefined, /criterion-unknown.*2:AC2/],
+        ["a criterion of a story the pull request does not cover", departure({ askedBy: "5:AC1" }), undefined, /criterion-unknown.*5:AC1/],
+        ["text that names no criterion", departure({ askedBy: "the epic" }), undefined, /criterion-unknown.*the epic/],
+        ["an unreadable list", departure(), { nothing: true }, /invariants-malformed/],
+    ])("writes nothing for %s", async (_name, d, list, message) => {
+        const r = await verdict(d, { list });
+        expect(r.code).toBe(1);
+        expect(r.err).toMatch(message);
+        expect(r.body).toBe("");
+    });
+
+    it("carries both quotes forward on an answer run that reads no code and passes no list", async () => {
+        const first = await verdict(departure());
+        const comment = { body: first.body, createdAt: "2026-12-24T00:00:00Z", authorAssociation: "OWNER" };
+        const scope = path.join(first.dir, "scope.json");
+        fs.writeFileSync(scope, JSON.stringify({ mode: "unchanged", reason: null, earlier: { head: "a".repeat(40), at: "2026-12-24T00:00:00Z" }, changedFiles: [], rejudge: { items: [], results: [] }, unlisted: [], lines: [] }));
+        const again = await verdict(departure(), { dir: first.dir, list: null, args: ["--scope", scope], comments: [comment] });
+        expect(again.err).toBe("");
+        expect(again.body).toContain('**Invariant:** "The menu lists every repository."');
+        expect(again.body).toContain("**Asked for by 2:AC3:**");
+    });
+});

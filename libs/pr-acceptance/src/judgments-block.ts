@@ -69,6 +69,10 @@ export interface Departure {
     severity: "critical" | "high";
     /** What it departs from: a decision or guarantee ID, an old-format decision's title, or a named section. */
     departsFrom: string;
+    /** The rule it departs from, as its source words it; absent when the rule has no text to copy or the item was judged before it was carried. */
+    rule?: DepartureRule;
+    /** The acceptance criterion that asks for what the code does; absent when none does. */
+    askedBy?: AskedBy;
     /** What the code does that the baseline does not say. */
     summary: string;
     /** The files it was judged on. */
@@ -86,6 +90,20 @@ export interface Departure {
     beforeFailing?: { severity: "critical" | "high" };
     /** For display only, set on every run: the acceptance a failing named test set aside because it was given before the test result (epic #1087, G25, D9). */
     supersededAnswer?: ItemAnswer;
+}
+
+/** The rule a departure departs from, copied by the toolkit from where it is kept. */
+export interface DepartureRule {
+    kind: "invariant" | "guarantee" | "decision";
+    text: string;
+    /** The concept page at the commit the rule was read from. */
+    url?: string;
+}
+
+/** The acceptance criterion that asked for a departure, with its text copied from the story. */
+export interface AskedBy {
+    criterion: string;
+    text: string;
 }
 
 /** One file and line, at the analyzed head, where an item shows. */
@@ -818,6 +836,8 @@ function isAnswer(v: unknown): boolean {
     return isRecord(v) && ["verb", "author", "link", "reason"].every((k) => typeof v[k] === "string");
 }
 
+const RULE_KINDS: readonly string[] = ["invariant", "guarantee", "decision"];
+
 function readDeparture(raw: Record<string, unknown>): Departure | string {
     const { found, severity, departsFrom, summary, files } = raw;
     // An absent optional part reads as none, the same as an explicit null.
@@ -842,6 +862,10 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
     if (before !== null && !(isRecord(before) && (before["severity"] === "critical" || before["severity"] === "high"))) return "carries a beforeFailing without a severity of critical or high";
     const aside = raw["supersededAnswer"] ?? null;
     if (aside !== null && !isAnswer(aside)) return "carries an unreadable superseded answer";
+    const rule = raw["rule"] ?? null;
+    if (rule !== null && !(isRecord(rule) && RULE_KINDS.includes(rule["kind"] as string) && nonEmpty(rule["text"]) && (rule["url"] === undefined || nonEmpty(rule["url"])))) return "carries a rule without its kind and text (rule)";
+    const askedBy = raw["askedBy"] ?? null;
+    if (askedBy !== null && !(isRecord(askedBy) && nonEmpty(askedBy["criterion"]) && nonEmpty(askedBy["text"]))) return "carries a criterion that asked for it without its name and text (askedBy)";
     return {
         id: raw["id"] as string,
         kind: "departure",
@@ -857,6 +881,8 @@ function readDeparture(raw: Record<string, unknown>): Departure | string {
                 : { decision: (supersedes as Record<string, string>)["decision"], instead: (supersedes as Record<string, string>)["instead"] },
         answer: answer === null ? null : (answer as unknown as ItemAnswer),
         ...extra,
+        ...(rule === null ? {} : { rule: { kind: rule["kind"] as DepartureRule["kind"], text: rule["text"] as string, ...(rule["url"] === undefined ? {} : { url: rule["url"] as string }) } }),
+        ...(askedBy === null ? {} : { askedBy: { criterion: askedBy["criterion"] as string, text: askedBy["text"] as string } }),
         ...(before === null ? {} : { beforeFailing: { severity: (before as { severity: "critical" | "high" }).severity } }),
         ...(aside === null ? {} : { supersededAnswer: aside as unknown as ItemAnswer }),
     };

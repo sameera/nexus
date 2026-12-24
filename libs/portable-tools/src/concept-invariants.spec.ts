@@ -118,6 +118,21 @@ describe("runConceptInvariants", () => {
         expect(report.missing).toEqual(["gone"]);
     });
 
+    it("links each invariant to its page at the base commit, and writes the same report to --out", () => {
+        const base: string = repo();
+        git("remote", "add", "origin", "git@github.com:acme/widget.git");
+        const result = run(["--epic", "epic.md", "--base", base, "--out", "invariants.json"]);
+        const report = JSON.parse(result.out) as InvariantReport;
+        expect(report.invariants[0].url).toBe(`https://github.com/acme/widget/blob/${base}/.nexus/concepts/distiller.md`);
+        expect(JSON.parse(fs.readFileSync(path.join(dir, "invariants.json"), "utf8"))).toEqual(report);
+    });
+
+    it("gives no link when the checkout names no hosted repository", () => {
+        const base: string = repo();
+        const report = JSON.parse(run(["--epic", "epic.md", "--base", base]).out) as InvariantReport;
+        expect(report.invariants[0].url).toBeUndefined();
+    });
+
     it("marks a covered invariant from the record's declared changes", () => {
         const base: string = repo();
         fs.writeFileSync(

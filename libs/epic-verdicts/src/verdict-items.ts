@@ -37,6 +37,7 @@ import {
     type RecordKeyDecisions,
     type Result,
     openItems,
+    type AskedBy,
     parseJudgmentsBlock,
     type Weakening,
     readFixAndLocation,
@@ -64,6 +65,8 @@ export interface DepartureDraft {
     fix?: string;
     /** Where it shows, at the analyzed head (epic #923, D10). */
     location?: ItemLocation;
+    /** The criterion that asks for what the code does; the draft names it, and its text is copied from the story. */
+    askedBy?: AskedBy;
     /** Set when a failing named test was merged into this draft: whether it broke a guarantee before (epic #1087, G25). */
     beforeFailing?: { breaksGuarantee: boolean };
 }
@@ -214,12 +217,15 @@ function readDraft(raw: unknown): DepartureDraft | string {
     if (supersedes !== null && !(isRecord(supersedes) && nonEmpty(supersedes["decision"]) && nonEmpty(supersedes["instead"]))) {
         return "is marked superseding without naming the decision and what the code does instead (supersedes)";
     }
+    const askedBy = raw["askedBy"] ?? null;
+    if (askedBy !== null && !nonEmpty(askedBy)) return "names the criterion that asked for it without a criterion's ID (askedBy)";
     const deferred = readDeferral(raw);
     if (deferred === undefined) return "proposes deferring scope without saying what (deferred)";
     const extra = readFixAndLocation(raw);
     if (typeof extra === "string") return extra;
     return {
         ...extra,
+        ...(askedBy === null ? {} : { askedBy: { criterion: askedBy.trim(), text: "" } }),
         ...(deferred === null ? {} : { deferred }),
         departsFrom,
         summary: (summary as string | undefined) ?? "",
@@ -277,6 +283,7 @@ export function assignItemIds(
                 supersedes: draft.supersedes,
                 answer: match?.answer ?? null,
                 ...fixAndLocation(draft),
+                ...(draft.askedBy === undefined ? {} : { askedBy: draft.askedBy }),
                 ...(draft.beforeFailing === undefined ? {} : { beforeFailing: { severity: draft.beforeFailing.breaksGuarantee ? ("critical" as const) : ("high" as const) } }),
             };
         },

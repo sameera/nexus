@@ -101,6 +101,26 @@ export interface StoryCriteria {
     removed: number[];
 }
 
+/** The text of each live criterion in order, without its ID, with a wrapped criterion's lines joined. */
+export function liveCriterionTexts(body: string): string[] {
+    const texts: string[] = [];
+    let inCriteria = false;
+    let open = false;
+    for (const line of body.split("\n")) {
+        if (/^#{1,6}[ \t]/.test(line)) {
+            inCriteria = ACCEPTANCE_HEADING.test(line);
+            open = false;
+            continue;
+        }
+        if (!inCriteria) continue;
+        const match: RegExpMatchArray | null = line.match(CRITERION);
+        if (match !== null) texts.push(match[3].trim());
+        else if (open && /^[ \t]+\S/.test(line)) texts[texts.length - 1] += ` ${line.trim()}`;
+        open = match !== null || (open && /^[ \t]+\S/.test(line));
+    }
+    return texts;
+}
+
 const REMOVED_LINE: RegExp = /^[-*][ \t]+~~[ \t]*AC(\d+):/;
 
 /**
