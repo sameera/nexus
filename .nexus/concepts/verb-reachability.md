@@ -2,7 +2,7 @@
 title: "Verb Reachability"
 aliases: ["component-invoked capability", "verb registry", "one executable many verbs", "reachability rather than size", "process-boundary hoisting", "migration-axis parity"]
 touches: ["component-invocation-gate", "portable-tooling", "nexus-setup-cli", "pr-worktree", "record-digest", "distiller", "issue-sourced-planning", "target-root-convention", "toolkit-location", "release-identity", "environment-guard", "delegating-port", "additive-surface-fold", "prose-verification", "update-notice"]
-last_updated_by: "#1162"
+last_updated_by: "#1085"
 status: active
 verification: verified
 ---
@@ -28,7 +28,7 @@ Every reachable capability is declared once in one registry, mapping a name to i
 ## Integration Points
 
 - [component-invocation-gate](component-invocation-gate.md) — reads this registry's declared dispatch names to decide whether a name written in a shipped body resolves.
-- [portable-tooling](portable-tooling.md) — hosts this registry's built executable, under its parity and fingerprint discipline, alongside the five distiller capabilities' own standalone builds.
+- [portable-tooling](portable-tooling.md) — hosts this registry's built executable, under its parity check.
 - [nexus-setup-cli](nexus-setup-cli.md) — the deploy and workspace verbs already reachable on this same executable, now dispatched from the shared registry alongside the newly reachable capabilities.
 - [pr-worktree](pr-worktree.md) — the worktree-management capability now reachable as a verb, held to byte-identical output and matching spawned-process arguments against its script form.
 - [record-digest](record-digest.md) — now reachable as a verb, matched byte-for-byte against its script form by the migration-axis parity check.
@@ -89,3 +89,7 @@ Mechanical reciprocity fan-out: the migration capability that held a row here is
 ### 2026-12-12 — #1162 — Reciprocal link from update-notice
 
 Mechanical reciprocity fan-out: the update notice's background check runs on this executable without a row in the registry, because no component body invokes it.
+
+### 2026-12-24 — #1085 — The link to portable-tooling no longer names the removed fingerprint pin
+
+The fingerprint pin was removed because nothing built is committed and packing rebuilds first. This page's link to portable-tooling still named it, so that link is corrected. Nothing else this page asserts has changed. The same link also said the distiller's capabilities keep standalone builds, which were deleted earlier; that clause is removed.

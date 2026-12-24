@@ -2,7 +2,7 @@
 title: "Nexus Setup CLI"
 aliases: ["nexus cli", "nexus install", "nexus uninstall", "migrate-components", "nexus deploy", "component-deploy primitive", "workspace init", "workspace add-repo", "workspace writer"]
 touches: ["workspace-resolution", "portable-tooling", "publishing-config-resolution", "verb-reachability", "environment-guard", "install-location", "component-mirror", "release-template-lookup", "update-notice"]
-last_updated_by: "#1162"
+last_updated_by: "#1085"
 status: active
 verification: verified
 ---
@@ -30,7 +30,7 @@ Deploy is an overwrite-to-match mirror over an explicit managed set: it refreshe
 ## Integration Points
 
 - [workspace-resolution](workspace-resolution.md) — writes the manifest and pointer artifacts this resolver reads, re-resolving its output for parity and delegating every collision to it.
-- [portable-tooling](portable-tooling.md) — ships as a vendored entrypoint on this distributable, its component payload pinned by the same fingerprint gate.
+- [portable-tooling](portable-tooling.md) — ships as a vendored entrypoint on this distributable, its component payload staged in the same release.
 - [publishing-config-resolution](publishing-config-resolution.md) — a read-out here is the seam that resolver reads its hub-defaults layer across.
 - [verb-reachability](verb-reachability.md) — the shared registry this CLI's deploy and workspace verbs are dispatched from, now also hosting the newly reachable capabilities.
 - [environment-guard](environment-guard.md) — counts the component sets this CLI owns, by its own namespace predicate, and reports a duplicate this CLI resolves.
@@ -72,3 +72,7 @@ The stages now read their templates from the installed release, so the one repo-
 ### 2026-12-12 — #1162 — Reciprocal link from update-notice
 
 Mechanical reciprocity fan-out: the update notice tells the user to run the install verb after updating the package.
+
+### 2026-12-24 — #1085 — The link to portable-tooling no longer names the removed fingerprint pin
+
+The fingerprint pin was removed because nothing built is committed and packing rebuilds first. This page's link to portable-tooling still named it, so that link is corrected. Nothing else this page asserts has changed.

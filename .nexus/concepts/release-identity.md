@@ -1,8 +1,8 @@
 ---
 title: "Release Identity"
 aliases: ["release version", "one version identity", "version verb", "single version declaration", "no per-repository version pin"]
-touches: ["portable-tooling", "verb-reachability", "toolkit-location", "writer-stamp", "environment-guard", "release-changelog", "published-package", "install-location", "inert-declaration-removal", "update-notice"]
-last_updated_by: "#1162"
+touches: ["portable-tooling", "verb-reachability", "toolkit-location", "writer-stamp", "environment-guard", "release-changelog", "published-package", "install-location", "inert-declaration-removal", "update-notice", "release-bump-check"]
+last_updated_by: "#1085"
 status: active
 verification: verified
 ---
@@ -43,6 +43,7 @@ An unresolved declaration reads as absent, never a default: a reader knows how t
 - [install-location](install-location.md) — the account-scoped location this read-out reports beside the release, naming which content is present and, when it holds pointers, the checkout they resolve into.
 - [inert-declaration-removal](inert-declaration-removal.md) — why the departed runtime's key was dropped from this read-out rather than retained with an empty value.
 - [update-notice](update-notice.md) — compares the version read here with the latest published release; the version verb makes no check of its own.
+- [release-bump-check](release-bump-check.md) — fails the suite when files that ship changed and this version did not.
 
 ## Decision Log
 
@@ -74,3 +75,7 @@ The separate version file was deleted and the published manifest's own `version`
 ### 2026-12-12 — #1162 — Reciprocal link from update-notice
 
 Mechanical reciprocity fan-out: the update notice compares the version this page declares with the latest published one, and an absent version means no check.
+
+### 2026-12-24 — #1085 — Reciprocal link from release-bump-check
+
+Mechanical reciprocity fan-out: release-bump-check compares this page's version declaration between a branch and its baseline. Nothing this page already asserted has changed.

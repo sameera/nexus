@@ -2,7 +2,7 @@
 title: "Portable Tooling"
 aliases: ["portable distill tooling", "vendored tooling bundle", "hub tooling", "portable tools distributable", "bare-runtime validator and atlas generator"]
 touches: ["component-invocation-gate", "distiller", "workspace-resolution", "nexus-setup-cli", "verb-reachability", "release-identity", "published-package", "shipped-payload", "lesson-renderer"]
-last_updated_by: "#405"
+last_updated_by: "#1085"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ Portable tooling is the offline form of distillation's deterministic steps — t
 
 ## How It Works
 
-Distillation's validator and atlas steps were written to run through a code repo's development toolchain, which a docs-only checkout lacks. The portable form drops that dependency: each check is compiled into a self-contained artifact that runs under a bare runtime (the validator still calling git). Every outside dependency is folded in, so nothing resolves from an installed package tree at run time. The same distributable carries the `nexus` setup CLI and the component payload under one fingerprint gate, and now reaches a machine inside the published package. The build produces one artifact per declared toolkit name; the standalone launchers stay deleted, their capabilities reachable as verbs. The artifact and the payload it carries share one version identity, which it can report alongside the payload it would actually install. The build copies nothing into any repository.
+Distillation's validator and atlas steps were written to run through a code repo's development toolchain, which a docs-only checkout lacks. The portable form drops that dependency: each check is compiled into a self-contained artifact that runs under a bare runtime (the validator still calling git). Every outside dependency is folded in, so nothing resolves from an installed package tree at run time. The same distributable carries the `nexus` setup CLI and the component payload, and reaches a machine inside the published package. The build produces one artifact per declared toolkit name; the standalone launchers stay deleted, their capabilities reachable as verbs. The artifact and the payload it carries share one version identity, which it can report alongside the payload it would actually install. The build copies nothing into any repository.
 
 ## Key Invariants
 
@@ -23,18 +23,18 @@ Distillation's validator and atlas steps were written to run through a code repo
 4. The build folds every outside dependency in; nothing is resolved from an installed package tree at run time.
 5. ~~The committed artifact runs offline with no install step, executing only trusted, review-gated code.~~ It is never written into the repository it acts on.
 6. A parity check is a required gate in the source repo: it rebuilds from source over a representative corpus and fails, naming any mismatch in findings, exit codes, or atlas bytes, and reads no copy of the artifact inside any repository.
-7. A committed pin covering each built artifact by name and the payload catches anything left stale against its source, and the bytes it records are the bytes that ship.
+7. ~~A committed pin covering each built artifact by name and the payload catches anything left stale against its source, and the bytes it records~~ The bytes a build produces are the bytes that ship.
 
 ## Integration Points
 
-- [component-invocation-gate](component-invocation-gate.md) — added to this tooling's source-repo gate, beside the parity and fingerprint checks that already run there.
+- [component-invocation-gate](component-invocation-gate.md) — added to this tooling's source-repo gate, beside the parity check that already runs there.
 - [distiller](distiller.md) — a hub drain derives its cross-repo diff through this tooling; its validator and atlas steps run one in-repo invocation in every mode.
 - [workspace-resolution](workspace-resolution.md) — the resolver these bundled tools consult at run time; it no longer reports any location for this tooling.
-- [nexus-setup-cli](nexus-setup-cli.md) — ships as a vendored entrypoint on this distributable, its component payload pinned by the same fingerprint gate.
+- [nexus-setup-cli](nexus-setup-cli.md) — ships as a vendored entrypoint on this distributable, its component payload staged in the same release.
 - [verb-reachability](verb-reachability.md) — the shared declarative registry ten more component-invoked capabilities now dispatch from as verbs on this distributable's executable.
 - [release-identity](release-identity.md) — the one version identifying this distributable and its payload together, declared at the release root the artifact's own walk-up finds.
 - [published-package](published-package.md) — the package this artifact ships inside as a declared binary, staged into its release tree rather than committed anywhere.
-- [shipped-payload](shipped-payload.md) — the other half of the two-entry fingerprint pin this artifact's parity gate compares against a fresh build.
+- [shipped-payload](shipped-payload.md) — the stated set of component and template files staged beside this artifact in one release.
 - [lesson-renderer](lesson-renderer.md) — ships on this same executable, which also carries the workbook's built script and stylesheet.
 
 ## Decision Log
@@ -94,3 +94,7 @@ The build stopped producing a single executable and now produces one self-contai
 ### 2026-09-07 — #405 — Reciprocal link from lesson-renderer
 
 Mechanical reciprocity fan-out: the workbook's interactive runtime is compiled in this repository by the toolchain it already uses, and the built bytes travel inside this executable, which writes them out beside the pages. This keeps the distributable's shape — one self-contained program plus a text payload — and gains no new class of shipped file. Refuted alternative: bundle at render time, which would put a bundler and its dependency tree into the program and make every render a build.
+
+### 2026-12-24 — #1085 — The fingerprint pin is removed, and shipped bytes are tested directly
+
+The pin was made to catch a committed build that lagged its source. Nothing built is committed any more, and packing rebuilds first, so a stale artifact cannot ship. The pin and the step that wrote it are gone. The rule that a build's bytes are the bytes that ship used to hold as a side effect of the pin. A test now states it directly, by comparing each staged executable with a fresh build. The parity check stays the required gate. An update to the build tool or a dependency that changes the shipped bytes no longer fails anything by itself; the parity check still compares behaviour.
