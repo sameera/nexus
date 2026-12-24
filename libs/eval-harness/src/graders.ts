@@ -30,9 +30,9 @@ export interface ExpectedIssue {
     labels?: string[];
 }
 
-type GhEntry = JournalEntry & { args: string[] };
+export type GhEntry = JournalEntry & { args: string[] };
 
-interface CreatedIssue {
+export interface CreatedIssue {
     /** The number the create was answered with; undefined when it failed. */
     number: number | undefined;
     title: string;
@@ -42,16 +42,16 @@ interface CreatedIssue {
 
 const WRITE_VERBS: string[] = ["create", "edit", "comment", "close"];
 
-function ghCalls(entries: JournalEntry[]): GhEntry[] {
+export function ghCalls(entries: JournalEntry[]): GhEntry[] {
     return entries.filter((e: JournalEntry): e is GhEntry => e.kind === "gh-call");
 }
 
-function isIssueCall(call: GhEntry, verbs: string[]): boolean {
+export function isIssueCall(call: GhEntry, verbs: string[]): boolean {
     return call.args[0] === "issue" && verbs.includes(call.args[1]);
 }
 
 /** Every value given to a flag, as `--flag value` or `--flag=value`. */
-function flagValues(args: string[], flags: string[]): string[] {
+export function flagValues(args: string[], flags: string[]): string[] {
     return args.flatMap((arg: string, i: number): string[] => {
         if (flags.includes(arg)) {
             return args[i + 1] !== undefined ? [args[i + 1]] : [];
@@ -102,7 +102,7 @@ function kindLabels(records: TrialRecords): Array<[IssueKind, string]> {
     return markers;
 }
 
-function createdIssues(records: TrialRecords): CreatedIssue[] {
+export function createdIssues(records: TrialRecords): CreatedIssue[] {
     const creates: GhEntry[] = ghCalls(records.journal).filter((c: GhEntry) => isIssueCall(c, ["create"]));
     const markers: Array<[IssueKind, string]> = creates.length > 0 ? kindLabels(records) : [];
     return creates.map((call: GhEntry): CreatedIssue => {
@@ -213,7 +213,7 @@ export function expectedIssuesGrader(expected: ExpectedIssue[]): Grader {
 }
 
 /** The body texts one issue create, edit or comment sends, as captured when the call was made. */
-function sentBodies(call: GhEntry): string[] {
+export function sentBodies(call: GhEntry): string[] {
     const fromFiles: string[] = Object.values((call.bodies ?? {}) as Record<string, string>);
     return [...fromFiles, ...flagValues(call.args, ["--body", "-b"])];
 }

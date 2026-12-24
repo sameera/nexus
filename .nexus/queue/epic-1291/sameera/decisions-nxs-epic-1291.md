@@ -17,3 +17,23 @@
 - **Choice:** A `gh-call` entry also records the status and output it was answered with.
 - **Why:** A grader reads an issue's number and node identity from what the stage was actually told.
 - **Refuted alternative:** Derive numbers from the order of creates and the task's canned list.
+
+## 2026-12-24 — One issue is both the stub and the planned epic
+- **Choice:** The promotion task's stub and the `--from` task's planned epic are both built from sameera/nexus #1199, and the discovery fixture is written from the same epic's decisions.
+- **Why:** #1199 is an S epic with two stories, far from the sizing boundary; the discovery candidate #1111 was assessed L.
+- **Refuted alternative:** #1242 for promotion (five candidate stories, may roll up past M) and #1111 for discovery.
+
+## 2026-12-24 — The suite is a list of task makers
+- **Choice:** `suite.ts` lists a maker per task, and `regression.eval.ts` runs every task but the reference task, which `first-task.eval.ts` already runs with its own checks.
+- **Why:** The reference task stays unchanged and is not paid for twice.
+- **Refuted alternative:** Carry each task's extra checks in the suite entry and move the reference trial into the suite's eval file.
+
+## 2026-12-24 — The discovery fixture holds one goal with one decision
+- **Choice:** The seeded discovery settles only the story-session instruction block and says it ships as one story.
+- **Why:** With two decisions the drafter split the goal, deferred the extras, lost the deferral stub's number and left the decisions comment unposted.
+- **Refuted alternative:** Keep the two-decision discovery and loosen the expected issues.
+
+## 2026-12-24 — Shared canned answers cover the stage's read-backs
+- **Choice:** `filingGithub` also answers the backlog listing, a created issue's number, the epic's children and a comment count.
+- **Why:** Real trials made these verification reads, and an unanswered read fails the trial although nothing was filed wrongly.
+- **Refuted alternative:** Make the fake `gh` remember what was created, which rebuilds part of the harness.

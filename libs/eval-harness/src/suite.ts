@@ -1,0 +1,6 @@
+import { discoveryTask, fromEpicTask, promotionTask } from "./entry-mode-tasks.js";
+import { approveAllTask } from "./first-task.js";
+import type { TrialTask } from "./trial-runner.js";
+
+/** The regression suite of /nxs.epic, by name. Running it as a whole runs each of these tasks. */
+export const REGRESSION_SUITE: Array<() => TrialTask> = [approveAllTask, promotionTask, fromEpicTask, discoveryTask];
