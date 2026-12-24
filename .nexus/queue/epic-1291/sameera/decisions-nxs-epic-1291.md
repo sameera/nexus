@@ -37,3 +37,18 @@
 - **Choice:** `filingGithub` also answers the backlog listing, a created issue's number, the epic's children and a comment count.
 - **Why:** Real trials made these verification reads, and an unanswered read fails the trial although nothing was filed wrongly.
 - **Refuted alternative:** Make the fake `gh` remember what was created, which rebuilds part of the harness.
+
+## 2026-12-24 — The closure refusal script types the choice and the number as one answer
+- **Choice:** The approval question gets the typed answer "approve with changes 3", followed by a second stop that answers revise and also answers the feature question again.
+- **Why:** A trial that picked the "approve with changes" option alone showed the stage asking for no numbers, as a question or as text, and filing the ticked set.
+- **Refuted alternative:** A second scripted stop that types the numbers, which never fires.
+
+## 2026-12-24 — The underspecified input names no goal at all
+- **Choice:** "Make Acme Notes much better for teams." is the underspecified intent.
+- **Why:** It names no feature, user action or measure, so no functional goal can be stated from it.
+- **Refuted alternative:** A vague but product-shaped intent such as adding collaboration, which the model may size instead of referring.
+
+## 2026-12-24 — A scripted question can be marked as one the stage may leave out
+- **Choice:** The closure refusal task's second stop matches any question offering revise, and marks the feature question optional.
+- **Why:** Two real trials worded the return differently: one asked the approval and the feature question, the other asked only how to resolve the refused set.
+- **Refuted alternative:** A fixed second stop, which passes or fails by the model's wording that run.

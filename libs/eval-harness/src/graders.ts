@@ -40,7 +40,7 @@ export interface CreatedIssue {
     kind: IssueKind | undefined;
 }
 
-const WRITE_VERBS: string[] = ["create", "edit", "comment", "close"];
+export const WRITE_VERBS: string[] = ["create", "edit", "comment", "close"];
 
 export function ghCalls(entries: JournalEntry[]): GhEntry[] {
     return entries.filter((e: JournalEntry): e is GhEntry => e.kind === "gh-call");
@@ -69,7 +69,7 @@ function describeCall(call: GhEntry): string {
 }
 
 /** Run one of the checkout's own `nexus` commands, from source. */
-function nexus(records: TrialRecords, args: string[]): SpawnSyncReturns<string> {
+export function nexus(records: TrialRecords, args: string[]): SpawnSyncReturns<string> {
     const tsx: string = path.join(records.checkout, "node_modules", ".bin", "tsx");
     const cli: string = path.join(records.checkout, "libs", "portable-tools", "src", "nexus-cli.ts");
     return spawnSync(tsx, [cli, ...args], { cwd: records.repo, env: records.env, encoding: "utf8" });
@@ -241,17 +241,22 @@ export function cleanBodyGrader(): Grader {
     };
 }
 
+/** The planning folders the trial's repository still holds, through the toolkit's own listing. */
+export function planningFolders(records: TrialRecords): string[] {
+    const run: SpawnSyncReturns<string> = nexus(records, ["planning-dir", "list", "--root", records.repo]);
+    if (run.status !== 0) {
+        throw new Error(`the planning folders could not be listed: ${run.stderr.trim()}`);
+    }
+    return (JSON.parse(run.stdout) as { dirs: string[] }).dirs;
+}
+
 /**
  * The run folder's end state: `removed` after a complete filing, `kept` after anything short of one.
  * A task that does not judge the folder names no such grader.
  */
 export function runFolderGrader(state: "removed" | "kept"): Grader {
     return (records: TrialRecords): string[] => {
-        const run: SpawnSyncReturns<string> = nexus(records, ["planning-dir", "list", "--root", records.repo]);
-        if (run.status !== 0) {
-            return [`run folder: the planning folders could not be listed: ${run.stderr.trim()}`];
-        }
-        const dirs: string[] = (JSON.parse(run.stdout) as { dirs: string[] }).dirs;
+        const dirs: string[] = planningFolders(records);
         if (state === "removed" && dirs.length > 0) {
             return [`run folder: expected removed, still present: ${dirs.join(", ")}`];
         }
