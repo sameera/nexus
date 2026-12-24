@@ -2,7 +2,7 @@
 title: "Ranked Pull Request Review"
 aliases: ["code-review skill", "ranked review", "review finding ranking", "fix-now and follow-up groups", "four rating axes", "body-only finding", "finding moved to its head line"]
 touches: ["review-posting-gate", "component-mirror"]
-last_updated_by: "#963"
+last_updated_by: "#1080"
 status: active
 verification: verified
 ---
@@ -15,7 +15,7 @@ The code-review skill takes the findings of Claude Code's own review of a pull r
 
 The skill runs Claude Code's review on the pull request with any effort level the lead gave. It never passes that review's posting or fixing options. Before ranking, it moves each finding to the line where the finding's quoted code now sits at the pull request's head. A finding whose head line is outside the changed lines is marked body-only, because the platform accepts an inline comment only on a changed line.
 
-Each finding is rated on probability, severity, fix effort and regression risk, on scales the skill fixes. The groups are tested in a fixed order: follow-up issues, fix in this pull request, fix if the author agrees, then optional. A finding goes into the first group it matches. The groups are listed with fix-now first, and findings are numbered from 1 down the whole list. Inside a group they sort by severity, then probability, then lowest fix effort, and ties keep the review's order.
+Each finding is rated on probability, severity, fix effort and regression risk, on scales the skill fixes. A toolkit command then groups and numbers the rated findings and recommends a verdict. It refuses a rating off the scales, or a yes-or-no judgment that is not true or false. The groups are tested in a fixed order: follow-up issues, fix in this pull request, fix if the author agrees, then optional. A finding goes into the first group it matches. The groups are listed with fix-now first, and findings are numbered from 1 down the whole list. Inside a group they sort by severity, then probability, then lowest fix effort, and ties keep the review's order.
 
 The lead sees the ranking before choosing any verdict. The skill changes no file in the pull request and opens no issue.
 
@@ -42,3 +42,7 @@ The skill has no review logic of its own. Claude Code's review is maintained wit
 ### 2026-11-26 — #963 — The review is written for the pull request's author, and every scale value is defined
 
 A check against the earlier personal code-review skill found bugs and gaps worth fixing. The review body now opens with the verdict, the finding that drives it, and which findings fit in this pull request. It then gives every finding with its four ratings, and the suggested order. Each inline comment says what goes wrong in a concrete case and how to fix it, or suggests an issue for a follow-up item. The skill never posts a one-click suggestion. Every value on the probability, fix effort and regression risk scales now has a definition, so two runs rate the same finding the same way.
+
+### 2026-12-24 — #1080 — A command groups and numbers the findings
+
+The group rules and the numbering order moved from the skill's text into a toolkit command, so the same ratings always give the same groups and the same recommended verdict. This replaces the statement in the #918 entry that those rules are fixed in the skill. The rating scales stay in the skill, and the model still rates each finding. The skill also records two yes-or-no judgments per finding: whether it needs a decision, and whether it is a judgment call. The command refuses a value for either that is not true or false. Refuted alternative: read anything other than true as false. A finding written with the text "true" would then be read as false and could land in fix-now instead of follow-up.
