@@ -1,8 +1,8 @@
 ---
 title: "Issue Artifact Assets"
 aliases: ["issue artifacts", "issue assets", "attach assets", "artifact address", "assets attach", "native issue artifacts"]
-touches: ["epic-approval-gate", "decision-record", "derived-filing-body", "hld-build-input"]
-last_updated_by: "#1149"
+touches: ["epic-approval-gate", "decision-record", "derived-filing-body", "hld-build-input", "epic-regression-suite"]
+last_updated_by: "#1291"
 status: active
 verification: verified
 ---
@@ -32,9 +32,14 @@ The epic stage attaches after approval, once its issues exist. The decision-reco
 - [decision-record](decision-record.md) — attaches while the record is open, before approval, so the approved and hashed body already holds artifact addresses.
 - [derived-filing-body](derived-filing-body.md) — files the body with the declared local paths still in it; the attach step replaces them afterwards.
 - [hld-build-input](hld-build-input.md) — the design page is an artifact on the record, and the implement command reads it from there.
+- [epic-regression-suite](epic-regression-suite.md) — one task checks that the file and its visibility are shown by the approval question and attached only after its issue exists.
 
 ## Decision Log
 
 ### 2026-12-11 — #1149 — Filed issues carry assets as native issue artifacts
 
 Issue artifacts live with the issue, so there is no store, renderer, sign-in or size cap to deploy and run, and access is the issue's own. The decision-record stage attaches before approval so the approver sees real links and the record body does not change after approval, which keeps its hash stable. A re-run reuses an artifact only on a name and content match, so it neither duplicates an artifact nor reuses one whose content differs. Refuted alternative: keep the asset store and its renderer. They worked, but every team had to nominate a repository, host a renderer and manage sign-in, and the platform now offers attachment directly.
+
+### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
+
+Mechanical reciprocity fan-out. One regression task declares an asset. It checks that the stage named the file and said who can see it by the approval question, and that each attach follows the create of its issue. Nothing about this page's own behaviour changed.

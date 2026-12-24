@@ -1,8 +1,8 @@
 ---
 title: "Discovery Graduation"
 aliases: ["discovery graduation", "discovery entry mode", "decision gist", "marked gist comment", "consumed discovery"]
-touches: ["pre-epic-discovery", "backlog-stub", "epic-approval-gate", "decision-record", "discovery-ruling"]
-last_updated_by: "#1111"
+touches: ["pre-epic-discovery", "backlog-stub", "epic-approval-gate", "decision-record", "discovery-ruling", "epic-regression-suite"]
+last_updated_by: "#1291"
 status: active
 verification: verified
 ---
@@ -32,6 +32,7 @@ The epic stage gains an entry mode that takes a finished discovery folder. It sk
 - [epic-approval-gate](epic-approval-gate.md) — the stage this entry mode lives in, and whose right-size gate it reuses unchanged.
 - [decision-record](decision-record.md) — the stage that reads the surviving marked comment as an authoritative input.
 - [discovery-ruling](discovery-ruling.md) — ruled tickets count as resolved but are never copied onto a filed issue; an all-ruled discovery files nothing.
+- [epic-regression-suite](epic-regression-suite.md) — two tasks plan a finished discovery; one checks that the marked decisions comment is posted on the epic.
 
 ## Decision Log
 
@@ -42,3 +43,7 @@ Discovery's output is a decomposition of an initiative into functional goals, wh
 ### 2026-12-03 — #1111 — Promotion skips ruled tickets
 
 A ticket ruled beyond the destination counts as resolved for the finished check, but its resolution is never copied into a stub body, a stub gist comment or an epic gist comment, and it seeds no goal. Ruled tickets appear only as deferred text at the gate, and a discovery whose tickets are all ruled files nothing and is sent to close. A ruling that something is beyond the destination is not a decision any goal hangs on.
+
+### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
+
+Mechanical reciprocity fan-out. Two regression tasks plan a finished discovery as one epic, and one of them checks that the marked decisions comment is posted on that epic. Nothing about this page's own behaviour changed.
