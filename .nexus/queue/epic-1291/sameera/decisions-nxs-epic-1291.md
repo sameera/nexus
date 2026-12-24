@@ -52,3 +52,18 @@
 - **Choice:** The closure refusal task's second stop matches any question offering revise, and marks the feature question optional.
 - **Why:** Two real trials worded the return differently: one asked the approval and the feature question, the other asked only how to resolve the refused set.
 - **Refuted alternative:** A fixed second stop, which passes or fails by the model's wording that run.
+
+## 2026-12-24 — The assets task runs through a discovery
+- **Choice:** The assets task seeds the finished discovery and the diagram, and invokes `--discovery` with `--assets`.
+- **Why:** Two real trials of a small intent, and the other small intent-mode trials, put the approval question with no digest, so no statement of who can see the file was shown.
+- **Refuted alternative:** Retry the small intent until a trial prints the digest, or loosen the disclosure grader to the file name.
+
+## 2026-12-24 — The oversized task does not judge the run folder
+- **Choice:** The oversized task names no run-folder grader.
+- **Why:** A canned answer cannot read back the initiative body the run wrote, so a real trial kept the folder to verify it.
+- **Refuted alternative:** Make the fake `gh` remember written bodies, which rebuilds part of the harness.
+
+## 2026-12-24 — A stop of only optional questions need not fire
+- **Choice:** The gate no longer reports a never-fired stop whose questions are all optional; the oversized task's feature stop is one.
+- **Why:** A real trial took the inferred feature without asking, and the right-size choice is that task's consent.
+- **Refuted alternative:** Require the feature question, which passes or fails by the model's behaviour that run.

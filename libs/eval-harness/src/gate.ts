@@ -15,7 +15,7 @@ export interface GateQuestionSpec {
     options?: string[];
     /** The answer, by option label, by zero-based position, or as typed text. */
     answer: { label: string } | { position: number } | { text: string };
-    /** The stage may leave this question out of the stop. */
+    /** The stage may leave this question out of the stop; a stop of only such questions need not fire. */
     optional?: boolean;
 }
 
@@ -146,7 +146,7 @@ export function createGate(script: GateScript, journalFile: string): Gate {
 
     function finish(): string[] {
         const reasons: string[] = [...failures];
-        for (const stop of script.slice(next)) {
+        for (const stop of script.slice(next).filter((s: GateStop) => s.questions.some((q: GateQuestionSpec) => q.optional !== true))) {
             reasons.push(`the gate "${stop.name}" never fired`);
         }
         return reasons;

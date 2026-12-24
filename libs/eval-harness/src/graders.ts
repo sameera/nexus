@@ -7,6 +7,8 @@ import type { JournalEntry } from "./journal.js";
 /** What a finished trial keeps, and all a grader reads. */
 export interface TrialRecords {
     journal: JournalEntry[];
+    /** The messages the stage streamed, in order; only a grader of what was shown reads them. */
+    transcript?: unknown[];
     /** The trial's scratch repository. */
     repo: string;
     /** The checkout whose toolkit commands the graders run. */

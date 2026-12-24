@@ -180,7 +180,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
         reasons.push(`timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);
     }
 
-    const records: TrialRecords = { journal: readJournal(folder.journal), repo: folder.repo, checkout: opts.checkout, env };
+    const records: TrialRecords = { journal: readJournal(folder.journal), transcript: messages, repo: folder.repo, checkout: opts.checkout, env };
     reasons.push(...gradeReasons(opts.task.graders ?? [], records));
 
     for (const change of diffFingerprints(before, takeFingerprint(boundary))) {
