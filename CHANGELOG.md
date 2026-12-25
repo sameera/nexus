@@ -11,7 +11,8 @@ behaviour says so.
 - **Maintainers of Nexus itself can run a whole eval suite with `pnpm eval:suite`.** The eval
   harness is not part of the installed package, so nothing an adopter runs is different. A suite
   run also has a model grade the quality of the stories each trial filed, beside its verdict.
-  `pnpm eval:suite target` now runs two tasks that check planning behaviour due to change.
+  `pnpm eval:suite target` now runs four tasks that check planning and approval behaviour due to
+  change.
 
 ## 1.54.0
 

@@ -38,6 +38,8 @@ export interface TrialTask {
     expectsCompletionReport?: boolean;
     /** The assertions applied to the finished trial's records; each reason one returns fails the trial. */
     graders?: Grader[];
+    /** Assertions on how the run ended; when a refused question ended it, what they report only follows from that. */
+    outcomeGraders?: Grader[];
     /** The one check that tests what a target task's behaviour change changes. */
     changedBehaviour?: ChangedBehaviour;
 }
@@ -225,13 +227,14 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
 
     const records: TrialRecords = { journal: readJournal(folder.journal), transcript: messages, repo: folder.repo, checkout: opts.checkout, env };
     const graded = grade(opts.task.graders ?? [], records);
-    failures.push(...graded.failures);
+    const outcome = grade(opts.task.outcomeGraders ?? [], records);
+    failures.push(...graded.failures, ...outcome.failures.map((f: Failure): Failure => ({ ...f, consequence: refused })));
 
     for (const change of diffFingerprints(before, takeFingerprint(boundary))) {
         failures.push(failure("checkout-unchanged", `the trial changed the maintainer's checkout or account: ${change}`));
     }
 
-    const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, graderError: graded.error });
+    const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, graderError: graded.error ?? outcome.error });
     const filesRead: FileRead[] | null = readFilesRead({ messages, invocation: opts.task.invocation, repo: folder.repo, config: folder.config, home: folder.home, checkout: opts.checkout });
     const modelGrade: ModelGrade = await gradeTrial({ folder, checkout: opts.checkout, credential, query: graderQueryFor(opts) });
     return recordResult(folder, opts.task.name, { failures, error, messages, filesRead, modelGrade, model: opts.model ?? observedModel ?? requested });

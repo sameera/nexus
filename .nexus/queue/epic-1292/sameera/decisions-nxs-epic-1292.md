@@ -52,3 +52,18 @@
 - **Choice:** `claimsRefusal` also receives the answered questions, and the right-size task claims a refusal only for a second question.
 - **Why:** a first question with no proceed means the input was sized wrong, which must stay a gate failure.
 - **Refuted alternative:** claim every refused right-size question.
+
+## 2026-12-25 — End-state graders are listed apart from the others
+- **Choice:** a task's `outcomeGraders` judge how the run ended, and their failures are marked as following from a refused question when one ended it.
+- **Why:** the shared issue and run-folder graders would otherwise fail an approval trial on a second check (G13, G23).
+- **Refuted alternative:** graders return nothing after a refusal, which drops reasons the record says to keep.
+
+## 2026-12-25 — Seeded story titles and boundary lines match by containment
+- **Choice:** a filed title or line matches when it contains the seeded text, ignoring case.
+- **Why:** the stage may leave a label or a prefix on a line, which is not what the task judges.
+- **Refuted alternative:** exact equality after stripping known labels.
+
+## 2026-12-25 — A refused question in the clarification task is claimed by its wording
+- **Choice:** a question after the approval is claimed only when it mentions the gate, a finding, severity or a clarification.
+- **Why:** an unrelated extra question must stay a gate failure.
+- **Refuted alternative:** claim every question after the approval.

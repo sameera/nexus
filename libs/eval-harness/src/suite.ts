@@ -1,3 +1,4 @@
+import { approvalInputTask, clarificationTask } from "./approval-tasks.js";
 import { discoveryTask, fromEpicTask, promotionTask } from "./entry-mode-tasks.js";
 import { assetsTask, oversizedTask, resumeTask } from "./filing-path-tasks.js";
 import { approveAllTask } from "./first-task.js";
@@ -11,7 +12,7 @@ export type SuiteTasks = Record<string, Array<() => TrialTask>>;
 /** The regression suite of /nxs.epic, by name. Running it as a whole runs each of these tasks. */
 export const REGRESSION_SUITE: Array<() => TrialTask> = [approveAllTask, promotionTask, fromEpicTask, discoveryTask, underspecifiedTask, declinedApprovalTask, closureRefusalTask, oversizedTask, resumeTask, assetsTask];
 
-/** The target suite of /nxs.epic: one task per behaviour the rewrite changes (#1301 adds the two approval ones). */
-export const TARGET_SUITE: Array<() => TargetTask> = [smallEpicTask, rightSizeTask];
+/** The target suite of /nxs.epic: one task per behaviour the rewrite changes. */
+export const TARGET_SUITE: Array<() => TargetTask> = [smallEpicTask, rightSizeTask, approvalInputTask, clarificationTask];
 
 export const SUITES: SuiteTasks = { regression: REGRESSION_SUITE, target: TARGET_SUITE };
