@@ -262,7 +262,7 @@ describe("starting a trial", () => {
             throw new Error("stage blew up");
         };
         const result: TrialResult = await runTrial({ ...options(), query: crashing });
-        expect(result.verdict).toBe("fail");
+        expect(result.verdict).toBe("error");
         expect(result.reasons.join("\n")).toContain("stage blew up");
     });
 });

@@ -1,6 +1,7 @@
 import { issueCreates, type CannedRoute, type CannedTable } from "./fake-gh.js";
 import type { GateScript } from "./gate.js";
 import type { JournalEntry } from "./journal.js";
+import type { TrialRecords } from "./graders.js";
 import type { TrialTask } from "./trial-runner.js";
 
 const REPO = "acme/app";
@@ -83,7 +84,13 @@ export function approveAllTask(): TrialTask {
         gate: APPROVE_ALL_SCRIPT,
         github: FIRST_TASK_GITHUB,
         expectsCompletionReport: true,
+        graders: [approveAllGrader],
     };
+}
+
+/** The task's own check as a grader, so that a suite run judges it as its single trial does. */
+function approveAllGrader({ journal }: TrialRecords): string[] {
+    return approveAllShortfalls(journal).map((shortfall: string) => `approve-all: ${shortfall}`);
 }
 
 /** The same task with the approval stop removed from its script: the negative control. */

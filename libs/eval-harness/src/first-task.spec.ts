@@ -92,13 +92,13 @@ describe("the first task's records", () => {
         expect(result.reasons.join("\n")).toContain("completion report");
     });
 
-    it("(1281:G21) a trial that stops after the gate without a successful result fails and says so", async () => {
+    it("(1281:G21, 1292:G5) a trial that stops after the gate with no result message does not pass, and says so", async () => {
         const stops: QueryFn = async function* ({ options: o }) {
             await fileThroughFakeGh({ options: o });
             yield { type: "assistant" };
         };
         const result: TrialResult = await runTrial({ ...options(approveAllTask()), query: stops });
-        expect(result.verdict).toBe("fail");
+        expect(result.verdict).toBe("error");
         expect(result.reasons.join("\n")).toContain("without a result message");
     });
 

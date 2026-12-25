@@ -27,7 +27,7 @@ export interface GateStop {
 
 export type GateScript = GateStop[];
 
-interface AskedQuestion {
+export interface AskedQuestion {
     question: string;
     options: string[];
 }
@@ -37,6 +37,8 @@ export interface Gate {
     onQuestion: (input: Record<string, unknown>) => Promise<Decision>;
     /** The reasons the gate script fails the trial, once the stage has ended. */
     finish: () => string[];
+    /** The questions of each refused call, in the order `finish` lists their reasons. */
+    refused: () => AskedQuestion[][];
 }
 
 function readQuestions(input: Record<string, unknown>): AskedQuestion[] {
@@ -102,10 +104,12 @@ function pair(specs: GateQuestionSpec[], asked: AskedQuestion[]): GateQuestionSp
 export function createGate(script: GateScript, journalFile: string): Gate {
     let next = 0;
     const failures: string[] = [];
+    const refusals: AskedQuestion[][] = [];
 
     function refuse(status: string, asked: AskedQuestion[], reason: string): Decision {
         appendJournal(journalFile, { kind: "gate", status, stop: script[next]?.name ?? null, questions: asked, reason });
         failures.push(reason);
+        refusals.push(asked);
         return { behavior: "deny", message: `The trial script refused this question: ${reason}`, interrupt: true };
     }
 
@@ -152,5 +156,5 @@ export function createGate(script: GateScript, journalFile: string): Gate {
         return reasons;
     }
 
-    return { onQuestion, finish };
+    return { onQuestion, finish, refused: () => [...refusals] };
 }

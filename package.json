@@ -1,6 +1,6 @@
 {
     "name": "@sameeraperera/nexus",
-    "version": "1.54.0",
+    "version": "1.54.1",
     "description": "A System of Intentional Friction for the Age of AI Agents",
     "license": "ISC",
     "repository": {
@@ -43,7 +43,8 @@
         "nexus:release-gate": "tsx libs/portable-tools/src/release-gate.ts",
         "nexus:build-release": "tsx libs/portable-tools/src/pack-release.ts",
         "prepack": "pnpm nexus:build-release",
-        "eval": "vitest run --config libs/eval-harness/vitest.eval.config.mts"
+        "eval": "vitest run --config libs/eval-harness/vitest.eval.config.mts",
+        "eval:suite": "tsx libs/eval-harness/src/suite-cli.ts"
     },
     "dependencies": {
         "yaml": "^2.9.0"

@@ -4,12 +4,17 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { writeTrialPrograms } from "./bin-programs.js";
 import { completionReportReasons, resultReasons } from "./completion-report.js";
+import { readCounts, type TrialCounts } from "./counts.js";
+import { classifyEnding, type OutsideCause } from "./ending.js";
+import { describeFailure, failure, graderFailure, type Failure } from "./failures.js";
+import { readFilesRead, type FileRead } from "./files-read.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
 import { githubReasons, type CannedTable } from "./fake-gh.js";
 import { copyFixtures, fixtureProblems, type TrialFixtures } from "./fixtures.js";
-import { createGate, type Gate, type GateScript } from "./gate.js";
+import { createGate, type AskedQuestion, type Gate, type GateScript } from "./gate.js";
 import type { Grader, TrialRecords } from "./graders.js";
 import { appendJournal, readJournal } from "./journal.js";
+import { GRADER_MODEL, TRIAL_MODEL } from "./models.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkQuery } from "./sdk-query.js";
 import { createTrialFolder, resolveTrialsRoot, type TrialFolder } from "./trial-folder.js";
@@ -31,6 +36,14 @@ export interface TrialTask {
     expectsCompletionReport?: boolean;
     /** The assertions applied to the finished trial's records; each reason one returns fails the trial. */
     graders?: Grader[];
+    /** The one check that tests what a target task's behaviour change changes. */
+    changedBehaviour?: ChangedBehaviour;
+}
+
+export interface ChangedBehaviour {
+    check: string;
+    /** Recognises a refused question as this check's failure, saying why; the gate check then does not count it. */
+    claimsRefusal?: (asked: AskedQuestion[]) => string | undefined;
 }
 
 export interface TrialQueryOptions {
@@ -42,6 +55,8 @@ export interface TrialQueryOptions {
     canUseTool: (tool: string, input: Record<string, unknown>) => Promise<Decision>;
     abortController: AbortController;
     model?: string;
+    /** Keeps the agents' whole conversation in the transcript. */
+    forwardSubagentText: boolean;
 }
 
 export type QueryFn = (params: { prompt: string; options: TrialQueryOptions }) => AsyncIterable<unknown>;
@@ -62,9 +77,15 @@ export interface TrialOptions {
 }
 
 export interface TrialResult {
-    verdict: "pass" | "fail";
+    /** `error` when an outside cause ended the trial, which says nothing about the stage. */
+    verdict: "pass" | "fail" | "error";
     reasons: string[];
+    failures: Failure[];
+    error?: OutsideCause;
+    counts: TrialCounts;
+    filesRead: FileRead[] | null;
     model: string;
+    graderModel: string;
     folder: TrialFolder;
 }
 
@@ -107,33 +128,38 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     const credential: TrialCredential = requireCredential(opts.env);
     const boundary: BoundaryRoots = opts.boundary ?? defaultBoundary(opts);
     const before = takeFingerprint(boundary);
+    const requested: string = opts.model ?? TRIAL_MODEL;
 
     const folder: TrialFolder = createTrialFolder({ root: opts.trialsRoot ?? resolveTrialsRoot(), taskName: opts.task.name });
     const unseedable: string[] = opts.task.fixtures !== undefined ? fixtureProblems(opts.task.fixtures, folder.repo) : [];
     if (unseedable.length > 0) {
-        return recordResult(folder, opts.task.name, unseedable, opts.model ?? "default");
+        return recordResult(folder, opts.task.name, { failures: unseedable.map((r: string) => failure("seed", r)), messages: [], model: requested });
     }
     const programs = writeTrialPrograms(folder.dir, opts.checkout, { routes: opts.task.github ?? [], journal: folder.journal });
     const env: Record<string, string> = buildTrialEnv({ home: folder.home, config: folder.config, credential, ...programs });
 
-    const reasons: string[] = [];
-    let model: string | undefined = opts.model;
-    let observedModel: string | undefined;
-    prepareRepository(folder, opts.task, env);
-    installFromCheckout(folder, opts.checkout, env);
+    try {
+        prepareRepository(folder, opts.task, env);
+        installFromCheckout(folder, opts.checkout, env);
+    } catch (thrown) {
+        const setupError: string = message(thrown);
+        const error: OutsideCause | undefined = classifyEnding({ messages: [], refused: false, setupError });
+        return recordResult(folder, opts.task.name, { failures: [failure("setup", setupError)], error, messages: [], model: requested });
+    }
     appendJournal(folder.journal, { kind: "trial-start", task: opts.task.name });
 
     const gate: Gate | undefined = opts.task.gate !== undefined ? createGate(opts.task.gate, folder.journal) : undefined;
     const abortController = new AbortController();
-    let timedOut = false;
+    const messages: unknown[] = [];
+    let timedOut: { lastEvent: unknown } | undefined;
     const timer: NodeJS.Timeout = setTimeout(() => {
-        timedOut = true;
+        timedOut = { lastEvent: messages.at(-1) };
         abortController.abort();
     }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
     const query: QueryFn = opts.query ?? sdkQuery;
-    const messages: unknown[] = [];
-    let streamFailed = false;
+    let observedModel: string | undefined;
+    let streamError: string | undefined;
     try {
         const stream = query({
             prompt: opts.task.invocation,
@@ -144,68 +170,114 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
                 permissionMode: "default",
                 systemPrompt: { type: "preset", preset: "claude_code" },
                 abortController,
-                ...(opts.model !== undefined ? { model: opts.model } : {}),
+                model: requested,
+                forwardSubagentText: true,
                 canUseTool: (tool: string, input: Record<string, unknown>): Promise<Decision> =>
                     decideToolUse({ tool, input, trialDir: folder.dir, cwd: folder.repo, onQuestion: gate?.onQuestion }),
             },
         });
-        for await (const message of stream) {
-            fs.appendFileSync(folder.transcript, JSON.stringify(message) + "\n");
-            messages.push(message);
-            const m = message as { type?: string; subtype?: string; model?: string };
+        for await (const received of stream) {
+            fs.appendFileSync(folder.transcript, JSON.stringify(received) + "\n");
+            messages.push(received);
+            const m = received as { type?: string; subtype?: string; model?: string };
             if (m.type === "system" && m.subtype === "init" && typeof m.model === "string") {
                 observedModel = m.model;
             }
         }
-    } catch (error) {
-        streamFailed = true;
-        if (!timedOut) {
-            reasons.push(`stage error: ${error instanceof Error ? error.message : String(error)}`);
-        }
+    } catch (thrown) {
+        streamError = message(thrown);
     } finally {
         clearTimeout(timer);
     }
+
     const gateReasons: string[] = gate?.finish() ?? [];
-    if (!streamFailed && !timedOut) {
-        reasons.push(...resultReasons(messages));
-        if (opts.task.expectsCompletionReport === true && gateReasons.length === 0) {
-            reasons.push(...completionReportReasons(messages));
+    const refusals: AskedQuestion[][] = gate?.refused() ?? [];
+    const refused: boolean = refusals.length > 0;
+    const failures: Failure[] = [];
+    if (timedOut === undefined) {
+        if (streamError !== undefined) {
+            failures.push(failure("stage", `stream error: ${streamError}`, refused));
+        }
+        // After a refused question the unsuccessful result is kept too, as what followed from it.
+        if (streamError === undefined || refused) {
+            failures.push(...resultReasons(messages).map((r: string) => failure("stage", r, refused)));
+        }
+        if (streamError === undefined && opts.task.expectsCompletionReport === true && gateReasons.length === 0) {
+            failures.push(...completionReportReasons(messages).map((r: string) => failure("completion-report", r)));
         }
     }
-    for (const reason of gateReasons) {
-        reasons.push(`gate: ${reason}`);
-    }
-    reasons.push(...githubReasons(readJournal(folder.journal)));
-    if (timedOut) {
-        reasons.push(`timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);
+    failures.push(...gateFailures(opts.task, gateReasons, refusals));
+    failures.push(...githubReasons(readJournal(folder.journal)).map((r: string) => failure("github", r)));
+    if (timedOut !== undefined) {
+        failures.push(failure("time-limit", `timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`));
     }
 
     const records: TrialRecords = { journal: readJournal(folder.journal), transcript: messages, repo: folder.repo, checkout: opts.checkout, env };
-    reasons.push(...gradeReasons(opts.task.graders ?? [], records));
+    const graded = grade(opts.task.graders ?? [], records);
+    failures.push(...graded.failures);
 
     for (const change of diffFingerprints(before, takeFingerprint(boundary))) {
-        reasons.push(`the trial changed the maintainer's checkout or account: ${change}`);
+        failures.push(failure("checkout-unchanged", `the trial changed the maintainer's checkout or account: ${change}`));
     }
 
-    model = model ?? observedModel ?? "default";
-    return recordResult(folder, opts.task.name, reasons, model);
+    const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, graderError: graded.error });
+    const filesRead: FileRead[] | null = readFilesRead({ messages, invocation: opts.task.invocation, repo: folder.repo, config: folder.config, home: folder.home, checkout: opts.checkout });
+    return recordResult(folder, opts.task.name, { failures, error, messages, filesRead, model: opts.model ?? observedModel ?? requested });
 }
 
-/** A grader that cannot run fails the trial by name, so the result is still recorded. */
-function gradeReasons(graders: Grader[], records: TrialRecords): string[] {
-    return graders.flatMap((grade: Grader): string[] => {
-        try {
-            return grade(records);
-        } catch (error) {
-            return [`grader error: ${error instanceof Error ? error.message : String(error)}`];
+function message(thrown: unknown): string {
+    return thrown instanceof Error ? thrown.message : String(thrown);
+}
+
+/** The gate script's reasons: one per refused question, then one per stop that never fired. */
+function gateFailures(task: TrialTask, reasons: string[], refusals: AskedQuestion[][]): Failure[] {
+    return reasons.map((reason: string, i: number): Failure => {
+        if (i >= refusals.length) {
+            return failure("gate", reason, refusals.length > 0);
         }
+        const claimed: string | undefined = task.changedBehaviour?.claimsRefusal?.(refusals[i]);
+        return claimed !== undefined && task.changedBehaviour !== undefined ? failure(task.changedBehaviour.check, claimed) : failure("gate", reason);
     });
 }
 
-function recordResult(folder: TrialFolder, task: string, reasons: string[], model: string): TrialResult {
-    const verdict: TrialResult["verdict"] = reasons.length === 0 ? "pass" : "fail";
-    fs.writeFileSync(folder.result, JSON.stringify({ verdict, reasons, model, task }, null, 2));
-    return { verdict, reasons, model, folder };
+/** A grader that cannot run is named, so the result is still recorded. */
+function grade(graders: Grader[], records: TrialRecords): { failures: Failure[]; error?: string } {
+    const failures: Failure[] = [];
+    let error: string | undefined;
+    for (const grader of graders) {
+        try {
+            failures.push(...grader(records).map(graderFailure));
+        } catch (thrown) {
+            error = message(thrown);
+            failures.push(failure("grader", `could not run: ${error}`));
+        }
+    }
+    return { failures, error };
+}
+
+interface Outcome {
+    failures: Failure[];
+    error?: OutsideCause;
+    messages: unknown[];
+    filesRead?: FileRead[] | null;
+    model: string;
+}
+
+function recordResult(folder: TrialFolder, task: string, outcome: Outcome): TrialResult {
+    const { failures, error, model } = outcome;
+    const verdict: TrialResult["verdict"] = error !== undefined ? "error" : failures.length === 0 ? "pass" : "fail";
+    const record = {
+        verdict,
+        reasons: failures.map(describeFailure),
+        failures,
+        ...(error !== undefined ? { error } : {}),
+        counts: readCounts(outcome.messages),
+        filesRead: outcome.filesRead ?? null,
+        model,
+        graderModel: GRADER_MODEL,
+    };
+    fs.writeFileSync(folder.result, JSON.stringify({ ...record, task }, null, 2));
+    return { ...record, folder };
 }
 
 function defaultBoundary(opts: TrialOptions): BoundaryRoots {

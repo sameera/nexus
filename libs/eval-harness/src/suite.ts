@@ -4,5 +4,13 @@ import { approveAllTask } from "./first-task.js";
 import { closureRefusalTask, declinedApprovalTask, underspecifiedTask } from "./nothing-filed-tasks.js";
 import type { TrialTask } from "./trial-runner.js";
 
+/** Each suite's tasks, by the name the suite command takes. */
+export type SuiteTasks = Record<string, Array<() => TrialTask>>;
+
 /** The regression suite of /nxs.epic, by name. Running it as a whole runs each of these tasks. */
 export const REGRESSION_SUITE: Array<() => TrialTask> = [approveAllTask, promotionTask, fromEpicTask, discoveryTask, underspecifiedTask, declinedApprovalTask, closureRefusalTask, oversizedTask, resumeTask, assetsTask];
+
+/** The target suite of /nxs.epic: one task per behaviour the rewrite changes (#1300 and #1301 add them). */
+export const TARGET_SUITE: Array<() => TrialTask> = [];
+
+export const SUITES: SuiteTasks = { regression: REGRESSION_SUITE, target: TARGET_SUITE };

@@ -1,0 +1,46 @@
+import type { TaskResult, SuiteResult } from "./suite-run.js";
+
+function renderTrial(trial: TaskResult["trials"][number]): string[] {
+    const lines: string[] = [`  trial ${trial.trial}: ${trial.status}`];
+    if (trial.error !== undefined) {
+        lines.push(`    cause: ${trial.error.cause}`);
+    }
+    for (const { reason, consequence } of trial.failures ?? []) {
+        lines.push(`    - ${reason}${consequence ? " (follows from the refused question)" : ""}`);
+    }
+    if (trial.counts !== undefined) {
+        const { tokens, turns, subagentTurns } = trial.counts;
+        const parts: string = tokens === null ? "not available" : `${tokens.total} (input ${tokens.input}, output ${tokens.output}, cache read ${tokens.cacheRead}, cache write ${tokens.cacheWrite})`;
+        lines.push(`    tokens: ${parts}`);
+        lines.push(`    turns: ${turns ?? "not available"} (subagents: ${subagentTurns ?? "not available"})`);
+    }
+    if (trial.filesRead !== undefined) {
+        const files: string = trial.filesRead === null ? "not available" : trial.filesRead.map((f) => `${f.name} [${f.how}${f.subagent ? ", subagent" : ""}]`).join(", ");
+        lines.push(`    files read: ${files}`);
+    }
+    if (trial.folder !== undefined) {
+        lines.push(`    folder: ${trial.folder}`);
+    }
+    return lines;
+}
+
+/** The result of a suite run as text. */
+export function renderResult(result: SuiteResult, runDir: string): string {
+    const lines: string[] = [
+        `suite ${result.suite}: ${result.complete ? "complete" : "incomplete"}`,
+        `commit ${result.commit}${result.uncommitted === null ? "" : " with uncommitted changes"}`,
+        `trial model ${result.model}, grader model ${result.graderModel}`,
+        `stage file: ${result.stageFile.lines} lines, ${result.stageFile.bytes} bytes`,
+    ];
+    for (const task of result.tasks) {
+        lines.push("", `${task.task}: ${task.outcome}`, ...task.trials.flatMap(renderTrial));
+    }
+    lines.push("");
+    if (result.rate !== null) {
+        lines.push(`all-pass rate: ${Math.round(result.rate * 100)}% (${result.allPass} of ${result.tasks.length} tasks)`);
+    } else {
+        lines.push(`incomplete, so no rate. Tasks: ${result.allPass} all-pass, ${result.notAllPass} not all-pass, ${result.undecided} undecided`);
+        lines.push(`continue with: pnpm eval:suite --continue ${runDir}`);
+    }
+    return lines.join("\n");
+}
