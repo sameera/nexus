@@ -22,3 +22,18 @@
 - **Choice:** `target.eval.ts` makes one test per target task, selected with `-t`.
 - **Why:** the record keeps single trials under the eval command (D1, G30).
 - **Refuted alternative:** a `--task` option on the suite command.
+
+## 2026-12-25 — A stand-in stage never reaches the real grading model
+- **Choice:** the grading call is a separate `graderQuery`; with a stand-in stage and no grading stand-in, the grade is recorded as missing.
+- **Why:** specs file stories through stand-in stages, and the ordinary run makes no model call (G38).
+- **Refuted alternative:** reuse the stage's `query` for grading, which replays the stand-in's journal writes.
+
+## 2026-12-25 — A filed story is a successful create under the story label
+- **Choice:** the grader resolves only the story label, not all four issue kinds.
+- **Why:** each label lookup starts the toolkit, and only stories are graded.
+- **Refuted alternative:** classify every create with `createdIssues`, at four lookups per trial.
+
+## 2026-12-25 — A trial that ends as an error is still graded
+- **Choice:** every trial that filed stories is graded, but only a pass or fail has a missing grade filled in on continue.
+- **Why:** the grade never touches the verdict, and an error trial is run again anyway.
+- **Refuted alternative:** grade only decided trials.

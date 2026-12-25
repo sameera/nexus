@@ -14,9 +14,10 @@ import { copyFixtures, fixtureProblems, type TrialFixtures } from "./fixtures.js
 import { createGate, type AskedQuestion, type Gate, type GateScript } from "./gate.js";
 import type { Grader, TrialRecords } from "./graders.js";
 import { appendJournal, readJournal } from "./journal.js";
+import { gradeTrial, type GraderQueryFn, type ModelGrade } from "./model-grade.js";
 import { GRADER_MODEL, TRIAL_MODEL } from "./models.js";
 import { decideToolUse, type Decision } from "./permission.js";
-import { sdkQuery } from "./sdk-query.js";
+import { sdkGraderQuery, sdkQuery } from "./sdk-query.js";
 import { createTrialFolder, resolveTrialsRoot, type TrialFolder } from "./trial-folder.js";
 import { buildTrialEnv, requireCredential, type TrialCredential } from "./trial-env.js";
 
@@ -69,6 +70,8 @@ export interface TrialOptions {
     env: Record<string, string | undefined>;
     trialsRoot?: string;
     query?: QueryFn;
+    /** The grading model's call. A stand-in stage with none of its own gets no real one. */
+    graderQuery?: GraderQueryFn;
     model?: string;
     /** The time limit; a run past it ends as a named failure. */
     timeoutMs?: number;
@@ -86,6 +89,8 @@ export interface TrialResult {
     filesRead: FileRead[] | null;
     model: string;
     graderModel: string;
+    /** The model's grade of the story bodies filed, recorded beside the verdict and never part of it. */
+    modelGrade: ModelGrade;
     folder: TrialFolder;
 }
 
@@ -222,7 +227,17 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
 
     const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, graderError: graded.error });
     const filesRead: FileRead[] | null = readFilesRead({ messages, invocation: opts.task.invocation, repo: folder.repo, config: folder.config, home: folder.home, checkout: opts.checkout });
-    return recordResult(folder, opts.task.name, { failures, error, messages, filesRead, model: opts.model ?? observedModel ?? requested });
+    const modelGrade: ModelGrade = await gradeTrial({ folder, checkout: opts.checkout, credential, query: graderQueryFor(opts) });
+    return recordResult(folder, opts.task.name, { failures, error, messages, filesRead, modelGrade, model: opts.model ?? observedModel ?? requested });
+}
+
+const noGraderStandIn: GraderQueryFn = () => {
+    throw new Error("the stage is a stand-in and no grading stand-in was given");
+};
+
+/** The grading call a run uses: the real model only when the stage is the real one too. */
+export function graderQueryFor(opts: Pick<TrialOptions, "query" | "graderQuery">): GraderQueryFn {
+    return opts.graderQuery ?? (opts.query === undefined ? sdkGraderQuery : noGraderStandIn);
 }
 
 function message(thrown: unknown): string {
@@ -260,6 +275,8 @@ interface Outcome {
     error?: OutsideCause;
     messages: unknown[];
     filesRead?: FileRead[] | null;
+    /** Absent when the stage never started, so nothing was filed. */
+    modelGrade?: ModelGrade;
     model: string;
 }
 
@@ -275,6 +292,7 @@ function recordResult(folder: TrialFolder, task: string, outcome: Outcome): Tria
         filesRead: outcome.filesRead ?? null,
         model,
         graderModel: GRADER_MODEL,
+        modelGrade: outcome.modelGrade ?? ({ status: "not-applicable" } as const),
     };
     fs.writeFileSync(folder.result, JSON.stringify({ ...record, task }, null, 2));
     return { ...record, folder };

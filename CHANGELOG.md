@@ -9,7 +9,8 @@ behaviour says so.
 
 - No change to how any pipeline stage behaves.
 - **Maintainers of Nexus itself can run a whole eval suite with `pnpm eval:suite`.** The eval
-  harness is not part of the installed package, so nothing an adopter runs is different.
+  harness is not part of the installed package, so nothing an adopter runs is different. A suite
+  run also has a model grade the quality of the stories each trial filed, beside its verdict.
 
 ## 1.54.0
 

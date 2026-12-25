@@ -11,11 +11,12 @@ import type { OutsideCause } from "./ending.js";
 import { failure, type Failure } from "./failures.js";
 import type { FileRead } from "./files-read.js";
 import { findLast } from "./find-last.js";
+import { gradeTrial, type ModelGrade } from "./model-grade.js";
 import { GRADER_MODEL, TRIAL_MODEL } from "./models.js";
 import { SUITES, type SuiteTasks } from "./suite.js";
-import { requireCredential } from "./trial-env.js";
-import { resolveTrialsRoot } from "./trial-folder.js";
-import { runTrial, type TrialOptions, type TrialResult, type TrialTask } from "./trial-runner.js";
+import { requireCredential, type TrialCredential } from "./trial-env.js";
+import { resolveTrialsRoot, trialFolderAt, type TrialFolder } from "./trial-folder.js";
+import { graderQueryFor, runTrial, type TrialOptions, type TrialResult, type TrialTask } from "./trial-runner.js";
 
 export const TRIALS_PER_TASK = 3;
 
@@ -28,6 +29,7 @@ export interface TrialEntry {
     error?: OutsideCause;
     counts?: TrialCounts;
     filesRead?: FileRead[] | null;
+    modelGrade?: ModelGrade;
     folder?: string;
     model: string;
 }
@@ -136,8 +138,8 @@ function stageFileSize(checkout: string): SuiteRecord["stageFile"] {
 
 async function runOne(opts: SuiteOptions, task: TrialTask, trial: number, model: string): Promise<TrialEntry> {
     try {
-        const { verdict, failures, error, counts, filesRead, folder } = await runTrial({ ...opts, task, model });
-        return { task: task.name, trial, verdict, failures, ...(error !== undefined ? { error } : {}), counts, filesRead, folder: folder.dir, model };
+        const { verdict, failures, error, counts, filesRead, modelGrade, folder } = await runTrial({ ...opts, task, model });
+        return { task: task.name, trial, verdict, failures, ...(error !== undefined ? { error } : {}), counts, filesRead, modelGrade, folder: folder.dir, model };
     } catch (thrown) {
         // The harness itself broke, so every later trial would meet the same break.
         const cause = `the harness failed: ${thrown instanceof Error ? thrown.message : String(thrown)}`;
@@ -164,6 +166,25 @@ async function runUndecided(opts: SuiteOptions, runDir: string, record: SuiteRec
     return { runDir, result: summarize(record) };
 }
 
+/**
+ * Grade again, from its kept records, each decided trial whose grade is missing. The stage is not
+ * run again and no verdict changes.
+ */
+async function fillMissingGrades(opts: SuiteOptions, runDir: string, record: SuiteRecord, credential: TrialCredential): Promise<void> {
+    for (const entry of record.entries) {
+        if (entry.modelGrade?.status !== "missing" || entry.verdict === "error" || entry.folder === undefined) {
+            continue;
+        }
+        const folder: TrialFolder = trialFolderAt(entry.folder);
+        entry.modelGrade = await gradeTrial({ folder, checkout: opts.checkout, credential, query: graderQueryFor(opts) });
+        saveRecord(runDir, record);
+        if (fs.existsSync(folder.result)) {
+            const result: object = JSON.parse(fs.readFileSync(folder.result, "utf8")) as object;
+            fs.writeFileSync(folder.result, JSON.stringify({ ...result, modelGrade: entry.modelGrade }, null, 2));
+        }
+    }
+}
+
 export async function runSuite(suite: string, opts: SuiteOptions): Promise<SuiteRun> {
     const tasks: TrialTask[] = suiteTasks(suite, opts.suites ?? SUITES);
     requireCredential(opts.env);
@@ -186,7 +207,7 @@ export async function runSuite(suite: string, opts: SuiteOptions): Promise<Suite
 export async function continueSuite(runDir: string, opts: SuiteOptions): Promise<SuiteRun> {
     const record: SuiteRecord = readRecord(runDir);
     const tasks: TrialTask[] = suiteTasks(record.suite, opts.suites ?? SUITES);
-    requireCredential(opts.env);
+    const credential: TrialCredential = requireCredential(opts.env);
     const now: CheckoutState = opts.readState?.() ?? checkoutState(opts.checkout);
     const model: string = opts.model ?? TRIAL_MODEL;
     const differences: string[] = [
@@ -197,5 +218,6 @@ export async function continueSuite(runDir: string, opts: SuiteOptions): Promise
     if (differences.length > 0) {
         throw new Error(`the run cannot be continued: ${differences.join("; ")}`);
     }
+    await fillMissingGrades(opts, runDir, record, credential);
     return runUndecided(opts, runDir, record, tasks);
 }

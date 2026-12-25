@@ -18,6 +18,15 @@ function renderTrial(trial: TaskResult["trials"][number]): string[] {
         const files: string = trial.filesRead === null ? "not available" : trial.filesRead.map((f) => `${f.name} [${f.how}${f.subagent ? ", subagent" : ""}]`).join(", ");
         lines.push(`    files read: ${files}`);
     }
+    const grade = trial.modelGrade;
+    if (grade !== undefined) {
+        const summary: Record<typeof grade.status, string> = { graded: "no story faulted", "not-applicable": "does not apply, no story filed", missing: "missing" };
+        if (grade.status === "graded" && grade.faults.length > 0) {
+            lines.push("    model grade:", ...grade.faults.map((f) => `      #${f.story} ${f.title}: ${f.rule}`));
+        } else {
+            lines.push(`    model grade: ${summary[grade.status]}${grade.status === "missing" ? ` (${grade.cause})` : ""}`);
+        }
+    }
     if (trial.folder !== undefined) {
         lines.push(`    folder: ${trial.folder}`);
     }
@@ -41,6 +50,10 @@ export function renderResult(result: SuiteResult, runDir: string): string {
     } else {
         lines.push(`incomplete, so no rate. Tasks: ${result.allPass} all-pass, ${result.notAllPass} not all-pass, ${result.undecided} undecided`);
         lines.push(`continue with: pnpm eval:suite --continue ${runDir}`);
+    }
+    const ungraded: number = result.tasks.flatMap((t) => t.trials).filter((t) => t.modelGrade?.status === "missing").length;
+    if (ungraded > 0) {
+        lines.push(`trials without a model grade: ${ungraded}. Fill them with: pnpm eval:suite --continue ${runDir}`);
     }
     return lines.join("\n");
 }
