@@ -1,8 +1,8 @@
 ---
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
-touches: ["epic-approval-gate", "issue-sourced-planning", "distiller"]
-last_updated_by: "#1266"
+touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite"]
+last_updated_by: "#1291"
 status: active
 verification: verified
 ---
@@ -30,6 +30,8 @@ The folder sits one level deeper than the shape the drain recognises and carries
 - [epic-approval-gate](epic-approval-gate.md) — names this folder's path beside the digest it renders.
 - [issue-sourced-planning](issue-sourced-planning.md) — the epic materializes from this folder's draft before it is filed as issues.
 - [distiller](distiller.md) — never lists or ages a planning draft, because neither its shape nor a close record matches what the drain looks for.
+- [eval-outcome-grader](eval-outcome-grader.md) — finds this folder through the toolkit's listing and checks that it was removed or kept, as the task expects.
+- [epic-regression-suite](epic-regression-suite.md) — two tasks seed an unfiled draft in this folder and resume it.
 
 ## Decision Log
 
@@ -44,3 +46,7 @@ The epic stage no longer asks for the feature before drafting, so no feature slu
 ### 2026-12-19 — #1266 — Promotion mode names the folder from the stub's issue number
 
 The page said promotion mode named the run folder from the epic slug. The epic stage names it from the stub's issue number instead. This was found while the distillation of #1261 patched this page. No behaviour changed; only the page's description was wrong.
+
+### 2026-12-24 — #1291 — Reciprocal links from eval-outcome-grader and epic-regression-suite
+
+Mechanical reciprocity fan-out. The run-folder grader checks that this folder was removed after a complete filing or kept otherwise, and two regression tasks resume a draft seeded in it. Nothing about this page's own behaviour changed.

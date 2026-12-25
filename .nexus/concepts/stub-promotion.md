@@ -1,8 +1,8 @@
 ---
 title: "Stub Promotion"
 aliases: ["stub promotion", "promote a stub", "plan a stub in place", "stub successors", "oversized stub"]
-touches: ["backlog-stub", "epic-approval-gate", "epic-issue-filing", "initiative", "initiative-context"]
-last_updated_by: "#850"
+touches: ["backlog-stub", "epic-approval-gate", "epic-issue-filing", "initiative", "initiative-context", "epic-regression-suite"]
+last_updated_by: "#1291"
 status: active
 verification: verified
 ---
@@ -33,6 +33,7 @@ A stub that sits under an initiative also reads the initiative's kept context in
 - [epic-issue-filing](epic-issue-filing.md) — the single-issue path that edits the stub in place and clears its unplanned label.
 - [initiative](initiative.md) — the parent a promoted stub keeps, and the parent its successors join.
 - [initiative-context](initiative-context.md) — the parent's kept context, read into the planning run and bounded by the stub's own goal.
+- [epic-regression-suite](epic-regression-suite.md) — one task promotes a stub and checks that its own issue is planned and no epic is created.
 
 ## Decision Log
 
@@ -43,3 +44,7 @@ This page was split from backlog-stub when that page passed the word cap. It hol
 ### 2026-11-09 — #850 — Promotion under an initiative reads the initiative's kept context
 
 This reverses the rule that promotion under an initiative takes the same steps as any other promotion. A stub planned weeks after its session used to be planned from its short body alone, so decisions the session had made were made again or made differently. Promotion now reads the initiative's body and kept context into the run's source text, so a settled decision can be cited as asked. Scope stays bounded by the stub's own goal, because the gate files an asked story by default. Without that bound, a plan covering the whole initiative would let one stub claim a sibling's work, and that work would be filed twice. The reading list is still built from the stub alone, because a whole-initiative plan would crowd out the seven pages this stub needs. Refuted alternative: pass the context to the drafting model as background only, outside the source text, so nothing drawn from it could be cited as asked. That kept a single promotion path, and lost because the epic wanted settled decisions to land as asked items.
+
+### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
+
+Mechanical reciprocity fan-out. One regression task promotes a stub and passes only if the stub's own issue receives the epic body, loses its unplanned label, and no epic is created. Nothing about this page's own behaviour changed.

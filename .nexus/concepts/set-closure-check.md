@@ -1,8 +1,8 @@
 ---
 title: "Story Set Closure"
 aliases: ["closure rule", "closure check", "unmet blocker", "usable version check", "apply-time arm", "smallest usable version closure"]
-touches: ["scope-razor", "draft-ordering-block", "addition-gate", "epic-approval-gate", "story-as-unit", "razor-enforcement"]
-last_updated_by: "#576"
+touches: ["scope-razor", "draft-ordering-block", "addition-gate", "epic-approval-gate", "story-as-unit", "razor-enforcement", "epic-regression-suite"]
+last_updated_by: "#1291"
 status: active
 verification: verified
 ---
@@ -40,8 +40,14 @@ A draft carrying no necessity section raises nothing, and the rule adds no minim
 - [story-as-unit](story-as-unit.md) — the unit the set is counted in, whose sizes the same apply-time check reads for the rollup.
 
 - [razor-enforcement](razor-enforcement.md) — why both arms live in the shared checker instead of a gate's prompt.
+- [epic-regression-suite](epic-regression-suite.md) — one task approves a set that is not closed and checks that the stage returns to approval and files nothing.
+
 ## Decision Log
 
 ### 2026-09-13 — #576 — One rule, two arms, and the apply-time arm's position is the whole of it
 
 Making the smallest usable version a checked set rather than a line of prose needed a name match and a walk over a graph, neither of which is a judgment, so the rule belongs where the mechanical rules already are. Implementing it in the planning gate's own agent was considered and refused: it needs no new parsing in a component three stages share and cannot misfire on a draft shape it was not written for, but a gate instruction is something a model can drop, which is the failure this feature's first close recorded. The apply-time arm shipped and could not fire, because the gate re-parented a dropped story's dependents before calling it, which left every approved set closed by construction. The repair moved the call ahead of every edit and removed re-parenting outright rather than reordering it, because once closure blocks no filed story can wait on a dropped one and the step would be unreachable prose a later reader would put back.
+
+### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
+
+Mechanical reciprocity fan-out. One regression task adds a story without the story it waits on, and passes only if the stage returns to the approval gate and files nothing. Nothing about this page's own behaviour changed.

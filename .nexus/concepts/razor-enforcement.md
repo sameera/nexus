@@ -1,8 +1,8 @@
 ---
 title: "Rule Set Enforcement"
 aliases: ["normative home", "conformance test", "pinned constants", "one implementation", "judgment never blocks", "rule ships with its assertion"]
-touches: ["scope-razor", "scope-provenance", "set-closure-check", "epic-approval-gate", "decision-record", "citation-check", "design-warrant", "approval-brief"]
-last_updated_by: "#934"
+touches: ["scope-razor", "scope-provenance", "set-closure-check", "epic-approval-gate", "decision-record", "citation-check", "design-warrant", "approval-brief", "eval-outcome-grader"]
+last_updated_by: "#1291"
 status: active
 verification: verified
 ---
@@ -39,6 +39,7 @@ A rule and the assertion pinning it ship in the same story. Shipping the rule in
 - [citation-check](citation-check.md) — one of the mechanically decidable checks, comparing a fragment against a materialized copy.
 - [design-warrant](design-warrant.md) — a rollup rule placed in the shared checker rather than a gate's prose, for the same reason.
 - [approval-brief](approval-brief.md) — a placement rule in the shared checker: an ADDRESS risk listed in two placing groups blocks filing.
+- [eval-outcome-grader](eval-outcome-grader.md) — runs the shared checker's clean-body assertion over every issue body a trial sent.
 
 ## Decision Log
 
@@ -53,3 +54,7 @@ Four stages invoke this checker and they write different documents. The story ru
 ### 2026-10-16 — #934 — Reciprocal link from approval-brief
 
 Mechanical reciprocity fan-out: the shared checker now blocks a decision record whose approval brief lists one ADDRESS risk in two placing groups. A risk listed in no group still passes. Follow the link for the grouping rules.
+
+### 2026-12-24 — #1291 — Reciprocal link from eval-outcome-grader
+
+Mechanical reciprocity fan-out. The clean-body grader runs the shared checker over every body a trial sent, so a rule change moves the grader with it. Nothing about this page's own behaviour changed.
