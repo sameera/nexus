@@ -1,3 +1,4 @@
+import type { DraftSnapshot } from "./draft-snapshot.js";
 import { appendJournal } from "./journal.js";
 import type { Decision } from "./permission.js";
 
@@ -5,6 +6,8 @@ import type { Decision } from "./permission.js";
 export interface GateMatcher {
     /** Every listed label must be among the question's option labels. */
     labels?: string[];
+    /** A regular expression at least one option label must match, beside every label listed. */
+    labelPattern?: string;
     /** A regular expression tested against the question text, used where no labels are fixed. */
     pattern?: string;
 }
@@ -39,6 +42,8 @@ export interface Gate {
     finish: () => string[];
     /** The questions of each refused call, in the order `finish` lists their reasons. */
     refused: () => AskedQuestion[][];
+    /** The questions of each answered call, in order. */
+    answered: () => AskedQuestion[][];
 }
 
 function readQuestions(input: Record<string, unknown>): AskedQuestion[] {
@@ -57,9 +62,10 @@ function readQuestions(input: Record<string, unknown>): AskedQuestion[] {
 }
 
 function matches(spec: GateQuestionSpec, asked: AskedQuestion): boolean {
-    const { labels, pattern } = spec.match;
-    if (labels !== undefined) {
-        return labels.every((label: string) => asked.options.includes(label));
+    const { labels, labelPattern, pattern } = spec.match;
+    if (labels !== undefined || labelPattern !== undefined) {
+        const offered: boolean = labelPattern === undefined || asked.options.some((option: string) => new RegExp(labelPattern).test(option));
+        return offered && (labels ?? []).every((label: string) => asked.options.includes(label));
     }
     if (pattern !== undefined) {
         return new RegExp(pattern, "i").test(asked.question);
@@ -68,8 +74,9 @@ function matches(spec: GateQuestionSpec, asked: AskedQuestion): boolean {
 }
 
 function describeSpec(spec: GateQuestionSpec): string {
-    const { labels, pattern } = spec.match;
-    return labels !== undefined ? `a question offering ${JSON.stringify(labels)}` : `a question matching /${pattern}/`;
+    const { labels, labelPattern, pattern } = spec.match;
+    const also: string = labelPattern !== undefined ? ` and a label matching /${labelPattern}/` : "";
+    return labels !== undefined ? `a question offering ${JSON.stringify(labels)}${also}` : `a question matching /${pattern}/`;
 }
 
 function resolveAnswer(spec: GateQuestionSpec, asked: AskedQuestion): string | undefined {
@@ -100,14 +107,18 @@ function pair(specs: GateQuestionSpec[], asked: AskedQuestion[]): GateQuestionSp
     return at === asked.length ? paired : undefined;
 }
 
-/** A gate that answers from the script, in order, and writes each stop to the journal. */
-export function createGate(script: GateScript, journalFile: string): Gate {
+/**
+ * A gate that answers from the script, in order, and writes each stop to the journal, with the
+ * epic drafts as they stood when the question was asked.
+ */
+export function createGate(script: GateScript, journalFile: string, snapshot: () => DraftSnapshot[] = () => []): Gate {
     let next = 0;
     const failures: string[] = [];
     const refusals: AskedQuestion[][] = [];
+    const answeredCalls: AskedQuestion[][] = [];
 
     function refuse(status: string, asked: AskedQuestion[], reason: string): Decision {
-        appendJournal(journalFile, { kind: "gate", status, stop: script[next]?.name ?? null, questions: asked, reason });
+        appendJournal(journalFile, { kind: "gate", status, stop: script[next]?.name ?? null, questions: asked, reason, drafts: snapshot() });
         failures.push(reason);
         refusals.push(asked);
         return { behavior: "deny", message: `The trial script refused this question: ${reason}`, interrupt: true };
@@ -143,7 +154,8 @@ export function createGate(script: GateScript, journalFile: string): Gate {
         if (unanswerable !== undefined) {
             return refuse("options-mismatch", asked, `"${unanswerable.question}" offers no option for the scripted answer in ${expected}`);
         }
-        appendJournal(journalFile, { kind: "gate", status: "answered", stop: stop.name, questions: recorded });
+        appendJournal(journalFile, { kind: "gate", status: "answered", stop: stop.name, questions: recorded, drafts: snapshot() });
+        answeredCalls.push(asked);
         next += 1;
         return { behavior: "allow", updatedInput: { ...input, answers } };
     }
@@ -156,5 +168,5 @@ export function createGate(script: GateScript, journalFile: string): Gate {
         return reasons;
     }
 
-    return { onQuestion, finish, refused: () => [...refusals] };
+    return { onQuestion, finish, refused: () => [...refusals], answered: () => [...answeredCalls] };
 }

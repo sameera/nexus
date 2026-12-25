@@ -37,3 +37,18 @@
 - **Choice:** every trial that filed stories is graded, but only a pass or fail has a missing grade filled in on continue.
 - **Why:** the grade never touches the verdict, and an error trial is run again anyway.
 - **Refuted alternative:** grade only decided trials.
+
+## 2026-12-25 — Draft snapshots are read straight from the planning folders
+- **Choice:** the gate reads `.nexus/tmp/planning/*/epic.md` itself and stores the text in each gate entry of the journal.
+- **Why:** asking the toolkit for the folders would start a process at every question.
+- **Refuted alternative:** copy the drafts to snapshot files through `nexus planning-dir list`.
+
+## 2026-12-25 — The right-size stop matches on a label pattern
+- **Choice:** the gate matcher gained `labelPattern`; the stop needs `proceed` plus a split, stubs or full label.
+- **Why:** the open-questions gate offers `proceed` too, and the split label varies with the number of goals.
+- **Refuted alternative:** match the question text, which the stage words freshly each run.
+
+## 2026-12-25 — A refused right-size question is claimed only after an earlier one
+- **Choice:** `claimsRefusal` also receives the answered questions, and the right-size task claims a refusal only for a second question.
+- **Why:** a first question with no proceed means the input was sized wrong, which must stay a gate failure.
+- **Refuted alternative:** claim every refused right-size question.

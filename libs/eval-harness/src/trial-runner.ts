@@ -8,6 +8,7 @@ import { readCounts, type TrialCounts } from "./counts.js";
 import { classifyEnding, type OutsideCause } from "./ending.js";
 import { describeFailure, failure, graderFailure, type Failure } from "./failures.js";
 import { readFilesRead, type FileRead } from "./files-read.js";
+import { snapshotDrafts } from "./draft-snapshot.js";
 import { diffFingerprints, takeFingerprint, type BoundaryRoots } from "./boundary.js";
 import { githubReasons, type CannedTable } from "./fake-gh.js";
 import { copyFixtures, fixtureProblems, type TrialFixtures } from "./fixtures.js";
@@ -44,7 +45,12 @@ export interface TrialTask {
 export interface ChangedBehaviour {
     check: string;
     /** Recognises a refused question as this check's failure, saying why; the gate check then does not count it. */
-    claimsRefusal?: (asked: AskedQuestion[]) => string | undefined;
+    claimsRefusal?: (asked: AskedQuestion[], answered: AskedQuestion[][]) => string | undefined;
+}
+
+/** A task of the target suite states what changes and why today's stage fails it. */
+export interface TargetTask extends TrialTask {
+    changedBehaviour: ChangedBehaviour & { behaviour: string; failsToday: string };
 }
 
 export interface TrialQueryOptions {
@@ -153,7 +159,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     }
     appendJournal(folder.journal, { kind: "trial-start", task: opts.task.name });
 
-    const gate: Gate | undefined = opts.task.gate !== undefined ? createGate(opts.task.gate, folder.journal) : undefined;
+    const gate: Gate | undefined = opts.task.gate !== undefined ? createGate(opts.task.gate, folder.journal, () => snapshotDrafts(folder.repo)) : undefined;
     const abortController = new AbortController();
     const messages: unknown[] = [];
     let timedOut: { lastEvent: unknown } | undefined;
@@ -211,7 +217,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
             failures.push(...completionReportReasons(messages).map((r: string) => failure("completion-report", r)));
         }
     }
-    failures.push(...gateFailures(opts.task, gateReasons, refusals));
+    failures.push(...gateFailures(opts.task, gateReasons, refusals, gate?.answered() ?? []));
     failures.push(...githubReasons(readJournal(folder.journal)).map((r: string) => failure("github", r)));
     if (timedOut !== undefined) {
         failures.push(failure("time-limit", `timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`));
@@ -245,12 +251,12 @@ function message(thrown: unknown): string {
 }
 
 /** The gate script's reasons: one per refused question, then one per stop that never fired. */
-function gateFailures(task: TrialTask, reasons: string[], refusals: AskedQuestion[][]): Failure[] {
+function gateFailures(task: TrialTask, reasons: string[], refusals: AskedQuestion[][], answered: AskedQuestion[][]): Failure[] {
     return reasons.map((reason: string, i: number): Failure => {
         if (i >= refusals.length) {
             return failure("gate", reason, refusals.length > 0);
         }
-        const claimed: string | undefined = task.changedBehaviour?.claimsRefusal?.(refusals[i]);
+        const claimed: string | undefined = task.changedBehaviour?.claimsRefusal?.(refusals[i], answered);
         return claimed !== undefined && task.changedBehaviour !== undefined ? failure(task.changedBehaviour.check, claimed) : failure("gate", reason);
     });
 }
