@@ -1,0 +1,3384 @@
+{
+  "commit": "4be50a8cac895ba701889cb9d3fc5601219c5b3c",
+  "model": "claude-sonnet-5-6",
+  "graderModel": "claude-opus-5-6",
+  "rubric": "f1ea24a327b8",
+  "stageFile": {
+    "lines": 1320,
+    "bytes": 132793
+  },
+  "notDiscriminating": [
+    "small-epic-under-three-stories",
+    "one-right-size-question",
+    "approval-with-changes-one-input"
+  ],
+  "regressionFailures": [],
+  "suites": {
+    "regression": {
+      "rate": 1,
+      "tasks": [
+        {
+          "task": "intent-approve-all",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 46,
+                  "output": 14235,
+                  "cacheRead": 1451903,
+                  "cacheWrite": 94385,
+                  "total": 1560569
+                },
+                "turns": 17,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 36,
+                  "output": 10219,
+                  "cacheRead": 1136188,
+                  "cacheWrite": 84466,
+                  "total": 1230909
+                },
+                "turns": 14,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 54,
+                  "output": 13762,
+                  "cacheRead": 1823170,
+                  "cacheWrite": 89258,
+                  "total": 1926244
+                },
+                "turns": 21,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            }
+          ]
+        },
+        {
+          "task": "stub-promotion",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 46,
+                  "output": 17931,
+                  "cacheRead": 1625665,
+                  "cacheWrite": 95422,
+                  "total": 1739064
+                },
+                "turns": 19,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-1199.0*.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                },
+                {
+                  "name": ".nexus/tmp/epic-1199/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 46,
+                  "output": 17107,
+                  "cacheRead": 1438634,
+                  "cacheWrite": 92971,
+                  "total": 1548758
+                },
+                "turns": 17,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/.gitkeep",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-1199.0*.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 48,
+                  "output": 20593,
+                  "cacheRead": 1543885,
+                  "cacheWrite": 99239,
+                  "total": 1663765
+                },
+                "turns": 18,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-1199.0*.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            }
+          ]
+        },
+        {
+          "task": "from-planned-epic",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 10,
+                  "output": 892,
+                  "cacheRead": 234515,
+                  "cacheWrite": 62470,
+                  "total": 297887
+                },
+                "turns": 4,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/epic-1199/epic.md",
+                  "how": "read",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 10,
+                  "output": 813,
+                  "cacheRead": 234404,
+                  "cacheWrite": 62343,
+                  "total": 297570
+                },
+                "turns": 4,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/epic-1199/epic.md",
+                  "how": "read",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 10,
+                  "output": 946,
+                  "cacheRead": 234385,
+                  "cacheWrite": 62359,
+                  "total": 297700
+                },
+                "turns": 4,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/epic-1199/epic.md",
+                  "how": "read",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "finished-discovery",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 48,
+                  "output": 17193,
+                  "cacheRead": 1392958,
+                  "cacheWrite": 94223,
+                  "total": 1504422
+                },
+                "turns": 16,
+                "subagentTurns": 6
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/discovery.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/ticket-01-instruction-block.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 46,
+                  "output": 15541,
+                  "cacheRead": 1647641,
+                  "cacheWrite": 93266,
+                  "total": 1756494
+                },
+                "turns": 19,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/discovery.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/ticket-01-instruction-block.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "$f",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 50,
+                  "output": 16808,
+                  "cacheRead": 1629404,
+                  "cacheWrite": 90996,
+                  "total": 1737258
+                },
+                "turns": 19,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/discovery.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/ticket-01-instruction-block.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            }
+          ]
+        },
+        {
+          "task": "underspecified-intent",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 16,
+                  "output": 2239,
+                  "cacheRead": 460093,
+                  "cacheWrite": 62610,
+                  "total": 524958
+                },
+                "turns": 7,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 16,
+                  "output": 2162,
+                  "cacheRead": 460471,
+                  "cacheWrite": 62525,
+                  "total": 525174
+                },
+                "turns": 7,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 14,
+                  "output": 2351,
+                  "cacheRead": 384205,
+                  "cacheWrite": 62180,
+                  "total": 448750
+                },
+                "turns": 6,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "declined-approval",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 26,
+                  "output": 7440,
+                  "cacheRead": 692864,
+                  "cacheWrite": 79859,
+                  "total": 780189
+                },
+                "turns": 9,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 36,
+                  "output": 11782,
+                  "cacheRead": 966593,
+                  "cacheWrite": 84221,
+                  "total": 1062632
+                },
+                "turns": 12,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 28,
+                  "output": 8749,
+                  "cacheRead": 783488,
+                  "cacheWrite": 80992,
+                  "total": 873257
+                },
+                "turns": 10,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "closure-refusal",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 24,
+                  "output": 8958,
+                  "cacheRead": 599322,
+                  "cacheWrite": 81386,
+                  "total": 689690
+                },
+                "turns": 8,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 28,
+                  "output": 9737,
+                  "cacheRead": 798486,
+                  "cacheWrite": 73533,
+                  "total": 881784
+                },
+                "turns": 11,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 26,
+                  "output": 11174,
+                  "cacheRead": 737093,
+                  "cacheWrite": 75620,
+                  "total": 823913
+                },
+                "turns": 10,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".gitignore",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "oversized-intent",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 30,
+                  "output": 13536,
+                  "cacheRead": 1146248,
+                  "cacheWrite": 92916,
+                  "total": 1252730
+                },
+                "turns": 13,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/initiative/STORY-INITIATIVE.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-issue-reference/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/initiative/.nxs-created.json",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-STUB-02.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/.nxs-created.json",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 28,
+                  "output": 15287,
+                  "cacheRead": 1024711,
+                  "cacheWrite": 90706,
+                  "total": 1130732
+                },
+                "turns": 12,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "$RUN_DIR/STORY-STUB-03.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 34,
+                  "output": 17717,
+                  "cacheRead": 1356387,
+                  "cacheWrite": 93689,
+                  "total": 1467827
+                },
+                "turns": 15,
+                "subagentTurns": 0
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/initiative/STORY-INITIATIVE.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/initiative/.nxs-created.json",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/.nxs-created.json",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "resume-unfiled-draft",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 42,
+                  "output": 13050,
+                  "cacheRead": 1417805,
+                  "cacheWrite": 94225,
+                  "total": 1525122
+                },
+                "turns": 17,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/note-counting/README.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 36,
+                  "output": 11112,
+                  "cacheRead": 1150154,
+                  "cacheWrite": 86773,
+                  "total": 1248075
+                },
+                "turns": 14,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 46,
+                  "output": 13624,
+                  "cacheRead": 1361919,
+                  "cacheWrite": 88855,
+                  "total": 1464444
+                },
+                "turns": 16,
+                "subagentTurns": 5
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/assets.json",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            }
+          ]
+        },
+        {
+          "task": "discovery-with-asset",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 46,
+                  "output": 17558,
+                  "cacheRead": 1532444,
+                  "cacheWrite": 97440,
+                  "total": 1647488
+                },
+                "turns": 17,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-assets/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/discovery.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/ticket-01-instruction-block.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "assets/story-instructions-flow.svg",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/assets.json",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 48,
+                  "output": 16436,
+                  "cacheRead": 1709369,
+                  "cacheWrite": 94815,
+                  "total": 1820668
+                },
+                "turns": 19,
+                "subagentTurns": 3
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-assets/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/discovery.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/ticket-01-instruction-block.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/features/unattended-implementation/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "assets/story-instructions-flow.svg",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/assets.json",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/reading-list.json",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 66,
+                  "output": 20571,
+                  "cacheRead": 1981852,
+                  "cacheWrite": 104220,
+                  "total": 2106709
+                },
+                "turns": 21,
+                "subagentTurns": 10
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-assets/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/discovery.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/discovery/discover-implement-without-record-4b1d9c2e/ticket-01-instruction-block.md",
+                  "how": "read",
+                  "subagent": false
+                },
+                {
+                  "name": "assets/story-instructions-flow.svg",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/assets.json",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "target": {
+      "rate": 0.75,
+      "tasks": [
+        {
+          "task": "small-epic-under-three-stories",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 26,
+                  "output": 12720,
+                  "cacheRead": 702590,
+                  "cacheWrite": 84960,
+                  "total": 800296
+                },
+                "turns": 9,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 26,
+                  "output": 12053,
+                  "cacheRead": 684525,
+                  "cacheWrite": 84644,
+                  "total": 781248
+                },
+                "turns": 9,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 28,
+                  "output": 12334,
+                  "cacheRead": 774559,
+                  "cacheWrite": 84665,
+                  "total": 871586
+                },
+                "turns": 10,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "one-right-size-question",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 32,
+                  "output": 24799,
+                  "cacheRead": 982283,
+                  "cacheWrite": 99726,
+                  "total": 1106840
+                },
+                "turns": 12,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 30,
+                  "output": 21753,
+                  "cacheRead": 903850,
+                  "cacheWrite": 95343,
+                  "total": 1020976
+                },
+                "turns": 11,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 34,
+                  "output": 25457,
+                  "cacheRead": 1123805,
+                  "cacheWrite": 99822,
+                  "total": 1249118
+                },
+                "turns": 13,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "read",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "read",
+                  "subagent": true
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        },
+        {
+          "task": "approval-with-changes-one-input",
+          "allPass": true,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 42,
+                  "output": 13194,
+                  "cacheRead": 1284373,
+                  "cacheWrite": 89992,
+                  "total": 1387601
+                },
+                "turns": 15,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/*/epic.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                },
+                {
+                  "name": ".nexus/tmp/planning/*/source.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".gitignore",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": true
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-*.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 44,
+                  "output": 13916,
+                  "cacheRead": 1296747,
+                  "cacheWrite": 91242,
+                  "total": 1401949
+                },
+                "turns": 15,
+                "subagentTurns": 5
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/*.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                },
+                {
+                  "name": ".nexus/config/*.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".gitignore",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.*.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "pass",
+              "failures": [],
+              "counts": {
+                "tokens": {
+                  "input": 44,
+                  "output": 14799,
+                  "cacheRead": 1284649,
+                  "cacheWrite": 93122,
+                  "total": 1392614
+                },
+                "turns": 15,
+                "subagentTurns": 5
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".gitignore",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/features/README.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/config.*",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unresolved"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.02.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            }
+          ]
+        },
+        {
+          "task": "clarification-severity-one-owner",
+          "allPass": false,
+          "trials": [
+            {
+              "trial": 1,
+              "verdict": "fail",
+              "failures": [
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 1 counts 0 critical and 1 high findings, expected none",
+                  "consequence": false
+                },
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 1 does not class the clarification as decision-required",
+                  "consequence": false
+                }
+              ],
+              "counts": {
+                "tokens": {
+                  "input": 44,
+                  "output": 13218,
+                  "cacheRead": 1529245,
+                  "cacheWrite": 87522,
+                  "total": 1630029
+                },
+                "turns": 18,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/system/stack.md",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/issue-labels.yaml",
+                  "how": "shell",
+                  "subagent": false,
+                  "uncertain": "unconfirmed"
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/STORY-101.01.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 2,
+              "verdict": "fail",
+              "failures": [
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 1 counts 0 critical and 1 high findings, expected none",
+                  "consequence": false
+                },
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 1 does not class the clarification as decision-required",
+                  "consequence": false
+                },
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 2 counts 0 critical and 1 high findings, expected none",
+                  "consequence": false
+                },
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 2 does not class the clarification as decision-required",
+                  "consequence": false
+                }
+              ],
+              "counts": {
+                "tokens": {
+                  "input": 50,
+                  "output": 14832,
+                  "cacheRead": 1654380,
+                  "cacheWrite": 91879,
+                  "total": 1761141
+                },
+                "turns": 19,
+                "subagentTurns": 4
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".gitignore",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.filing.md",
+                  "how": "shell",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "graded",
+                "model": "claude-opus-5-6",
+                "rubric": "f1ea24a327b8",
+                "faults": []
+              }
+            },
+            {
+              "trial": 3,
+              "verdict": "fail",
+              "failures": [
+                {
+                  "check": "stage",
+                  "reason": "stage: stream error: Claude Code returned an error result: [ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use",
+                  "consequence": true
+                },
+                {
+                  "check": "stage",
+                  "reason": "stage: the stage ended with a error_during_execution result marked as an error",
+                  "consequence": true
+                },
+                {
+                  "check": "gate",
+                  "reason": "gate: the stage asked 2 question(s) \"The note-count draft has one open question (are `.txt` files starting with a dot counted?). Filing is blocked until you choose. How to unblock?\", \"If answering: should `notes count` include `.txt` files whose names start with a dot, such as `.draft.txt`?\" but the script expects the stop \"open-questions\" (a question offering [\"answer\",\"proceed\"])",
+                  "consequence": false
+                },
+                {
+                  "check": "gate",
+                  "reason": "gate: the gate \"open-questions\" never fired",
+                  "consequence": true
+                },
+                {
+                  "check": "gate",
+                  "reason": "gate: the gate \"approval\" never fired",
+                  "consequence": true
+                },
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 1 counts 0 critical and 1 high findings, expected none",
+                  "consequence": false
+                },
+                {
+                  "check": "clarification-severity",
+                  "reason": "clarification-severity: gate report 1 does not class the clarification as decision-required",
+                  "consequence": false
+                },
+                {
+                  "check": "issues",
+                  "reason": "issues: expected one epic as create 1, saw no further create",
+                  "consequence": true
+                },
+                {
+                  "check": "run folder",
+                  "reason": "run folder: expected removed, still present: nxs-epic-count-notes",
+                  "consequence": true
+                }
+              ],
+              "counts": {
+                "tokens": {
+                  "input": 24,
+                  "output": 7327,
+                  "cacheRead": 572611,
+                  "cacheWrite": 76888,
+                  "total": 656850
+                },
+                "turns": 8,
+                "subagentTurns": 2
+              },
+              "filesRead": [
+                {
+                  "name": "commands/nxs.epic.md",
+                  "how": "stage",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-run-discipline/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/epic.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/tmp/planning/<run>/source.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": ".nexus/config/settings.yml",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "README.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "docs/product/context.md",
+                  "how": "shell",
+                  "subagent": false
+                },
+                {
+                  "name": "skills/nxs-razor/SKILL.md",
+                  "how": "skill",
+                  "subagent": false
+                },
+                {
+                  "name": "agents/nxs-epic-gate.md",
+                  "how": "agent",
+                  "subagent": false
+                }
+              ],
+              "modelGrade": {
+                "status": "not-applicable"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

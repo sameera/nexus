@@ -137,3 +137,8 @@
 - **Choice:** the regression tasks' checks of what must have been filed, attached, shown or removed are outcome graders; checks of what must not happen stay direct.
 - **Why:** only the first kind fails merely because the run ended early (G13).
 - **Refuted alternative:** split each grader into an "absent" part and a "wrong" part.
+
+## 2026-12-26 — The baseline's two suites ran at the same time
+- **Choice:** the regression and the target suite were started as two suite runs side by side, from one clean checkout; each ran its own trials one after another.
+- **Why:** it shortens the wait, and trials share no state; each suite run keeps the one-at-a-time rule of D3.
+- **Refuted alternative:** one suite after the other, which waits longer for the same trials.
