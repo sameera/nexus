@@ -27,7 +27,7 @@ The text after the slash command is one of:
 - **`--from #<issue>`**, which pulls an epic that is **already filed** as GitHub issues (by Nexus or by hand) into a materialized `epic.md`, so downstream stages can run against an epic not planned in this session. This is a read-only wrapper over the resolver. It plans nothing and commits nothing. Phase 0 handles it up front; the planning phases below do not run.
 - **`--discovery <folder>`**, which **consumes a finished discovery** produced by `/nxs.discover`. The discovery doc is the intent. This is the one path by which a discovery becomes GitHub issues: `/nxs.discover` writes nothing to GitHub, so the discovery is promoted here, through the emission path this command already owns.
 
-Any planning mode (intent, promotion or discovery) may also carry **`--assets <path>[,<path>…]`**: local files (a diagram, a screen mockup, a sketch) the filed issues should carry, as GitHub issue artifacts. The flag is repeatable and its value comma-separated. Strip every `--assets` token and its value before reading the rest of `$ARGUMENTS`. Keep the paths **exactly as written**, because they are the tokens the draft carries and the filing step matches. Load the **`nxs-assets`** skill before handling it. `--assets` is meaningless with `--from` (a pull drafts nothing) and is refused there.
+Any planning mode (intent, promotion or discovery) may also carry **`--assets <path>[,<path>…]`**: local files (a diagram, a screen mockup, a sketch) the filed issues should carry. The flag is repeatable and its value comma-separated. Strip every `--assets` token and its value before reading the rest of `$ARGUMENTS`. Keep the paths **exactly as written**. Load the **`nxs-assets`** skill before handling it. `--assets` is meaningless with `--from` (a pull drafts nothing) and is refused there.
 
 **`--plan <path>`** names a design plan the lead wrote in a planning session held outside Nexus. The plan feeds the decomposition, and it travels with the initiative when one is filed. Strip the `--plan` token and its value before reading the rest of `$ARGUMENTS`. `--plan` is accepted only in intent mode and discovery mode, because only those modes can file a new initiative. Promotion mode and `--from` refuse it: say that a plan is attached only when a decomposition files a new initiative, and that a plan for an initiative that already exists is attached by hand. Then stop, before anything is drafted.
 
@@ -101,16 +101,14 @@ nexus workspace docs-root
 - **On a non-zero exit** it printed a resolver diagnostic to stderr. **Stop and report it.** Never fall back to a literal `docs/`, because a resolution failure is not "no feature yet".
 - **Building a path under `<docs-root>` (empty-prefix rule):** if `<docs-root>` is `.`, the taxonomy hangs directly off the repo root (`features/<slug>/…`); otherwise prefix it (`<docs-root>/features/<slug>/…`). Never emit a `./`-prefixed path or a segment named `.`.
 
-**Assets intake (when `--assets` was passed, before anything is drafted).** Run the one intake step, naming every declared path exactly as the lead wrote it:
+**Assets intake (when `--assets` was passed, before anything is drafted).** Run the check of **`nxs-assets`**, naming every declared path exactly as the lead wrote it:
 
 ```bash
 nexus assets check --asset <path> [--asset <path> ...]
 ```
 
-- **Non-zero exit → stop before drafting and report the diagnostic verbatim.** It names a missing path (`missing-asset`), two assets sharing a file name (`duplicate-filename`), a file an issue artifact cannot carry (`unsupported-kind`), or a `gh` with no `issue artifact` command (`artifacts-unavailable`). Nothing has been drafted and nothing has been created.
+- **Non-zero exit → stop before drafting and report the diagnostic verbatim.** Nothing has been drafted and nothing has been created.
 - **`{ "state": "available", assets }`** → record `ASSETS` (the declared paths, in the order given) and each one's `kind`.
-
-The check reads; it creates nothing. No artifact exists before the issues are filed in Phase 6.
 
 **Plan intake (when `--plan` was passed, before anything is drafted).** Check the plan, naming it exactly as the lead wrote it:
 
@@ -131,10 +129,10 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
 
     For each name it returns, read `<repo-relative path>/epic.md` if present. A folder whose `epic.md` frontmatter has **no `link`** is an epic drafted but not yet filed as issues. If one exists, report its path and ask whether to **resume** its approval gate or start a new epic. Resume → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5. If `$ARGUMENTS` is `--resume` and exactly one such folder exists, resume it without asking. Otherwise continue. (There is no committed queue entry to resume, because nothing is committed at planning. A draft abandoned mid-run is simply never filed, and needs no cleanup: it is untracked, and Phase 6 only ever deletes the run folder it itself created.)
 
-   **Recovering asset state on resume.** `ASSETS` lives in the context of the run that drafted; a resumed run has none of them. Phase 6 attaches the assets only when `ASSETS` is set, so a resume that skipped this step would leave the draft's local paths in the filed issues. Look for `assets.json` in the draft's folder, the intake result Phase 4 stores beside `epic.md`:
-   - **Present** → re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic (a file moved since the draft was written is a `missing-asset`), `available` sets `ASSETS`. Nothing is created.
+   **Recovering asset state on resume.** Look for `assets.json` in the draft's folder, the intake result Phase 4 stores beside `epic.md`:
+   - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `available` sets `ASSETS`. Nothing is created.
    - **Absent** → the run that drafted was not passed `--assets`. Set `ASSETS = none`.
-   Never derive the declared list from the draft's prose. The intake file is the record of what the lead declared, and the attach step in Phase 6 must replace exactly those paths.
+   Never derive the declared list from the draft's prose.
 2. If `$ARGUMENTS` is empty (and not resuming) → ERROR. Ask for a capability description or a stub's issue number. Stop.
 3. Decide **promotion** vs **intent**. The rule is purely syntactic, then checked against issue state:
     - `$ARGUMENTS` is a **single bare integer**, optionally `#`-prefixed, and no `--from` was passed → **promotion mode**. Resolution reads issue state only and never globs the docs tree:
@@ -726,7 +724,7 @@ DRAFT_DIR="$RUN_DIR"
 
 `DRAFT_DIR` is `RUN_DIR` itself, not a folder nested inside it: the whole run — the draft, its source text, its derived filing body and (on the decomposition path) its stub work items — sits beside itself in one place a reviewer can open.
 
-**Store the assets intake result beside the draft** (when `--assets` was passed): write the JSON the intake step printed (with its `assets` list) verbatim to `${DRAFT_DIR}/assets.json`. A resumed run (Phase 0 step 1) recovers `ASSETS` from it after a `revise`. It stays inside `RUN_DIR` like the draft: it is never copied into `epic.filing.md` and never reaches an issue. **Do not put the declared paths in the draft's frontmatter**: the frontmatter is embedded onto the epic issue as its meta block, and the Phase 6 assertion scans every line of the filing body, frontmatter included.
+**Store the assets intake result beside the draft** (when `--assets` was passed): write the JSON the intake step printed (with its `assets` list) verbatim to `${DRAFT_DIR}/assets.json`. A resumed run (Phase 0 step 1) recovers `ASSETS` from it after a `revise`. It stays inside `RUN_DIR` like the draft: it is never copied into `epic.filing.md` and never reaches an issue. **Do not put the declared paths in the draft's frontmatter.**
 
 **Materialize the run's source text first.** Before labelling anything, write, verbatim, into `${DRAFT_DIR}/source.md` the source text nxs-razor §2 names for this entry mode. When a plan is attached, write that text first, then the attached plan, verbatim, under a heading naming its file.
 
@@ -740,7 +738,7 @@ Append that file to `source.md` after the stub body. The only things that ever l
 
 **Then label every story heading, every acceptance criterion, every assumption and every out-of-scope item** inline (nxs-razor §1): `[asked: "…"]` with a fragment quoted from `source.md`, or `[inferred]`.
 
-**Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set). Put the reference in the section it illustrates: a story's `### Story` section for that story's diagram, an epic-level section for an epic-level one. Write it as a Markdown image or link whose target is the declared path: `![the filing flow](assets/flow.png)`, `[the mockup](assets/mock.html)`. Write the path verbatim; the Phase 6 attach step matches it exactly. **Nothing is created while drafting.** The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing. A declared asset the draft never mentions is not attached either. It is reported at filing and skipped.
+**Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set), as **`nxs-assets`** describes. Put the reference in the section it illustrates: a story's `### Story` section for that story's diagram, an epic-level section for an epic-level one. Write it as a Markdown image or link whose target is the declared path: `![the filing flow](assets/flow.png)`, `[the mockup](assets/mock.html)`. **Nothing is created while drafting.**
 
 `EPIC_SLUG` is the epic's kebab-case slug decided in Phase 3 (the same value written to the draft's `slug:` frontmatter). Write the epic to `${DRAFT_DIR}/epic.md`. This is the working draft the epic gate (Phase 4b) and the approval digest (Phase 5) read, and the source the filing skill (Phase 6) files from. It is transient: it is **not** committed, and after filing it can be discarded.
 
@@ -817,7 +815,7 @@ Then render the digest:
 
 ## <Epic Title>   ·   complexity: <S|M|L|XL>
 
-<when ASSETS is set — the assets line, informed consent to attach them:>
+<when ASSETS is set — the assets line, which nxs-assets requires here:>
 **Assets:** <n> file(s) → issue artifacts on the issue whose body names each, visible to everyone who can read that issue — <file names, comma-separated>
 
 <everything in epic.md between the H1 title and `## User Stories` — Description, Success Metrics,
@@ -901,7 +899,7 @@ label and its effect:
 
 - `approve` → apply the step below with the filed set equal to the ticked set.
 - `approve with changes` → take the numbers (typed as a list, e.g. `2, 4`), flip those lines, apply the step below, then Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
-- `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Nothing is committed, so there is nothing to clean up, and **no artifact exists**: assets are attached only in Phase 6, after the issues are filed. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it, so the attach step runs on the resumed filing too.
+- `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Nothing is committed, so there is nothing to clean up. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
 **Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. Phase 6 step 8 files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
@@ -949,7 +947,7 @@ It writes `epic.filing.md` without the labels. **The ordering block dies here** 
 
 A non-zero exit stops the run: **file nothing**, fix the draft, and re-derive.
 
-**Assets stay as local paths until the issues exist (when `ASSETS` is set).** An issue artifact can only be created on a filed issue, so the derived body keeps each asset's declared path. The epic and story issues are filed with those paths, and step 4b attaches the assets and replaces each path with its artifact's address. Do **not** pass `--asset-path` to any `--assert-clean` before filing: the paths are expected there until step 4b.
+**Assets (when `ASSETS` is set).** Keep each declared path in the derived body, and file and check that body as **`nxs-assets`** says for a body that still names local paths. Step 4b attaches the assets.
 
 **Every command below names `epic.filing.md` explicitly:**
 
@@ -1038,13 +1036,13 @@ Issue creation is **coupled**: the epic issue and its story sub-issues are creat
 
     The skill is **resumable and idempotent**: it retries transient GitHub failures, records progress to a `.nxs-created.json` ledger in the folder, and ends with a SUMMARY. **If it prints `⚠️ INCOMPLETE`** (non-zero exit), do **not** hand-create the missing issues; re-run the exact same command. Already-created issues are skipped via the ledger (no duplicates) and only the remainder is filed. Discard the transient files only **after** a `✅ Complete` run. The stories live in `epic.md`; the issues are then the working surface.
 
-4b. **Attach the assets (when `ASSETS` is set).** Run once for the epic issue and once for each story issue `nexus create-story` filed, passing every declared path each time; `<repo>` is the repository that issue was filed into (`nexus config resolve epic-repo` or `story-repo`; omit `--repo` when it resolves to nothing):
+4b. **Attach the assets (when `ASSETS` is set)**, as **`nxs-assets`** describes. Run once for the epic issue and once for each story issue `nexus create-story` filed, passing every declared path each time; `<repo>` is the repository that issue was filed into (`nexus config resolve epic-repo` or `story-repo`; omit `--repo` when it resolves to nothing):
 
     ```bash
     nexus assets attach --issue <n> --asset <path> [--asset <path> ...] [--repo <repo>]
     ```
 
-    It reads the issue's live body, creates one artifact per asset that body names, and edits the body once so each local path becomes the artifact's address. An asset no body names comes back `unreferenced` from every call; report it in Phase 7. **A non-zero exit stops the run before step 6** and names the issue; the body was left as filed. Re-run the same command once the cause is fixed: artifacts already created are reused, never duplicated. Keep `RUN_DIR` until every call has succeeded.
+    An asset that comes back `unreferenced` from every call is reported in Phase 7. **A non-zero exit stops the run before step 6** and names the issue. Re-run the same command once the cause is fixed. Keep `RUN_DIR` until every call has succeeded.
 
 5. **Do not persist the sequence to a committed file.** The authoritative dependency graph lives on the GitHub issues themselves (the native `blocked_by` edges wired in step 4). The resolver rebuilds the `## Implementation Sequence` table from those live edges on demand, so there is **no** queue `epic.md` to append it to and no separate index file. Keep the ordered sequence you computed in step 2 in memory only, and surface it in the Phase 7 completion report:
 

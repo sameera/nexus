@@ -11,6 +11,9 @@ behaviour says so.
 - **The instructions of `/nxs.epic` no longer repeat the scope rules the razor owns.** Each step where
   those rules apply now says what to do and which command to run, and names the razor for the rule. The
   gates, the choices, the commands and the filed issues are the same.
+- **The instructions of `/nxs.epic` no longer repeat how an asset reaches an issue.** The asset contract
+  states that, and the stage says when to act and what to do with each result. Passing `--assets` works
+  as before.
 
 ## 1.54.2
 

@@ -7,3 +7,8 @@
 - **Choice:** The order and heading of an attached plan in `source.md`, and the fields of a checklist line, stay in the stage.
 - **Why:** The sorting table tests "tells the run to write something" first, and existing tests pin both.
 - **Refuted alternative:** Cut both and point at the razor's sections 2 and 8.
+
+## 2026-12-26 — A resumed run loads the asset contract itself
+- **Choice:** The resume step tells the run to load `nxs-assets` when the draft has a stored check result.
+- **Why:** The stage loaded the contract only when `--assets` was passed, and a resumed run now needs the rules that left the stage.
+- **Refuted alternative:** Keep a copy of the attach and clean-body rules in Phase 6 for the resumed case.

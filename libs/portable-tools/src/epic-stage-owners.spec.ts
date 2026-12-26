@@ -1,9 +1,9 @@
 /**
- * The `/nxs.epic` stage states the action and the command where the razor applies, and leaves the
- * rule to the razor (epic #1283, story #1303, decision record #1387).
+ * The `/nxs.epic` stage states the action and the command where the razor or the asset contract
+ * applies, and leaves the rule to that owner (epic #1283, stories #1303 and #1304, decision record #1387).
  *
- * A rule may leave the stage only when the razor states it, so each removed rule is checked twice:
- * the step names the razor's section, and that section holds the rule.
+ * A rule may leave the stage only when its owner states it, so each removed rule is checked twice:
+ * the step names the owner, and the owner holds the rule.
  */
 
 import * as fs from "node:fs";
@@ -14,6 +14,7 @@ import { NO_BEHAVIOUR_CHANGE, parseChangelog, type ReleaseEntry } from "./releas
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
 const STAGE: string = fs.readFileSync(path.join(REPO_ROOT, "components", "commands", "nxs.epic.md"), "utf8");
 const RAZOR: string = fs.readFileSync(path.join(REPO_ROOT, "components", "skills", "nxs-razor", "SKILL.md"), "utf8");
+const ASSET_CONTRACT: string = fs.readFileSync(path.join(REPO_ROOT, "components", "skills", "nxs-assets", "SKILL.md"), "utf8");
 const DESIGN_DOCUMENT: string = path.join(REPO_ROOT, "docs", "design", "epic-stage.md");
 
 /** The commands of each phase at commit a5165739, as `<name> <sorted long flags>`. */
@@ -120,6 +121,39 @@ const REMOVED_REASONS: RegExp[] = [
     /the clerical pass a model drops one line of/,
 ];
 
+/** Where the stage reaches a point of the asset lifecycle that the asset contract states. */
+const ASSET_STEPS: Record<"check" | "draft" | "disclose" | "file" | "rewrite", { from: string; to: string }> = {
+    check: { from: "**Assets intake (when", to: "**Plan intake (when" },
+    draft: { from: "**Refer to each asset", to: "\n\n" },
+    disclose: { from: "<when ASSETS is set", to: "\n\n" },
+    file: { from: "**Assets (when `ASSETS` is set).**", to: "\n\n" },
+    rewrite: { from: "4b. **Attach the assets", to: "\n5. " },
+};
+
+/** The six points of the asset lifecycle: which of the two files states each, and the words that state it. */
+const ASSET_LIFECYCLE: { point: string; owner: "stage" | "contract"; states: RegExp; restates: RegExp }[] = [
+    { point: "check", owner: "contract", states: /every path exists, no two share a file name, each is a kind an # artifact can carry/, restates: /missing-asset|duplicate-filename|unsupported-kind|artifacts-unavailable|sharing a file name/ },
+    { point: "persist resume state", owner: "stage", states: /write the JSON the intake step printed[^.]*to `\$\{DRAFT_DIR\}\/assets\.json`/, restates: /assets\.json|resumed run/ },
+    { point: "disclose at approval", owner: "contract", states: /lists the files that will become artifacts and on which issue, so the lead approves knowing/, restates: /informed consent/ },
+    { point: "rewrite", owner: "contract", states: /replacing every whole-token occurrence of each path/, restates: /edits the body once|replaces each path with|never duplicated|body was left as filed/ },
+    { point: "assert", owner: "contract", states: /does \*\*not\*\* pass `--asset-path`/, restates: /--asset-path/ },
+    { point: "report", owner: "stage", states: /\*\*Assets\*\*, when `--assets` was passed: each attached file with its artifact address and the issue it landed on; any declared file that no body mentioned/, restates: /completion report/ },
+];
+
+/** Each asset rule the stage no longer states: the step that needs it, and the rule in the asset contract. */
+const REMOVED_ASSET_RULES: { rule: string; step: keyof typeof ASSET_STEPS; owner: RegExp }[] = [
+    { rule: "what a failed check names", step: "check", owner: /`assets missing-asset:`, `assets duplicate-filename:`, `assets unsupported-kind:`.*`assets artifacts-unavailable:`/ },
+    { rule: "the check creates nothing", step: "check", owner: /Creates nothing/ },
+    { rule: "a declared path is matched exactly", step: "draft", owner: /matched \*\*exactly and as a whole token\*\*/ },
+    { rule: "an asset the body never mentions is not attached", step: "draft", owner: /the body never mentions is reported as `unreferenced` and not created/ },
+    { rule: "an artifact needs an issue that exists", step: "file", owner: /can only be created on an issue that already exists/ },
+    { rule: "the issue is filed with the local paths", step: "file", owner: /file the issue as usual, with the local paths in its body/ },
+    { rule: "the clean-body check expects the local paths", step: "file", owner: /the paths are expected there until step 5/ },
+    { rule: "each asset becomes one artifact and the body is edited once", step: "rewrite", owner: /one artifact per asset the issue's live body references, then one body edit/ },
+    { rule: "a failed attach leaves the body as filed", step: "rewrite", owner: /A failure leaves the body exactly as filed/ },
+    { rule: "a repeated attach duplicates nothing", step: "rewrite", owner: /reuses the artifacts already made and finishes the edit — it never duplicates one/ },
+];
+
 /** The commands a stretch of instructions runs or names in code, each as `<name> <sorted long flags>`. */
 function commandsIn(text: string): string[] {
     const found: Set<string> = new Set();
@@ -180,6 +214,61 @@ describe("a rule the razor owns", () => {
     });
 });
 
+describe("the asset lifecycle", () => {
+    it.each(ASSET_LIFECYCLE)("$point: is stated by the $owner and not by the other file (1283:G7)", ({ owner, states, restates }) => {
+        const [stated, other]: [string, string] = owner === "stage" ? [STAGE, ASSET_CONTRACT] : [ASSET_CONTRACT, STAGE];
+        expect(flat(stated)).toMatch(states);
+        expect(flat(other)).not.toMatch(states);
+        expect(flat(other)).not.toMatch(restates);
+    });
+
+    it.each([
+        { step: "check", action: /nexus assets check --asset <path> \[--asset <path> \.\.\.\].*stop before drafting and report the diagnostic verbatim.*record `ASSETS`/ },
+        { step: "draft", action: /Put the reference in the section it illustrates/ },
+        { step: "disclose", action: /\*\*Assets:\*\* <n> file\(s\) → issue artifacts/ },
+        { step: "file", action: /keep(?:s)? each declared path/i },
+        { step: "rewrite", action: /Run once for the epic issue and once for each story issue.*nexus assets attach --issue <n>.*non-zero exit stops the run before step 6.*Re-run the same command.*Keep `RUN_DIR`/ },
+    ] as { step: keyof typeof ASSET_STEPS; action: RegExp }[])("$step: the stage gives the action and names the asset contract (1283:G8)", ({ step, action }) => {
+        const part: string = stagePart(ASSET_STEPS[step].from, ASSET_STEPS[step].to);
+        expect(part).toMatch(action);
+        expect(part).toContain("nxs-assets");
+    });
+
+    it.each([
+        /can only be created on a filed issue/,
+        /No artifact exists before/,
+        /no artifact exists/,
+        /creates one artifact per asset/,
+        /artifacts already created are reused/,
+        /a file an issue artifact cannot carry/,
+        /tokens the draft carries and the filing step matches/,
+    ])("is not explained in the stage: %s (1283:G8)", (explanation: RegExp) => {
+        expect(flat(STAGE)).not.toMatch(explanation);
+    });
+
+    it.each(REMOVED_ASSET_RULES)("$rule: the step names the asset contract, and the contract states the rule (1283:G3)", ({ step, owner }) => {
+        expect(stagePart(ASSET_STEPS[step].from, ASSET_STEPS[step].to)).toContain("nxs-assets");
+        expect(flat(ASSET_CONTRACT)).toMatch(owner);
+    });
+
+    it("recovers a resumed draft's assets from the stored check result and never from its prose (1283:G33)", () => {
+        const resume: string = stagePart("**Recovering asset state on resume.**", "\n2. ");
+        expect(resume).toMatch(/Look for `assets\.json` in the draft's folder/);
+        expect(resume).toMatch(/\*\*Present\*\* → load \*\*`nxs-assets`\*\*, then re-run the intake step with the `path` of every entry in its `assets` list, in order/);
+        expect(resume).toMatch(/non-zero exit stops the run.*`available` sets `ASSETS`/);
+        expect(resume).toMatch(/\*\*Absent\*\* →.*Set `ASSETS = none`/);
+        expect(resume).toMatch(/Never derive the declared list from the draft's prose/);
+        expect(stagePart("- `revise` → stop.", "\n\n")).toMatch(/Leave `\$\{DRAFT_DIR\}\/assets\.json` beside the draft/);
+    });
+
+    it("names each file and who can see it at approval, before the first create call (1283:G34)", () => {
+        const line: number = STAGE.indexOf("**Assets:** <n> file(s) → issue artifacts on the issue whose body names each, visible to everyone who can read that issue — <file names, comma-separated>");
+        expect(line).toBeGreaterThan(STAGE.indexOf("## Phase 5"));
+        expect(line).toBeLessThan(STAGE.indexOf("## Phase 6"));
+        expect(STAGE.indexOf("nexus assets attach --issue")).toBeGreaterThan(STAGE.indexOf("## Phase 6"));
+    });
+});
+
 describe("the stage's commands", () => {
     it("are the pinned ones, in the same phase with the same flags (1283:G4)", () => {
         const now: Record<string, string> = phases(STAGE);
@@ -228,6 +317,10 @@ describe("a reason no owner gives", () => {
             const end: number = kept.indexOf("\n## ", start + 1);
             return flat(kept.slice(start, end === -1 ? undefined : end));
         };
+        expect(under("Phase 0 ")).toMatch(/would leave the draft's local paths in the filed issues/);
+        expect(under("Phase 0 ")).toMatch(/The intake file is the record of what the lead declared/);
+        expect(under("Phase 4 ")).toMatch(/The frontmatter is embedded onto the epic issue as its meta block/);
+        expect(under("Phase 4 ")).toMatch(/a revise at the gate costs nothing/);
         expect(under("Phase 4 ")).toMatch(/an item drawn from the plan can be cited as asked/);
         expect(under("Phase 5 ")).toMatch(/asserts a necessity the epic does not have/);
         expect(under("Phase 5 ")).toMatch(/A stale banner asserts a sizing the epic no longer has/);

@@ -6,11 +6,20 @@ and in the same order. Each reason stands in its original words.
 
 A reason that the razor or the asset contract already gives is not repeated here.
 
+## Phase 0 — Resolve entry mode
+
+- **A resumed run recovers its asset state.** "`ASSETS` lives in the context of the run that drafted; a resumed run has none of them. Phase 6 attaches the assets only when `ASSETS` is set, so a resume that skipped this step would leave the draft's local paths in the filed issues."
+- **The declared list never comes from the draft's prose.** "The intake file is the record of what the lead declared, and the attach step in Phase 6 must replace exactly those paths."
+
 ## Phase 4 — Write the draft to the run folder (commit nothing)
 
 - **An attached plan is part of the source text.** It is written "so an item drawn from the plan can be cited as asked".
+- **The declared asset paths stay out of the draft's frontmatter.** "The frontmatter is embedded onto the epic issue as its meta block, and the Phase 6 assertion scans every line of the filing body, frontmatter included."
+- **Nothing is created while drafting.** "The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing."
 
 ## Phase 5 — Approval digest (MANDATORY STOP)
+
+- **`revise` leaves the stored check result beside the draft.** It is left there "so the attach step runs on the resumed filing too".
 
 Applying the approved set:
 
