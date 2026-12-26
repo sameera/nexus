@@ -1,15 +1,15 @@
 ---
 title: "Epic Regression Suite"
 aliases: ["regression suite", "regression eval", "regression task", "reference task", "closure refusal task", "epic stage evals"]
-touches: ["stage-eval-trial", "eval-outcome-grader", "eval-gate-script", "epic-approval-gate", "stub-promotion", "discovery-graduation", "fog-referral-gate", "set-closure-check", "planning-run-folder", "issue-artifact-assets"]
-last_updated_by: "#1291"
+touches: ["stage-eval-trial", "eval-outcome-grader", "eval-gate-script", "epic-approval-gate", "stub-promotion", "discovery-graduation", "fog-referral-gate", "set-closure-check", "planning-run-folder", "issue-artifact-assets", "eval-suite-run", "epic-target-suite", "eval-baseline"]
+last_updated_by: "#1292"
 status: active
 verification: verified
 ---
 
 # Epic Regression Suite
 
-The epic regression suite is a named list of ten eval tasks that check whether the epic stage still behaves as it must. Each task runs the stage once and judges the outcome. A maintainer runs it after changing the stage to see which behaviour broke.
+The epic regression suite is a named list of ten eval tasks that check whether the epic stage still behaves as it must. Each trial of a task runs the stage once and judges the outcome. A maintainer runs it after changing the stage to see which behaviour broke.
 
 ## How It Works
 
@@ -31,7 +31,8 @@ Some inputs depend on the model's judgement of sharpness or size, so they sit fa
 2. A task checks outcomes and does not pin the stage's wording or steps.
 3. Every other task that files or edits issues also passes the check for writes before approval.
 4. The underspecified, declined and closure refusal tasks pass only when no issue is created, edited, commented on or closed.
-5. The suite runs only under the separate eval target.
+5. The suite runs only under the separate eval target or the suite command, never in the ordinary test run.
+6. The reference task is judged by the same check in a suite run and in a single trial.
 
 ## Integration Points
 
@@ -45,9 +46,16 @@ Some inputs depend on the model's judgement of sharpness or size, so they sit fa
 - [set-closure-check](set-closure-check.md) — one task adds a story without its blocker and passes only if the stage returns to approval.
 - [planning-run-folder](planning-run-folder.md) — tasks check that it is removed after filing or kept otherwise; two tasks resume a draft seeded in it.
 - [issue-artifact-assets](issue-artifact-assets.md) — one task checks the disclosure before approval and that each attach follows its issue's create.
+- [eval-suite-run](eval-suite-run.md) — runs three trials of every task here and gives the all-pass rate.
+- [epic-target-suite](epic-target-suite.md) — the other suite; it checks behaviours due to change, and this one checks behaviours that must stay.
+- [eval-baseline](eval-baseline.md) — names each task here that did not pass all three trials.
 
 ## Decision Log
 
 ### 2026-12-24 — #1291 — Ten tasks cover the behaviours a rewrite of the epic stage must preserve
 
 Initiative #746 rewrites the stage and lists seven behaviours to preserve, and nothing showed whether a run still had them. The suite covers all seven except one part: resuming a partly filed run, because the stage offers to resume only a draft that records no epic issue. The reference task joined unchanged. Refuted: moving it onto the shared graders so all ten are judged alike, which would change its expectations. The closure refusal task starts from a seeded draft, because a freshly written one gives a story a different number each run. Refuted: an intent that dictates three chained stories, which fails at random when the model adds one. Asset disclosure is matched by a loose visibility pattern. Refuted: checking the file name only, which misses who can see the file. The assets task goes through a discovery, because real trials of a small intent put the approval question without the digest that carries the disclosure. The seeded discovery settles one decision, because with two the drafter split the goal. The oversized task does not judge the run folder, because no canned answer can read back the initiative body the run wrote, so the stage may keep the folder.
+
+### 2026-12-26 — #1292 — The suite runs whole, with three trials per task
+
+One trial of a model-driven stage can pass by chance, so one command now runs every task three times. The reference task carried no graders, so a suite run would have passed runs that its separate check fails. Its own check now also judges it in a suite run. Its input, script and expectations did not change. Its canned read-backs were replaced by the stand-in's memory of the run's own issues.
