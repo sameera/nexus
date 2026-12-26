@@ -296,7 +296,7 @@ describe("the suite command", () => {
         const spoke = { type: "assistant", parent_tool_use_id: null, message: { id: "a", content: [] } };
         const { code, text } = await run(["regression"], options(streams(spoke, SUCCESS)));
         expect(code).toBe(0);
-        for (const expected of ["r1", "r2", "all-pass", "100%", "tokens", "turns", "commands/nxs.epic.md"]) {
+        for (const expected of ["r1", "r2", "all-pass", "100%", "tokens", "turns", "commands/nxs.epic.md", "fixed set of commands"]) {
             expect(text.toLowerCase()).toContain(expected.toLowerCase());
         }
         expect(text).not.toContain("other-suite-task");

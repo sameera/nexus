@@ -192,11 +192,26 @@ describe("failure reasons", () => {
         expect(result.reasons.filter((r) => r.includes("follows from the refused question"))).toHaveLength(result.failures.length - 1);
     });
 
-    it.each(SUITES.regression.map((make) => [make().name, make] as const))("(1292:G13) %s blames only the gate when a refused question ends it", async (_name, make) => {
+    it.each([...SUITES.regression, ...SUITES.target].map((make) => [make().name, make] as const))("(1292:G13) %s blames only the gate when a refused question ends it", async (_name, make) => {
         const result: TrialResult = await runTrial({ ...surroundings(asksUnexpected()), task: make() });
         expect(result.verdict).toBe("fail");
         expect(result.failures.filter((f) => !f.consequence).map((f) => f.check)).toEqual(["gate"]);
     }, 120000);
+
+    it("(1292:G13) marks a time limit reached after a refused question, and no other", async () => {
+        const lingers = (options: string[]): QueryFn =>
+            async function* ({ options: o }) {
+                yield said("a");
+                await o.canUseTool("AskUserQuestion", { questions: [{ question: "Which?", options: options.map((label) => ({ label })) }] });
+                await new Promise<void>((resolve) => o.abortController.signal.addEventListener("abort", () => resolve()));
+                throw new Error("aborted");
+            };
+        for (const [options, follows] of [[["yes"], true], [["approve", "revise"], false]] as const) {
+            const result: TrialResult = await runTrial({ ...surroundings(lingers([...options])), timeoutMs: 200, task: plainTask("t", { gate: APPROVAL }) });
+            expect(result.verdict).toBe("fail");
+            expect(result.failures.filter((f) => f.check === "time-limit").map((f) => f.consequence)).toEqual([follows]);
+        }
+    });
 
     it("(1292:G13) property: a stop that never fired is marked only when a question was refused", async () => {
         const rng: () => number = makeRng(129213);

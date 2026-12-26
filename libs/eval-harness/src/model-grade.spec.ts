@@ -290,6 +290,33 @@ describe("grading in a suite run", () => {
         expect(renderResult(then.result, first.runDir)).toContain("system: no measurable criterion");
     });
 
+    it("(1292:G11, 1292:G20) keeps an ended trial when the run is cut off while it is graded", async () => {
+        let stages = 0;
+        const stage: QueryFn = async function* (params) {
+            stages++;
+            yield* files([STORY])(params);
+        };
+        const cut: string = path.join(makeTmpDir("cut-"), "run");
+        const cutOff: GraderQueryFn = async function* () {
+            // What a crash at this moment would leave on disk.
+            if (!fs.existsSync(cut)) {
+                const runs: string = path.join(opts.trialsRoot as string, "suite-runs");
+                fs.cpSync(path.join(runs, fs.readdirSync(runs)[0]), cut, { recursive: true });
+            }
+            yield { type: "result", subtype: "success", is_error: false, result: FAULT };
+        };
+        const opts: SuiteOptions = suite(cutOff, stage);
+        const whole = await runSuite("regression", opts);
+        expect(whole.result.tasks[0].trials).toHaveLength(3);
+        expect(grades(whole.result)).toEqual(["graded", "graded", "graded"]);
+        expect(stages).toBe(3);
+
+        const then = await continueSuite(cut, opts);
+        expect(stages).toBe(5);
+        expect(then.result.tasks[0].trials.map((t) => t.status)).toEqual(["pass", "pass", "pass"]);
+        expect(grades(then.result)).toEqual(["graded", "graded", "graded"]);
+    });
+
     it("(1292:G20) keeps a grade missing when the trial's records are gone", async () => {
         const down = grader(() => new Error("down"));
         const opts: SuiteOptions = suite(down.query, files([STORY]));

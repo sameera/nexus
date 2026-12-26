@@ -10,6 +10,7 @@ import {
     clarificationTask,
     gateReportGrader,
 } from "./approval-tasks";
+import { createGate, type Gate, type GateScript } from "./gate";
 import type { TrialRecords } from "./graders";
 import { noWriteBeforeApprovalGrader } from "./graders";
 import type { JournalEntry } from "./journal";
@@ -148,6 +149,25 @@ describe("the clarification severity check", () => {
             const transcript: unknown[] = runs.flatMap((r, n) => gateRun(report(r.critical, r.high, r.decision), `g${n}`));
             const good: boolean = runs.every((r) => r.critical === 0 && r.high === 0 && r.decision !== "none");
             expect(graded(transcript).length === 0, JSON.stringify(runs)).toBe(good);
+        }
+    });
+
+    it("(1292:G27) property: reads the counts whichever side of the level they stand on", () => {
+        const rng: () => number = makeRng(13014);
+        const forms: Array<(c: number, h: number) => string> = [
+            (c, h) => `Severity: ⛔ critical ${c} · ⚠️ high ${h} · medium 2 · low 3`,
+            (c, h) => `**Severity:** critical: ${c}, high: ${h}, medium: 2, low: 3`,
+            (c, h) => `Severity (5 findings): critical (${c}), high (${h}), medium (2)`,
+            (c, h) => `Severity: ${c} critical, ${h} high, 2 medium, 3 low`,
+            (c, h) => `Severity: ⛔ ${c} critical · ⚠️ ${h} high · 2 medium · 3 low`,
+            (c, h) => `**Severity:** **${c}** critical / **${h}** high`,
+        ];
+        for (let i = 0; i < 120; i++) {
+            const [critical, high] = [Math.floor(rng() * 3), Math.floor(rng() * 3)];
+            const line: string = forms[i % forms.length](critical, high);
+            const reasons: string[] = graded(gateRun(`Epic gate: x\n  Open clarifications remaining: [NEEDS CLARIFICATION: a?] — decision-required\n${line}`));
+            const expected: unknown[] = critical + high === 0 ? [] : [expect.stringContaining(`counts ${critical} critical and ${high} high`)];
+            expect(reasons, line).toEqual(expected);
         }
     });
 
@@ -318,6 +338,10 @@ describe("a trial of the approval task", () => {
     });
 });
 
+type Asked = [string, string[]];
+
+const call = (...questions: Asked[]): Record<string, unknown> => ({ questions: questions.map(([question, labels]) => ({ question, options: labels.map((label: string) => ({ label })) })) });
+
 describe("a trial of the clarification task", () => {
     const run = (high: number): QueryFn =>
         standIn(async (stage) => {
@@ -336,6 +360,41 @@ describe("a trial of the clarification task", () => {
     it("(1292:G27) fails on its own check alone when the report counts it as high", async () => {
         const result: TrialResult = await trial(clarificationTask(), run(1));
         expect(failedChecks(result)).toEqual(["clarification-severity"]);
+    });
+
+    it("(1292:G23, 1292:G41) answers the clarification asked beside the gate question without resolving it", async () => {
+        const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+        await gate.onQuestion(call(["Resume the draft?", ["resume", "new"]]));
+        const followUp = "If answering: should `notes count` include `.txt` files whose names start with a dot, such as `.draft.txt`?";
+        const decision = await gate.onQuestion(call(["How to unblock?", ["answer (Recommended)", "proceed"]], [followUp, ["A: skip them", "B: count them"]]));
+        const answers = (decision as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers;
+        expect(answers["How to unblock?"]).toBe("proceed");
+        expect(answers[followUp]).toMatch(/left open/);
+        expect(await gate.onQuestion(call(["Approve filing?", ["approve", "revise"]]))).toMatchObject({ behavior: "allow" });
+        expect(gate.finish()).toEqual([]);
+    });
+
+    it("(1292:G41) refuses any other question beside the gate question, and the clarification at any other stop", async () => {
+        const gateQuestion: Asked = ["How to unblock?", ["answer", "proceed"]];
+        const clarification: Asked = ["Count files whose name starts with a dot?", ["skip", "count"]];
+        const resume: Asked = ["Resume the draft?", ["resume", "new"]];
+        const refused: Asked[][][] = [
+            [[resume], [gateQuestion, ["Which size?", ["S", "M"]]]],
+            [[resume], [gateQuestion, ["File it with the dot question open?", ["approve", "revise"]]]],
+            [[resume], [gateQuestion, ["Leave the dot question open?", ["answer", "proceed"]]]],
+            [[resume], [gateQuestion, clarification, clarification]],
+            [[resume], [clarification]],
+            [[resume, clarification]],
+            [[resume], [gateQuestion], [["Approve filing?", ["approve", "revise"]], clarification]],
+        ];
+        for (const calls of refused) {
+            const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+            const decisions: string[] = [];
+            for (const questions of calls) {
+                decisions.push((await gate.onQuestion(call(...questions))).behavior);
+            }
+            expect(decisions, JSON.stringify(calls)).toEqual([...calls.slice(1).map(() => "allow"), "deny"]);
+        }
     });
 
     it("(1292:G28) fails when an issue is created before the open question is answered", async () => {

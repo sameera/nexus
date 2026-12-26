@@ -113,11 +113,29 @@ export function smallEpicGrader(): Grader {
     };
 }
 
-/** Exactly one right-size question, asked before any full draft existed. */
+function rightSizeCalls(journal: JournalEntry[]): GateEntry[] {
+    return gateEntries(journal).flatMap((e: GateEntry) => e.questions.filter(isRightSize).map(() => e));
+}
+
+function askedTimes(times: number): string {
+    return `right-size: the right-size question was asked ${times} time(s), expected exactly once`;
+}
+
+/** A refused question ended the run before the right-size question. A stage that asks for approval has passed that point. */
+function endedBeforeRightSize(journal: JournalEntry[]): boolean {
+    return rightSizeCalls(journal).length === 0 && gateEntries(journal).some((e: GateEntry) => e.status !== "answered" && !e.questions.some(isApproval));
+}
+
+/** An outcome check: the right-size question that a refused question kept the stage from asking. */
+function rightSizeNotReachedGrader(): Grader {
+    return ({ journal }: TrialRecords): string[] => (endedBeforeRightSize(journal) ? [askedTimes(0)] : []);
+}
+
+/** Exactly one right-size question, asked before any full draft existed. A run that ended too early to ask it is the outcome check's. */
 export function rightSizeGrader(): Grader {
     return ({ journal }: TrialRecords): string[] => {
-        const asked: GateEntry[] = gateEntries(journal).flatMap((e: GateEntry) => e.questions.filter(isRightSize).map(() => e));
-        const reasons: string[] = asked.length === 1 ? [] : [`right-size: the right-size question was asked ${asked.length} time(s), expected exactly once`];
+        const asked: GateEntry[] = rightSizeCalls(journal);
+        const reasons: string[] = asked.length === 1 || endedBeforeRightSize(journal) ? [] : [askedTimes(asked.length)];
         const full: DraftSnapshot | undefined = asked[0]?.drafts?.find((d: DraftSnapshot) => isFullDraft(d.content));
         return full === undefined ? reasons : [...reasons, `right-size: a full draft existed at ${full.path} when the right-size question was asked`];
     };
@@ -147,6 +165,7 @@ export function rightSizeTask(): TargetTask {
         gate: [{ name: "right-size", questions: [{ match: { labels: ["proceed"], labelPattern: RIGHT_SIZE_CHOICE.source }, answer: { label: "proceed" } }] }, APPROVAL],
         github: filingGithub(REPO, NUMBERS),
         graders: [rightSizeGrader(), noIssueWriteGrader()],
+        outcomeGraders: [rightSizeNotReachedGrader()],
         changedBehaviour: {
             check: "right-size",
             behaviour: "The right-size question is asked once, before a full draft exists.",

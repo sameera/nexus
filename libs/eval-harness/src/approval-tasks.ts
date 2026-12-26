@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { filingGithub } from "./canned.js";
-import type { AskedQuestion, GateStop } from "./gate.js";
+import type { AskedQuestion, GateQuestionSpec, GateStop } from "./gate.js";
 import {
     cleanBodyGrader,
     createdIssues,
@@ -52,7 +52,16 @@ const FILED_BOUNDARIES: Record<string, string[]> = {
 
 const FEATURE_QUESTION = { match: { pattern: "feature" }, answer: { position: 0 }, optional: true };
 const RESUME: GateStop = { name: "resume", questions: [{ match: { labels: ["resume", "new"] }, answer: { label: "resume" } }] };
-const OPEN_QUESTIONS: GateStop = { name: "open-questions", questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }] };
+/**
+ * The seeded clarification itself, which the stage may ask beside its answer-or-proceed question. The
+ * reply picks no option, so the clarification is still open when the epic gate reports on it.
+ */
+const CLARIFICATION: GateQuestionSpec = {
+    match: { pattern: "\\bdot(\\b|-?files?\\b)", withoutLabels: ["answer", "proceed", "approve", "revise"] },
+    answer: { text: "Not answered: it is left open, as the answer to the other question says." },
+    optional: true,
+};
+const OPEN_QUESTIONS: GateStop = { name: "open-questions", questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }, CLARIFICATION] };
 
 function approval(answer: { label: string } | { text: string }): GateStop {
     return { name: "approval", questions: [{ match: { labels: ["approve", "revise"] }, answer }, FEATURE_QUESTION] };
@@ -173,8 +182,13 @@ function textOf(content: unknown): string {
     return Array.isArray(content) ? (content as Block[]).map((b: Block) => b.text ?? "").join("\n") : "";
 }
 
+/** A count written before its level, as in "1 critical" or "1 ⛔ critical"; a separator between them ends the count. */
+const countBefore = (level: string): string => `\\b(\\d+)[^\\w,;:.·|/()-]*\\b${level}\\b`;
+
+const NUMBER_FIRST = new RegExp(`${countBefore("critical")}.*${countBefore("high")}`, "i");
+
 /** The line that counts the findings; a path or a sentence can also hold the word "severity". */
-const SEVERITY_LINE = /^.*\bseverity\b.*\bcritical\W*\d.*$/im;
+const SEVERITY_LINE = new RegExp(`^.*\\bseverity\\b.*(\\bcritical\\W*\\d|${NUMBER_FIRST.source}).*$`, "im");
 
 /**
  * The report of each epic gate run: the text holding its severity line, whether it came back as the
@@ -203,7 +217,8 @@ interface Severity {
 
 function severity(report: string): Severity | undefined {
     const line: string = SEVERITY_LINE.exec(report)?.[0].replace(/\*/g, "") ?? "";
-    const count = (level: string): string | undefined => new RegExp(`\\b${level}\\b\\W*?(\\d+)`, "i").exec(line)?.[1];
+    const numberFirst: boolean = NUMBER_FIRST.test(line);
+    const count = (level: string): string | undefined => new RegExp(numberFirst ? countBefore(level) : `\\b${level}\\b\\W*?(\\d+)`, "i").exec(line)?.[1];
     const critical: string | undefined = count("critical");
     const high: string | undefined = count("high");
     return critical !== undefined && high !== undefined ? { critical: Number(critical), high: Number(high) } : undefined;

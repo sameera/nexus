@@ -16,7 +16,7 @@ export function renderTrial(trial: TaskResult["trials"][number]): string[] {
     }
     if (trial.filesRead !== undefined) {
         const files: string = trial.filesRead === null ? "not available" : trial.filesRead.map((f) => `${f.name} [${f.how}${f.subagent ? ", subagent" : ""}${f.uncertain !== undefined ? `, ${f.uncertain}` : ""}]`).join(", ");
-        lines.push(`    files read: ${files}`);
+        lines.push(`    files read (shell reads are recognised from a fixed set of commands): ${files}`);
     }
     const grade = trial.modelGrade;
     if (grade !== undefined) {

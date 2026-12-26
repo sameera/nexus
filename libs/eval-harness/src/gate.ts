@@ -10,6 +10,8 @@ export interface GateMatcher {
     labelPattern?: string;
     /** A regular expression tested against the question text, used where no labels are fixed. */
     pattern?: string;
+    /** No option may carry one of these labels, where the text pattern could also fit another question. */
+    withoutLabels?: string[];
 }
 
 export interface GateQuestionSpec {
@@ -73,7 +75,10 @@ function readQuestions(input: Record<string, unknown>): AskedQuestion[] {
 }
 
 function matches(spec: GateQuestionSpec, asked: AskedQuestion): boolean {
-    const { labels, labelPattern, pattern } = spec.match;
+    const { labels, labelPattern, pattern, withoutLabels } = spec.match;
+    if (asked.options.some((option: string) => withoutLabels?.includes(option))) {
+        return false;
+    }
     if (labels !== undefined || labelPattern !== undefined) {
         const offered: boolean = labelPattern === undefined || asked.options.some((option: string) => new RegExp(labelPattern).test(option));
         return offered && (labels ?? []).every((label: string) => asked.options.includes(label));

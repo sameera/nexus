@@ -85,6 +85,8 @@ export interface TrialOptions {
     timeoutMs?: number;
     /** What the before-and-after comparison covers. Defaults to the checkout and the install location. */
     boundary?: BoundaryRoots;
+    /** Called with the saved result once the stage has ended, before the grading call; its grade is still missing. */
+    onEnded?: (result: TrialResult) => void;
 }
 
 export interface TrialResult {
@@ -222,7 +224,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
     failures.push(...gateFailures(opts.task, gateReasons, refusals, gate?.answered() ?? []));
     failures.push(...githubReasons(readJournal(folder.journal)).map((r: string) => failure("github", r)));
     if (timedOut !== undefined) {
-        failures.push(failure("time-limit", `timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`));
+        failures.push(failure("time-limit", `timed out after ${opts.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`, refused));
     }
 
     const records: TrialRecords = { journal: readJournal(folder.journal), transcript: messages, repo: folder.repo, checkout: opts.checkout, env };
@@ -236,8 +238,12 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
 
     const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, streamError, graderError: graded.error ?? outcome.error });
     const filesRead: FileRead[] | null = readFilesRead({ messages, invocation: opts.task.invocation, repo: folder.repo, config: folder.config, home: folder.home, checkout: opts.checkout });
+    const ended: Outcome = { failures, error, messages, filesRead, model: opts.model ?? observedModel ?? requested };
+    // Saved before the grading call, so a crash during it loses only the grade.
+    const ungraded: ModelGrade = { status: "missing", model: GRADER_MODEL, cause: "the run was cut off before the grading call ended" };
+    opts.onEnded?.(recordResult(folder, opts.task.name, { ...ended, modelGrade: ungraded }));
     const modelGrade: ModelGrade = await gradeTrial({ folder, checkout: opts.checkout, credential, query: graderQueryFor(opts) });
-    return recordResult(folder, opts.task.name, { failures, error, messages, filesRead, modelGrade, model: opts.model ?? observedModel ?? requested });
+    return recordResult(folder, opts.task.name, { ...ended, modelGrade });
 }
 
 const noGraderStandIn: GraderQueryFn = () => {

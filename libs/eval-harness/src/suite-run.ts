@@ -136,10 +136,22 @@ function stageFileSize(checkout: string): SuiteRecord["stageFile"] {
     return { lines: content.toString("utf8").split("\n").length - 1, bytes: content.length };
 }
 
-async function runOne(opts: SuiteOptions, task: TrialTask, trial: number, model: string): Promise<TrialEntry> {
+/** Runs one trial; `save` is given its entry when the stage has ended, before the grading call. */
+async function runOne(opts: SuiteOptions, task: TrialTask, trial: number, model: string, save: (entry: TrialEntry) => void): Promise<TrialEntry> {
+    const entryOf = ({ verdict, failures, error, counts, filesRead, modelGrade, folder }: TrialResult): TrialEntry => ({
+        task: task.name,
+        trial,
+        verdict,
+        failures,
+        ...(error !== undefined ? { error } : {}),
+        counts,
+        filesRead,
+        modelGrade,
+        folder: folder.dir,
+        model,
+    });
     try {
-        const { verdict, failures, error, counts, filesRead, modelGrade, folder } = await runTrial({ ...opts, task, model });
-        return { task: task.name, trial, verdict, failures, ...(error !== undefined ? { error } : {}), counts, filesRead, modelGrade, folder: folder.dir, model };
+        return entryOf(await runTrial({ ...opts, task, model, onEnded: (result: TrialResult) => save(entryOf(result)) }));
     } catch (thrown) {
         // The harness itself broke, so every later trial would meet the same break.
         const cause = `the harness failed: ${thrown instanceof Error ? thrown.message : String(thrown)}`;
@@ -168,9 +180,13 @@ async function runUndecided(opts: SuiteOptions, runDir: string, record: SuiteRec
         if (differences.length > 0) {
             throw new Error(`the checkout changed during the run, so ${task.name} trial ${trial} was not started: ${differences.join("; ")}. Restore it and continue ${runDir}`);
         }
-        const entry: TrialEntry = await runOne(opts, task, trial, record.model);
-        record.entries.push(entry);
-        saveRecord(runDir, record);
+        const at: number = record.entries.length;
+        const save = (saved: TrialEntry): void => {
+            record.entries[at] = saved;
+            saveRecord(runDir, record);
+        };
+        const entry: TrialEntry = await runOne(opts, task, trial, record.model, save);
+        save(entry);
         opts.onTrial?.(entry, runDir);
         if (entry.error?.stopsRun === true) {
             break;

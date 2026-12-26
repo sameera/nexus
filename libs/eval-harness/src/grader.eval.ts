@@ -29,6 +29,7 @@ describe("the model grader", () => {
             stdout: "https://github.com/acme/app/issues/1\n",
         });
         const grade: ModelGrade = await gradeTrial({ folder, checkout: CHECKOUT, credential: requireCredential(process.env), query: sdkGraderQuery });
-        expect(grade).toMatchObject({ status: "graded", faults: expect.arrayContaining([expect.objectContaining({ story: 1 })]) });
+        console.log(JSON.stringify(grade));
+        expect(grade).toMatchObject({ status: "graded", faults: expect.arrayContaining([expect.objectContaining({ story: 1, rule: expect.stringMatching(/measur|metric|threshold/i) })]) });
     });
 });

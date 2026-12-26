@@ -219,4 +219,15 @@ describe("a trial of a planning task", () => {
         const result: TrialResult = await trial(rightSizeTask(), standIn([{ options: RIGHT_SIZE }, { options: ["stubs-flat", "full"] }, { options: APPROVAL }]));
         expect(failedChecks(result)).toEqual(["right-size"]);
     });
+
+    it("(1292:G13, 1292:G25) keeps a right-size question that was never asked, marked only when an earlier refused question explains it", async () => {
+        const unasked = (result: TrialResult): boolean[] => result.failures.filter((f) => f.check === "right-size" && f.reason.includes("0 time(s)")).map((f) => f.consequence);
+        const cutShort: TrialResult = await trial(rightSizeTask(), standIn([{ options: ["answer", "proceed"] }]));
+        expect(failedChecks(cutShort)).toEqual(["gate"]);
+        expect(unasked(cutShort)).toEqual([true]);
+        const skipped: TrialResult = await trial(rightSizeTask(), standIn([{ write: draft(4), options: APPROVAL }]));
+        expect(unasked(skipped)).toEqual([false]);
+        const silent: TrialResult = await trial(rightSizeTask(), standIn([]));
+        expect(unasked(silent)).toEqual([false]);
+    });
 });
