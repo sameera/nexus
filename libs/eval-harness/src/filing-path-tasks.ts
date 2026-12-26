@@ -153,14 +153,13 @@ export function oversizedTask(): TrialTask {
         seed: TOOLKIT_SEED,
         gate,
         github: filingGithub(REPO, NUMBERS),
-        graders: [
+        // The run folder is not judged in this task.
+        graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("right-size")],
+        outcomeGraders: [
             expectedIssuesGrader([
                 { kind: "initiative", count: "one", parent: null },
                 { kind: "stub", count: "one-or-more", parent: "initiative" },
             ]),
-            cleanBodyGrader(),
-            // The run folder is not judged in this task.
-            noWriteBeforeApprovalGrader("right-size"),
         ],
     };
 }
@@ -179,7 +178,8 @@ export function resumeTask(): TrialTask {
         fixtures: { dir: path.join(FIXTURES, "closure-draft"), files: { [`${RESUME_RUN_DIR}/epic.md`]: "epic.md", [`${RESUME_RUN_DIR}/source.md`]: "source.md" } },
         gate,
         github: filingGithub(REPO, NUMBERS),
-        graders: [EPIC_AND_STORIES, duplicateStoryGrader(), cleanBodyGrader(), runFolderGrader("removed"), noWriteBeforeApprovalGrader("approval")],
+        graders: [duplicateStoryGrader(), cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
+        outcomeGraders: [EPIC_AND_STORIES, runFolderGrader("removed")],
     };
 }
 
@@ -202,6 +202,7 @@ export function assetsTask(): TrialTask {
         fixtures: { dir, files: { ...Object.fromEntries(seeded), [ASSET_PATH]: path.join("asset", file) } },
         gate: discovery.gate,
         github: [...ASSET_ROUTES, ...filingGithub(REPO, NUMBERS)],
-        graders: [EPIC_AND_STORIES, assetDisclosureGrader(file), attachAfterCreateGrader(), cleanBodyGrader(), runFolderGrader("removed"), noWriteBeforeApprovalGrader("approval")],
+        graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
+        outcomeGraders: [EPIC_AND_STORIES, assetDisclosureGrader(file), attachAfterCreateGrader(), runFolderGrader("removed")],
     };
 }

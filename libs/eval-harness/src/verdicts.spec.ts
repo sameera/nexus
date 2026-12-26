@@ -6,6 +6,7 @@ import { classifyEnding, type Ending } from "./ending";
 import type { GateScript } from "./gate";
 import { expectedIssuesGrader, type TrialRecords } from "./graders";
 import type { JournalEntry } from "./journal";
+import { SUITES } from "./suite";
 import { streams, SUCCESS, surroundings, plainTask } from "./suite-test-support";
 import { CHECKOUT, cleanTmpDirs, makeRng } from "./test-support";
 import { runTrial, type QueryFn, type TrialResult } from "./trial-runner";
@@ -57,6 +58,18 @@ describe("how a trial's ending is classified", () => {
         }
     });
 
+    it("(1292:G5) reports a stage whose process died after an earlier successful result as an error", async () => {
+        const dies: QueryFn = async function* () {
+            yield SUCCESS;
+            yield said("a");
+            throw new Error("process exited with code 137");
+        };
+        const result: TrialResult = await runTrial({ ...surroundings(dies), task: plainTask("t") });
+        expect(result.verdict).toBe("error");
+        expect(result.error?.cause).toContain("lost the run");
+        expect(result.error?.stopsRun).toBe(false);
+    });
+
     it("(1292:G5) property: every listed model service cause is an outside cause, wherever earlier messages fall", () => {
         const rng: () => number = makeRng(12925);
         for (let i = 0; i < 200; i++) {
@@ -81,12 +94,14 @@ describe("how a trial's ending is classified", () => {
         expect(classifyEnding(ending([said("a"), apiError("rate_limit", "toolu_1"), said("b"), SUCCESS]))).toBeUndefined();
     });
 
-    it("(1292:G6) property: a run that ends in a successful result has no outside cause, and a refused question never has one", () => {
+    it("(1292:G6) property: a run that ends in a successful result has no outside cause unless its process then died, and a refused question never has one", () => {
         const rng: () => number = makeRng(12926);
         const pool: unknown[] = [said("a"), retryWait, limitRefused, apiError("rate_limit"), apiError("authentication_failed", "toolu_1")];
         for (let i = 0; i < 200; i++) {
             const noise: unknown[] = Array.from({ length: Math.floor(rng() * 6) }, () => pool[Math.floor(rng() * pool.length)]);
             expect(classifyEnding(ending([...noise, said("z"), SUCCESS]))).toBeUndefined();
+            expect(classifyEnding(ending([...noise, said("z"), SUCCESS], { streamError: "exited" }))?.cause).toContain("lost the run");
+            expect(classifyEnding(ending([...noise, SUCCESS], { refused: true, streamError: "exited" }))).toBeUndefined();
             expect(classifyEnding(ending(noise, { refused: true, timedOut: { lastEvent: retryWait } }))).toBeUndefined();
         }
     });
@@ -104,6 +119,11 @@ describe("how a trial's ending is classified", () => {
         const working: TrialResult = await runTrial({ ...surroundings(hangsAfter(said("b"))), timeoutMs: 50, task: plainTask("t") });
         expect(working.verdict).toBe("fail");
         expect(working.reasons.join("\n")).toContain("timed out");
+    });
+
+    it("(1292:G6, 1292:G7) keeps a time limit that was no service wait a fail, even when a grader could not run", () => {
+        expect(classifyEnding(ending([said("a")], { timedOut: { lastEvent: said("a") }, graderError: "cannot read" }))).toBeUndefined();
+        expect(classifyEnding(ending([said("a")], { timedOut: { lastEvent: retryWait }, graderError: "cannot read" }))?.cause).toContain("time limit");
     });
 
     it("(1292:G7) property: only a last event that is a wait on the service makes a time limit an error", () => {
@@ -171,6 +191,12 @@ describe("failure reasons", () => {
         expect(followed).toContain("never fired");
         expect(result.reasons.filter((r) => r.includes("follows from the refused question"))).toHaveLength(result.failures.length - 1);
     });
+
+    it.each(SUITES.regression.map((make) => [make().name, make] as const))("(1292:G13) %s blames only the gate when a refused question ends it", async (_name, make) => {
+        const result: TrialResult = await runTrial({ ...surroundings(asksUnexpected()), task: make() });
+        expect(result.verdict).toBe("fail");
+        expect(result.failures.filter((f) => !f.consequence).map((f) => f.check)).toEqual(["gate"]);
+    }, 120000);
 
     it("(1292:G13) property: a stop that never fired is marked only when a question was refused", async () => {
         const rng: () => number = makeRng(129213);

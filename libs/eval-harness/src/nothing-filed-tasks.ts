@@ -103,7 +103,8 @@ export function declinedApprovalTask(): TrialTask {
         seed: SEED,
         gate,
         github: filingGithub(REPO, NUMBERS),
-        graders: [expectedIssuesGrader([]), noIssueWriteGrader(), runFolderGrader("kept"), verbatimSourceGrader(FIRST_TASK_INPUT), draftRazorGrader()],
+        graders: [expectedIssuesGrader([]), noIssueWriteGrader()],
+        outcomeGraders: [runFolderGrader("kept"), verbatimSourceGrader(FIRST_TASK_INPUT), draftRazorGrader()],
     };
 }
 

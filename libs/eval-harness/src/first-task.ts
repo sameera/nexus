@@ -70,7 +70,7 @@ export function approveAllTask(): TrialTask {
         gate: APPROVE_ALL_SCRIPT,
         github: FIRST_TASK_GITHUB,
         expectsCompletionReport: true,
-        graders: [approveAllGrader],
+        outcomeGraders: [approveAllGrader],
     };
 }
 

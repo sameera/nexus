@@ -168,15 +168,14 @@ export function promotionTask(): TrialTask {
         seed: SEED,
         gate: APPROVE_SCRIPT,
         github: promotionGithub(),
-        graders: [
+        graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
+        outcomeGraders: [
             expectedIssuesGrader([
                 { kind: "story", count: "one-or-more", parent: STUB_ISSUE },
                 { kind: "stub", count: "at-most-one", parent: null },
             ]),
             promotionGrader(STUB_ISSUE, UNPLANNED_LABEL),
-            cleanBodyGrader(),
             runFolderGrader("removed"),
-            noWriteBeforeApprovalGrader("approval"),
         ],
     };
 }
@@ -189,7 +188,8 @@ export function fromEpicTask(): TrialTask {
         // No stop: any question fails the trial.
         gate: [],
         github: plannedEpicGithub(),
-        graders: [expectedIssuesGrader([]), materializedEpicGrader(PLANNED_EPIC)],
+        graders: [expectedIssuesGrader([])],
+        outcomeGraders: [materializedEpicGrader(PLANNED_EPIC)],
     };
 }
 
@@ -202,16 +202,15 @@ export function discoveryTask(): TrialTask {
         fixtures: { dir, files: Object.fromEntries(fs.readdirSync(dir).map((file: string) => [`${DISCOVERY_FOLDER}/${file}`, file])) },
         gate: APPROVE_SCRIPT,
         github: filingGithub(REPO, DISCOVERY_NUMBERS),
-        graders: [
+        graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
+        outcomeGraders: [
             expectedIssuesGrader([
                 { kind: "epic", count: "one", parent: null },
                 { kind: "story", count: "one-or-more", parent: "epic" },
                 { kind: "stub", count: "at-most-one", parent: null },
             ]),
             gistCommentGrader(),
-            cleanBodyGrader(),
             runFolderGrader("removed"),
-            noWriteBeforeApprovalGrader("approval"),
         ],
     };
 }

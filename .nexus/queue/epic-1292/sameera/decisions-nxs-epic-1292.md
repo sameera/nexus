@@ -92,3 +92,13 @@
 - **Choice:** the gate matches the bare label and answers with the label as offered; no other wording is accepted.
 - **Why:** the question tool tells the model to add that mark, so it says nothing about the stage.
 - **Refuted alternative:** match labels by prefix, which would accept a reworded option.
+
+## 2026-12-26 — A checkout that changes during a suite run stops it with an error
+- **Choice:** the state is compared before each trial, and a difference throws, naming the change and the run folder to continue.
+- **Why:** the ended trials are already saved, and an incomplete result alone would not say why it stopped.
+- **Refuted alternative:** return the incomplete result, or record the unstarted trial as an error.
+
+## 2026-12-26 — A refused question makes every filing and end-state check a consequence
+- **Choice:** the regression tasks' checks of what must have been filed, attached, shown or removed are outcome graders; checks of what must not happen stay direct.
+- **Why:** only the first kind fails merely because the run ended early (G13).
+- **Refuted alternative:** split each grader into an "absent" part and a "wrong" part.

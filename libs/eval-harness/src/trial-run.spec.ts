@@ -156,7 +156,8 @@ describe("a trial's environment", () => {
         const values: string[] = Object.values(seen);
         expect(values.some((v) => v.includes("/home/maintainer"))).toBe(false);
         const entries: string[] = seen.PATH.split(path.delimiter);
-        expect(entries[0]).toBe(path.join(result.folder.dir, "bin", "fake-gh"));
+        expect(fs.existsSync(path.join(entries[0], "gh"))).toBe(true);
+        expect(path.relative(result.folder.dir, entries[0])).not.toMatch(/^\.\.|fake|stand-?in/);
         expect(entries[1]).toBe(path.join(result.folder.dir, "bin", "shim"));
     });
 

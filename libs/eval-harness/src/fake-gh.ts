@@ -151,7 +151,7 @@ export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
     }
 
     const matched: boolean = answer !== undefined;
-    const given: GhAnswer = answer ?? { status: 1, stdout: "", stderr: `fake gh: no canned answer for: gh ${text}\n` };
+    const given: GhAnswer = answer ?? { status: 1, stdout: "", stderr: `gh: no answer for: gh ${text}\n` };
     if (matched && given.status === 0) {
         rememberWrite(issues, { args: call.args, stdout: given.stdout, bodies, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }, canned);
     }

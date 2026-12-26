@@ -234,7 +234,7 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
         failures.push(failure("checkout-unchanged", `the trial changed the maintainer's checkout or account: ${change}`));
     }
 
-    const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, graderError: graded.error ?? outcome.error });
+    const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, streamError, graderError: graded.error ?? outcome.error });
     const filesRead: FileRead[] | null = readFilesRead({ messages, invocation: opts.task.invocation, repo: folder.repo, config: folder.config, home: folder.home, checkout: opts.checkout });
     const modelGrade: ModelGrade = await gradeTrial({ folder, checkout: opts.checkout, credential, query: graderQueryFor(opts) });
     return recordResult(folder, opts.task.name, { failures, error, messages, filesRead, modelGrade, model: opts.model ?? observedModel ?? requested });
