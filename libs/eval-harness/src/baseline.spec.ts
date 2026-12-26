@@ -251,7 +251,7 @@ describe("comparing a later run with the baseline", () => {
             run("target", ["g"], { "g/1": { filesRead: [read("gone.md"), read("perhaps-gone.md", "unconfirmed"), read("both.md")] } }),
             run("target", ["g"], {
                 "g/1": { filesRead: [read("new.md", "unconfirmed"), read("docs/*.md", "unresolved"), read("both.md", "unconfirmed")] },
-                "g/2": { filesRead: [read("new.md"), entry("g", 2).filesRead![0]] },
+                "g/2": { filesRead: [read("new.md"), read("commands/nxs.epic.md")] },
             }),
         );
         const lines: string[] = about(text, "g").split("\n").map((l) => l.trim());
