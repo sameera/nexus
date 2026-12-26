@@ -25,14 +25,15 @@ export interface FakeGhInput {
  * shim, which runs the checkout's own command from source instead of any installed release.
  */
 export function writeTrialPrograms(trialDir: string, checkout: string, fake: FakeGhInput = {}): TrialPrograms {
-    const fakeGhDir: string = path.join(trialDir, "bin", "fake-gh");
+    // The stage can see where its `gh` is, so nothing there says that it is a stand-in.
+    const fakeGhDir: string = path.join(trialDir, "bin", "gh");
     const shimDir: string = path.join(trialDir, "bin", "shim");
     const config: FakeGhConfig = {
         journal: fake.journal ?? path.join(trialDir, "records", "journal.jsonl"),
-        state: path.join(trialDir, "bin", "fake-gh-state.json"),
+        state: path.join(trialDir, "bin", "gh-state.json"),
         routes: fake.routes ?? [],
     };
-    const configFile: string = path.join(trialDir, "bin", "fake-gh-config.json");
+    const configFile: string = path.join(trialDir, "bin", "gh-config.json");
     fs.mkdirSync(path.dirname(configFile), { recursive: true });
     fs.writeFileSync(configFile, JSON.stringify(config));
     writeExecutable(

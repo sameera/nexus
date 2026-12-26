@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.54.2
+
+- No change to how any pipeline stage behaves.
+- **Maintainers of Nexus itself can run a whole eval suite with `pnpm eval:suite`.** The eval
+  harness is not part of the installed package, so nothing an adopter runs is different. A suite
+  run also has a model grade the quality of the stories each trial filed, beside its verdict.
+  `pnpm eval:suite target` now runs four tasks that check planning and approval behaviour due to
+  change.
+  Two complete runs can be joined into one committed baseline, and a later run compared with it.
+
 ## 1.54.1
 
 - **`/nxs.epic` no longer reports a finished filing as incomplete because of a word that starts with

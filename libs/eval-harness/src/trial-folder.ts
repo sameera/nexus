@@ -27,12 +27,10 @@ function slug(name: string): string {
     return cleaned.slice(0, 40) || "task";
 }
 
-/** Make a new, uniquely named folder for one trial. Never reuses and never deletes one. */
-export function createTrialFolder(opts: { root: string; taskName: string }): TrialFolder {
-    fs.mkdirSync(opts.root, { recursive: true });
-    const dir: string = fs.mkdtempSync(path.join(opts.root, `${slug(opts.taskName)}-`));
+/** Where each part of the trial folder at `dir` is. */
+export function trialFolderAt(dir: string): TrialFolder {
     const records: string = path.join(dir, "records");
-    const folder: TrialFolder = {
+    return {
         dir,
         repo: path.join(dir, "repo"),
         home: path.join(dir, "home"),
@@ -42,7 +40,14 @@ export function createTrialFolder(opts: { root: string; taskName: string }): Tri
         journal: path.join(records, "journal.jsonl"),
         result: path.join(records, "result.json"),
     };
-    for (const sub of [folder.repo, folder.home, folder.config, records]) {
+}
+
+/** Make a new, uniquely named folder for one trial. Never reuses and never deletes one. */
+export function createTrialFolder(opts: { root: string; taskName: string }): TrialFolder {
+    fs.mkdirSync(opts.root, { recursive: true });
+    const dir: string = fs.mkdtempSync(path.join(opts.root, `${slug(opts.taskName)}-`));
+    const folder: TrialFolder = trialFolderAt(dir);
+    for (const sub of [folder.repo, folder.home, folder.config, folder.records]) {
         fs.mkdirSync(sub);
     }
     fs.writeFileSync(folder.transcript, "");

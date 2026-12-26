@@ -78,7 +78,21 @@ export function nexus(records: TrialRecords, args: string[]): SpawnSyncReturns<s
 }
 
 /** Read once per scratch repository: a trial folder is never reused, and grading starts after the run. */
-const resolvedKindLabels: Map<string, Array<[IssueKind, string]>> = new Map();
+const resolvedLabels: Map<string, string> = new Map();
+
+function resolveLabel(records: TrialRecords, key: string): string {
+    const cacheKey: string = `${records.checkout}\n${records.repo}\n${key}`;
+    let label: string | undefined = resolvedLabels.get(cacheKey);
+    if (label === undefined) {
+        const run: SpawnSyncReturns<string> = nexus(records, ["config", "resolve", key, "--root", records.repo]);
+        if (run.status !== 0) {
+            throw new Error(`nexus config resolve ${key} failed: ${run.stderr}`);
+        }
+        label = run.stdout.trim();
+        resolvedLabels.set(cacheKey, label);
+    }
+    return label;
+}
 
 /** The label that marks each kind in the trial's repository, most specific kind first. */
 function kindLabels(records: TrialRecords): Array<[IssueKind, string]> {
@@ -88,30 +102,44 @@ function kindLabels(records: TrialRecords): Array<[IssueKind, string]> {
         ["epic", "epic-label"],
         ["story", "story-label"],
     ];
-    const cacheKey: string = `${records.checkout}\n${records.repo}`;
-    const known: Array<[IssueKind, string]> | undefined = resolvedKindLabels.get(cacheKey);
-    if (known !== undefined) {
-        return known;
+    return keys.map(([kind, key]): [IssueKind, string] => [kind, resolveLabel(records, key)]);
+}
+
+function labelsOf(call: GhEntry): string[] {
+    return flagValues(call.args, ["--label", "-l"]).flatMap((v: string) => v.split(","));
+}
+
+/** The number a create was answered with; undefined when it failed. */
+function numberOf(call: GhEntry): number | undefined {
+    const number: RegExpExecArray | null = /\/issues\/(\d+)\s*$/.exec(String(call.stdout ?? ""));
+    return number !== null ? Number(number[1]) : undefined;
+}
+
+export interface FiledStory {
+    number: number | undefined;
+    title: string;
+    body: string;
+}
+
+/** The stories the call record shows as filed: each successful create under the story label. */
+export function filedStories(records: TrialRecords): FiledStory[] {
+    const filed: GhEntry[] = ghCalls(records.journal).filter((c: GhEntry) => isIssueCall(c, ["create"]) && c.status === 0);
+    if (filed.length === 0) {
+        return [];
     }
-    const markers: Array<[IssueKind, string]> = keys.map(([kind, key]): [IssueKind, string] => {
-        const run: SpawnSyncReturns<string> = nexus(records, ["config", "resolve", key, "--root", records.repo]);
-        if (run.status !== 0) {
-            throw new Error(`nexus config resolve ${key} failed: ${run.stderr}`);
-        }
-        return [kind, run.stdout.trim()];
-    });
-    resolvedKindLabels.set(cacheKey, markers);
-    return markers;
+    const story: string = resolveLabel(records, "story-label");
+    return filed
+        .filter((c: GhEntry) => labelsOf(c).includes(story))
+        .map((c: GhEntry): FiledStory => ({ number: numberOf(c), title: flagValues(c.args, ["--title", "-t"])[0] ?? "", body: sentBodies(c).join("\n") }));
 }
 
 export function createdIssues(records: TrialRecords): CreatedIssue[] {
     const creates: GhEntry[] = ghCalls(records.journal).filter((c: GhEntry) => isIssueCall(c, ["create"]));
     const markers: Array<[IssueKind, string]> = creates.length > 0 ? kindLabels(records) : [];
     return creates.map((call: GhEntry): CreatedIssue => {
-        const labels: string[] = flagValues(call.args, ["--label", "-l"]).flatMap((v: string) => v.split(","));
-        const number: RegExpExecArray | null = /\/issues\/(\d+)\s*$/.exec(String(call.stdout ?? ""));
+        const labels: string[] = labelsOf(call);
         return {
-            number: number !== null ? Number(number[1]) : undefined,
+            number: numberOf(call),
             title: flagValues(call.args, ["--title", "-t"])[0] ?? "",
             labels,
             kind: markers.find(([, label]) => labels.includes(label))?.[0],
