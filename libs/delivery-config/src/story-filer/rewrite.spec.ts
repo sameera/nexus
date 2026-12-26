@@ -51,6 +51,19 @@ describe("rewriting a ref in prose", () => {
         expect(unresolved).toEqual(["STORY-999.99"]);
     });
 
+    it.each([
+        "slug: story-instructions-without-record",
+        "![The flow](assets/story-instructions-flow.svg)",
+        "Use `story-map` for this.",
+        "Story-driven planning",
+    ])("neither changes nor reports ordinary words that start with story-: %s", (text: string) => {
+        expect(rewrite(text)).toEqual([text, []]);
+    });
+
+    it.each(["story-999.99", "Story-999", "STORY-nowhere"])("still reports a ref that resolves to nothing: %s", (ref: string) => {
+        expect(rewrite(`Blocked by ${ref} for now.`)).toEqual([`Blocked by ${ref} for now.`, [`STORY-${ref.slice("story-".length)}`]]);
+    });
+
     it("changes nothing in a body that carries no refs", () => {
         expect(rewrite("Nothing to see here.")).toEqual(["Nothing to see here.", []]);
     });
@@ -130,6 +143,16 @@ describe("pass 3 over a filed batch", () => {
         runCreateStory([scratch(root)], io, gh.env);
         expect(gh.written["100"]).toBeUndefined();
         expect(io.err.join("\n")).toContain("body ref 'STORY-999.99' in #100 not among created issues");
+    });
+
+    it("completes when the parent epic's slug starts with story-", () => {
+        const root: string = repo();
+        writeItem(root, "STORY-353.01.md", story("353.01", { parent: "\"#353\"" }, "A story.\n"));
+        const io = recordingIo(root);
+        const gh: ReturnType<typeof platform> = platform({ "353": "slug: story-instructions-without-record\n\nThe epic." });
+        expect(runCreateStory([scratch(root)], io, gh.env)).toBe(0);
+        expect(io.err.join("\n")).not.toContain("Unresolved");
+        expect(gh.written["353"]).toBeUndefined();
     });
 
     it("reads the body back from the platform and writes nothing when it needs no change", () => {
