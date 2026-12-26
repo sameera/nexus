@@ -5,7 +5,7 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
-## 1.54.1
+## 1.54.2
 
 - No change to how any pipeline stage behaves.
 - **Maintainers of Nexus itself can run a whole eval suite with `pnpm eval:suite`.** The eval
@@ -14,6 +14,14 @@ behaviour says so.
   `pnpm eval:suite target` now runs four tasks that check planning and approval behaviour due to
   change.
   Two complete runs can be joined into one committed baseline, and a later run compared with it.
+
+## 1.54.1
+
+- **`/nxs.epic` no longer reports a finished filing as incomplete because of a word that starts with
+  "story-".** Filing the stories read an epic slug or a file name such as `story-map` as a reference
+  to a story it could not find, printed "INCOMPLETE — action required", and kept the run folder,
+  although every issue was filed. Now only a reference written as `STORY-…`, or with a story number
+  after the prefix, is reported when it names no story in the batch.
 
 ## 1.54.0
 

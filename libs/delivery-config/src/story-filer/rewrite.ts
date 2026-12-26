@@ -29,6 +29,15 @@ const BODY_REF =
     /`STORY-(?<quoted>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)`|\bSTORY-(?<plain>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)/gi;
 
 /**
+ * Whether a match that resolves to no story was still written as a ref: the authored `STORY-` casing,
+ * or a story number after the prefix in any casing. Anything else is an ordinary word, such as a slug
+ * or a file name that starts with `story-`.
+ */
+function isWrittenAsRef(match: string, raw: string): boolean {
+    return /^`?STORY-/.test(match) || /^\d+(\.\d+)*$/.test(raw);
+}
+
+/**
  * Replace every ref in `body` with its issue number.
  *
  * Backticks around a ref are dropped along with it: GitHub does not autolink inside a code span, so
@@ -45,7 +54,7 @@ export function rewriteStoryRefs(body: string, refToNumber: Map<string, string>)
         const raw: string = groups["quoted"] ?? groups["plain"] ?? "";
         const number: string | undefined = refToNumber.get(normalizeRef(raw));
         if (number === undefined) {
-            unresolved.push(`STORY-${raw}`);
+            if (isWrittenAsRef(match, raw)) unresolved.push(`STORY-${raw}`);
             return match;
         }
         return `#${number}`;
