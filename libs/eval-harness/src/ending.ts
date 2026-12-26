@@ -22,6 +22,8 @@ export interface Ending {
     /** The scratch repository or the install step failed. */
     setupError?: string;
     graderError?: string;
+    /** The stream threw: the stage's process died. */
+    streamError?: string;
 }
 
 interface Message {
@@ -69,10 +71,10 @@ function timeoutCause(lastEvent: unknown): OutsideCause | undefined {
     return { cause: "the time limit was reached while waiting on the model service", stopsRun: refusedByLimit(m) || m.usage_limit !== undefined };
 }
 
-function streamCause(messages: Message[]): OutsideCause | undefined {
+function streamCause(messages: Message[], streamError: string | undefined): OutsideCause | undefined {
     const result: Message | undefined = findLast(messages, (m) => m.type === "result");
     if (result?.subtype === "success" && result.is_error !== true) {
-        return undefined;
+        return streamError === undefined ? undefined : { cause: `the harness lost the run after a successful result: ${streamError}`, stopsRun: false };
     }
     // Only the stage's own last response counts: an earlier error it recovered from does not.
     const error: string | undefined = findLast(messages, (m) => m.type === "assistant" && typeof m.parent_tool_use_id !== "string")?.error;
@@ -102,7 +104,11 @@ export function classifyEnding(ending: Ending): OutsideCause | undefined {
     if (ending.setupError !== undefined) {
         return { cause: ending.setupError, stopsRun: true };
     }
-    const fromRun: OutsideCause | undefined = ending.timedOut !== undefined ? timeoutCause(ending.timedOut.lastEvent) : streamCause(ending.messages as Message[]);
+    if (ending.timedOut !== undefined) {
+        // Past the time limit the stage did not finish, whatever the graders then met.
+        return timeoutCause(ending.timedOut.lastEvent);
+    }
+    const fromRun: OutsideCause | undefined = streamCause(ending.messages as Message[], ending.streamError);
     if (fromRun !== undefined) {
         return fromRun;
     }

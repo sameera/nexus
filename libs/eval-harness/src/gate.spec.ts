@@ -39,7 +39,7 @@ describe("gate answers", () => {
         const input = stopInput(ask("Approve this epic?", ["Approve", "Revise", "Stop"]), ask("Which feature?", ["Epic Stage", "New feature"]));
         const decision = await gate.onQuestion(input);
         expect(decision.behavior).toBe("allow");
-        const answers = (decision as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers;
+        const answers = (decision as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers;
         expect(answers).toEqual({ "Approve this epic?": "Approve", "Which feature?": "Epic Stage" });
         const second = await gate.onQuestion(stopInput(ask("All set?", ["Done"])));
         expect(second.behavior).toBe("allow");
@@ -74,7 +74,7 @@ describe("gate answers", () => {
             for (let s = 0; s < stops; s++) {
                 const d = await gate.onQuestion(inputs[s]);
                 expect(d.behavior).toBe("allow");
-                const answers = (d as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers;
+                const answers = (d as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers;
                 expect(Object.values(answers)).toEqual(expected[s]);
             }
             expect(gate.finish()).toEqual([]);
@@ -248,7 +248,7 @@ describe("a typed answer", () => {
             const text: string = Array.from({ length: 1 + Math.floor(rng() * 24) }, () => alphabet[Math.floor(rng() * alphabet.length)]).join("");
             const { gate, journal } = newGate([{ name: "numbers", questions: [{ match: { pattern: "numbers" }, answer: { text } }] }]);
             const decision = await gate.onQuestion(stopInput(ask("Which numbers?", [])));
-            expect((decision as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers).toEqual({ "Which numbers?": text });
+            expect((decision as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers).toEqual({ "Which numbers?": text });
             expect(readJournal(journal)).toMatchObject([{ questions: [{ answer: text }] }]);
         }
     });
@@ -301,5 +301,28 @@ describe("a question the stage may leave out", () => {
             const expected: boolean = picked.join() === "0" || picked.join() === "0,1";
             expect(decision.behavior).toBe(expected ? "allow" : "deny");
         }
+    });
+});
+
+describe("an option label marked as recommended", () => {
+    const SCRIPT: GateScript = [{ name: "resume", questions: [{ match: { labels: ["resume", "new"] }, options: ["new", "resume"], answer: { label: "resume" } }] }];
+
+    it("counts as the bare label, and the answer is the label the stage offered", async () => {
+        const { gate } = newGate(SCRIPT);
+        const decision = await gate.onQuestion(stopInput(ask("Resume?", ["new", "resume (Recommended)"])));
+        expect(decision).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Resume?": "resume (Recommended)" } } });
+        expect(gate.finish()).toEqual([]);
+    });
+
+    it("is matched when the mark is on an option the script does not pick", async () => {
+        const { gate } = newGate(SCRIPT);
+        const decision = await gate.onQuestion(stopInput(ask("Resume?", ["new (Recommended)", "resume"])));
+        expect(decision).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Resume?": "resume" } } });
+    });
+
+    it("does not make any other wording of the label match", async () => {
+        const { gate } = newGate(SCRIPT);
+        const decision = await gate.onQuestion(stopInput(ask("Resume?", ["new", "resume the draft"])));
+        expect(decision.behavior).toBe("deny");
     });
 });

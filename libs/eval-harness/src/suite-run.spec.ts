@@ -153,6 +153,27 @@ describe("continuing a run", () => {
         expect(stage.calls()).toBe(1);
     });
 
+    it("(1292:G10) stops before the next trial when the checkout changes under the run, and keeps what ended", async () => {
+        for (const changed of [{ commit: "def", uncommitted: null }, { commit: "abc", uncommitted: "1f" }]) {
+            let state: CheckoutState = CLEAN;
+            let dir = "";
+            const stage = numbered(() => [SUCCESS]);
+            const opts: SuiteOptions = options(stage.query, {
+                readState: () => state,
+                onTrial: (entry: TrialEntry, runDir: string) => {
+                    dir = runDir;
+                    state = entry.trial === 2 ? changed : state;
+                },
+            });
+            await expect(runSuite("regression", opts)).rejects.toThrow(/commit|uncommitted/);
+            expect(stage.calls()).toBe(2);
+            state = CLEAN;
+            const then = await continueSuite(dir, { ...opts, onTrial: undefined });
+            expect(then.result.complete).toBe(true);
+            expect(stage.calls()).toBe(6);
+        }
+    });
+
     it("(1292:G10) tells two states of uncommitted changes apart", () => {
         const repo: string = makeTmpDir("state-");
         const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: repo });

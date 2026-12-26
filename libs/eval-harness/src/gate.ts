@@ -32,7 +32,15 @@ export type GateScript = GateStop[];
 
 export interface AskedQuestion {
     question: string;
+    /** The option labels, without a trailing "(Recommended)" mark. */
     options: string[];
+    /** The labels exactly as offered, stated only when a mark was taken off one. */
+    offered?: string[];
+}
+
+/** An option label without the "(Recommended)" mark the question tool tells a model to add to its preferred option. */
+export function bareLabel(label: string): string {
+    return label.replace(/\s*\(recommended\)\s*$/i, "");
 }
 
 export interface Gate {
@@ -54,9 +62,12 @@ function readQuestions(input: Record<string, unknown>): AskedQuestion[] {
     return raw.map((q: unknown): AskedQuestion => {
         const item = q as { question?: unknown; options?: unknown };
         const options: unknown[] = Array.isArray(item.options) ? item.options : [];
+        const offered: string[] = options.map((o: unknown) => (typeof o === "string" ? o : String((o as { label?: unknown }).label ?? "")));
+        const bare: string[] = offered.map(bareLabel);
         return {
             question: typeof item.question === "string" ? item.question : "",
-            options: options.map((o: unknown) => (typeof o === "string" ? o : String((o as { label?: unknown }).label ?? ""))),
+            options: bare,
+            ...(bare.some((label: string, i: number) => label !== offered[i]) ? { offered } : {}),
         };
     });
 }
@@ -79,14 +90,18 @@ function describeSpec(spec: GateQuestionSpec): string {
     return labels !== undefined ? `a question offering ${JSON.stringify(labels)}${also}` : `a question matching /${pattern}/`;
 }
 
+function offeredLabel(asked: AskedQuestion, position: number): string | undefined {
+    return (asked.offered ?? asked.options)[position];
+}
+
 function resolveAnswer(spec: GateQuestionSpec, asked: AskedQuestion): string | undefined {
     if ("text" in spec.answer) {
         return spec.answer.text;
     }
     if ("label" in spec.answer) {
-        return asked.options.includes(spec.answer.label) ? spec.answer.label : undefined;
+        return offeredLabel(asked, asked.options.indexOf(spec.answer.label));
     }
-    return asked.options[spec.answer.position];
+    return offeredLabel(asked, spec.answer.position);
 }
 
 /**

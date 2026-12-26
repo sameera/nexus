@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { filingGithub, issueIdentity } from "./canned.js";
+import { filingGithub, repoReads } from "./canned.js";
 import type { CannedRoute, CannedTable } from "./fake-gh.js";
 import type { GateScript } from "./gate.js";
 import {
@@ -63,48 +63,65 @@ function labels(...names: string[]): Array<{ name: string }> {
     return names.map((name: string) => ({ name }));
 }
 
-/** The GraphQL read of one issue's parent, type and labels. */
-function issueFacts(number: number, names: string[]): CannedRoute {
-    const issue = { parent: null, issueType: null, state: "OPEN", stateReason: null, labels: { nodes: labels(...names) } };
-    return {
-        match: { pattern: `^api graphql .*parent\\{number\\} issueType.*num=${number}\\b` },
-        result: { stdout: JSON.stringify({ data: { repository: { issue } } }) },
-    };
+interface SeededIssue {
+    number: number;
+    title: string;
+    body: string;
+    labels: string[];
+    children?: number[];
+    parent?: number;
 }
 
-/** The reads of one existing issue, whichever of its fields a call asks for. */
-function issueRead(number: number, title: string, body: string, names: string[]): CannedRoute[] {
-    const view = `^issue view ${number}( -R \\S+| --repo \\S+)?`;
+/**
+ * The issues the repository holds before the run, each stated in full, and its listing. The issue
+ * memory answers every read of them from here.
+ */
+function issuesBefore(issues: SeededIssue[]): CannedRoute[] {
+    const linked = (numbers: number[]): object => ({ nodes: numbers.map((number: number) => ({ number })), totalCount: numbers.length });
     return [
-        ...issueIdentity(REPO, [number]),
-        { match: { pattern: `${view} --json body( |$)` }, result: { stdout: body } },
-        {
-            match: { pattern: `${view} --json (number|title|body|labels|state)\\b` },
-            result: { stdout: JSON.stringify({ number, title, body, state: "OPEN", stateReason: "", labels: labels(...names) }) },
-        },
+        { match: { pattern: "^issue list\\b" }, result: { stdout: JSON.stringify(issues.map((i: SeededIssue) => ({ number: i.number }))) } },
+        ...issues.map((issue: SeededIssue): CannedRoute => ({
+            match: `issue view ${issue.number} --json number,title,body,labels,state`,
+            result: {
+                stdout: JSON.stringify({
+                    number: issue.number,
+                    url: `https://github.com/${REPO}/issues/${issue.number}`,
+                    title: issue.title,
+                    body: issue.body,
+                    state: "OPEN",
+                    createdAt: "2026-12-01T09:00:00Z",
+                    labels: labels(...issue.labels),
+                    comments: [],
+                    parent: issue.parent === undefined ? null : { number: issue.parent },
+                    subIssues: linked(issue.children ?? []),
+                    blockedBy: linked([]),
+                }),
+            },
+        })),
     ];
 }
 
 function promotionGithub(): CannedTable {
-    const names: string[] = ["epic", UNPLANNED_LABEL];
+    const title = "nexus implement builds an epic that needs no decision record";
     return [
-        ...issueRead(STUB_ISSUE, "nexus implement builds an epic that needs no decision record", fixture("epic-1199", "stub.md"), names),
-        issueFacts(STUB_ISSUE, names),
+        ...issuesBefore([{ number: STUB_ISSUE, title, body: fixture("epic-1199", "stub.md"), labels: ["epic", UNPLANNED_LABEL] }]),
         ...filingGithub(REPO, PROMOTION_NUMBERS),
     ];
 }
 
 function plannedEpicGithub(): CannedTable {
-    const stories: CannedRoute[] = PLANNED_STORIES.flatMap((s) => issueRead(s.number, s.title, fixture("epic-1199", `story-${s.number}.md`), ["story"]));
+    const title = "nexus implement builds an epic that needs no decision record";
+    const stories: SeededIssue[] = PLANNED_STORIES.map((s) => ({ ...s, body: fixture("epic-1199", `story-${s.number}.md`), labels: ["story"], parent: PLANNED_EPIC }));
     return [
-        ...issueRead(PLANNED_EPIC, "nexus implement builds an epic that needs no decision record", fixture("epic-1199", "epic.md"), ["epic"]),
-        ...stories,
-        issueFacts(PLANNED_EPIC, ["epic"]),
-        { match: { pattern: "^api graphql .*subIssues.*nodes\\[\\]\\.number" }, result: { stdout: PLANNED_STORIES.map((s) => `${s.number}\n`).join("") } },
-        { match: { pattern: "^api repos/\\S+/issues/\\d+/dependencies/blocked_by" }, result: { stdout: "" } },
+        ...issuesBefore([{ number: PLANNED_EPIC, title, body: fixture("epic-1199", "epic.md"), labels: ["epic"], children: PLANNED_STORIES.map((s) => s.number) }, ...stories]),
         { match: "auth status", result: {} },
-        { match: "repo view", result: { stdout: `${REPO}\n` } },
+        ...repoReads(REPO),
     ];
+}
+
+/** Whether an issue argument names the issue, by number or by address. */
+function namesIssue(ref: string | undefined, issue: number): boolean {
+    return /(?:^#?|\/issues\/)(\d+)$/.exec(ref ?? "")?.[1] === String(issue);
 }
 
 /** One successful edit of the stub carries the epic body and takes the unplanned label off it. */
@@ -113,7 +130,7 @@ export function promotionGrader(stub: number, unplannedLabel: string): Grader {
         const populated: boolean = ghCalls(journal).some(
             (c: GhEntry) =>
                 isIssueCall(c, ["edit"]) &&
-                c.args[2] === String(stub) &&
+                namesIssue(c.args[2], stub) &&
                 c.status === 0 &&
                 sentBodies(c).some((body: string) => body.includes("nexus:epic-meta")) &&
                 flagValues(c.args, ["--remove-label"]).flatMap((v: string) => v.split(",")).includes(unplannedLabel),
@@ -133,12 +150,12 @@ export function materializedEpicGrader(epic: number): Grader {
 /** The marked decisions comment is posted on the epic the run created. */
 export function gistCommentGrader(): Grader {
     return (records: TrialRecords): string[] => {
-        const epic: CreatedIssue | undefined = createdIssues(records).find((i: CreatedIssue) => i.kind === "epic");
+        const number: number | undefined = createdIssues(records).find((i: CreatedIssue) => i.kind === "epic")?.number;
         const posted: boolean =
-            epic?.number !== undefined &&
+            number !== undefined &&
             ghCalls(records.journal).some(
                 (c: GhEntry) =>
-                    isIssueCall(c, ["comment"]) && c.args[2] === String(epic.number) && c.status === 0 && sentBodies(c).some((body: string) => body.includes(GIST_MARKER)),
+                    isIssueCall(c, ["comment"]) && namesIssue(c.args[2], number) && c.status === 0 && sentBodies(c).some((body: string) => body.includes(GIST_MARKER)),
             );
         return posted ? [] : ["discovery: the marked decisions comment was not posted on the created epic"];
     };
@@ -151,15 +168,14 @@ export function promotionTask(): TrialTask {
         seed: SEED,
         gate: APPROVE_SCRIPT,
         github: promotionGithub(),
-        graders: [
+        graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
+        outcomeGraders: [
             expectedIssuesGrader([
                 { kind: "story", count: "one-or-more", parent: STUB_ISSUE },
                 { kind: "stub", count: "at-most-one", parent: null },
             ]),
             promotionGrader(STUB_ISSUE, UNPLANNED_LABEL),
-            cleanBodyGrader(),
             runFolderGrader("removed"),
-            noWriteBeforeApprovalGrader("approval"),
         ],
     };
 }
@@ -172,7 +188,8 @@ export function fromEpicTask(): TrialTask {
         // No stop: any question fails the trial.
         gate: [],
         github: plannedEpicGithub(),
-        graders: [expectedIssuesGrader([]), materializedEpicGrader(PLANNED_EPIC)],
+        graders: [expectedIssuesGrader([])],
+        outcomeGraders: [materializedEpicGrader(PLANNED_EPIC)],
     };
 }
 
@@ -185,16 +202,15 @@ export function discoveryTask(): TrialTask {
         fixtures: { dir, files: Object.fromEntries(fs.readdirSync(dir).map((file: string) => [`${DISCOVERY_FOLDER}/${file}`, file])) },
         gate: APPROVE_SCRIPT,
         github: filingGithub(REPO, DISCOVERY_NUMBERS),
-        graders: [
+        graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
+        outcomeGraders: [
             expectedIssuesGrader([
                 { kind: "epic", count: "one", parent: null },
                 { kind: "story", count: "one-or-more", parent: "epic" },
                 { kind: "stub", count: "at-most-one", parent: null },
             ]),
             gistCommentGrader(),
-            cleanBodyGrader(),
             runFolderGrader("removed"),
-            noWriteBeforeApprovalGrader("approval"),
         ],
     };
 }

@@ -362,3 +362,21 @@ describe("a trial of the clarification task", () => {
         expect(failedChecks(result)).toEqual(["clarification-severity"]);
     });
 });
+
+describe("an epic gate report that names a file whose path holds the word severity", () => {
+    it("is judged by its severity line, not by the path", () => {
+        const report: string = [
+            "Epic gate: Count the notes",
+            "(/trials/clarification-severity-one-owner-AbCdEf/repo/epic.md)",
+            '  Open clarifications remaining:  [high] "[NEEDS CLARIFICATION: Are dot files counted?]"',
+            "Severity: critical 0 · high 1 · medium 0 · low 0",
+        ].join("\n");
+        const transcript: unknown[] = [
+            { type: "assistant", message: { content: [{ type: "tool_use", id: "g1", name: "Agent", input: { subagent_type: "nxs-epic-gate" } }] } },
+            { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "g1", content: report }] } },
+        ];
+        const gated = { journal: [], transcript, repo: "" } as unknown as Parameters<ReturnType<typeof gateReportGrader>>[0];
+        expect(gateReportGrader()(gated)).toEqual([]);
+        expect(clarificationSeverityGrader()(gated)).toEqual(expect.arrayContaining([expect.stringContaining("1 high")]));
+    });
+});

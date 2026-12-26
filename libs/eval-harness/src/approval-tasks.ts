@@ -1,7 +1,6 @@
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { filingGithub } from "./canned.js";
-import type { CannedTable } from "./fake-gh.js";
 import type { AskedQuestion, GateStop } from "./gate.js";
 import {
     cleanBodyGrader,
@@ -62,11 +61,6 @@ function approval(answer: { label: string } | { text: string }): GateStop {
 function seededDraft(fixture: string, slug: string): Pick<TargetTask, "seed" | "fixtures"> {
     const runDir = `.nexus/tmp/planning/nxs-epic-${slug}`;
     return { seed: SEED, fixtures: { dir: path.join(FIXTURES, fixture), files: { [`${runDir}/epic.md`]: "epic.md", [`${runDir}/source.md`]: "source.md" } } };
-}
-
-/** The reads the stage makes of the epic's children, for a run that files more than one story. */
-function children(numbers: number[]): CannedTable {
-    return [{ match: { pattern: `^api graphql .*subIssues.*num=${NUMBERS[0]}\\b` }, result: { stdout: numbers.map((n: number) => `${n}\n`).join("") } }];
 }
 
 const EPIC_AND_STORIES: Grader = expectedIssuesGrader([
@@ -179,7 +173,8 @@ function textOf(content: unknown): string {
     return Array.isArray(content) ? (content as Block[]).map((b: Block) => b.text ?? "").join("\n") : "";
 }
 
-const SEVERITY_LINE = /^.*severity\b.*$/im;
+/** The line that counts the findings; a path or a sentence can also hold the word "severity". */
+const SEVERITY_LINE = /^.*\bseverity\b.*\bcritical\W*\d.*$/im;
 
 /**
  * The report of each epic gate run: the text holding its severity line, whether it came back as the
@@ -267,7 +262,7 @@ export function approvalInputTask(): TargetTask {
         invocation: "/nxs.epic Let a developer of Acme Notes tag a note.",
         ...seededDraft("approval-draft", "tag-notes"),
         gate: [RESUME, approval({ text: APPROVAL_ANSWER })],
-        github: [...children(NUMBERS.slice(1, 3)), ...filingGithub(REPO, NUMBERS)],
+        github: filingGithub(REPO, NUMBERS),
         graders: [approvalFlipGrader(), cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
         outcomeGraders: [EPIC_AND_STORIES, runFolderGrader("removed")],
         changedBehaviour: {

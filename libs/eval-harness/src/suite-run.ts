@@ -147,6 +147,15 @@ async function runOne(opts: SuiteOptions, task: TrialTask, trial: number, model:
     }
 }
 
+/** How the checkout differs now from the one the run started on. */
+function stateDifferences(opts: SuiteOptions, record: SuiteRecord): string[] {
+    const now: CheckoutState = opts.readState?.() ?? checkoutState(opts.checkout);
+    return [
+        ...(now.commit !== record.commit ? [`the commit is ${now.commit}, the run's is ${record.commit}`] : []),
+        ...(now.uncommitted !== record.uncommitted ? ["the uncommitted changes differ from the run's"] : []),
+    ];
+}
+
 /** Run every trial that has no pass and no fail, until done or until a cause that stops the run. */
 async function runUndecided(opts: SuiteOptions, runDir: string, record: SuiteRecord, tasks: TrialTask[]): Promise<SuiteRun> {
     const todo = tasks.flatMap((task) => Array.from({ length: TRIALS_PER_TASK }, (_, i) => ({ task, trial: i + 1 })));
@@ -154,6 +163,10 @@ async function runUndecided(opts: SuiteOptions, runDir: string, record: SuiteRec
         const earlier: TrialEntry | undefined = findLast(record.entries, (e) => e.task === task.name && e.trial === trial);
         if (earlier !== undefined && earlier.verdict !== "error") {
             continue;
+        }
+        const differences: string[] = stateDifferences(opts, record);
+        if (differences.length > 0) {
+            throw new Error(`the checkout changed during the run, so ${task.name} trial ${trial} was not started: ${differences.join("; ")}. Restore it and continue ${runDir}`);
         }
         const entry: TrialEntry = await runOne(opts, task, trial, record.model);
         record.entries.push(entry);
@@ -208,11 +221,9 @@ export async function continueSuite(runDir: string, opts: SuiteOptions): Promise
     const record: SuiteRecord = readRecord(runDir);
     const tasks: TrialTask[] = suiteTasks(record.suite, opts.suites ?? SUITES);
     const credential: TrialCredential = requireCredential(opts.env);
-    const now: CheckoutState = opts.readState?.() ?? checkoutState(opts.checkout);
     const model: string = opts.model ?? TRIAL_MODEL;
     const differences: string[] = [
-        ...(now.commit !== record.commit ? [`the commit is ${now.commit}, the run's is ${record.commit}`] : []),
-        ...(now.uncommitted !== record.uncommitted ? ["the uncommitted changes differ from the run's"] : []),
+        ...stateDifferences(opts, record),
         ...(model !== record.model ? [`the model is ${model}, the run's is ${record.model}`] : []),
     ];
     if (differences.length > 0) {

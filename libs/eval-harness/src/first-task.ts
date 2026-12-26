@@ -1,4 +1,5 @@
-import { issueCreates, type CannedRoute, type CannedTable } from "./fake-gh.js";
+import { BLOCKER_LINK, NO_ISSUES_BEFORE, notCreatedYet, repoReads } from "./canned.js";
+import { issueCreates, type CannedTable } from "./fake-gh.js";
 import type { GateScript } from "./gate.js";
 import type { JournalEntry } from "./journal.js";
 import type { TrialRecords } from "./graders.js";
@@ -43,35 +44,20 @@ export const APPROVE_ALL_SCRIPT: GateScript = [
 ];
 
 /**
- * The stage's own read of the epic's address, for the feature README it writes when features
- * live in the docs tree: `gh issue view <EPIC> [-R <repo>] --json url -q .url`. One route per
- * canned number, so each answers with its own issue's address.
- */
-function issueUrlReads(repo: string, numbers: number[]): CannedRoute[] {
-    return numbers.map((n: number): CannedRoute => ({
-        match: { pattern: `^issue view ${n}( -R \\S+)? --json url\\b` },
-        result: { stdout: `https://github.com/${repo}/issues/${n}\n` },
-    }));
-}
-
-/**
  * The canned table for the declared settings: the filing commands' lookups, label creation,
- * issue creates, read-backs and sub-issue links, and the stage's own read of the epic's address
- * for the feature README, with its repository-address fallback. A call outside it fails the
- * trial by name.
+ * issue creates and the other writes. The issue memory answers the reads of what they made. A
+ * call outside both fails the trial by name.
  */
 export const FIRST_TASK_GITHUB: CannedTable = [
     { match: "auth status", result: {} },
-    ...issueUrlReads(REPO, CANNED_NUMBERS),
-    { match: { pattern: "^repo view( -R \\S+)? --json url\\b" }, result: { stdout: `https://github.com/${REPO}\n` } },
-    { match: "repo view", result: { stdout: `${REPO}\n` } },
+    ...repoReads(REPO),
     { match: "label create", result: {} },
     { match: "label list", result: { stdout: "[]\n" } },
     issueCreates(REPO, CANNED_NUMBERS),
-    { match: { pattern: "issue edit \\d+" }, result: {} },
-    { match: { pattern: "issue view \\d+ --json id" }, result: { stdout: "I_node\n" } },
-    { match: { pattern: "issue view \\d+ --json body" }, result: { stdout: "body\n" } },
-    { match: { pattern: "api repos/\\{owner\\}/\\{repo\\}/issues/\\d+" }, result: { stdout: "9001\n" } },
+    { match: { pattern: "^issue (edit|comment) (https://\\S+/issues/)?\\d+" }, result: {} },
+    NO_ISSUES_BEFORE,
+    notCreatedYet(CANNED_NUMBERS),
+    BLOCKER_LINK,
     { match: "addSubIssue", result: { stdout: "{}" } },
 ];
 
@@ -84,7 +70,7 @@ export function approveAllTask(): TrialTask {
         gate: APPROVE_ALL_SCRIPT,
         github: FIRST_TASK_GITHUB,
         expectsCompletionReport: true,
-        graders: [approveAllGrader],
+        outcomeGraders: [approveAllGrader],
     };
 }
 
