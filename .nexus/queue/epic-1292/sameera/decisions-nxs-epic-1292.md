@@ -67,3 +67,18 @@
 - **Choice:** a question after the approval is claimed only when it mentions the gate, a finding, severity or a clarification.
 - **Why:** an unrelated extra question must stay a gate failure.
 - **Refuted alternative:** claim every question after the approval.
+
+## 2026-12-26 — Shell reads follow a few common shapes, not the shell language
+- **Choice:** the reader resolves literal assignments, `for` loops over words, `cd`, groups and pipelines, and a glob only when its loop echoes each file's name.
+- **Why:** 16 of the 24 kept Sonnet 5.6 trials printed a file through a variable, a loop or a glob, and the list missed or misnamed it (G16).
+- **Refuted alternative:** a shell parser library, which reads more commands but still cannot know a value the transcript does not show.
+
+## 2026-12-26 — An uncertain file is listed and marked, not dropped
+- **Choice:** an entry carries `uncertain`: `unresolved` when its name still holds a variable or a glob, `unconfirmed` when its error text was discarded.
+- **Why:** dropping it hides a read, and listing it as certain names a file that may not exist.
+- **Refuted alternative:** check the scratch repository for the file, which has changed by the time the trial ends.
+
+## 2026-12-26 — The run folder is named by its order of first reading
+- **Choice:** its name becomes `<run>`, and a second folder in the same trial becomes `<run-2>`.
+- **Why:** the stage picks the folder's name, so one file had two names in two trials of one task (G17).
+- **Refuted alternative:** one placeholder for every run folder, which would merge two different drafts into one entry.
