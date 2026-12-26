@@ -67,3 +67,28 @@
 - **Choice:** a question after the approval is claimed only when it mentions the gate, a finding, severity or a clarification.
 - **Why:** an unrelated extra question must stay a gate failure.
 - **Refuted alternative:** claim every question after the approval.
+
+## 2026-12-26 — The fake `gh` remembers the issues a run wrote
+- **Choice:** a read of an issue shows what this run's own creates, edits, comments, links and attachments made of it. This supersedes D7 of decision record #1339, which says the fake "keeps no memory between calls".
+- **Why:** Sonnet 5.6 reads issues back after filing, and stale canned answers made correct runs look unconfirmed.
+- **Refuted alternative:** more canned read-backs per task, which cannot hold a body the stage words freshly each run.
+
+## 2026-12-26 — A read the memory cannot answer in full has no answer
+- **Choice:** for an issue the run wrote, an unknown field, list filter or `--jq` construct is an unmatched call that fails the trial by name, and the canned table is not asked.
+- **Why:** a stale or whole-object answer is untruthful and nobody would notice it (G18 of #1339).
+- **Refuted alternative:** fall back to the canned table, or print the whole value when the expression is not understood.
+
+## 2026-12-26 — The fake evaluates a small part of jq itself
+- **Choice:** `jq-subset.ts` covers paths, slices, pipes, interpolation, construction, `select`, `map`, `join`, `length` and a few more.
+- **Why:** kept trials pipe their read-backs through such expressions, no `jq` binary is installed here, and `gh` has no offline way to run its own.
+- **Refuted alternative:** a jq package, which adds a dependency for one test stand-in.
+
+## 2026-12-26 — Issues that were there before a run are stated once, in full
+- **Choice:** a task states each one as a full `issue view` answer and lists its number, and the memory answers every other read of it from that.
+- **Why:** one route per field combination answered a url read or a children read wrongly.
+- **Refuted alternative:** a separate seed for the memory in the trial task, which adds a second way to describe GitHub.
+
+## 2026-12-26 — A trailing "(Recommended)" on an option label is not part of the label
+- **Choice:** the gate matches the bare label and answers with the label as offered; no other wording is accepted.
+- **Why:** the question tool tells the model to add that mark, so it says nothing about the stage.
+- **Refuted alternative:** match labels by prefix, which would accept a reworded option.

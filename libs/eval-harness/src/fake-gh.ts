@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { rememberedRead, rememberWrite, type CannedIssues, type IssueMemory, type RememberedAnswer } from "./issue-memory.js";
 import { appendJournal, type JournalEntry } from "./journal.js";
 
 /** What one canned route answers with. A missing field reads as success with no output. */
@@ -23,7 +24,7 @@ export type CannedTable = CannedRoute[];
 export interface FakeGhConfig {
     /** The trial's journal; each call is appended to it as it is made. */
     journal: string;
-    /** Where sequence positions are kept, because every call is a new process. */
+    /** Where sequence positions and written issues are kept, because every call is a new process. */
     state: string;
     routes: CannedTable;
 }
@@ -78,21 +79,43 @@ export function namesStdinBody(args: string[]): boolean {
     return bodyFileArgs(args).includes("-");
 }
 
-function readPositions(file: string): Record<string, number> {
+interface FakeGhState {
+    /** How far each canned sequence has been used, by route index. */
+    positions: Record<string, number>;
+    issues: IssueMemory;
+}
+
+function readState(file: string): FakeGhState {
     try {
-        return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, number>;
+        return JSON.parse(fs.readFileSync(file, "utf8")) as FakeGhState;
     } catch {
-        return {};
+        return { positions: {}, issues: {} };
     }
 }
 
+/** The `gh` a trial stands in for. Every task answers it, because a stage may ask before any call. */
+const VERSION = "gh version 2.106.0 (2026-11-25)\nhttps://github.com/cli/cli/releases/tag/v2.106.0\n";
+
+/** The first canned result for one call, read without using up a sequence. */
+function peek(routes: CannedTable, text: string): string | undefined {
+    const route: CannedRoute | undefined = routes.find((r: CannedRoute) => routeMatches(r, text));
+    return (Array.isArray(route?.result) ? route.result[0] : route?.result)?.stdout;
+}
+
 /**
- * Record one call and answer it from the table. Keeps no memory of what earlier calls created:
- * the only thing it carries between calls is how far each canned sequence has been used.
+ * Record one call and answer it. A read of an issue shows what this run wrote; every other call is
+ * answered from the table. A write the table does not answer fails and is not kept. A read of
+ * something the memory does not hold fails too: a table answer could be stale.
  */
 export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
     const text: string = call.args.join(" ");
-    const positions: Record<string, number> = readPositions(config.state);
+    const state: FakeGhState = readState(config.state);
+    const before: string = JSON.stringify(state);
+    const { positions, issues } = state;
+    const canned: CannedIssues = {
+        view: (issue: number) => peek(config.routes, `issue view ${issue} --json number,title,body,labels,state`),
+        list: () => peek(config.routes, "issue list"),
+    };
     const bodies: Record<string, string> = {};
     for (const file of bodyFileArgs(call.args)) {
         if (file === "-") {
@@ -102,9 +125,13 @@ export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
         }
     }
 
+    const known: RememberedAnswer | undefined = text === "--version" || text === "version" ? { stdout: VERSION } : rememberedRead(issues, call.args, canned);
     let answer: GhAnswer | undefined;
+    if (known !== undefined && known !== "unknown") {
+        answer = "refusal" in known ? { status: 1, stdout: "", stderr: known.refusal } : { status: 0, stdout: known.stdout, stderr: "" };
+    }
     let routeIndex = -1;
-    for (let i = 0; i < config.routes.length && answer === undefined; i++) {
+    for (let i = 0; known === undefined && answer === undefined && i < config.routes.length; i++) {
         const route: CannedRoute = config.routes[i];
         if (!routeMatches(route, text)) {
             continue;
@@ -125,7 +152,16 @@ export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
 
     const matched: boolean = answer !== undefined;
     const given: GhAnswer = answer ?? { status: 1, stdout: "", stderr: `fake gh: no canned answer for: gh ${text}\n` };
-    fs.writeFileSync(config.state, JSON.stringify(positions));
+    if (matched && given.status === 0) {
+        rememberWrite(issues, { args: call.args, stdout: given.stdout, bodies, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }, canned);
+    }
+    // Calls may overlap: a read must not put back an older state, nor see one half written.
+    const after: string = JSON.stringify(state);
+    if (after !== before) {
+        const next = `${config.state}.${process.pid}`;
+        fs.writeFileSync(next, after);
+        fs.renameSync(next, config.state);
+    }
     appendJournal(config.journal, {
         kind: "gh-call",
         args: call.args,

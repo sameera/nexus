@@ -29,7 +29,7 @@ function standIn(finalText: string): QueryFn {
 }
 
 /** What the stage does at its approval stop: asks it, then files through the trial's own `gh`. */
-async function fileThroughFakeGh({ options }: Parameters<QueryFn>[0]): Promise<void> {
+async function fileThroughFakeGh({ options }: Pick<Parameters<QueryFn>[0], "options">): Promise<void> {
     const decision = await options.canUseTool("AskUserQuestion", APPROVAL_STOP);
     if (decision.behavior === "deny") {
         return;

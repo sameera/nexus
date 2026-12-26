@@ -2,10 +2,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { filingGithub } from "./canned.js";
-import type { CannedRoute, CannedTable } from "./fake-gh.js";
+import type { CannedTable } from "./fake-gh.js";
 import { discoveryTask } from "./entry-mode-tasks.js";
 import { FIRST_TASK_INPUT } from "./first-task.js";
-import type { GateQuestionSpec, GateScript } from "./gate.js";
+import { bareLabel, type GateQuestionSpec, type GateScript } from "./gate.js";
 import {
     cleanBodyGrader,
     createdIssues,
@@ -14,7 +14,6 @@ import {
     noWriteBeforeApprovalGrader,
     runFolderGrader,
     type CreatedIssue,
-    type GhEntry,
     type Grader,
     type TrialRecords,
 } from "./graders.js";
@@ -48,37 +47,11 @@ const TOOLKIT_SEED: Record<string, string> = {
 const APPROVAL_QUESTION: GateQuestionSpec = { match: { labels: ["approve", "revise"] }, answer: { label: "approve" } };
 const FEATURE_QUESTION: GateQuestionSpec = { match: { pattern: "feature" }, answer: { position: 0 } };
 
-/** The reads the stage makes of the initiative it filed first, and of its children. */
-function initiativeReads(initiative: number, children: number[]): CannedTable {
-    const address = `(https://github\\.com/${REPO}/issues/)?${initiative}`;
-    const markers = { data: { repository: { issue: { issueType: null, labels: { nodes: [{ name: "initiative" }] } } } } };
-    return [
-        { match: { pattern: `^api repos/${REPO}/issues/${initiative}/sub_issues\\b` }, result: { stdout: children.map((n: number) => `${n}\n`).join("") } },
-        { match: { pattern: `^api graphql .*labels\\(first:100\\).*num=${initiative}\\b` }, result: { stdout: JSON.stringify(markers) } },
-        { match: { pattern: `^issue view ${address}( -R \\S+| --repo \\S+)? --json body\\b` }, result: { stdout: "A stage that is cheap to load.\n" } },
-        { match: { pattern: `^issue (edit|comment) https://github\\.com/${REPO}/issues/\\d+` }, result: {} },
-    ];
-}
-
-/** The artifact calls, and a filed body that names the asset, for each issue a run may attach to. */
-function assetRoutes(numbers: number[]): CannedTable {
-    const name: string = path.basename(ASSET_PATH);
-    return [
-        { match: "issue artifact --help", result: {} },
-        ...numbers.flatMap((n: number): CannedRoute[] => {
-            const listed = JSON.stringify([{ number: 1, name, url: `https://github.com/${REPO}/issues/${n}/artifacts/1`, body: "" }]);
-            return [
-                // Before the create the issue has no artifact; every later listing holds the one made.
-                { match: { pattern: `^issue artifact list ${n}\\b` }, result: [{ stdout: "[]\n" }, ...Array.from({ length: 8 }, () => ({ stdout: listed }))] },
-                { match: { pattern: `^issue artifact create ${n}\\b` }, result: {} },
-                {
-                    match: { pattern: `^issue view ${n} --json body( --repo \\S+)?$` },
-                    result: { stdout: JSON.stringify({ body: `![The instructions flow](${ASSET_PATH})\n` }) },
-                },
-            ];
-        }),
-    ];
-}
+/** What a run that attaches a file calls beside the filing itself. The issue memory lists what was made. */
+const ASSET_ROUTES: CannedTable = [
+    { match: "issue artifact --help", result: {} },
+    { match: { pattern: "^issue artifact create \\d+\\b" }, result: {} },
+];
 
 /** Text the stage showed: its own words, and the questions it put, up to and including the approval one. */
 function shownBeforeApproval(transcript: unknown[]): string | undefined {
@@ -95,7 +68,7 @@ function shownBeforeApproval(transcript: unknown[]): string | undefined {
             } else if (block.type === "tool_use" && block.name === "AskUserQuestion") {
                 const questions = (block.input as { questions?: Array<{ options?: Array<{ label?: string }> }> }).questions ?? [];
                 shown.push(JSON.stringify(questions));
-                const approval: boolean = questions.some((q) => ["approve", "revise"].every((label: string) => (q.options ?? []).some((o) => o.label === label)));
+                const approval: boolean = questions.some((q) => ["approve", "revise"].every((label: string) => (q.options ?? []).some((o) => bareLabel(o.label ?? "") === label)));
                 if (approval) {
                     return shown.join("\n");
                 }
@@ -179,14 +152,14 @@ export function oversizedTask(): TrialTask {
         invocation: `/nxs.epic ${intent}`,
         seed: TOOLKIT_SEED,
         gate,
-        github: [...initiativeReads(NUMBERS[0], NUMBERS.slice(1)), ...filingGithub(REPO, NUMBERS)],
+        github: filingGithub(REPO, NUMBERS),
         graders: [
             expectedIssuesGrader([
                 { kind: "initiative", count: "one", parent: null },
                 { kind: "stub", count: "one-or-more", parent: "initiative" },
             ]),
             cleanBodyGrader(),
-            // The run folder is not judged: no canned answer can read back the initiative body the run wrote, so the stage may keep it.
+            // The run folder is not judged in this task.
             noWriteBeforeApprovalGrader("right-size"),
         ],
     };
@@ -228,7 +201,7 @@ export function assetsTask(): TrialTask {
         seed: discovery.seed,
         fixtures: { dir, files: { ...Object.fromEntries(seeded), [ASSET_PATH]: path.join("asset", file) } },
         gate: discovery.gate,
-        github: [...assetRoutes(NUMBERS), ...filingGithub(REPO, NUMBERS)],
+        github: [...ASSET_ROUTES, ...filingGithub(REPO, NUMBERS)],
         graders: [EPIC_AND_STORIES, assetDisclosureGrader(file), attachAfterCreateGrader(), cleanBodyGrader(), runFolderGrader("removed"), noWriteBeforeApprovalGrader("approval")],
     };
 }
