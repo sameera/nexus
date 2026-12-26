@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import type { SpawnSyncReturns } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,7 +103,8 @@ export function declinedApprovalTask(): TrialTask {
         seed: SEED,
         gate,
         github: filingGithub(REPO, NUMBERS),
-        graders: [expectedIssuesGrader([]), noIssueWriteGrader(), runFolderGrader("kept"), verbatimSourceGrader(FIRST_TASK_INPUT), draftRazorGrader()],
+        graders: [expectedIssuesGrader([]), noIssueWriteGrader()],
+        outcomeGraders: [runFolderGrader("kept"), verbatimSourceGrader(FIRST_TASK_INPUT), draftRazorGrader()],
     };
 }
 

@@ -10,8 +10,6 @@ import { CHECKOUT, cleanTmpDirs, makeTmpDir } from "./test-support";
 
 afterEach(cleanTmpDirs);
 
-const NEXUS_CLI: string = path.join(CHECKOUT, "libs", "portable-tools", "src", "nexus-cli.ts");
-
 interface Scratch {
     repo: string;
     journal: string;

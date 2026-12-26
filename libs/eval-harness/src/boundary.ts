@@ -14,6 +14,28 @@ export type Fingerprint = Record<string, string>;
 
 const ACCOUNT_FILES: string[] = ["settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json"];
 const ACCOUNT_SUBTREES: string[] = ["commands", "agents", "skills"];
+/** Claude Code rewrites these itself, in the background, whatever a trial does. */
+const ACCOUNT_RUNTIME: string[] = ["skills/synced", "skills/.trash"];
+
+/** What `read` gives, or undefined when the file or folder is no longer there. */
+function unlessGone<T>(read: () => T): T | undefined {
+    try {
+        return read();
+    } catch (thrown) {
+        if ((thrown as NodeJS.ErrnoException).code === "ENOENT") {
+            return undefined;
+        }
+        throw thrown;
+    }
+}
+
+/** Record one file. It may vanish between its listing and its reading, and then it is not there. */
+function record(out: Fingerprint, key: string, abs: string): void {
+    const entry: string | undefined = unlessGone(() => describeEntry(abs));
+    if (entry !== undefined) {
+        out[key] = entry;
+    }
+}
 
 function hashFile(file: string): string {
     return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
@@ -29,31 +51,22 @@ function describeEntry(file: string): string {
 
 function walkSubtree(root: string, rel: string, out: Fingerprint): void {
     const abs: string = path.join(root, rel);
-    if (!fs.existsSync(abs) && !isLink(abs)) {
+    if (ACCOUNT_RUNTIME.includes(rel)) {
         return;
     }
-    const stat: fs.Stats = fs.lstatSync(abs);
-    if (stat.isDirectory()) {
-        for (const name of fs.readdirSync(abs)) {
+    if (unlessGone(() => fs.lstatSync(abs))?.isDirectory() === true) {
+        for (const name of unlessGone(() => fs.readdirSync(abs)) ?? []) {
             walkSubtree(root, path.join(rel, name), out);
         }
         return;
     }
-    out[`account:${rel}`] = describeEntry(abs);
-}
-
-function isLink(p: string): boolean {
-    try {
-        return fs.lstatSync(p).isSymbolicLink();
-    } catch {
-        return false;
-    }
+    record(out, `account:${rel}`, abs);
 }
 
 /**
  * A snapshot of what a trial must not change: the checkout's working tree (tracked and untracked,
  * ignored files left out) and the account's settings files and Nexus install location. Session
- * history and other runtime state are left out because other sessions change them.
+ * history and other runtime state are left out because other sessions and Claude Code change them.
  */
 export function takeFingerprint(roots: BoundaryRoots): Fingerprint {
     const out: Fingerprint = {};
@@ -64,16 +77,10 @@ export function takeFingerprint(roots: BoundaryRoots): Fingerprint {
     });
     const files: string[] = listed.status === 0 ? listed.stdout.split("\0").filter((f: string) => f !== "") : listPlain(roots.checkout, "");
     for (const rel of files) {
-        const abs: string = path.join(roots.checkout, rel);
-        if (isLink(abs) || fs.existsSync(abs)) {
-            out[`checkout:${rel}`] = describeEntry(abs);
-        }
+        record(out, `checkout:${rel}`, path.join(roots.checkout, rel));
     }
     for (const name of ACCOUNT_FILES) {
-        const abs: string = path.join(roots.account, name);
-        if (isLink(abs) || fs.existsSync(abs)) {
-            out[`account:${name}`] = describeEntry(abs);
-        }
+        record(out, `account:${name}`, path.join(roots.account, name));
     }
     for (const sub of ACCOUNT_SUBTREES) {
         walkSubtree(roots.account, sub, out);
