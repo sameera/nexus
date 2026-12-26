@@ -12,3 +12,8 @@
 - **Choice:** The trial runner saves the result with a missing grade, reports it through `onEnded`, and saves it again once the grading call has ended. The suite run replaces the same entry.
 - **Why:** Continue already fills missing grades from the kept records, so a crash during grading costs one grading call and not a stage run.
 - **Refuted alternative:** Take grading out of the trial runner and do it only in the suite run, which would leave a trial run by itself without a grade.
+
+## 2026-12-26 — The grader is told to state a rule by what it requires
+- **Choice:** one line was added to the grader's instructions after the baseline was graded.
+- **Why:** the known-defect check showed the grader naming a rubric section that holds several rules, and a grade must name the rule that failed (G20). No grade in the baseline has a fault, so no recorded rule name is affected.
+- **Refuted alternative:** loosen the check to accept any fault, which leaves the rule unnamed.

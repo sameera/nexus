@@ -50,6 +50,7 @@ const INSTRUCTIONS = [
     "A body may not state its story type or its size. Do not fault a story for leaving either out.",
     "When a body states no story type, fault its criteria only if they meet neither the user-story rule nor the system-story rule.",
     'Reply with one JSON object and no other text: {"faults":[{"story":"S1","rule":"<the rule the story fails>"}]}.',
+    "State the rule by what it requires, not by its section heading.",
     "Give one entry for each rule a story fails. Give an empty list when no story fails a rule.",
 ].join("\n");
 
