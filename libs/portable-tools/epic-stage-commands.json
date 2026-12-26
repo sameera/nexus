@@ -1,0 +1,74 @@
+{
+    "Phase 0": [
+        "assets check --asset",
+        "config resolve classification",
+        "config resolve initiative-label",
+        "config resolve initiative-type",
+        "config resolve unplanned-label",
+        "create-story",
+        "epic-resolve --epic --require-epic",
+        "initiative-context check-plan --plan",
+        "initiative-context lookup --issue",
+        "initiative-context restamp --accept --issue",
+        "initiative-context restamp --issue",
+        "planning-dir list",
+        "workspace docs-root"
+    ],
+    "Phase 1": [
+        "planning-dir ensure --name"
+    ],
+    "Resolve the feature": [
+        "config resolve epic-repo",
+        "create-story --classification --issues-repo",
+        "feature-issue check-related --feature --filed --issues",
+        "feature-issue close --feature-path --ledger",
+        "feature-issue features",
+        "feature-issue lookup --feature-path --ledger --named",
+        "feature-issue work-item --dir --feature-path --name --statement"
+    ],
+    "Phase 2": [
+        "close",
+        "config resolve classification",
+        "config resolve initiative-label",
+        "config resolve initiative-type"
+    ],
+    "Phase 2b": [
+        "close",
+        "config backlog-query",
+        "config resolve epic-label",
+        "config resolve epic-type",
+        "config resolve unplanned-label",
+        "create-story",
+        "create-story --classification-label --classification-type",
+        "create-story --classification-label --classification-type --keep-manifest",
+        "initiative-context post-parts --dir --issue",
+        "initiative-context render --body --context --dir",
+        "initiative-context stub-numbers --body --ledger",
+        "planning-dir remove --name"
+    ],
+    "Phase 4": [
+        "initiative-context lookup --issue --out",
+        "reading-list --draft --input"
+    ],
+    "Phase 4b": [
+        "razor-check"
+    ],
+    "Phase 5": [
+        "razor-check --draft --filed",
+        "razor-offer",
+        "razor-offer --draft",
+        "reading-list --apply --draft"
+    ],
+    "Phase 6": [
+        "assets attach",
+        "assets attach --asset --issue --repo",
+        "config resolve epic-repo",
+        "create-epic",
+        "create-epic --promote",
+        "create-story",
+        "planning-dir remove --name",
+        "razor-check --assert-clean --draft",
+        "razor-check --assert-criterion-ids --draft",
+        "razor-check --derive --draft"
+    ]
+}

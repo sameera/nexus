@@ -62,12 +62,12 @@ Two content rules apply to every human-facing artifact this command drafts. Writ
 
 ## Scope convention — the razor
 
-Before drafting anything, load the **`nxs-razor`** skill. It is the one normative statement of the provenance rule, and this command restates none of it. Where a phrase below and the skill disagree, the skill wins, and `nexus razor-check` enforces the skill's numbers.
+Before drafting anything, load the **`nxs-razor`** skill. It owns the provenance rule, the counted limits, the content rules and the gate conventions. Where a phrase below and the skill disagree, the skill wins. `nexus razor-check` enforces the skill's numbers.
 
 Two obligations land in this command's phases:
 
-- **Phase 4 materializes the run's source text** to `${DRAFT_DIR}/source.md` before any item is labelled. Every citation check in the run compares against that file.
-- **Phase 6 files from a derived body**, not from the labelled draft. Provenance labels are for the gate and the digest; a durable reader is never asked to read planning bookkeeping.
+- **Phase 4 materializes the run's source text** to `${DRAFT_DIR}/source.md` before any item is labelled.
+- **Phase 6 files from a derived body**, not from the labelled draft.
 
 Run the phases in order.
 
@@ -728,7 +728,7 @@ DRAFT_DIR="$RUN_DIR"
 
 **Store the assets intake result beside the draft** (when `--assets` was passed): write the JSON the intake step printed (with its `assets` list) verbatim to `${DRAFT_DIR}/assets.json`. A resumed run (Phase 0 step 1) recovers `ASSETS` from it after a `revise`. It stays inside `RUN_DIR` like the draft: it is never copied into `epic.filing.md` and never reaches an issue. **Do not put the declared paths in the draft's frontmatter**: the frontmatter is embedded onto the epic issue as its meta block, and the Phase 6 assertion scans every line of the filing body, frontmatter included.
 
-**Materialize the run's source text first.** Write, verbatim, into `${DRAFT_DIR}/source.md`: the capability description the lead typed (intent mode), the stub issue's body (promotion mode), or the discovery document plus every resolved ticket (discovery mode). When a plan is attached, write that text first, then the attached plan, verbatim, under a heading naming its file, so an item drawn from the plan can be cited as asked.
+**Materialize the run's source text first.** Before labelling anything, write, verbatim, into `${DRAFT_DIR}/source.md` the source text nxs-razor §2 names for this entry mode. When a plan is attached, write that text first, then the attached plan, verbatim, under a heading naming its file.
 
 **In promotion mode under an initiative** (Phase 0's lookup found `context` or `body-only`), `source.md` is the stub body under the heading `## From stub #<n>: its issue body`, then the initiative's body and its planning context, each under a heading naming its origin, exactly as the lookup writes them. Write the stub body alone to `${DRAFT_DIR}/stub-source.md` too, for the reading list below:
 
@@ -736,9 +736,9 @@ DRAFT_DIR="$RUN_DIR"
 nexus initiative-context lookup --issue <n> --out "${DRAFT_DIR}/initiative-context.md"
 ```
 
-Append that file to `source.md` after the stub body. It stays inside `RUN_DIR` like the rest of the source text. Write it before labelling anything, because the labels cite it, and the gate has no other way to see what the lead actually asked for. It stays inside `RUN_DIR`: no part of it is posted to an issue, a comment or a report — the only things that ever leave `RUN_DIR` are the derived `epic.filing.md` (Phase 6) and the transient story/stub work-items filed from it, and every one of those is asserted clean of drafting-time content before it is used (Phase 6, `--assert-clean`).
+Append that file to `source.md` after the stub body. The only things that ever leave `RUN_DIR` are the derived `epic.filing.md` (Phase 6) and the transient story/stub work-items filed from it, and every one of those is asserted clean of drafting-time content before it is used (Phase 6, `--assert-clean`).
 
-**Then label every story heading, every acceptance criterion, every assumption and every out-of-scope item** inline, `[asked: "…"]` with a fragment quoted from `source.md`, or `[inferred]`. The vocabulary is the skill's and has two values. **Label every story heading**: a story's own label decides whether the approval gate files it by default, so it is a claim the reviewer has to see and be able to reject, not a rendering hint.
+**Then label every story heading, every acceptance criterion, every assumption and every out-of-scope item** inline (nxs-razor §1): `[asked: "…"]` with a fragment quoted from `source.md`, or `[inferred]`.
 
 **Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set). Put the reference in the section it illustrates: a story's `### Story` section for that story's diagram, an epic-level section for an epic-level one. Write it as a Markdown image or link whose target is the declared path: `![the filing flow](assets/flow.png)`, `[the mockup](assets/mock.html)`. Write the path verbatim; the Phase 6 attach step matches it exactly. **Nothing is created while drafting.** The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing. A declared asset the draft never mentions is not attached either. It is reported at filing and skipped.
 
@@ -776,12 +776,11 @@ The gate runs the razor's checker (`nexus razor-check`) against that pair. It re
 nothing and creates nothing. **A blocking razor finding is a high finding: do not render the Phase 5
 digest.** Fix `${DRAFT_DIR}/epic.md` (cut the item, restate the citation, add the story's stated
 reason, or repair the ordering block or the necessity line) and re-run the gate until it is clean. A
-draft that breaks a counted limit, or that names a smallest usable version which cannot run,
-**never reaches the reviewer**.
+blocked draft **never reaches the reviewer**.
 
-The closure finding (nxs-razor §11) is the one to read carefully. It names the draft, the story in the smallest usable version, and the excluded story that story waits on. Either pull the blocker into the `## Smallest Usable Version` line or drop the story that needs it. The answer is scope reasoning, so it is yours and the lead's, not the checker's.
+On a closure finding (nxs-razor §11), either pull the blocker it names into the `## Smallest Usable Version` line or drop the story that needs it. That choice is yours and the lead's, not the checker's.
 
-The gate's **mechanism observations** are the one razor finding that does not block. Carry each into the Phase 5 digest verbatim, as an observation beside the story it belongs to, and let the reviewer decide.
+The gate's **mechanism observations** do not block (nxs-razor §6). Carry each into the Phase 5 digest verbatim, as an observation beside the story it belongs to, and let the reviewer decide.
 
 Fold the findings into Phase 5:
 
@@ -831,15 +830,9 @@ is omitted.>
 ```
 
 **The stories and the boundaries are not rendered here.** They are the checklist below, which is the
-one place the reviewer reads them — a digest that lists the stories and then a second list that says
-which of them get filed makes the reviewer hold two sets in their head and diff them, and what they
-approve is then a set they reconstructed rather than one they read.
+one place the reviewer reads them.
 
-**Then render the checklist** (nxs-razor §8), directly under the digest and before the choice. It is
-the filed set, written out and already ticked: **a ticked line is what a plain approval files**, an
-unticked one is offered, and a number flips the line it names. The default is **addition** — the
-smallest usable version and nothing else — so scope the lead never asked for takes an act of will to
-acquire rather than an act of vigilance to avoid.
+**Then render the checklist** (nxs-razor §8), directly under the digest and before the choice.
 
 **Take the lines, their ticks and their numbering from the checker, not by hand:**
 
@@ -847,18 +840,13 @@ acquire rather than an act of vigilance to avoid.
 nexus razor-offer --draft "${DRAFT_DIR}/epic.md"
 ```
 
-It prints one numbered list: every story — the smallest usable version first and ticked, then the
-stories it excludes, asked-for before model-added, each band in the order the `## Implementation
-Order` block unlocks it — then every model-added acceptance criterion on a story the default files,
-grouped under it, then every assumption and every out-of-scope item. Each line carries its tick, its
-number, its blockers and its provenance. **Transcribe it; derive nothing.**
+It prints one numbered list: the stories, the model-added acceptance criteria, the assumptions and the
+out-of-scope items. Each line carries its tick, its number, its blockers and its provenance.
+**Transcribe it; derive nothing.**
 
-**Render it inside a fenced code block** (nxs-razor §8), under this heading, with the checker's
-lines pasted between the fences byte for byte — its group headings, its indentation, its ticks and
-its numbers. Do **not** render the checklist as live markdown: the reviewer's client renders
-what you emit, a `- [x]` line is consumed as a task-list control and the numbers are re-sequenced
-from the list's own position, and what reaches the screen is then an unnumbered, untickable list
-naming nothing the reviewer can flip. The fence is what makes the ticks and the numbers survive.
+**Render it inside a fenced code block**, under this heading, with the checker's lines pasted between
+the fences byte for byte — its group headings, its indentation, its ticks and its numbers. Do **not**
+render the checklist as live markdown.
 
 ````markdown
 ### The filed set — untick to drop, tick to add
@@ -887,18 +875,11 @@ Type the numbers you want to flip, or nothing to take it as ticked.
 
 **The reading list is the last group of the same checklist.** `nexus razor-offer` appends it, numbered on from the boundaries: each proposed page ticked with the reason it was proposed (the phrase it matched, or the page it neighbours) and each page that qualified beyond the cap unticked. Transcribe it with the rest. The cap of seven holds for the reviewer: a selection that leaves more than seven pages ticked is refused, and the reviewer returns to the choice. Adding a page that was not offered takes a revise, by editing `concepts:` in the draft.
 
-**Every line is numbered and every number flips exactly one line**, in whichever direction that line
-is currently set. There is no group whose numbers mean something different from another group's, and
-no unnumbered group the reviewer has to read differently. One typed selection carries the whole
-decision.
-
-**Keep the ticks in the text.** Do **not** render this as `AskUserQuestion` checkboxes — that
-control cannot arrive pre-ticked, so an untouched box would mean *drop it* and the default would be
-unrenderable (nxs-razor §8, the shared shape). The question below carries only the three actions.
+**Keep the ticks in the text.** Do **not** render this as `AskUserQuestion` checkboxes. The question
+below carries only the three actions.
 
 **What a tick governs, and why each kind is listed the way it is, is nxs-razor §8.** It decides which
-lines the checker emits, so the list above already embodies it; read §8 rather than re-deriving it
-here.
+lines the checker emits; read §8 rather than re-deriving it here.
 
 If the gate reported a mechanism observation, show it beside its story here. It is not a tick and not
 a flip; it is a thing to look at.
@@ -922,7 +903,7 @@ label and its effect:
 - `approve with changes` → take the numbers (typed as a list, e.g. `2, 4`), flip those lines, apply the step below, then Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
 - `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Nothing is committed, so there is nothing to clean up, and **no artifact exists**: assets are attached only in Phase 6, after the issues are filed. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it, so the attach step runs on the resumed filing too.
 
-**Scope the reviewer does not take is treated by where it came from.** A model-added story left unticked is discarded and leaves no trace anywhere: no issue, no note, no later triage. An **asked-for** story left unticked is **deferred, not dropped**: Phase 6 step 8 files it as one epic stub the lead can plan later under this same gate, so deferring costs them nothing and forgets nothing. This holds for a story the reviewer unticked out of the smallest usable version as much as for one that arrived unticked — the treatment follows the story's provenance, never how it came to be unticked.
+**Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. Phase 6 step 8 files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
 ### Applying the approved set (before any issue is created)
 
@@ -931,22 +912,20 @@ The **filed set** is the ticked set after the reviewer's flips are applied: the 
 0. **Write the approved reading list.** Take the ticked pages of the reading-list group after the reviewer's flips and run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --apply <page,page,…>` (an empty set is `--apply ""`). It refuses a page that was not offered and any set over seven; report the refusal and return to the choice, filing nothing. The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged. A plain approval applies the list exactly as ticked.
 1. **Refuse a selection naming already-filed content.** If a prior partial run filed the epic or a story (the draft's frontmatter carries `link`, or a story carries an issue number), a number naming it is **refused with the reason stated**, never silently applied. Report which numbers were refused and what remains.
 2. **Refuse an empty filed set.** At least one story is always filed; a selection that would file none is a revise, not an approval. Say so and return to the choice.
-3. **Re-check closure over the filed set.** The rule reads: "Re-check closure over the filed set — before any edit, over the graph as drafted."
+3. **Re-check closure over the filed set — before any edit, over the graph as drafted** (nxs-razor §11):
 
     ```bash
     nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<Story Title>; <Story Title>; …"
     ```
 
-    This is the apply-time arm of nxs-razor §11, and **its position is the whole of it**. It reads the `## Implementation Order` block as the drafter wrote it, so an addition whose blocker the reviewer did not also take is a story waiting on a story outside the filed set, and the check blocks. If the graph were edited first (a dropped story's row deleted, or its dependents re-parented onto its own blockers), every filed set would be closed by construction: the edge the rule exists to catch is the edge that was rewritten, and the arm could never fire in the direction the addition convention added it for.
+    A non-zero exit **returns to the choice** with the pair it named. The reviewer either takes the blocker too or drops the addition; **nothing is re-parented on their behalf**.
 
-    A non-zero exit **returns to the choice** with the pair it named. The reviewer either takes the blocker too or drops the addition; **nothing is re-parented on their behalf**, because "exactly the named items join the filed set" and a set silently re-wired to run is a set they did not approve. Nothing has been edited at this point, so there is nothing to undo.
+4. **Apply the selection.** Delete the `### Story` section of every story outside the filed set, and delete the lines of every criterion and every boundary the reviewer unticked. Delete each dropped story's row from the `## Implementation Order` block too, so the block describes the filed set. **Re-derive the `## Smallest Usable Version` line from the filed story set.** Step 3 refused any set with a surviving story that waits on a deleted one, so **no cascade follows and no edge is re-parented**.
+5. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**. Skip it only when the two sets are identical.
 
-4. **Apply the selection.** Delete the `### Story` section of every story outside the filed set, and delete the lines of every criterion and every boundary the reviewer unticked. Delete each dropped story's row from the `## Implementation Order` block too, so the block describes the filed set. **Re-derive the `## Smallest Usable Version` line from the filed story set** — it reaches the filed issue, so a line still naming a story nobody filed asserts a necessity the epic does not have. No surviving story waits on a deleted one, because step 3 refused the set otherwise, so **no cascade follows and no edge is re-parented**.
-5. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**: an addition and a removal both change the set, and all three of these are properties of the set rather than of one direction of travel. Skip it only when the two sets are identical.
-
-    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. **Step 6's `--filed` run checks this one mechanically**: the rollup may not sit below the largest size in the filed set, and it may not sit above it with `complexity_drivers` stating nothing that raises it. How far cross-story integration raises it is still the judgment. The check is that the judgment was made over the stories actually filed, and is stated;
-    - the **needs-design** label that follows from that new value in Phase 6. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**. Otherwise the epic filed demands a record it does not warrant, or omits one it does. The label is not re-derived by hand either: it follows from the checked rollup by the one threshold Phase 6 step 1 states, and the `--filed` report names the warrant it implies;
-    - any utilization-risk or scope banner in the epic body quoting the pre-change assessment, **re-derived, or removed**, so any warning the epic still carries **describes the story set that was actually filed**. A stale banner asserts a sizing the epic no longer has, to every future reader of the issue.
+    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. **Step 6's `--filed` run checks this one mechanically**: the rollup may not sit below the largest size in the filed set, and it may not sit above it with `complexity_drivers` stating nothing that raises it. How far cross-story integration raises it is still your judgment;
+    - the **needs-design** label that follows from that new value in Phase 6. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**. The label is not re-derived by hand: it follows from the checked rollup by the one threshold Phase 6 step 1 states, and the `--filed` report names the warrant it implies;
+    - any utilization-risk or scope banner in the epic body quoting the pre-change assessment, **re-derived, or removed**, so any warning the epic still carries **describes the story set that was actually filed**.
 
 6. **Re-run the checker and the gate on the edited draft**, then continue to Phase 6:
 
@@ -954,25 +933,25 @@ The **filed set** is the ticked set after the reviewer's flips are applied: the 
     nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<the same filed titles>"
     ```
 
-    The same command, now over the edited draft. It checks closure again, which is cheap and catches an edit that went wrong. It also runs the arm that reads the re-derived rollup, so a `complexity` or a `complexity_drivers` step 5 left describing stories nobody filed blocks here rather than reaching an issue. Then **re-run the gate** (Phase 4b). A set the reviewer assembled at the gate has been checked by nothing until both have run.
+    The same command, now over the edited draft. It checks closure again, and blocks on a `complexity` or a `complexity_drivers` that step 5 left describing stories nobody filed. Then **re-run the gate** (Phase 4b).
 
 ## Phase 6 — File the epic and story issues (on approve)
 
 **File the feature batch before anything else, when the lookup answered `file-new`** (see "Feature issue lookup" under "Resolve the feature"), and write `feature_issue` into `${DRAFT_DIR}/epic.md`'s frontmatter, so the derived body below carries it. A repeat reuses the issue the batch's ledger records.
 
-**Derive the filing body first (before step 1).** The draft carries provenance labels and the drafting-time ordering block; the issues must not. **The checker derives it and asserts it in one step.** Hand-stripping a label out of a dozen headings is exactly the clerical pass a model drops one line of:
+**Derive the filing body first (before step 1).** The checker derives the clean body and asserts it in one step (nxs-razor §4):
 
 ```bash
 nexus razor-check --draft "${DRAFT_DIR}/epic.md" --derive "${DRAFT_DIR}/epic.filing.md"
 ```
 
-It writes `epic.filing.md` with every `[asked: "…"]` and `[inferred]` label removed and the whole `## Implementation Order` section removed. **It also numbers each story's acceptance criteria** `AC1`, `AC2`, … in list order, writing the ID at the start of the criterion's text after the checkbox as `AC<k>:`. The numbering happens here, after the lead's cuts, so the digest and the labelled draft `epic.md` carry no criterion ID and a cut leaves no gap; deriving again from the same approved draft gives the same IDs. The ID carries no story number: outside its story a criterion is cited with the story's issue number in front, such as `1169:AC2`. **The ordering block dies here**, because the native dependency edges wired in step 4 own the graph once the issues exist. It then asserts that no drafting-time token survived into what it wrote.
+It writes `epic.filing.md` without the labels. **The ordering block dies here** too (nxs-razor §10). **It also numbers each story's acceptance criteria** `AC1`, `AC2`, … in list order, writing the ID at the start of the criterion's text after the checkbox as `AC<k>:`. The digest and the labelled draft `epic.md` carry no criterion ID. The ID carries no story number: outside its story a criterion is cited with the story's issue number in front, such as `1169:AC2`.
 
-A non-zero exit stops the run: **file nothing**, fix the draft, and re-derive. The assertion covers a surviving template placeholder (`{{…}}`) and observation marker (`⚠️ razor:`) as well as a label, so nothing drafting-time reaches an issue. (`--assert-clean` runs the same assertion over a body derived some other way, and every other stage's filing body still goes through it.)
+A non-zero exit stops the run: **file nothing**, fix the draft, and re-derive.
 
 **Assets stay as local paths until the issues exist (when `ASSETS` is set).** An issue artifact can only be created on a filed issue, so the derived body keeps each asset's declared path. The epic and story issues are filed with those paths, and step 4b attaches the assets and replaces each path with its artifact's address. Do **not** pass `--asset-path` to any `--assert-clean` before filing: the paths are expected there until step 4b.
 
-**Every command below names `epic.filing.md` explicitly.** The two files have different jobs, and a blanket sentence cannot carry the distinction through a dozen concrete commands:
+**Every command below names `epic.filing.md` explicitly:**
 
 | File | Role |
 |---|---|
@@ -1226,7 +1205,7 @@ link:                 # GitHub epic issue, set by nxs-gh-create-epic
 
 ## Smallest Usable Version
 
-<the stories the smallest usable version of this capability needs, named by title, and nothing else — the necessity answer (nxs-razor §7). It reaches the filed issue and orders the digest's cut list.>
+<the stories the smallest usable version of this capability needs, named by title, and nothing else — the necessity answer (nxs-razor §7).>
 
 ## User Stories
 

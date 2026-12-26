@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.54.3
+
+- No change to how any pipeline stage behaves.
+- **The instructions of `/nxs.epic` no longer repeat the scope rules the razor owns.** Each step where
+  those rules apply now says what to do and which command to run, and names the razor for the rule. The
+  gates, the choices, the commands and the filed issues are the same.
+
 ## 1.54.2
 
 - No change to how any pipeline stage behaves.
