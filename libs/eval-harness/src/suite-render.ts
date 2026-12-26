@@ -15,7 +15,7 @@ export function renderTrial(trial: TaskResult["trials"][number]): string[] {
         lines.push(`    turns: ${turns ?? "not available"} (subagents: ${subagentTurns ?? "not available"})`);
     }
     if (trial.filesRead !== undefined) {
-        const files: string = trial.filesRead === null ? "not available" : trial.filesRead.map((f) => `${f.name} [${f.how}${f.subagent ? ", subagent" : ""}]`).join(", ");
+        const files: string = trial.filesRead === null ? "not available" : trial.filesRead.map((f) => `${f.name} [${f.how}${f.subagent ? ", subagent" : ""}${f.uncertain !== undefined ? `, ${f.uncertain}` : ""}]`).join(", ");
         lines.push(`    files read: ${files}`);
     }
     const grade = trial.modelGrade;

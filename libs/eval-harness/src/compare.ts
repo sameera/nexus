@@ -17,6 +17,12 @@ export interface Pair<T> {
     later: T;
 }
 
+/** Files on one side only; `uncertain` ones were seen there through uncertain reads alone. */
+export interface FileChanges {
+    certain: string[];
+    uncertain: string[];
+}
+
 export interface TaskComparison {
     task: string;
     allPass: Pair<boolean>;
@@ -24,7 +30,7 @@ export interface TaskComparison {
     tokens: Pair<Spread>;
     turns: Pair<Spread>;
     /** Null when a trial on either side has no list of files read. */
-    files: { added: string[]; removed: string[] } | null;
+    files: { added: FileChanges; removed: FileChanges } | null;
     /** The trials that ended early, which makes their counts look small. */
     cutShort: Pair<number[]>;
 }
@@ -54,21 +60,23 @@ function spread(values: Array<number | null>): Spread {
     };
 }
 
-/** The stage names its own planning folder in each run, so that part of the path is not compared. */
-function comparable(name: string): string {
-    return name.replace(/^\.nexus\/tmp\/planning\/[^/]+\//, ".nexus/tmp/planning/<run>/");
-}
-
-/** Every file at least one of the task's trials read; null when a trial has no list. */
-function filesRead({ trials }: BaselineTask): string[] | null {
-    const names: string[] = [];
-    for (const { filesRead: files } of trials) {
-        if (files === null) {
+/** Every file at least one of the task's trials read, and whether any of them read it for certain; null when a trial has no list. */
+function filesRead({ trials }: BaselineTask): Map<string, boolean> | null {
+    const files: Map<string, boolean> = new Map();
+    for (const { filesRead: list } of trials) {
+        if (list === null) {
             return null;
         }
-        names.push(...files.map((f) => comparable(f.name)));
+        for (const { name, uncertain } of list) {
+            files.set(name, files.get(name) === true || uncertain === undefined);
+        }
     }
-    return [...new Set(names)];
+    return files;
+}
+
+function onlyIn(one: Map<string, boolean>, other: Map<string, boolean>): FileChanges {
+    const names: string[] = [...one.keys()].filter((name: string) => !other.has(name));
+    return { certain: names.filter((name: string) => one.get(name) === true), uncertain: names.filter((name: string) => one.get(name) === false) };
 }
 
 /**
@@ -81,15 +89,14 @@ function wasCutShort({ failures, counts }: BaselineTrial): boolean {
 
 function compareTask(baseline: BaselineTask, later: BaselineTask): TaskComparison {
     const both = <T>(read: (task: BaselineTask) => T): Pair<T> => ({ baseline: read(baseline), later: read(later) });
-    const files: Pair<string[] | null> = both(filesRead);
-    const { baseline: before, later: after } = files;
+    const { baseline: before, later: after } = both(filesRead);
     return {
         task: baseline.task,
         allPass: both((t) => t.allPass),
         passed: both((t) => t.trials.filter((trial) => trial.verdict === "pass").length),
         tokens: both((t) => spread(t.trials.map((trial) => trial.counts.tokens?.total ?? null))),
         turns: both((t) => spread(t.trials.map((trial) => trial.counts.turns))),
-        files: before === null || after === null ? null : { added: after.filter((f) => !before.includes(f)), removed: before.filter((f) => !after.includes(f)) },
+        files: before === null || after === null ? null : { added: onlyIn(after, before), removed: onlyIn(before, after) },
         cutShort: both((t) => t.trials.filter(wasCutShort).map((trial) => trial.trial)),
     };
 }

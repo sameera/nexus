@@ -1,5 +1,5 @@
 import type { Baseline, BaselineSuite, BaselineTask } from "./baseline.js";
-import type { Comparison, Pair, Spread, TaskComparison } from "./compare.js";
+import type { Comparison, FileChanges, Pair, Spread, TaskComparison } from "./compare.js";
 import { renderTrial } from "./suite-render.js";
 
 const UNAVAILABLE = "not available";
@@ -56,18 +56,24 @@ function renderCount(name: string, { baseline, later }: Pair<Spread>): string {
     return `  median ${name}: ${baseline.median ?? UNAVAILABLE} -> ${later.median ?? UNAVAILABLE}${change}; range ${renderRange(baseline)} -> ${renderRange(later)}`;
 }
 
+function renderFiles(change: string, files: FileChanges | undefined): string[] {
+    if (files === undefined) {
+        return [`  files ${change}: ${UNAVAILABLE}`];
+    }
+    return [`  files ${change}: ${files.certain.join(", ") || "none"}`, ...(files.uncertain.length > 0 ? [`  uncertain, perhaps ${change}: ${files.uncertain.join(", ")}`] : [])];
+}
+
 function renderTask(t: TaskComparison): string[] {
     const { baseline, later } = t.allPass;
     const cut: string[] = [...t.cutShort.baseline.map((n: number) => `baseline trial ${n}`), ...t.cutShort.later.map((n: number) => `later trial ${n}`)];
-    const files = (names: string[] | undefined): string => (names === undefined ? UNAVAILABLE : names.join(", ") || "none");
     return [
         "",
         `${t.task}: ${baseline === later ? `${outcome(later)}, no change` : `${outcome(baseline)} -> ${outcome(later)}`} (trials passed: ${t.passed.baseline} -> ${t.passed.later})`,
         ...(cut.length > 0 ? [`  not like for like, a trial was cut short: ${cut.join(", ")}`] : []),
         renderCount("tokens", t.tokens),
         renderCount("turns", t.turns),
-        `  files added: ${files(t.files?.added)}`,
-        `  files removed: ${files(t.files?.removed)}`,
+        ...renderFiles("added", t.files?.added),
+        ...renderFiles("removed", t.files?.removed),
     ];
 }
 

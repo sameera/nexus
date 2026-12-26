@@ -124,6 +124,88 @@ describe("the files a trial read", () => {
         expect(names([call("1", "Bash", { command: 'cd docs && tail -n 3 "my file.md"; less < other.md' })])).toEqual(["commands/nxs.epic.md", "docs/my file.md", "docs/other.md"]);
     });
 
+    describe("in the shell shapes a stage writes", () => {
+        const shown = (command: string, output = "", is_error = false, parent: string | null = null): unknown[] => [
+            call(command, "Bash", { command }, parent),
+            { type: "user", message: { content: [{ type: "tool_result", tool_use_id: command, is_error, content: [{ type: "text", text: output }] }] } },
+        ];
+        const shell = (command: string, output = "", is_error = false): Array<Pick<FileRead, "name" | "uncertain">> =>
+            (readFilesRead({ ...places(), messages: shown(command, output, is_error) }) ?? []).slice(1).map(({ name, uncertain }) => ({ name, ...(uncertain !== undefined ? { uncertain } : {}) }));
+
+        it("(1292:G16) names a file reached through a literal assignment", () => {
+            expect(shell('D=docs/a; R="$D/b"\ncat $D/one.md; head -20 "${R}/two.md" && cat \'$D\'')).toEqual([{ name: "docs/a/one.md" }, { name: "docs/a/b/two.md" }, { name: "$D" }]);
+        });
+
+        it("(1292:G16) names each file of a loop over words", () => {
+            expect(shell('for f in README.md docs/x.md; do echo "=== $f"; cat "$f"; done; cat last.md')).toEqual([{ name: "README.md" }, { name: "docs/x.md" }, { name: "last.md" }]);
+        });
+
+        it("(1292:G16) names a glob's files from the lines the loop echoes, and marks a glob it cannot resolve", () => {
+            const loop = 'for f in docs/*; do echo "=== $f"; cat "$f"; done';
+            expect(shell(loop, "=== docs/a.md\ntext of a\n=== docs/b.md\n=== other/c.md")).toEqual([{ name: "docs/a.md" }, { name: "docs/b.md" }]);
+            expect(shell("for f in docs/*; do cat $f; done; cat x/*.md")).toEqual([
+                { name: "docs/*", uncertain: "unresolved" },
+                { name: "x/*.md", uncertain: "unresolved" },
+            ]);
+        });
+
+        it("(1292:G16) marks a variable whose value is not in the command", () => {
+            expect(shell('F=$(ls | tail -1)\ncat "$F"; for n in $(ls); do cat "$n.md"; done')).toEqual([
+                { name: "$F", uncertain: "unresolved" },
+                { name: "$n.md", uncertain: "unresolved" },
+            ]);
+        });
+
+        it("(1292:G16) leaves out a file whose print failed, and marks one whose failure would not show", () => {
+            const missing = "cat: b.md: No such file or directory";
+            expect(shell("cat a.md b.md; cat c.md 2>/dev/null", missing)).toEqual([{ name: "a.md" }, { name: "c.md", uncertain: "unconfirmed" }]);
+            expect(shell("cat a.md b.md", `Exit code 1\ntext\n${missing}`, true)).toEqual([{ name: "a.md" }]);
+            expect(shell("head c.md", "Exit code 1\nhead: cannot open 'c.md' for reading: No such file or directory", true)).toEqual([]);
+            expect(shell("cat a.md", "Permission to use Bash was denied", true)).toEqual([]);
+        });
+
+        it("(1292:G16) leaves out what a group or a pipeline sends to a file", () => {
+            expect(shell("{ echo x; cat a.md; } > out.md; cat b.md | sed 's/a/b/' > out.md; { # don't\ncat c.md; }")).toEqual([{ name: "c.md" }]);
+        });
+
+        it("(1292:G16) follows the stage's directory into its next command, and not out of a subshell or an agent", () => {
+            const messages: unknown[] = [...shown("cat one.md; cd docs"), ...shown("cat two.md; (cd deep; cat three.md)"), ...shown("cat four.md; cd /elsewhere", "", false, "agent-1"), ...shown("cat five.md")];
+            expect(names(messages).slice(1)).toEqual(["one.md", "docs/two.md", "docs/deep/three.md", "four.md", "docs/five.md"]);
+        });
+
+        it("(1292:G16) drops the mark once a later read is certain, and orders the file by that read", () => {
+            const messages: unknown[] = [...shown("cat a.md 2>/dev/null; cat b.md"), call("r", "Read", { file_path: "a.md" })];
+            expect((readFilesRead({ ...places(), messages }) ?? []).slice(1)).toEqual([
+                { name: "b.md", how: "shell", subagent: false },
+                { name: "a.md", how: "read", subagent: false },
+            ]);
+        });
+
+        it("(1292:G16) property: the way a path is written does not change the list", () => {
+            const rng: () => number = makeRng(1292162);
+            for (let i = 0; i < 100; i++) {
+                const files: string[] = [...new Set(Array.from({ length: 1 + Math.floor(rng() * 5) }, () => `d/f${Math.floor(rng() * 9)}.md`))];
+                const ways: string[] = [
+                    `cat ${files.join(" ")}`,
+                    `D=d; ${files.map((f) => `cat "$D/${f.slice(2)}"`).join("; ")}`,
+                    `for f in ${files.join(" ")}; do cat "$f"; done`,
+                    `cd d && ${files.map((f) => `cat ${f.slice(2)}`).join(" && ")}`,
+                ];
+                for (const way of ways) {
+                    expect(shell(way)).toEqual(files.map((name) => ({ name })));
+                }
+            }
+        });
+    });
+
+    it("(1292:G17) gives the run folder one name whatever the stage called it, and tells two folders of one trial apart", () => {
+        const read = (id: string, folder: string): unknown => call(id, "Read", { file_path: `.nexus/tmp/planning/${folder}/epic.md` });
+        for (const folder of ["nxs-epic-notes-count", "nxs-epic-notes-count-command"]) {
+            expect(names([read("1", folder)]).slice(1)).toEqual([".nexus/tmp/planning/<run>/epic.md"]);
+            expect(names([read("1", folder), read("2", "other"), read("3", folder)]).slice(1)).toEqual([".nexus/tmp/planning/<run>/epic.md", ".nexus/tmp/planning/<run-2>/epic.md"]);
+        }
+    });
+
     it("(1292:G16) is part of the trial's result", async () => {
         const trial: TrialResult = await runTrial({ ...surroundings(streams(turn("a"), call("1", "Skill", { skill: "nxs-razor" }), result({ m: usage(1, 1) }))), task: plainTask("t") });
         expect(trial.filesRead?.map((f) => f.name)).toEqual(["commands/nxs.epic.md", "skills/nxs-razor/SKILL.md"]);

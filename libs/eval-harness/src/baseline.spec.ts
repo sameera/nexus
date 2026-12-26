@@ -132,11 +132,12 @@ describe("writing the baseline", () => {
         expect((await nexus("--baseline")).text).toContain("tokens: not available");
     });
 
-    it("(1292:G32) carries each files-read entry whole, with any mark it holds", async () => {
+    it("(1292:G32) carries each files-read entry whole, and prints the mark of an uncertain one", async () => {
         const { file, run: nexus } = command();
-        const marked = { name: "docs/$NAME.md", how: "shell" as const, subagent: true, someMark: true };
+        const marked = { name: "docs/$NAME.md", how: "shell" as const, subagent: true, uncertain: "unresolved" as const };
         await nexus("--write-baseline", saved(run("regression", ["r"], { "r/1": { filesRead: [marked] } })), saved(run("target", ["g"])));
         expect(JSON.parse(fs.readFileSync(file, "utf8")).suites.regression.tasks[0].trials[0].filesRead).toEqual([marked]);
+        expect((await nexus("--baseline")).text).toMatch(/docs\/\$NAME\.md \[.*unresolved.*\]/);
     });
 
     const missing: ModelGrade = { status: "missing", model: GRADER_MODEL, cause: "overloaded" };
@@ -244,10 +245,21 @@ describe("comparing a later run with the baseline", () => {
         }
     });
 
-    it("(1292:G17) does not report a planning folder the stage named differently as a change in files read", async () => {
-        const named = (slug: string): Edits => Object.fromEntries([1, 2, 3].map((n) => [`g/${n}`, reads(`.nexus/tmp/planning/${slug}/epic.md`)]));
-        const { text } = await compare(run("target", ["g"], named("nxs-epic-count-notes")), run("target", ["g"], named("nxs-epic-notes-count")));
-        expect(about(text, "g")).toMatch(/files added: none[^]*files removed: none/);
+    it("(1292:G36) lists a file added or removed only through uncertain reads apart from the firm ones", async () => {
+        const read = (name: string, uncertain?: "unresolved" | "unconfirmed") => ({ name, how: "shell" as const, subagent: false, ...(uncertain !== undefined ? { uncertain } : {}) });
+        const { text } = await compare(
+            run("target", ["g"], { "g/1": { filesRead: [read("gone.md"), read("perhaps-gone.md", "unconfirmed"), read("both.md")] } }),
+            run("target", ["g"], {
+                "g/1": { filesRead: [read("new.md", "unconfirmed"), read("docs/*.md", "unresolved"), read("both.md", "unconfirmed")] },
+                "g/2": { filesRead: [read("new.md"), entry("g", 2).filesRead![0]] },
+            }),
+        );
+        const lines: string[] = about(text, "g").split("\n").map((l) => l.trim());
+        expect(lines).toContain("files added: new.md");
+        expect(lines).toContain("files removed: gone.md");
+        expect(lines).toContain("uncertain, perhaps added: docs/*.md");
+        expect(lines).toContain("uncertain, perhaps removed: perhaps-gone.md");
+        expect(about(text, "g")).not.toContain("both.md");
     });
 
     it("(1292:G37) marks a task with a trial cut short on either side, and no other", async () => {

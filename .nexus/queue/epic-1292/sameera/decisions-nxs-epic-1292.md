@@ -78,11 +78,6 @@
 - **Why:** one missing list would make its files look removed or added.
 - **Refuted alternative:** compare trial by trial, which pairs trials that have nothing in common.
 
-## 2026-12-26 — The planning folder's name is ignored in the comparison
-- **Choice:** `.nexus/tmp/planning/<name>/` is compared under one name; the baseline keeps the real one.
-- **Why:** the stage words that name freshly each run, so equal runs would show changes (G17).
-- **Refuted alternative:** rename it in each trial's list, which changes the result files of #1298.
-
 ## 2026-12-26 — A trial cut short is recognised from its recorded failures
 - **Choice:** a failure marked as a consequence, a time-limit, stage or seed failure, or no token count marks it.
 - **Why:** a run made before this change can still be the baseline.
@@ -92,3 +87,18 @@
 - **Choice:** the tool refuses runs whose grades name different rubric texts.
 - **Why:** the record holds one fingerprint, and such grades cannot be compared (D7).
 - **Refuted alternative:** store a list of fingerprints.
+
+## 2026-12-26 — Shell reads follow a few common shapes, not the shell language
+- **Choice:** the reader resolves literal assignments, `for` loops over words, `cd`, groups and pipelines, and a glob only when its loop echoes each file's name.
+- **Why:** 16 of the 24 kept Sonnet 5.6 trials printed a file through a variable, a loop or a glob, and the list missed or misnamed it (G16).
+- **Refuted alternative:** a shell parser library, which reads more commands but still cannot know a value the transcript does not show.
+
+## 2026-12-26 — An uncertain file is listed and marked, not dropped
+- **Choice:** an entry carries `uncertain`: `unresolved` when its name still holds a variable or a glob, `unconfirmed` when its error text was discarded.
+- **Why:** dropping it hides a read, and listing it as certain names a file that may not exist.
+- **Refuted alternative:** check the scratch repository for the file, which has changed by the time the trial ends.
+
+## 2026-12-26 — The run folder is named by its order of first reading
+- **Choice:** its name becomes `<run>`, and a second folder in the same trial becomes `<run-2>`.
+- **Why:** the stage picks the folder's name, so one file had two names in two trials of one task (G17).
+- **Refuted alternative:** one placeholder for every run folder, which would merge two different drafts into one entry.
