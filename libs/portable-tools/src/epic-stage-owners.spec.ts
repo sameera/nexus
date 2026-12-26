@@ -1,7 +1,8 @@
 /**
  * The `/nxs.epic` stage states the action and the command where the razor or the asset contract
  * applies, and leaves the rule to that owner (epic #1283, stories #1303 and #1304, decision record #1387).
- * Its two planning invariants stand in one block that the phases refer to (story #1305).
+ * Its two planning invariants stand in one block that the phases refer to (story #1305). Its history
+ * stands in a design document that no run reads (story #1306).
  *
  * A rule may leave the stage only when its owner states it, so each removed rule is checked twice:
  * the step names the owner, and the owner holds the rule.
@@ -181,8 +182,46 @@ const KEPT_STATEMENTS: { why: string; text: RegExp }[] = [
     { why: "the rule against linking to a queue file", text: /`\.nexus\/queue\/…`, a close-time buffer/ },
 ];
 
-/** The two opening bullets that story #1306 removes. Once they are gone this list matches nothing. */
-const OPENING_BULLETS: RegExp = /^- \*\*(?:Nothing is committed at planning\.|Oversized scope decomposes to stubs\.).*$/gm;
+/** A passage of history: the words that must be gone from the stage, and the words the design document keeps, under the heading it came from. */
+const HISTORY: { passage: string; heading: string; gone: RegExp; kept: RegExp }[] = [
+    { passage: "the queue entry once created at planning", heading: "What this command does (read once)", gone: /no longer created here/, kept: /The queue entry is no longer created here\./ },
+    { passage: "the backlog file the feature folder once held", heading: "What this command does (read once)", gone: /holds no backlog file|re-triage queue/, kept: /It holds no backlog file: deferred scope is an open issue.*no re-triage queue at all/ },
+    { passage: "stubs as the old answer to a foggy intent", heading: "What this command does (read once)", gone: /referred to discovery, not answered with stubs/, kept: /referred to discovery, not answered with stubs/ },
+    { passage: "the right-size gate that was kept", heading: "What this command does (read once)", gone: /right-sizing gate is kept/, kept: /The right-sizing gate is kept\./ },
+    { passage: "one stub contract instead of a third copy", heading: "What this command does (read once)", gone: /third copy of the stub contract/, kept: /true by construction rather than by a third copy of the stub contract/ },
+    { passage: "the price of a stub that keeps its number", heading: "What this command does (read once)", gone: /accepted price/, kept: /the accepted price of a stub keeping its issue number through promotion/ },
+    { passage: "a draft from an older version", heading: "Resolve the feature", gone: /older version of this command/, kept: /a draft written by an older version of this command/ },
+    { passage: "why a gist is written twice", heading: "Phase 2b — Emit decomposition stubs (oversized path)", gone: /two copies do different jobs|duplication cannot drift|from an archive into an input/, kept: /two copies do different jobs.*duplication cannot drift.*from an archive into an input.*finds it by that marker/ },
+    { passage: "the metric behind the queue folder rule", heading: "Phase 4 — Write the draft to the run folder (commit nothing)", gone: /Success Metric 1/, kept: /Success Metric 1/ },
+    { passage: "the metric behind the reused issue number", heading: "Phase 6 — File the epic and story issues (on approve)", gone: /Success Metric \/ AC/, kept: /Success Metric \/ AC: a re-run reuses the recorded number/ },
+    { passage: "the comparison with the earlier epic document", heading: "Epic document structure", gone: /pre-refactor/, kept: /vs\. the pre-refactor epic/ },
+    { passage: "the parts the earlier document had", heading: "Epic document structure", gone: /three-scenario|System B|speculative generation/, kept: /No three-scenario timeline table and no complexity appendix.*No glossary\..*No Business Value section/ },
+    { passage: "the personas table the earlier document had", heading: "Epic document structure", gone: /Personas are deviations-only/, kept: /Personas are deviations-only/ },
+    { passage: "why draft stories are numbered by position", heading: "Epic document structure", gone: /pre-filing artifact/, kept: /pre-filing artifact of this draft.*Nothing downstream ever refers to a filed story by position/ },
+    { passage: "why references stay bare", heading: "Epic document structure", gone: /break the parse contract/, kept: /would break the parse contract/ },
+];
+
+/** The second-level headings of a document outside its fenced blocks. */
+function headings(text: string): string[] {
+    const out: string[] = [];
+    let fence = 0;
+    for (const line of text.split("\n")) {
+        const marker: number = /^\s*(`{3,})/.exec(line)?.[1].length ?? 0;
+        if (marker > 0) fence = fence === 0 ? marker : marker >= fence ? 0 : fence;
+        const heading: string | undefined = fence === 0 ? /^##? (.+)$/.exec(line)?.[1] : undefined;
+        if (heading !== undefined) out.push(heading);
+    }
+    return out;
+}
+
+/** What the design document keeps under one heading, which must be there. */
+function keptUnder(heading: string): string {
+    const kept: string = fs.readFileSync(DESIGN_DOCUMENT, "utf8");
+    const start: number = kept.indexOf(`\n## ${heading}`);
+    expect(start, heading).toBeGreaterThan(-1);
+    const end: number = kept.indexOf("\n## ", start + 1);
+    return flat(kept.slice(start, end === -1 ? undefined : end));
+}
 
 /** The stage outside the block, one sentence, table row or list line per entry. */
 function sentencesOutsideInvariants(): string[] {
@@ -190,7 +229,6 @@ function sentencesOutsideInvariants(): string[] {
     expect(start, INVARIANTS_HEADING).toBeGreaterThan(-1);
     const rest: string = STAGE.slice(0, start) + STAGE.slice(STAGE.indexOf("\n## ", start));
     return rest
-        .replace(OPENING_BULLETS, "")
         .split("\n")
         .filter((line: string) => !line.startsWith("## "))
         .flatMap((line: string) => (line.startsWith("|") ? [line] : line.split(/(?<=\.\**\)?) (?=\S)/)))
@@ -406,33 +444,68 @@ describe("a razor command whose output the stage used to describe", () => {
     });
 });
 
-describe("an instruction that stands inside a historical passage", () => {
-    // Story #1306 removes the history around it and adds the check that the history is gone.
-    it("stays in the stage: a resumed draft's recorded feature is the default answer (1283:G13)", () => {
-        expect(stagePart("## Resolve the feature", "### Feature issue lookup")).toMatch(/resumed draft\*\*.*`feature`.*Offer that feature as the default answer/);
+describe("the history of the stage", () => {
+    it.each(HISTORY)("is gone from the instructions: $passage (1283:G13)", ({ gone }) => {
+        expect(flat(STAGE)).not.toMatch(gone);
+    });
+
+    it.each(HISTORY)("is kept in the design document under the heading it came from: $passage (1283:G14)", ({ heading, kept }) => {
+        expect(headings(STAGE)).toContain(heading);
+        expect(keptUnder(`${heading}\n`)).toMatch(kept);
+    });
+
+    it("stands under the stage's own headings, in the stage's order (1283:G14)", () => {
+        const stage: string[] = headings(STAGE);
+        const document: string[] = headings(fs.readFileSync(DESIGN_DOCUMENT, "utf8")).slice(1);
+        expect(document.length).toBeGreaterThan(5);
+        expect(document).toEqual(stage.filter((heading: string) => document.includes(heading)));
+    });
+});
+
+describe("an instruction that stood inside a historical passage", () => {
+    it("stays in the stage: a resumed draft's recorded feature is the default answer (1283:G13, 1283:G32)", () => {
+        expect(stagePart("## Resolve the feature", "### Feature issue lookup")).toMatch(/resumed draft\*\*.*`feature` and `feature_path`.*Offer that feature as the default answer/);
+    });
+
+    it.each([
+        { instruction: "a filed epic's number is reused", from: "1. **Create (or reuse) the epic issue", to: "Otherwise:", text: /\*\*reuse that number; do not create a second epic issue\*\*/ },
+        { instruction: "the same gist is posted under its marker", from: "5. **Post the marked gist comment", to: "\n6. ", text: /the same text already in the body, unedited.*under the marker, and post it.*nexus:discovery-gists/ },
+        { instruction: "a query for planned work excludes the stubs", from: "- **A stub is an epic issue", to: "\n\n", text: /carries that negation; ask for it \(`nexus config backlog-query --form exclude`\)/ },
+        { instruction: "a foggy intent stops and is sent to discovery", from: "# What this command does", to: "## Planning invariants", text: /stops there and recommends `\/nxs\.discover`, with an explicit override/ },
+        { instruction: "the epic gets none of the dropped sections", from: "## Epic document structure", to: "## Guidelines", text: /Add no timeline table, complexity appendix, glossary or Business Value section/ },
+        { instruction: "references stay bare and are qualified elsewhere", from: "## Epic document structure", to: "## Guidelines", text: /all stay bare in every materialized epic.*qualifies it \*there\*, per the \*\*`nxs-issue-reference`\*\* skill, never inside `epic\.md` itself/ },
+    ])("stays in the stage: $instruction (1283:G13)", ({ from, to, text }) => {
+        expect(stagePart(from, to)).toMatch(text);
+    });
+});
+
+describe("the design document", () => {
+    it("is named by no shipped component (1283:G15)", () => {
+        const components: string = path.join(REPO_ROOT, "components");
+        const files: string[] = fs.readdirSync(components, { recursive: true, encoding: "utf8" }).filter((file: string) => fs.statSync(path.join(components, file)).isFile());
+        expect(files).toContain(path.join("commands", "nxs.epic.md"));
+        expect(files.filter((file: string) => /epic-stage(?:\.md)?\b/.test(fs.readFileSync(path.join(components, file), "utf8")))).toEqual([]);
+    });
+
+    it("is named by the contributor guide (1283:G15)", () => {
+        expect(fs.readFileSync(path.join(REPO_ROOT, "CONTRIBUTING.md"), "utf8")).toContain("docs/design/epic-stage.md");
+        expect(fs.existsSync(DESIGN_DOCUMENT)).toBe(true);
     });
 });
 
 describe("a reason no owner gives", () => {
     it("is kept in the design document, under the phase it came from (1283:G14)", () => {
-        const kept: string = fs.readFileSync(DESIGN_DOCUMENT, "utf8");
-        const under = (heading: string): string => {
-            const start: number = kept.indexOf(`\n## ${heading}`);
-            expect(start, heading).toBeGreaterThan(-1);
-            const end: number = kept.indexOf("\n## ", start + 1);
-            return flat(kept.slice(start, end === -1 ? undefined : end));
-        };
-        expect(under("Phase 0 ")).toMatch(/would leave the draft's local paths in the filed issues/);
-        expect(under("Phase 0 ")).toMatch(/The intake file is the record of what the lead declared/);
-        expect(under("Phase 0 ")).toMatch(/There is no committed queue entry to resume/);
-        expect(under("Phase 4 ")).toMatch(/Success Metric 1/);
-        expect(under("Phase 5 ")).toMatch(/there is nothing to clean up/);
-        expect(under("Phase 4 ")).toMatch(/The frontmatter is embedded onto the epic issue as its meta block/);
-        expect(under("Phase 4 ")).toMatch(/a revise at the gate costs nothing/);
-        expect(under("Phase 4 ")).toMatch(/an item drawn from the plan can be cited as asked/);
-        expect(under("Phase 5 ")).toMatch(/asserts a necessity the epic does not have/);
-        expect(under("Phase 5 ")).toMatch(/A stale banner asserts a sizing the epic no longer has/);
-        expect(under("Phase 6 ")).toMatch(/The two files have different jobs/);
+        expect(keptUnder("Phase 0 ")).toMatch(/would leave the draft's local paths in the filed issues/);
+        expect(keptUnder("Phase 0 ")).toMatch(/The intake file is the record of what the lead declared/);
+        expect(keptUnder("Phase 0 ")).toMatch(/There is no committed queue entry to resume/);
+        expect(keptUnder("Phase 4 ")).toMatch(/Success Metric 1/);
+        expect(keptUnder("Phase 5 ")).toMatch(/there is nothing to clean up/);
+        expect(keptUnder("Phase 4 ")).toMatch(/The frontmatter is embedded onto the epic issue as its meta block/);
+        expect(keptUnder("Phase 4 ")).toMatch(/a revise at the gate costs nothing/);
+        expect(keptUnder("Phase 4 ")).toMatch(/an item drawn from the plan can be cited as asked/);
+        expect(keptUnder("Phase 5 ")).toMatch(/asserts a necessity the epic does not have/);
+        expect(keptUnder("Phase 5 ")).toMatch(/A stale banner asserts a sizing the epic no longer has/);
+        expect(keptUnder("Phase 6 ")).toMatch(/The two files have different jobs/);
     });
 });
 

@@ -146,9 +146,9 @@ describe("filing an initiative keeps the planning context that produced it (stor
         expect(STUBS).not.toMatch(/commit and push the initiative's context folder/);
     });
 
-    it("says in the stage overview that the context stays on the initiative issue, not in a committed folder (D9, G1)", () => {
-        const overview: string = flat(section(EPIC, "**Oversized scope decomposes to stubs.**", "- **"));
-        expect(overview).toMatch(/The initiative keeps the run's planning context on its own issue/);
+    it("says in the planning invariants that the context stays on the initiative issue, not in a committed folder (D9, G1)", () => {
+        const invariants: string = flat(section(EPIC, "## Planning invariants", "## "));
+        expect(invariants).toMatch(/An initiative's planning context is kept on the initiative issue, not in the repository/);
         expect(flat(EPIC)).not.toMatch(/committed folder/);
     });
 });

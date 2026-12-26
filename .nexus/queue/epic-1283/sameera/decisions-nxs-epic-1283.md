@@ -17,3 +17,13 @@
 - **Choice:** The bullets "Nothing is committed at planning" and "Oversized scope decomposes to stubs" are untouched, and the test on restated invariants skips them while they exist.
 - **Why:** The epic gives their removal to #1306, and the new block already holds what they state.
 - **Refuted alternative:** Cut the invariant words out of both bullets now.
+
+## 2026-12-26 — The notes on the epic's shape leave one line of instruction behind
+- **Choice:** The stage keeps "Add no timeline table, complexity appendix, glossary or Business Value section", and the rule that references stay bare. The rest of the notes moved.
+- **Why:** The notes also told the run what not to write, and the record says an instruction inside a removed passage stays.
+- **Refuted alternative:** Move every note and rely on the template alone, which never says that other sections are unwelcome.
+
+## 2026-12-26 — Three of the five opening bullets stay, without their history
+- **Choice:** The bullets on foggy scope, on a finished discovery and on excluding stubs from epic queries keep their instructions. Only the two bullets on planning and on stubs are removed whole.
+- **Why:** Each of the three still tells the run what to do. The planning invariants block and Phases 2 and 2b hold what the other two said.
+- **Refuted alternative:** Remove all five bullets.

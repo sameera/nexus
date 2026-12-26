@@ -38,11 +38,9 @@ Empty input is an error: ask the user for a capability description (or a stub's 
 # What this command does (read once)
 
 - **No feature brief precondition.** It takes intent directly. The feature container is an _output_: if one is not already in context, infer a name, confirm it once, and scaffold it. The confirmation waits until the run first needs the feature, which is at filing, so drafting never waits on it. No human pre-authors a brief before planning.
-- **Nothing is committed at planning. GitHub issues are the source of truth.** The epic is drafted only into the run's own folder under the gitignored `.nexus/tmp/planning/`, readable inside the checkout the lead already has open; the epic gate runs on that draft; at approval the epic and its story issues are **filed**, committing **nothing** to `.nexus/queue/`. The queue entry is no longer created here. It is created at close (`/nxs.close`), so the queue holds only closed, drainable entries. Every later stage rebuilds the epic from its issue number with the resolver command (`nexus epic-resolve`), not from a committed planning file. The feature folder under `<docs-root>/features/<name>/` (the docs root resolved in Phase 0) still holds the durable nav index. It holds no backlog file: deferred scope is an open issue carrying the unplanned label, so the feature tree carries no re-triage queue at all.
-- **Underspecified scope is referred to discovery, not answered with stubs.** The right-size phase tests sharpness before it measures size. An intent whose functional goals cannot be stated stops there and recommends `/nxs.discover`, with an explicit override. Big-but-clear is a different problem and keeps the decomposition path below.
-- **Oversized scope decomposes to stubs.** The right-sizing gate is kept. A `> M` scope, with consent, files one **stub issue** per functional goal. A stub is an epic identified but not yet planned; it carries the epic classification plus the unplanned label. The full epic for each is deferred to a later `/nxs.epic <issue-number>` promotion. When the lead accepts that the goals serve one objective, the run also files one **initiative** issue that states it, and each stub is filed as its child. The initiative keeps the run's planning context on its own issue, and nothing is committed.
-- **A finished discovery is promoted here.** `/nxs.discover` resolves decisions and writes nothing to GitHub; `--discovery <folder>` turns those resolved decisions into issues through the same emission path everything else uses. That is what makes "a discovery-produced stub is accepted unchanged by promotion" true by construction rather than by a third copy of the stub contract.
-- **A stub is an epic issue, so every epic query filters it out.** The whole cross-feature backlog is one query (open issues carrying the unplanned label) and its exclusion is one negated filter. Any query here or downstream that enumerates epics for **planned** work carries that negation; ask for it (`nexus config backlog-query --form exclude`) rather than writing the label by hand. This is the accepted price of a stub keeping its issue number through promotion.
+- **Underspecified scope is referred to discovery.** The right-size phase tests sharpness before it measures size. An intent whose functional goals cannot be stated stops there and recommends `/nxs.discover`, with an explicit override. Big-but-clear is a different problem and keeps the decomposition path below.
+- **A finished discovery is promoted here.** `/nxs.discover` resolves decisions and writes nothing to GitHub; `--discovery <folder>` turns those resolved decisions into issues through the same emission path everything else uses.
+- **A stub is an epic issue, so every epic query filters it out.** The whole cross-feature backlog is one query (open issues carrying the unplanned label) and its exclusion is one negated filter. Any query here or downstream that enumerates epics for **planned** work carries that negation; ask for it (`nexus config backlog-query --form exclude`) rather than writing the label by hand.
 
 ## Planning invariants
 
@@ -218,7 +216,7 @@ The feature is an _output_ of planning, and nothing before filing reads it: sizi
 - **Promotion mode and discovery mode** → the feature is already recorded (steps 1 and 2 below), so nothing is asked. Resolve it, and run the feature issue lookup, straight after Phase 1, so the stubs consent and the digest can show the feature line.
 - **Intent mode, stubs path** → ask the feature question straight after the lead picks a `split-*` or `stubs-*` option at the Phase 2 gate, before Phase 2b writes any stub work item.
 - **Intent mode, epic path** → ask the feature question at the Phase 5 approval digest, in the same `AskUserQuestion` call as the approval choice. One stop carries both answers.
-- **A resumed draft** → a draft written by an older version of this command may already carry `feature` and `feature_path` in its frontmatter. Offer that feature as the default answer.
+- **A resumed draft** → its frontmatter may already carry `feature` and `feature_path`. Offer that feature as the default answer.
 
 In intent mode, write `feature` and `feature_path` into the draft's frontmatter straight after the answer (on the epic path), and run the feature issue lookup below before anything is filed. The steps below say how the feature is found and what the question offers.
 
@@ -570,8 +568,6 @@ The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for 
     ```bash
     gh issue comment <stub-issue> --body-file "${RUN_DIR}/gist-<NN>.md"
     ```
-
-    The gist is written twice because the two copies do different jobs. The **body** copy is the one promotion consumes, because promotion seeds its draft from the stub's body. The **comment** copy is the one that **survives**, because promotion rewrites that body wholesale; anything left only in the body is destroyed at exactly the moment the reasoning matters most. The duplication cannot drift, because **neither copy is ever edited again**. The hidden marker is what turns the surviving copy from an archive into an input: `/nxs.decision-record` finds it by that marker when it later designs the promoted epic.
 
 6. **Delete the run folder, now that every stub is filed.** Step 4 finished `✅ Complete` (and, in discovery mode, step 5's gist comments all posted): every issue this run will ever file now exists on GitHub, so the folder that held the working copies has nothing left to hold.
 
@@ -965,7 +961,7 @@ Because the derived file is rebuilt each run, the epic issue number is recorded 
 
 Issue creation is **coupled**: the epic issue and its story sub-issues are created together in this one step. There is no separate task command. The story is the implementation unit, so each story becomes one GitHub issue, child of the epic issue.
 
-1. **Create (or reuse) the epic issue (idempotent).** If `${DRAFT_DIR}/epic.md`'s frontmatter already carries `link`, the epic issue was filed in a prior run of this command: **reuse that number; do not create a second epic issue** (Success Metric / AC: a re-run reuses the recorded number). Otherwise:
+1. **Create (or reuse) the epic issue (idempotent).** If `${DRAFT_DIR}/epic.md`'s frontmatter already carries `link`, the epic issue was filed in a prior run of this command: **reuse that number; do not create a second epic issue**. Otherwise:
 
     ```bash
     # intent mode — create a new epic issue
@@ -1246,14 +1242,10 @@ link:                 # GitHub epic issue, set by nxs-gh-create-epic
 <[NEEDS CLARIFICATION] items — max 3. Empty if none.>
 ```
 
-Notes on the shape (vs. the pre-refactor epic):
+Rules on this shape:
 
-- **No three-scenario timeline table and no complexity appendix**: the rating and its drivers live in frontmatter (`complexity`, `complexity_drivers`).
-- **No glossary.** Terms that name durable concepts are routed to a concept page's `aliases:` at close time (System B), not stored in the epic.
-- **No Business Value section**: it is speculative generation (nobody specifies it upfront). The WHY lives in `## Description`; the measurable outcomes live in `## Success Metrics`.
-- **Personas are deviations-only**: the canonical set is `<docs-root>/product/context.md`.
-- **`### Story 1:` numbering is a pre-filing artifact of this draft**, which exists before any issue is created and so has no issue numbers to use. It is not the shape of a materialized epic: once the issues exist, the resolver identifies each story as `### Story #<issue>:` and the sequence table keys on `#<issue>`. Nothing downstream ever refers to a filed story by position.
-- **The story headings, the sequence table, `link` and `record` all stay bare in every materialized epic, in a workspace or not.** The epic's own `issues_repo:` frontmatter (present whenever the epic was filed into a repository other than the resolving checkout) is what gives them a declared home. Qualifying them here as well would break the parse contract the line above states and every downstream reader (`/nxs.close` §1.1, the epic-verdicts reader) holds on those exact bare forms. A stage copying one of these numbers onto a different surface qualifies it *there*, per the **`nxs-issue-reference`** skill, never inside `epic.md` itself.
+- Add no timeline table, complexity appendix, glossary or Business Value section.
+- **The story headings, the sequence table, `link` and `record` all stay bare in every materialized epic, in a workspace or not.** A stage copying one of these numbers onto a different surface qualifies it *there*, per the **`nxs-issue-reference`** skill, never inside `epic.md` itself.
 
 ---
 

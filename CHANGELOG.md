@@ -17,6 +17,9 @@ behaviour says so.
 - **The instructions of `/nxs.epic` state its two planning rules once.** Planning commits nothing, and
   nothing is written to GitHub before you choose at a gate. The phases refer to that one statement.
   Every gate still stops in the same place with the same choices.
+- **The instructions of `/nxs.epic` no longer carry the history of the stage.** Notes on earlier shapes
+  of the stage and of the epic document moved to a design document for maintainers. A draft from an
+  older version still resumes with its recorded feature as the default.
 
 ## 1.54.2
 
