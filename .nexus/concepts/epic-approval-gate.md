@@ -1,8 +1,8 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite"]
+last_updated_by: "#1292"
 status: active
 verification: verified
 ---
@@ -55,6 +55,7 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [stage-eval-trial](stage-eval-trial.md) — the first eval task runs this stage in intent mode and approves the digest as drafted, with no person present.
 - [eval-gate-script](eval-gate-script.md) — a gate script answers this gate's approval stop by its fixed option labels; with no approval answer, a trial creates no issue.
 - [epic-regression-suite](epic-regression-suite.md) — ten tasks approve, decline or resume at this gate or stop before it, and check that nothing is filed before its answer.
+- [epic-target-suite](epic-target-suite.md) — two of its tasks answer at this gate; one approves and names line numbers in a single typed answer.
 
 ## Decision Log
 
@@ -145,3 +146,7 @@ Mechanical reciprocity fan-out. The first eval task runs the epic stage in inten
 ### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
 
 Mechanical reciprocity fan-out. The regression suite runs the epic stage through its entry modes and refusal paths, and fails a task whose stage files an issue before the approval answer. Nothing about this page's own behaviour changed.
+
+### 2026-12-26 — #1292 — Reciprocal link from epic-target-suite
+
+Mechanical reciprocity fan-out. Two target tasks answer at this gate, and one gives an approval with changes as a single typed answer. Nothing about this gate's own behaviour changed.

@@ -1,8 +1,8 @@
 ---
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
-touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite"]
+last_updated_by: "#1292"
 status: active
 verification: verified
 ---
@@ -32,6 +32,7 @@ The folder sits one level deeper than the shape the drain recognises and carries
 - [distiller](distiller.md) — never lists or ages a planning draft, because neither its shape nor a close record matches what the drain looks for.
 - [eval-outcome-grader](eval-outcome-grader.md) — finds this folder through the toolkit's listing and checks that it was removed or kept, as the task expects.
 - [epic-regression-suite](epic-regression-suite.md) — two tasks seed an unfiled draft in this folder and resume it.
+- [epic-target-suite](epic-target-suite.md) — two of its tasks resume a draft seeded here, and its checks read the drafts kept from here at each question.
 
 ## Decision Log
 
@@ -50,3 +51,7 @@ The page said promotion mode named the run folder from the epic slug. The epic s
 ### 2026-12-24 — #1291 — Reciprocal links from eval-outcome-grader and epic-regression-suite
 
 Mechanical reciprocity fan-out. The run-folder grader checks that this folder was removed after a complete filing or kept otherwise, and two regression tasks resume a draft seeded in it. Nothing about this page's own behaviour changed.
+
+### 2026-12-26 — #1292 — Reciprocal link from epic-target-suite
+
+Mechanical reciprocity fan-out. Two target tasks resume a draft seeded in this folder, and the eval gate copies the drafts it holds at every question. Nothing about this folder's own behaviour changed.
