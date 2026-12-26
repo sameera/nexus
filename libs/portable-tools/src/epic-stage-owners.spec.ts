@@ -1,6 +1,7 @@
 /**
  * The `/nxs.epic` stage states the action and the command where the razor or the asset contract
  * applies, and leaves the rule to that owner (epic #1283, stories #1303 and #1304, decision record #1387).
+ * Its two planning invariants stand in one block that the phases refer to (story #1305).
  *
  * A rule may leave the stage only when its owner states it, so each removed rule is checked twice:
  * the step names the owner, and the owner holds the rule.
@@ -154,6 +155,58 @@ const REMOVED_ASSET_RULES: { rule: string; step: keyof typeof ASSET_STEPS; owner
     { rule: "a repeated attach duplicates nothing", step: "rewrite", owner: /reuses the artifacts already made and finishes the edit — it never duplicates one/ },
 ];
 
+/** The block that states the two planning invariants, and the words a phase refers to it by. */
+const INVARIANTS_HEADING = "## Planning invariants";
+const INVARIANTS_REFERENCE = "(Planning invariants)";
+
+function invariantsBlock(): string {
+    return stagePart(INVARIANTS_HEADING, "\n## ");
+}
+
+/** Words that state an invariant: no-commit, or nothing written to GitHub before a choice. */
+const INVARIANT_WORDS: RegExp =
+    /commit(?:s|ted|ting)? \**nothing|nothing (?:is |was |has been )?\**committed|not\** committed|never committed|no-commit|no committed|\.nexus\/queue|queue entry|written to the repository|nothing (?:is |was |has been )?(?:created|filed|written)(?! twice)|creates? nothing|files? \**nothing(?! twice)|without an explicit|create any issue/i;
+
+/** The statements that stay outside the block, each because it acts at a stop, is told to the lead, or is another rule. */
+const KEPT_STATEMENTS: { why: string; text: RegExp }[] = [
+    { why: "a stop that files nothing", text: /\*\*file nothing\*\*|^File nothing\.|stop, file nothing|\*\*file nothing, not even the epic\*\*|\*\*File nothing\.\*\*|file nothing and report its `line`|stops the run with nothing filed/ },
+    { why: "a gate that waits for a choice", text: /\*\*Do NOT proceed without an explicit choice\.\*\*|Nothing is created on GitHub before it, and no context is kept anywhere before it|\*\*Do NOT render the approval prompt or create any issue while|\*\*Do NOT create any issue without an explicit approval\*\*/ },
+    { why: "an option or a line shown to the lead", text: /^\| \*\*discover\*\* \|.*Nothing is filed|Where the full context is kept|^Nothing is written to the repository\.$|that nothing was committed|ask the lead to commit nothing|\*\*Nothing committed to `\.nexus\/queue\/`\*\*/ },
+    { why: "the stop of the stubs path", text: /Do \*\*not\*\* create a queue entry/ },
+    { why: "the stop when a context part is not posted", text: /Write nothing to the repository: no folder, nothing for the lead to commit/ },
+    { why: "what the story filer does when a label is missing", text: /the filer reports the gap and creates nothing/ },
+    { why: "a feature that needs no folder", text: /Otherwise create nothing: `<feature-path>` is only the feature's recorded name/ },
+    { why: "a batch the filer refuses", text: /is refused with nothing (?:created|written)/ },
+    { why: "how a promotion populates the stub in place", text: /\*\*In promotion mode nothing is created and nothing is closed\.\*\*|^Nothing was created and nothing was closed/ },
+    { why: "the rule against linking to a queue file", text: /`\.nexus\/queue\/…`, a close-time buffer/ },
+];
+
+/** The two opening bullets that story #1306 removes. Once they are gone this list matches nothing. */
+const OPENING_BULLETS: RegExp = /^- \*\*(?:Nothing is committed at planning\.|Oversized scope decomposes to stubs\.).*$/gm;
+
+/** The stage outside the block, one sentence, table row or list line per entry. */
+function sentencesOutsideInvariants(): string[] {
+    const start: number = STAGE.indexOf(INVARIANTS_HEADING);
+    expect(start, INVARIANTS_HEADING).toBeGreaterThan(-1);
+    const rest: string = STAGE.slice(0, start) + STAGE.slice(STAGE.indexOf("\n## ", start));
+    return rest
+        .replace(OPENING_BULLETS, "")
+        .split("\n")
+        .filter((line: string) => !line.startsWith("## "))
+        .flatMap((line: string) => (line.startsWith("|") ? [line] : line.split(/(?<=\.\**\)?) (?=\S)/)))
+        .map((sentence: string) => sentence.trim());
+}
+
+/** The six mandatory stops: where each is marked, the phase it stands in, and the options it gives. */
+const MANDATORY_STOPS: { stop: string; phase: string; mark: string; from: string; to: string; options: string[] }[] = [
+    { stop: "the right-size gate", phase: "Phase 2", mark: "## Phase 2 — Right-size gate (MANDATORY STOP)", from: "**L (soft gate", to: "## Phase 2b", options: ["proceed", "split-initiative", "split-flat", "stubs-initiative", "stubs-flat", "full"] },
+    { stop: "the sharpness gate", phase: "Phase 2", mark: "**Sharpness gate (MANDATORY STOP).**", from: "**Sharpness gate", to: "### Sizing rubric", options: ["discover", "override"] },
+    { stop: "the L row of the sizing table", phase: "Phase 2", mark: "then **MANDATORY STOP**: proceed only on explicit confirmation", from: "**L (soft gate", to: "**XL / XXL (exceeds", options: ["proceed", "split-initiative", "split-flat"] },
+    { stop: "the XL and XXL row of the sizing table", phase: "Phase 2", mark: "then **MANDATORY STOP** for a choice", from: "**XL / XXL (exceeds", to: "### The proposed objective", options: ["stubs-initiative", "stubs-flat", "full"] },
+    { stop: "the approval digest", phase: "Phase 5", mark: "## Phase 5 — Approval digest (MANDATORY STOP)", from: "Three options, each shown as its", to: "**The feature question", options: ["approve", "approve with changes", "revise"] },
+    { stop: "the open-questions gate", phase: "Phase 5", mark: "**Open questions gate (MANDATORY STOP).**", from: "**Open questions gate", to: "Only one of these two selections", options: ["answer", "proceed"] },
+];
+
 /** The commands a stretch of instructions runs or names in code, each as `<name> <sorted long flags>`. */
 function commandsIn(text: string): string[] {
     const found: Set<string> = new Set();
@@ -269,6 +322,58 @@ describe("the asset lifecycle", () => {
     });
 });
 
+describe("the planning invariants", () => {
+    it("stand in one block before the first phase, which states both rules (1283:G10)", () => {
+        expect(STAGE.split(`\n${INVARIANTS_HEADING}\n`)).toHaveLength(2);
+        expect(STAGE.indexOf(INVARIANTS_HEADING)).toBeLessThan(STAGE.indexOf("\n## Phase 0"));
+        const block: string = invariantsBlock();
+        expect(block).toMatch(/Planning commits nothing/);
+        expect(block).toMatch(/Nothing is written to GitHub before the lead's explicit choice at a gate/);
+    });
+
+    it.each([
+        { fact: "the issues are the source of truth", states: /GitHub issues are the source of truth/ },
+        { fact: "the draft lives only in the run folder", states: /draft lives only in the run folder/ },
+        { fact: "the queue entry is created at close", states: /queue entry is created at close/ },
+        { fact: "the initiative's context stays on its issue", states: /planning context[^.]*on the initiative issue/ },
+    ])("carry what the removed statements said: $fact (1283:G10)", ({ states }) => {
+        expect(invariantsBlock()).toMatch(states);
+    });
+
+    it("are stated nowhere else, except at a stop, in a line for the lead, or as another rule (1283:G11)", () => {
+        const statements: string[] = sentencesOutsideInvariants().filter((sentence: string) => INVARIANT_WORDS.test(sentence));
+        const restated: string[] = statements.filter((sentence: string) => !sentence.includes(INVARIANTS_REFERENCE) && !KEPT_STATEMENTS.some(({ text }) => text.test(sentence)));
+        expect(statements.length).toBeGreaterThan(10);
+        expect(restated).toEqual([]);
+    });
+
+    it.each(KEPT_STATEMENTS)("leave $why where it acts (1283:G11)", ({ text }) => {
+        expect(sentencesOutsideInvariants().some((sentence: string) => text.test(sentence))).toBe(true);
+    });
+
+    it.each([
+        { step: "the sharpness gate", from: "- **override** → continue", to: "### Sizing rubric" },
+        { step: "the stubs filing", from: "## Phase 2b", to: "**In intent mode, ask the feature question first.**" },
+        { step: "the draft", from: "## Phase 4 —", to: "## Phase 4b" },
+        { step: "the deferral stub", from: "8. **File the deferral stub", to: "The deferred set is" },
+    ])("are referred to by name at $step (1283:G11)", ({ from, to }) => {
+        expect(stagePart(from, to)).toContain(INVARIANTS_REFERENCE);
+    });
+});
+
+describe("the mandatory stops", () => {
+    it.each(MANDATORY_STOPS)("$stop: is still mandatory, in $phase with the same options (1283:G12)", ({ phase, mark, from, to, options }) => {
+        expect(phases(STAGE)[phase]).toContain(mark);
+        const gate: string = stagePart(from, to);
+        const offered: string[] = [...gate.matchAll(/(?:\| |- ")\*\*([a-z][a-z -]*)\*\*/g)].map((m: RegExpMatchArray) => m[1]);
+        expect(offered).toEqual(options);
+    });
+
+    it("are six marks and no more (1283:G12)", () => {
+        expect(STAGE.match(/MANDATORY STOP/g)).toHaveLength(MANDATORY_STOPS.length);
+    });
+});
+
 describe("the stage's commands", () => {
     it("are the pinned ones, in the same phase with the same flags (1283:G4)", () => {
         const now: Record<string, string> = phases(STAGE);
@@ -319,6 +424,9 @@ describe("a reason no owner gives", () => {
         };
         expect(under("Phase 0 ")).toMatch(/would leave the draft's local paths in the filed issues/);
         expect(under("Phase 0 ")).toMatch(/The intake file is the record of what the lead declared/);
+        expect(under("Phase 0 ")).toMatch(/There is no committed queue entry to resume/);
+        expect(under("Phase 4 ")).toMatch(/Success Metric 1/);
+        expect(under("Phase 5 ")).toMatch(/there is nothing to clean up/);
         expect(under("Phase 4 ")).toMatch(/The frontmatter is embedded onto the epic issue as its meta block/);
         expect(under("Phase 4 ")).toMatch(/a revise at the gate costs nothing/);
         expect(under("Phase 4 ")).toMatch(/an item drawn from the plan can be cited as asked/);

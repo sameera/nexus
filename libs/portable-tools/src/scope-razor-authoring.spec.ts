@@ -708,7 +708,8 @@ describe("asked-for scope the smallest usable version excludes", () => {
 
     it("is filed only after the epic's own issues exist, and only on an explicit approval", () => {
         expect(flat).toMatch(/after the epic issue and every story issue exist/i);
-        expect(flat).toMatch(/Nothing is created before an explicit approval/i);
+        expect(flat).toMatch(/only on the approval that filed them \(Planning invariants\)/);
+        expect(flat).toMatch(/Nothing is written to GitHub before the lead's explicit choice at a gate/);
     });
 
     it("never carries scope the reviewer declined, and never carries model-added scope", () => {

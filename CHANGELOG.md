@@ -14,6 +14,9 @@ behaviour says so.
 - **The instructions of `/nxs.epic` no longer repeat how an asset reaches an issue.** The asset contract
   states that, and the stage says when to act and what to do with each result. Passing `--assets` works
   as before.
+- **The instructions of `/nxs.epic` state its two planning rules once.** Planning commits nothing, and
+  nothing is written to GitHub before you choose at a gate. The phases refer to that one statement.
+  Every gate still stops in the same place with the same choices.
 
 ## 1.54.2
 

@@ -24,7 +24,7 @@ The text after the slash command is one of:
 
 - a **capability description** (natural language). This is the normal case.
 - a **bare issue number** (`<n>` or `#<n>`), meaning **plan this epic**. Legal only while that epic still carries the unplanned label, that is, while it is an epic stub.
-- **`--from #<issue>`**, which pulls an epic that is **already filed** as GitHub issues (by Nexus or by hand) into a materialized `epic.md`, so downstream stages can run against an epic not planned in this session. This is a read-only wrapper over the resolver. It plans nothing and commits nothing. Phase 0 handles it up front; the planning phases below do not run.
+- **`--from #<issue>`**, which pulls an epic that is **already filed** as GitHub issues (by Nexus or by hand) into a materialized `epic.md`, so downstream stages can run against an epic not planned in this session. This is a read-only wrapper over the resolver. It plans nothing. Phase 0 handles it up front; the planning phases below do not run.
 - **`--discovery <folder>`**, which **consumes a finished discovery** produced by `/nxs.discover`. The discovery doc is the intent. This is the one path by which a discovery becomes GitHub issues: `/nxs.discover` writes nothing to GitHub, so the discovery is promoted here, through the emission path this command already owns.
 
 Any planning mode (intent, promotion or discovery) may also carry **`--assets <path>[,<path>…]`**: local files (a diagram, a screen mockup, a sketch) the filed issues should carry. The flag is repeatable and its value comma-separated. Strip every `--assets` token and its value before reading the rest of `$ARGUMENTS`. Keep the paths **exactly as written**. Load the **`nxs-assets`** skill before handling it. `--assets` is meaningless with `--from` (a pull drafts nothing) and is refused there.
@@ -43,6 +43,13 @@ Empty input is an error: ask the user for a capability description (or a stub's 
 - **Oversized scope decomposes to stubs.** The right-sizing gate is kept. A `> M` scope, with consent, files one **stub issue** per functional goal. A stub is an epic identified but not yet planned; it carries the epic classification plus the unplanned label. The full epic for each is deferred to a later `/nxs.epic <issue-number>` promotion. When the lead accepts that the goals serve one objective, the run also files one **initiative** issue that states it, and each stub is filed as its child. The initiative keeps the run's planning context on its own issue, and nothing is committed.
 - **A finished discovery is promoted here.** `/nxs.discover` resolves decisions and writes nothing to GitHub; `--discovery <folder>` turns those resolved decisions into issues through the same emission path everything else uses. That is what makes "a discovery-produced stub is accepted unchanged by promotion" true by construction rather than by a third copy of the stub contract.
 - **A stub is an epic issue, so every epic query filters it out.** The whole cross-feature backlog is one query (open issues carrying the unplanned label) and its exclusion is one negated filter. Any query here or downstream that enumerates epics for **planned** work carries that negation; ask for it (`nexus config backlog-query --form exclude`) rather than writing the label by hand. This is the accepted price of a stub keeping its issue number through promotion.
+
+## Planning invariants
+
+Two rules hold on every path of this command, `--from` included. Where a phase says "(Planning invariants)", it means this section.
+
+- **Planning commits nothing.** The GitHub issues are the source of truth. The draft lives only in the run folder, under the gitignored `.nexus/tmp/planning/`. An initiative's planning context is kept on the initiative issue, not in the repository. Never create anything under `.nexus/queue/`: the queue entry is created at close (`/nxs.close`), and later stages rebuild the epic from its issue number.
+- **Nothing is written to GitHub before the lead's explicit choice at a gate.** That covers every issue, comment, label, link and issue artifact.
 
 ## Interaction convention — actionable choice gates
 
@@ -82,7 +89,7 @@ Run the phases in order.
     ```
 
 2. **On a non-zero exit** the resolver printed a diagnostic on stderr (`epic-resolve <problem>: <message>`). Report it verbatim and stop. In particular, `not-an-epic` (the number is a story sub-issue), `epic-not-found` (no such issue), `is-an-initiative` (the number is an initiative, which is a planning container and never an epic; name one of the epics under it), and `epic-not-planned` (the number is a backlog stub, which has nothing to load; offer `/nxs.epic <n>` to plan it) each name why. **No `epic.md` is produced** on failure.
-3. **On success** it printed `{ epic, targetRoot, outPath }`: a materialized `epic.md` at `outPath` under the gitignored `.nexus/tmp/`. **Commit nothing** (the same no-commit contract as planning; the output is gitignored). Report in the run-discipline skill's layout, then **stop**:
+3. **On success** it printed `{ epic, targetRoot, outPath }`: a materialized `epic.md` at `outPath` under the gitignored `.nexus/tmp/`. Report in the run-discipline skill's layout, then **stop**:
     - **Blocked on me:** nothing. Next: `/nxs.decision-record <n>` or `/nxs.analyze`, which can now run against this epic.
     - **Changed:** the materialized `epic.md` path, and that nothing was committed.
     - **Found:** the epic's title and its story count, from that `epic.md`.
@@ -107,7 +114,7 @@ nexus workspace docs-root
 nexus assets check --asset <path> [--asset <path> ...]
 ```
 
-- **Non-zero exit → stop before drafting and report the diagnostic verbatim.** Nothing has been drafted and nothing has been created.
+- **Non-zero exit → stop before drafting and report the diagnostic verbatim.**
 - **`{ "state": "available", assets }`** → record `ASSETS` (the declared paths, in the order given) and each one's `kind`.
 
 **Plan intake (when `--plan` was passed, before anything is drafted).** Check the plan, naming it exactly as the lead wrote it:
@@ -116,7 +123,7 @@ nexus assets check --asset <path> [--asset <path> ...]
 nexus initiative-context check-plan --plan <path>
 ```
 
-- **Non-zero exit → stop before drafting and report the diagnostic verbatim.** It names the plan that does not exist (`missing-plan`) or that is empty (`empty-plan`). Nothing has been drafted.
+- **Non-zero exit → stop before drafting and report the diagnostic verbatim.** It names the plan that does not exist (`missing-plan`) or that is empty (`empty-plan`).
 - **Success** prints `{ path, name, keptAs }`. Record `PLAN` (the path), `PLAN_NAME` (the file name shown at the gate) and `PLAN_KEPT_AS` (the file name the context keeps it under).
 
 Read the plan in full. It is part of the intent this run sizes and decomposes: the split, the objective and the reach statements may draw on it as they draw on the typed description.
@@ -127,10 +134,10 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
     nexus planning-dir list
     ```
 
-    For each name it returns, read `<repo-relative path>/epic.md` if present. A folder whose `epic.md` frontmatter has **no `link`** is an epic drafted but not yet filed as issues. If one exists, report its path and ask whether to **resume** its approval gate or start a new epic. Resume → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5. If `$ARGUMENTS` is `--resume` and exactly one such folder exists, resume it without asking. Otherwise continue. (There is no committed queue entry to resume, because nothing is committed at planning. A draft abandoned mid-run is simply never filed, and needs no cleanup: it is untracked, and Phase 6 only ever deletes the run folder it itself created.)
+    For each name it returns, read `<repo-relative path>/epic.md` if present. A folder whose `epic.md` frontmatter has **no `link`** is an epic drafted but not yet filed as issues. If one exists, report its path and ask whether to **resume** its approval gate or start a new epic. Resume → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5. If `$ARGUMENTS` is `--resume` and exactly one such folder exists, resume it without asking. Otherwise continue. (A draft abandoned mid-run needs no cleanup: Phase 6 only ever deletes the run folder it itself created.)
 
    **Recovering asset state on resume.** Look for `assets.json` in the draft's folder, the intake result Phase 4 stores beside `epic.md`:
-   - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `available` sets `ASSETS`. Nothing is created.
+   - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `available` sets `ASSETS`.
    - **Absent** → the run that drafted was not passed `--assets`. Set `ASSETS = none`.
    Never derive the declared list from the draft's prose.
 2. If `$ARGUMENTS` is empty (and not resuming) → ERROR. Ask for a capability description or a stub's issue number. Stop.
@@ -336,7 +343,7 @@ at a time and ends when every goal is sharp enough to file — then `/nxs.epic -
 - **discover** → stop. **File nothing.** Report the command to run.
 - **override** → continue to the sizing rubric below, unchanged.
 
-**Nothing is filed before the lead chooses.** The override exists because the sharpness call is a judgement the lead owns. A hard refusal would make a false positive unrecoverable, leaving the lead to reword the intent until the model relented.
+**Wait for the lead's choice** (Planning invariants). The override exists because the sharpness call is a judgement the lead owns. A hard refusal would make a false positive unrecoverable, leaving the lead to reword the intent until the model relented.
 
 ### Sizing rubric
 
@@ -455,7 +462,7 @@ Render the proposal under the split, before the options, so every sentence the i
 **Where the full context is kept:** on the initiative issue itself: collapsed in its body when it fits, otherwise in <N> numbered comments on it. Nothing is written to the repository.
 ```
 
-**The kept context.** On acceptance the run keeps a planning context for the initiative on the initiative issue itself, and the initiative body carries the context summary. The context stays in the body, collapsed below the summary, when the whole body fits the issue body limit; otherwise the body says how many parts there are and the context is posted as numbered comments on the initiative. It is never split between the two, and nothing is written to the repository. The context holds only text the lead supplied or saw at this gate: the gate-shown text above (the split table, the objective, the order with its reach statements, the split reasoning, the deferred scope and the context summary); in discovery mode, the discovery document and every resolved ticket; and an attached plan. The split reasoning and the deferred scope are shown here for that reason. A sentence the lead did not see at this gate is never kept, because a later promotion treats the context as part of what the lead asked for. The lead's typed capability description is never kept: it may hold a pasted secret, and the run's source text never leaves the run folder.
+**The kept context.** On acceptance the run keeps a planning context for the initiative on the initiative issue itself, and the initiative body carries the context summary. The context stays in the body, collapsed below the summary, when the whole body fits the issue body limit; otherwise the body says how many parts there are and the context is posted as numbered comments on the initiative. It is never split between the two. The context holds only text the lead supplied or saw at this gate: the gate-shown text above (the split table, the objective, the order with its reach statements, the split reasoning, the deferred scope and the context summary); in discovery mode, the discovery document and every resolved ticket; and an attached plan. The split reasoning and the deferred scope are shown here for that reason. A sentence the lead did not see at this gate is never kept, because a later promotion treats the context as part of what the lead asked for. The lead's typed capability description is never kept: it may hold a pasted secret, and the run's source text never leaves the run folder.
 
 The order respects every `blocked_by` edge between the goals; break a tie by the split's own order. Each reach statement is **cumulative** and in plain words, never a percentage. The last one says the objective is reached. The lead accepts or declines the objective, the order and the reach statements as **one unit**. An "Other" answer that rewords the objective counts as accepting it, in the lead's words.
 
@@ -480,9 +487,9 @@ Declining needs no reason and is not an error. Do not ask why, and do not argue 
 
 File **one open GitHub issue per functional goal**. A stub is not a third kind of issue: it is an **epic that has been identified but not yet planned**, so it carries the repository's declared epic classification plus exactly one label denoting that unplanned state. Write **no** `backlog.md`; the issue is the stub.
 
-The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for this filing; nothing is created before it.
+The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for this filing (Planning invariants).
 
-**In intent mode, ask the feature question first.** The stubs choice is the first point this run needs the feature. Ask it now, as "Resolve the feature" describes, then run the feature issue lookup. Its answer, with the option description that says whether a new feature issue is filed, is the consent for the feature issue. Nothing is filed before it. In promotion and discovery mode the feature is already known, and nothing is asked.
+**In intent mode, ask the feature question first.** The stubs choice is the first point this run needs the feature. Ask it now, as "Resolve the feature" describes, then run the feature issue lookup. Its answer, with the option description that says whether a new feature issue is filed, is the consent for the feature issue. In promotion and discovery mode the feature is already known, and nothing is asked.
 
 1. **Resolve the classification and the unplanned label** (never hard-code either):
 
@@ -492,7 +499,7 @@ The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for 
     nexus config resolve unplanned-label
     ```
 
-2. **Write one transient work-item per stub** into `RUN_DIR` (never committed, never under `<feature-path>`), named `STORY-STUB-<NN>.md`. No `parent:` key on a flat filing. A stub is a sub-issue only of an initiative, and never of an epic: `nexus close` blocks on an epic's open sub-issues, so a stub under an epic would block that epic's close. Only the initiative choice adds the key (see "Under an initiative" below):
+2. **Write one transient work-item per stub** into `RUN_DIR` (never under `<feature-path>`), named `STORY-STUB-<NN>.md`. No `parent:` key on a flat filing. A stub is a sub-issue only of an initiative, and never of an epic: `nexus close` blocks on an epic's open sub-issues, so a stub under an epic would block that epic's close. Only the initiative choice adds the key (see "Under an initiative" below):
 
     ```markdown
     ---
@@ -683,7 +690,7 @@ Every stub's number must be in that list. If any stub is missing, the run is **i
 
 Then **stop**. Do **not** create a queue entry, a feature `README.md`, or a full epic issue this run. Report in the run-discipline skill's layout:
 
-- **Blocked on me:** promote one stub with `/nxs.epic <issue-number>`. **In discovery mode**, also that `<DISCOVERY>` has been **consumed** and can now be removed, and that removing it is a plain commit the user makes. This command does not delete the folder and **commits nothing**, which is its contract on every path.
+- **Blocked on me:** promote one stub with `/nxs.epic <issue-number>`. **In discovery mode**, also that `<DISCOVERY>` has been **consumed** and can now be removed, and that removing it is a plain commit the user makes. This command does not delete the folder.
 - **Changed:** the created issue numbers with their goals. Under an initiative, report the initiative's number first, then the stubs in the initiative's order, then where the context is kept (the initiative body or its numbered comments). Name no folder and ask the lead to commit nothing.
 - **Found:** the **cross-feature backlog query**: the whole backlog, this batch included, in one query. Ask for it rather than spelling the label out:
 
@@ -716,7 +723,7 @@ machine blocks, hashes, label names, shell commands and Given / When / Then line
 
 ## Phase 4 — Write the draft to the run folder (commit nothing)
 
-The epic is drafted **only into `RUN_DIR`** (established in Phase 1), never to `.nexus/queue/` and never under `docs/`. Nothing is committed at planning; the committed queue entry is created at close.
+The epic is drafted **only into `RUN_DIR`** (established in Phase 1), never under `docs/` (Planning invariants).
 
 ```bash
 DRAFT_DIR="$RUN_DIR"
@@ -738,9 +745,9 @@ Append that file to `source.md` after the stub body. The only things that ever l
 
 **Then label every story heading, every acceptance criterion, every assumption and every out-of-scope item** inline (nxs-razor §1): `[asked: "…"]` with a fragment quoted from `source.md`, or `[inferred]`.
 
-**Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set), as **`nxs-assets`** describes. Put the reference in the section it illustrates: a story's `### Story` section for that story's diagram, an epic-level section for an epic-level one. Write it as a Markdown image or link whose target is the declared path: `![the filing flow](assets/flow.png)`, `[the mockup](assets/mock.html)`. **Nothing is created while drafting.**
+**Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set), as **`nxs-assets`** describes. Put the reference in the section it illustrates: a story's `### Story` section for that story's diagram, an epic-level section for an epic-level one. Write it as a Markdown image or link whose target is the declared path: `![the filing flow](assets/flow.png)`, `[the mockup](assets/mock.html)`.
 
-`EPIC_SLUG` is the epic's kebab-case slug decided in Phase 3 (the same value written to the draft's `slug:` frontmatter). Write the epic to `${DRAFT_DIR}/epic.md`. This is the working draft the epic gate (Phase 4b) and the approval digest (Phase 5) read, and the source the filing skill (Phase 6) files from. It is transient: it is **not** committed, and after filing it can be discarded.
+`EPIC_SLUG` is the epic's kebab-case slug decided in Phase 3 (the same value written to the draft's `slug:` frontmatter). Write the epic to `${DRAFT_DIR}/epic.md`. This is the working draft the epic gate (Phase 4b) and the approval digest (Phase 5) read, and the source the filing skill (Phase 6) files from. It is transient: after filing it can be discarded.
 
 **In intent mode, leave `feature`, `feature_path` and `feature_issue` out of the draft's frontmatter.** The feature is not known yet. They are written after the feature question is answered at Phase 5, before the filing body is derived.
 
@@ -756,8 +763,6 @@ nexus reading-list --draft "${DRAFT_DIR}/epic.md" --input "${DRAFT_DIR}/source.m
 
 It matches the source text, the draft's title and its Description against every active concept page's title and aliases as whole phrases, adds the pages those matches name one step away and no further, caps the list at seven (direct matches first, then neighbours named by more matches) and writes the list into the draft's `concepts:` field. It also saves the offered pages, with the ones beyond the cap, beside the draft for the digest. Archived and deprecated pages are never proposed. A resumed draft that already carries a list keeps it, hand edits included. An empty store or no match leaves `concepts: []`; that is not an error. Never write page text onto the draft or any issue: the field holds page names only.
 
-**Invariant:** after this command completes, the working tree shows **zero** new files under `.nexus/queue/` (Success Metric 1). Never `mkdir .nexus/queue/…`: the queue entry is created at close.
-
 The feature nav index (`<feature-path>/README.md`) is **not** written here. It is written in Phase 6, after the epic issue exists, so its `## Epics` entry links directly to the issue.
 
 ## Phase 4b — Epic gate (nxs-epic-gate)
@@ -771,7 +776,7 @@ Source text: ${DRAFT_DIR}/source.md
 ```
 
 The gate runs the razor's checker (`nexus razor-check`) against that pair. It reports; it edits
-nothing and creates nothing. **A blocking razor finding is a high finding: do not render the Phase 5
+nothing. **A blocking razor finding is a high finding: do not render the Phase 5
 digest.** Fix `${DRAFT_DIR}/epic.md` (cut the item, restate the citation, add the story's stated
 reason, or repair the ordering block or the necessity line) and re-run the gate until it is clean. A
 blocked draft **never reaches the reviewer**.
@@ -899,7 +904,7 @@ label and its effect:
 
 - `approve` → apply the step below with the filed set equal to the ticked set.
 - `approve with changes` → take the numbers (typed as a list, e.g. `2, 4`), flip those lines, apply the step below, then Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
-- `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Nothing is committed, so there is nothing to clean up. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
+- `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
 **Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. Phase 6 step 8 files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
@@ -1044,7 +1049,7 @@ Issue creation is **coupled**: the epic issue and its story sub-issues are creat
 
     An asset that comes back `unreferenced` from every call is reported in Phase 7. **A non-zero exit stops the run before step 6** and names the issue. Re-run the same command once the cause is fixed. Keep `RUN_DIR` until every call has succeeded.
 
-5. **Do not persist the sequence to a committed file.** The authoritative dependency graph lives on the GitHub issues themselves (the native `blocked_by` edges wired in step 4). The resolver rebuilds the `## Implementation Sequence` table from those live edges on demand, so there is **no** queue `epic.md` to append it to and no separate index file. Keep the ordered sequence you computed in step 2 in memory only, and surface it in the Phase 7 completion report:
+5. **Do not persist the sequence to a committed file.** The authoritative dependency graph lives on the GitHub issues themselves (the native `blocked_by` edges wired in step 4). The resolver rebuilds the `## Implementation Sequence` table from those live edges on demand, so there is no separate index file. Keep the ordered sequence you computed in step 2 in memory only, and surface it in the Phase 7 completion report:
 
     ```markdown
     | Issue | blocked_by |
@@ -1086,7 +1091,7 @@ Issue creation is **coupled**: the epic issue and its story sub-issues are creat
 
 7. **Add the new feature to the features index** when this run created the container while resolving the feature (only when the listing answered `"off"`). Append a row to the table in `<docs-root>/features/README.md` linking `<feature-path>/README.md` and its one-line capability statement. An existing feature needs nothing here.
 
-8. **File the deferral stub: asked-for scope the reviewer left unticked.** This runs **after the epic issue and every story issue exist**, and only on the approval that filed them: nothing is created before an explicit approval selection.
+8. **File the deferral stub: asked-for scope the reviewer left unticked.** This runs **after the epic issue and every story issue exist**, and only on the approval that filed them (Planning invariants).
 
     The deferred set is every **asked-for** story left unticked on the Phase 5 checklist — the ones that arrived unticked because the smallest usable version excludes them, and the ones the reviewer unticked out of it, which are the same thing once the selection is applied. It **never carries a story the drafting model added**. Model-added scope the reviewer declined is discarded and leaves no trace anywhere, because regenerating it later is cheaper than carrying it as an open item somebody has to triage.
 
@@ -1137,10 +1142,10 @@ A **promotion** needs no follow-up here beyond step 10: the stub issue *is* the 
 Report in the run-discipline skill's layout:
 
 - **Blocked on me:**
-    - **If the creation scripts printed "Seeded github config … — review and commit"**: a repo with no `github:` block had its resolved publishing decisions (classification mode, discovered project or `none`) persisted into `.nexus/config/settings.yml`. This is a **tracked config file**, distinct from the no-queue-commit planning contract below. Tell the user to review that diff and commit it, so the fragile probe never runs again.
+    - **If the creation scripts printed "Seeded github config … — review and commit"**: a repo with no `github:` block had its resolved publishing decisions (classification mode, discovered project or `none`) persisted into `.nexus/config/settings.yml`. This is a **tracked config file**, which the no-commit rule (Planning invariants) does not cover. Tell the user to review that diff and commit it, so the fragile probe never runs again.
     - **In discovery mode**: that the discovery folder has been **consumed** and can be removed, and that removing it is a plain commit the user makes. This command does not delete it. Name it in the report only, never in an issue body or comment.
     - If the user chose `revise`: that no issues were created, and how to resume (`/nxs.epic --resume`).
-    - Last, on a filing: `/nxs.decision-record <epic-issue-#>` as the next step, to produce the decision record for this epic (it resolves the epic from its issue number; there is no committed planning file). When nothing above applies, this is the one line, opening with "Nothing.".
+    - Last, on a filing: `/nxs.decision-record <epic-issue-#>` as the next step, to produce the decision record for this epic (it resolves the epic from its issue number). When nothing above applies, this is the one line, opening with "Nothing.".
 - **Changed:**
     - Epic issue link and the created story issue numbers, plus the implementation sequence (the table from Phase 6 step 5).
     - **In promotion mode**: that epic issue `#<n>` is the same issue the stub was filed under. No second issue was created, and the unplanned label was removed.

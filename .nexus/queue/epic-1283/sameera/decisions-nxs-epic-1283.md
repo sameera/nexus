@@ -12,3 +12,8 @@
 - **Choice:** The resume step tells the run to load `nxs-assets` when the draft has a stored check result.
 - **Why:** The stage loaded the contract only when `--assets` was passed, and a resumed run now needs the rules that left the stage.
 - **Refuted alternative:** Keep a copy of the attach and clean-body rules in Phase 6 for the resumed case.
+
+## 2026-12-26 — The two opening bullets on planning stay until story #1306
+- **Choice:** The bullets "Nothing is committed at planning" and "Oversized scope decomposes to stubs" are untouched, and the test on restated invariants skips them while they exist.
+- **Why:** The epic gives their removal to #1306, and the new block already holds what they state.
+- **Refuted alternative:** Cut the invariant words out of both bullets now.
