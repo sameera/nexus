@@ -1,6 +1,6 @@
 import type { TaskResult, SuiteResult } from "./suite-run.js";
 
-function renderTrial(trial: TaskResult["trials"][number]): string[] {
+export function renderTrial(trial: TaskResult["trials"][number]): string[] {
     const lines: string[] = [`  trial ${trial.trial}: ${trial.status}`];
     if (trial.error !== undefined) {
         lines.push(`    cause: ${trial.error.cause}`);

@@ -67,3 +67,28 @@
 - **Choice:** a question after the approval is claimed only when it mentions the gate, a finding, severity or a clarification.
 - **Why:** an unrelated extra question must stay a gate failure.
 - **Refuted alternative:** claim every question after the approval.
+
+## 2026-12-26 — A median needs all three counts
+- **Choice:** when one trial's count is not available the median is "not available", and the range says how many trials it covers.
+- **Why:** the record promises the middle value of three, and two values have none.
+- **Refuted alternative:** take the median of the counts that are left.
+
+## 2026-12-26 — Files read are compared over all three trials together
+- **Choice:** a file counts as read when any trial of the task read it; if a trial has no list, the change is "not available".
+- **Why:** one missing list would make its files look removed or added.
+- **Refuted alternative:** compare trial by trial, which pairs trials that have nothing in common.
+
+## 2026-12-26 — The planning folder's name is ignored in the comparison
+- **Choice:** `.nexus/tmp/planning/<name>/` is compared under one name; the baseline keeps the real one.
+- **Why:** the stage words that name freshly each run, so equal runs would show changes (G17).
+- **Refuted alternative:** rename it in each trial's list, which changes the result files of #1298.
+
+## 2026-12-26 — A trial cut short is recognised from its recorded failures
+- **Choice:** a failure marked as a consequence, a time-limit, stage or seed failure, or no token count marks it.
+- **Why:** a run made before this change can still be the baseline.
+- **Refuted alternative:** record a flag in the trial runner.
+
+## 2026-12-26 — Two rubric fingerprints also refuse the baseline
+- **Choice:** the tool refuses runs whose grades name different rubric texts.
+- **Why:** the record holds one fingerprint, and such grades cannot be compared (D7).
+- **Refuted alternative:** store a list of fingerprints.

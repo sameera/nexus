@@ -13,6 +13,7 @@ behaviour says so.
   run also has a model grade the quality of the stories each trial filed, beside its verdict.
   `pnpm eval:suite target` now runs four tasks that check planning and approval behaviour due to
   change.
+  Two complete runs can be joined into one committed baseline, and a later run compared with it.
 
 ## 1.54.0
 
