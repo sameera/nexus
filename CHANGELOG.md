@@ -5,6 +5,29 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.54.3
+
+- No change to how any pipeline stage behaves.
+- **The instructions of `/nxs.epic` no longer repeat the scope rules the razor owns.** Each step where
+  those rules apply now says what to do and which command to run, and names the razor for the rule. The
+  gates, the choices, the commands and the filed issues are the same.
+- **The instructions of `/nxs.epic` no longer repeat how an asset reaches an issue.** The asset contract
+  states that, and the stage says when to act and what to do with each result. Passing `--assets` works
+  as before.
+- **The instructions of `/nxs.epic` state its two planning rules once.** Planning commits nothing, and
+  nothing is written to GitHub before you choose at a gate. The phases refer to that one statement.
+  Every gate still stops in the same place with the same choices.
+- **The instructions of `/nxs.epic` no longer carry the history of the stage.** Notes on earlier shapes
+  of the stage and of the epic document moved to a design document for maintainers. A draft from an
+  older version still resumes with its recorded feature as the default.
+- **The instructions of `/nxs.epic` no longer repeat what a command's own usage says.** They give the
+  call and what the stage does with each result. `nexus --help` now lists every flag of
+  `nexus create-epic`, `nexus create-story` and `nexus config write-github`, and no longer lists two
+  that were refused. A maintainer's test run fails when an instruction gives a command a flag its usage
+  does not declare.
+- **The instructions of `/nxs.epic` are about 10% smaller.** They went from 1,320 to 1,293 lines and from
+  132,793 to 119,235 bytes, so each run of the stage reads less.
+
 ## 1.54.2
 
 - No change to how any pipeline stage behaves.

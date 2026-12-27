@@ -775,9 +775,10 @@ const REGISTRY: Record<string, VerbEntry> = {
             "  nexus reading-list --draft <epic.md> [--input <file>] [--store <dir>]",
             "      Match the input, the draft's title and its Description against the active pages' titles",
             "      and aliases as whole phrases, add the pages they name one step away, cap the list at",
-            "      seven, write it into the draft's `concepts:` field and print it. Offered pages are",
+            "      seven (direct matches first, then the neighbours more matches name), write it into the",
+            "      draft's `concepts:` field and print it. Offered pages, with those beyond the cap, are",
             "      saved beside the draft so razor-offer shows them. A draft that already carries a list",
-            "      keeps it.",
+            "      keeps it, hand edits included.",
             "  nexus reading-list --draft <epic.md> --apply <page,page,...>",
             "      Write the reviewer's ticked pages into the draft; refuses a page that was not offered",
             "      and any set larger than seven.",
@@ -1014,7 +1015,10 @@ const REGISTRY: Record<string, VerbEntry> = {
             "  nexus config resolve <key> [--root <path>]      Resolve one github-block key through the precedence chain.",
             "  nexus config backlog-query [--form <form>]      Print the cross-feature backlog query (list | search | exclude).",
             "  nexus config detect-classification             Probe whether the repository exposes issue types.",
-            "  nexus config write-github [--root <path>]      Seed absent github-block keys into settings.yml (add-only).",
+            "  nexus config write-github [--root <path>] [--classification <mode>] [--project <target>]",
+            "                            [--issues-repo <owner/repo>] [--epic-repo <owner/repo>]",
+            "                            [--story-repo <owner/repo>] [--comment <text>]",
+            "      Seed absent github-block keys into settings.yml (add-only).",
         ].join("\n"),
         subverbs: CONFIG_SUBVERBS,
         run: (argv, io) => Promise.resolve(runConfig(argv, io)),
@@ -1058,7 +1062,8 @@ const REGISTRY: Record<string, VerbEntry> = {
     "create-epic": {
         summary: "File a GitHub issue from an epic document.",
         usage: [
-            "  nexus create-epic <path-to-epic.md> [--yes] [--dry-run]",
+            "  nexus create-epic <path-to-epic.md> [--root <path>] [--yes] [--project <target> | --no-project]",
+            "                    [--promote <issue>]",
             "      File the epic draft as a GitHub issue and record the number back on the draft.",
         ].join("\n"),
         run: (argv, io) => Promise.resolve(runCreateEpic(argv, io)),
@@ -1066,7 +1071,10 @@ const REGISTRY: Record<string, VerbEntry> = {
     "create-story": {
         summary: "File one GitHub issue per STORY-*.md work item.",
         usage: [
-            "  nexus create-story <target-folder> [--yes] [--dry-run]",
+            "  nexus create-story <target-folder> [--root <path>] [--dry-run] [--no-project] [--keep-manifest]",
+            "                     [--classification <types|labels>] [--classification-label <name>]",
+            "                     [--classification-type <name>] [--issues-repo <owner/repo>] [--retries <n>]",
+            "                     [--retry-base-delay <seconds>]",
             "      File one GitHub issue per STORY-*.md work item in the folder, resumably.",
         ].join("\n"),
         run: (argv, io) => Promise.resolve(runCreateStory(argv, io)),
@@ -1123,8 +1131,11 @@ export const DISPATCH_NAMES: readonly string[] = Object.entries(REGISTRY).flatMa
     entry.subverbs === undefined ? [verb] : entry.subverbs.map((sub) => `${verb} ${sub}`),
 );
 
+/** Each verb's own usage text, the declaration the flag gate reads (epic #1283, story #1307). */
+export const VERB_USAGES: readonly string[] = Object.values(REGISTRY).map((entry) => entry.usage);
+
 function composeUsage(): string {
-    return ["usage: nexus <verb>", "", ...Object.values(REGISTRY).map((entry) => entry.usage + "\n")].join("\n").trimEnd();
+    return ["usage: nexus <verb>", "", ...VERB_USAGES.map((usage) => usage + "\n")].join("\n").trimEnd();
 }
 
 const USAGE: string = composeUsage();

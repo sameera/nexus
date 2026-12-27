@@ -132,8 +132,8 @@ function fenceMarker(raw: string): { length: number; rest: string } | undefined 
 }
 
 /** The code spans of one body: every line inside a fence, plus every inline backtick span. */
-function codeSpans(content: string): { line: number; text: string }[] {
-    const spans: { line: number; text: string }[] = [];
+export function codeSpans(content: string): { line: number; text: string; fenced: boolean }[] {
+    const spans: { line: number; text: string; fenced: boolean }[] = [];
     // The run length of the open fence, or 0 outside every fence.
     let openLength = 0;
     content.split("\n").forEach((raw, index) => {
@@ -152,11 +152,11 @@ function codeSpans(content: string): { line: number; text: string }[] {
                 openLength = 0;
                 return;
             }
-            spans.push({ line, text: raw });
+            spans.push({ line, text: raw, fenced: true });
             return;
         }
         for (const match of raw.matchAll(/`([^`]+)`/g)) {
-            spans.push({ line, text: match[1] });
+            spans.push({ line, text: match[1], fenced: false });
         }
     });
     return spans;
@@ -178,7 +178,7 @@ function dispatchName(tokens: string[], limit: number): string | undefined {
 const INLINE_SCRIPT_FLAGS: ReadonlySet<string> = new Set(["-e", "--eval", "-p", "--print"]);
 
 /** Classify one command-position segment, or return undefined when it invokes no toolkit. */
-function readSegment(segment: string): { form: AddressingForm; name?: string; text: string } | undefined {
+export function readSegment(segment: string): { form: AddressingForm; name?: string; text: string } | undefined {
     const tokens: string[] = segment.trim().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) {
         return undefined;

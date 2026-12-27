@@ -102,7 +102,7 @@ describe('Codex component lifecycle', () => {
     const razor = fs.readFileSync(skill('nxs-razor'), 'utf8');
 
     expect(epic).toContain('### The filed set — untick to drop, tick to add');
-    expect(epic).toMatch(/every number flips exactly one line/i);
+    expect(epic).toMatch(/Then render the checklist\*\* \(nxs-razor §8\)/);
     expect(epic).toMatch(
       /Each line carries its tick, its\s+number, its blockers and its provenance/,
     );

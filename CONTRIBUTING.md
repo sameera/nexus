@@ -37,6 +37,9 @@ pnpm install
 
 Then point your install location at the checkout, below.
 
+The reasons behind the wording of the `/nxs.epic` stage are in `docs/design/epic-stage.md`. The stage
+itself never names that document, so no run reads it.
+
 ## The maintainer's loop: point the install location at your checkout
 
 You consume Nexus the same way an adopter does — through the single install location for your

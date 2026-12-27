@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { INITIATIVE_CONTEXT_USAGE } from "./initiative-context-cli";
 import { DISPATCH_NAMES, runNexusCli, type CliIo } from "./nexus-cli";
 
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
@@ -134,7 +135,8 @@ describe("filing an initiative keeps the planning context that produced it (stor
 
     it("repeats safely: one initiative, one context folder (G9)", () => {
         expect(UNDER_FLAT).toMatch(/never files a second initiative/);
-        expect(UNDER_FLAT).toMatch(/The command reads the initiative's comments before each part and skips a part already there/);
+        expect(UNDER).toContain("nexus initiative-context post-parts");
+        expect(flat(INITIATIVE_CONTEXT_USAGE)).toMatch(/A part already on the issue is skipped, and each part is read back after posting/);
     });
 
     it("deletes the run folder only once the context is in place and the body names the number (G10)", () => {
@@ -146,9 +148,9 @@ describe("filing an initiative keeps the planning context that produced it (stor
         expect(STUBS).not.toMatch(/commit and push the initiative's context folder/);
     });
 
-    it("says in the stage overview that the context stays on the initiative issue, not in a committed folder (D9, G1)", () => {
-        const overview: string = flat(section(EPIC, "**Oversized scope decomposes to stubs.**", "- **"));
-        expect(overview).toMatch(/The initiative keeps the run's planning context on its own issue/);
+    it("says in the planning invariants that the context stays on the initiative issue, not in a committed folder (D9, G1)", () => {
+        const invariants: string = flat(section(EPIC, "## Planning invariants", "## "));
+        expect(invariants).toMatch(/An initiative's planning context is kept on the initiative issue, not in the repository/);
         expect(flat(EPIC)).not.toMatch(/committed folder/);
     });
 });
@@ -251,8 +253,10 @@ describe("planning a stub under an initiative reads the initiative's context (st
     });
 
     it("stops before drafting, naming the initiative and the part or the folder, reading the issue and never the checkout (D6, D7, G14, G17)", () => {
-        expect(PROMOTION).toMatch(/Any other non-zero exit → stop before drafting and report the diagnostic verbatim\.\*\* The lookup reads the initiative issue only, never the checkout\./);
-        expect(PROMOTION).toMatch(/`legacy-folder` means the initiative's body still names a context folder/);
+        expect(PROMOTION).toMatch(/Any other non-zero exit → stop before drafting and report the diagnostic verbatim\.\*\* Draft nothing\./);
+        const usage: string = flat(INITIATIVE_CONTEXT_USAGE);
+        expect(usage).toMatch(/reading the initiative issue only/);
+        expect(usage).toMatch(/a body that still names a context folder exits 1 \([^)]*legacy-folder\), naming the initiative/);
     });
 
     it("asks the lead to accept a changed context through restamp, and stops when they decline or cannot be asked", () => {

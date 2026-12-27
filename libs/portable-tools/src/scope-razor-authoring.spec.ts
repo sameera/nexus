@@ -286,26 +286,31 @@ describe("the two gate conventions", () => {
 
 describe("the approval digest", () => {
     const epic: string = read("commands/nxs.epic.md").replace(/\s+/g, " ");
+    const razor: string = read(RAZOR).replace(/\s+/g, " ");
 
     it("renders the filed set as one pre-ticked checklist the reviewer reads the default off", () => {
         expect(epic).toContain("### The filed set — untick to drop, tick to add");
-        expect(epic).toMatch(/a ticked line is what a plain approval files/i);
+        expect(epic).toMatch(/\*\*Then render the checklist\*\* \(nxs-razor §8\)/);
+        expect(razor).toMatch(/A ticked line is what a plain approval files/);
         expect(epic).toMatch(/Type the numbers you want to flip, or nothing to take it as ticked/);
     });
 
     it("gives every number one meaning, so no group reads differently from another", () => {
-        expect(epic).toMatch(/every number flips exactly one line/i);
-        expect(epic).toMatch(/One typed selection carries the whole decision/);
+        expect(epic).toMatch(/What a tick governs[^.]*is nxs-razor §8/);
+        expect(razor).toMatch(/A number flips the line it names/i);
+        expect(razor).toMatch(/one typed selection carries both directions/);
+        expect(razor).toMatch(/One selection covers every group the list holds/);
     });
 
     it("renders the stories and the boundaries once, in the checklist and not also in the digest body", () => {
         expect(epic).toMatch(/\*\*The stories and the boundaries are not rendered here\.\*\*/);
-        expect(epic).toMatch(/hold two sets in their head and diff them/);
+        expect(epic).toMatch(/the one place the reviewer reads them/);
+        expect(razor).toMatch(/hold two sets in their head and diff them/);
     });
 
     it("keeps the ticks in prose rather than as question-widget checkboxes", () => {
         expect(epic).toMatch(/Do \*\*not\*\* render this as `AskUserQuestion` checkboxes/);
-        expect(epic).toMatch(/cannot arrive pre-ticked/);
+        expect(razor).toMatch(/cannot arrive pre-ticked/);
     });
 
     it("renders the checklist inside a fenced block rather than as live markdown", () => {
@@ -324,12 +329,13 @@ describe("the approval digest", () => {
     });
 
     it("sorts the asked-for stories ahead of the model-added ones, each with the fragment that claims it", () => {
-        expect(epic).toMatch(/asked-for before model-added/);
+        expect(razor).toMatch(/asked-for ones \*\*sorted ahead\*\* of the model-added ones/);
         expect(epic).toMatch(/you asked: "<the story's asked fragment, verbatim>"/);
     });
 
     it("orders the checklist by what each item unlocks, and leaves the reason for that to the razor", () => {
-        expect(epic).toMatch(/in the order the `## Implementation Order` block unlocks it/);
+        expect(epic).toMatch(/their ticks and their numbering from the checker, not by hand/);
+        expect(razor).toMatch(/Within each band the order follows the ordering block \(§10\)/);
         expect(epic).not.toMatch(/scoring its own additions/);
     });
 
@@ -344,11 +350,13 @@ describe("the approval digest", () => {
     });
 
     it("discards what the reviewer does not take rather than banking it", () => {
-        expect(epic).toMatch(/is discarded and leaves no trace anywhere/);
+        expect(epic).toMatch(/is treated as nxs-razor §8 states\. Discard a model-added story left unticked: no issue, no note/);
+        expect(razor).toMatch(/is \*\*discarded\*\* and leaves no trace/);
     });
 
     it("treats an untick the same as an item that arrived unticked, by the story's provenance", () => {
-        expect(epic).toMatch(/the treatment follows the story's provenance, never how it came to be unticked/);
+        expect(epic).toMatch(/whether it arrived unticked or the reviewer unticked it/);
+        expect(razor).toMatch(/What the reviewer does not take is treated by where it came from/);
     });
 
     it("re-derives the necessity line from the filed set, since it reaches the issue", () => {
@@ -700,7 +708,8 @@ describe("asked-for scope the smallest usable version excludes", () => {
 
     it("is filed only after the epic's own issues exist, and only on an explicit approval", () => {
         expect(flat).toMatch(/after the epic issue and every story issue exist/i);
-        expect(flat).toMatch(/Nothing is created before an explicit approval/i);
+        expect(flat).toMatch(/only on the approval that filed them \(Planning invariants\)/);
+        expect(flat).toMatch(/Nothing is written to GitHub before the lead's explicit choice at a gate/);
     });
 
     it("never carries scope the reviewer declined, and never carries model-added scope", () => {
