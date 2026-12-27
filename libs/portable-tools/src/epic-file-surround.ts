@@ -104,7 +104,8 @@ export function planFeature(target: SurroundTarget, frontmatter: Record<string, 
     if (gh.failure !== null) return { ...plan, refusal: `the feature lookup got no answer: ${gh.failure}` };
     if (lookup.outcome === "reuse") return { ...plan, reused: `#${lookup.issue}` };
     if (lookup.outcome !== "file-new") return { ...plan, refusal: describeLookup(lookup, featurePath) };
-    if (statement === "") return { ...plan, missing: ["'statement', the feature's one line, in the inputs file"] };
+    // Owed although the line is missing, so a stop can still name the step.
+    if (statement === "") return { ...plan, owed: { name, path: featurePath, statement }, missing: ["'statement', the feature's one line, in the inputs file"] };
     return { ...plan, owed: { name, path: featurePath, statement } };
 }
 

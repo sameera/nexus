@@ -16,6 +16,8 @@ export interface Refusal {
     /** The body the fault is in: `epic`, or a story's title. */
     body?: string;
     line?: number;
+    /** The checklist numbers a refused selection names. */
+    numbers?: number[];
 }
 
 export interface PreparedStory {

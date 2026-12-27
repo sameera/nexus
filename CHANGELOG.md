@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.59.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now applies the reviewer's selection.** `--select` takes the numbers typed at the
+  `nexus razor-offer` checklist. The ticked set with those lines flipped is written into the draft once,
+  reading-list pages included. A selection that cannot be taken writes nothing and names the numbers and
+  the reason. With no selection the ticked set is applied, so unticked stories leave the draft.
+- **A changed story set is held to its complexity.** When the filed set differs from the drafted one and
+  the recorded `complexity` does not fit it, nothing is filed and the result names it for re-deriving.
+- **`--stop-before-filing` applies and checks everything, then writes nothing to GitHub.** The result
+  names the filed set, the stories left out, the values still missing and the steps that remain.
+
 ## 1.58.0
 
 - No change to how any pipeline stage behaves.

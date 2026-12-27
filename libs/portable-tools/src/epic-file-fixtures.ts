@@ -203,7 +203,7 @@ export interface DraftOptions {
 }
 
 export function draftText(stories: DraftStory[], options: DraftOptions = {}): string {
-    const fields: Record<string, string> = { epic: '"Demo epic"', complexity: "M", ...options.frontmatter };
+    const fields: Record<string, string> = { epic: '"Demo epic"', complexity: "M", complexity_drivers: "[several parts that meet]", ...options.frontmatter };
     const label = (story: DraftStory): string => (story.inferred ? "`[inferred]`" : '`[asked: "do it"]`');
     return [
         "---",

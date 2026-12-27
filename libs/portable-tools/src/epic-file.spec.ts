@@ -285,14 +285,6 @@ describe("refusing before the first write", () => {
         expect(gh.writes()).toEqual([]);
     });
 
-    it.each([["--select", "2"], ["--stop-before-filing"]])("files nothing when given %s, which it cannot honour yet", (...flags: string[]) => {
-        const run: Run = checkout(draftText(CHAIN));
-        const gh: Platform = platform();
-        const { code } = file(run, gh, ["--draft", run.draft, ...flags]);
-        expect(code).toBe(1);
-        expect(gh.writes()).toEqual([]);
-    });
-
     it("creates no epic issue for a draft that already records one (1309:G9)", () => {
         const gh: Platform = platform();
         file(checkout(draftText(CHAIN, { frontmatter: { link: '"#5"' } })), gh);

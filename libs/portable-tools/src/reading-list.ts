@@ -168,7 +168,7 @@ export function readListedPages(epic: string): string[] {
     return carriedList(epic);
 }
 
-function withConcepts(draft: string, pages: string[]): string {
+export function withConcepts(draft: string, pages: string[]): string {
     const parts = draftParts(draft);
     if (parts === undefined) return draft;
     const line = `concepts: [${pages.map((p: string) => JSON.stringify(p)).join(", ")}]`;

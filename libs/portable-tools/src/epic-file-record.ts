@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { type AppliedSelection } from "./epic-file-selection.js";
 import { type DeferralStub } from "./epic-file-stub.js";
 
 /** The command's own record of the run. */
@@ -28,6 +29,8 @@ export interface NewFeature {
 }
 
 export interface FilingRecord {
+    /** The reviewer's selection, once applied. A run the stage started holds none. */
+    selection?: AppliedSelection;
     /** Set just before the first write: from then on the content below is what gets filed. */
     written: boolean;
     /** The run was left half filed by the stage, so what it left out cannot be known. */

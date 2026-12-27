@@ -57,3 +57,18 @@
 - **Choice:** When the draft already records `deferral_link`, the command files no stub, needs no line or estimate, and reports that stub as filed earlier.
 - **Why:** The stage records the number the same way, so a run it left half filed keeps its stub.
 - **Refuted alternative:** Trust only the stub batch's own ledger.
+
+## 2026-12-27 — a selection is recognised as applied by the draft differing from the one read
+- **Choice:** The filing record keeps the draft as read; a draft equal to it gets the selection applied again, any other counts as applied.
+- **Why:** It covers a stop before the edit and a put-back copy with one comparison, and stage edits to complexity or a banner stay allowed.
+- **Refuted alternative:** An "applied" flag set after the edit, which a stop between the two would leave wrong.
+
+## 2026-12-27 — a hand-edited draft has its ticked set applied again
+- **Choice:** A repeat without `--select`, after checklist lines were edited, removes the stories the edited draft no longer ticks.
+- **Why:** Otherwise the epic body would hold a story that gets no issue.
+- **Refuted alternative:** File the edited draft as it stands.
+
+## 2026-12-27 — a stop with a missing value still counts as reached
+- **Choice:** With `--stop-before-filing`, missing values and a complexity to derive are listed and the call succeeds; bad bodies and labels still refuse.
+- **Why:** The stop exists so the caller can learn what to write before filing.
+- **Refuted alternative:** Refuse, as the filing call does.
