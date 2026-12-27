@@ -29,6 +29,11 @@ export function withIssuesRepo(content: string, epicRepo: string | null): LinkWr
     return writeFrontmatterField(content, "issues_repo:", `issues_repo: ${JSON.stringify(epicRepo)}`);
 }
 
+/** Name the feature issue on a draft, as the epic stage does before it derives the filing body. */
+export function withFeatureIssue(content: string, reference: string): LinkWrite {
+    return writeFrontmatterField(content, "feature_issue:", `feature_issue: ${JSON.stringify(reference)}`);
+}
+
 /**
  * Set one frontmatter field to `field` (already rendered as `key: value`), replacing an existing
  * line starting with `prefix` in place, or inserting one before the closing fence. Shared by

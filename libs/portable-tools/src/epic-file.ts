@@ -14,14 +14,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { defaultEpicEnvironment, type EpicEnvironment } from "@nexus/delivery-config/epic-filer/environment";
-import { withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
+import { withFeatureIssue, withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
 import { runCreateEpic } from "@nexus/delivery-config/epic-filer/run";
 import { resolveOwnerRepo, type GhRunner, type RunResult } from "@nexus/delivery-config/gh";
-import { resolveFeatureMode } from "@nexus/delivery-config/issue-kind";
 import { layersAt, resolveKeyFromLayers, type RootLayers } from "@nexus/delivery-config/resolve";
 import { defaultEnvironment, type FilerEnvironment } from "@nexus/delivery-config/story-filer/environment";
 import { normalizeRef } from "@nexus/delivery-config/story-filer/frontmatter";
 import { ledgerPathFor, loadLedger, saveLedger, type Ledger } from "@nexus/delivery-config/story-filer/ledger";
+import { artifactsAvailable } from "@nexus/delivery-config/issue-artifacts";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
 import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { PLANNING_NAMESPACE, removePlanningDir } from "@nexus/epic-resolve/planning-dir";
@@ -29,12 +29,28 @@ import { prepareDraft, storyGroups, type PreparedDraft, type PreparedStory, type
 import { confirmOnGitHub } from "./epic-file-github.js";
 import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
 import { holdsPreparedBody, matchStageRun, stageLedger, type StageMatch } from "./epic-file-resume.js";
+import {
+    type AssetResult,
+    attachRecordedAssets,
+    confirmFeatureLink,
+    declaredAssets,
+    fileFeature,
+    type FeaturePlan,
+    insideCheckout,
+    navigationReadme,
+    planFeature,
+    postDecisions,
+    writeNavigation,
+} from "./epic-file-surround.js";
 
 export const EPIC_FILE_USAGE: string = [
     "  nexus epic-file --draft <epic.md> [--promote <issue>] [--select <numbers>] [--stop-before-filing]",
     "      File the approved draft in its planning run folder: the epic, then one issue per story of the",
     "      ticked set in the order of the draft's ordering block. --promote fills in the named stub's own",
-    "      issue as the epic. Story labels come from epic-file.inputs.json in the run folder. Prints one",
+    "      issue as the epic. epic-file.inputs.json in the run folder holds the story labels, the new",
+    "      feature's one-line statement and the text of the decisions comment. It files a feature issue",
+    "      when one is owed, attaches the assets assets.json declares, posts the decisions comment and,",
+    "      where features are recorded in the docs tree, writes the feature's navigation. Prints one",
     "      JSON result, and removes the run folder when the filing is complete. A non-empty --select and",
     "      --stop-before-filing are not supported yet and file nothing.",
     "      Run again on the same folder, it files only what is missing; --draft is all a repeat needs.",
@@ -55,6 +71,8 @@ export interface EpicFileResult {
     completion: "complete" | "incomplete";
     ended: "filed" | "refused" | "failed";
     failedStep: string | null;
+    featureIssue: FiledIssue | null;
+    assets: AssetResult[];
     epic: FiledIssue | null;
     stories: (FiledIssue & { title: string })[];
     sequence: { issue: string; blockedBy: string[] }[];
@@ -102,6 +120,8 @@ function emptyResult(): EpicFileResult {
         completion: "incomplete",
         ended: "refused",
         failedStep: null,
+        featureIssue: null,
+        assets: [],
         epic: null,
         stories: [],
         sequence: [],
@@ -148,16 +168,24 @@ function oneRepository(layers: RootLayers, gh: GhRunner): { owner: string; name:
     return epic;
 }
 
-function readLabels(runDir: string): Record<string, string[]> | string {
+interface Inputs {
+    labels: Record<string, string[]>;
+    statement: string;
+    decisions: string | null;
+}
+
+function readInputs(runDir: string): Inputs | string {
     const file: string = path.join(runDir, INPUTS_FILE);
-    if (!fs.existsSync(file)) return {};
+    if (!fs.existsSync(file)) return { labels: {}, statement: "", decisions: null };
     try {
-        const labels: unknown = (JSON.parse(fs.readFileSync(file, "utf8")) as { labels?: unknown }).labels ?? {};
+        const data = JSON.parse(fs.readFileSync(file, "utf8")) as { labels?: unknown; statement?: unknown; decisions?: unknown };
+        const labels: unknown = data.labels ?? {};
         const lists: unknown[] = Object.values(labels as Record<string, unknown>);
         if (!lists.every((list: unknown) => Array.isArray(list) && list.every((name: unknown) => typeof name === "string"))) {
             return `${INPUTS_FILE}: 'labels' must map each story title to a list of label names`;
         }
-        return labels as Record<string, string[]>;
+        const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+        return { labels: labels as Record<string, string[]>, statement: text(data.statement), decisions: text(data.decisions) || null };
     } catch {
         return `${INPUTS_FILE} cannot be read as JSON`;
     }
@@ -231,15 +259,18 @@ function filedNumbers(run: Run, stories: PreparedStory[]): Map<PreparedStory, st
     return numbers;
 }
 
-/** What surrounds the issues and this command does not do yet, so the filing is not complete without it. */
-function surroundingSteps(run: Run, record: FilingRecord, frontmatter: Record<string, string>): string[] {
+/** The steps that wait for every story to exist. */
+function surroundingSteps(run: Run, record: FilingRecord): string[] {
     const steps: string[] = [];
-    if (fs.existsSync(path.join(run.runDir, "assets.json"))) steps.push("attach the assets declared in assets.json");
-    if (record.decisions) steps.push("post the decisions comment on the epic");
-    if (resolveFeatureMode(run.root) === "docs" && frontmatter["feature_path"]) steps.push(`write the feature navigation under ${frontmatter["feature_path"]}`);
-    if (record.askedLeftOut.length > 0) steps.push(`file the deferral stub for: ${record.askedLeftOut.join("; ")}`);
+    if (record.assets.length > 0) steps.push("attach the declared assets");
+    if (record.decisions !== null) steps.push("post the decisions comment on the epic");
+    if (navigationReadme(run.root, parseDraft(record.filing).frontmatter) !== null) steps.push("write the feature navigation");
     return steps;
 }
+
+/** The deferral stub is not filed by this command yet, so the filing is not complete without it. */
+const stubSteps = (record: FilingRecord): string[] =>
+    record.askedLeftOut.length > 0 ? [`file the deferral stub for: ${record.askedLeftOut.join("; ")}`] : [];
 
 /** The recorded stories with each blocker as the story it names. */
 function storiesOf(record: FilingRecord): PreparedStory[] {
@@ -277,11 +308,53 @@ function fileEpic(run: Run, record: FilingRecord): string | null {
     const promote: string[] = record.promote === null ? [] : ["--promote", record.promote];
     runCreateEpic([filing, "--root", run.root, ...promote], run.child, run.env.epic);
     const epic: string | null = linkIn(filing);
-    if (epic === null) {
+    // A filed feature issue is already a write, so the content stays fixed.
+    if (epic === null && (record.feature === null || run.result.featureIssue === null)) {
         record.written = false;
         saveRecord(run.runDir, record);
     }
     return epic;
+}
+
+/** Name the feature issue on the content to file and on the approved draft. */
+function nameFeature(run: Run, record: FilingRecord, reference: string): void {
+    record.filing = withFeatureIssue(record.filing, reference).content ?? record.filing;
+    const content: string = fs.readFileSync(run.draft, "utf8");
+    if ((parseDraft(content).frontmatter["feature_issue"] ?? "") === "") {
+        fs.writeFileSync(run.draft, withFeatureIssue(content, reference).content ?? content);
+    }
+}
+
+/** File, mark and close this run's own feature issue. False when the epic must not be filed yet. */
+function featureStep(run: Run, record: FilingRecord): boolean {
+    const { result } = run;
+    if (record.feature === null) {
+        const named: string = parseDraft(record.filing).frontmatter["feature_issue"] ?? "";
+        if (named !== "") {
+            result.featureIssue = { issue: named, created: "earlier" };
+            nameFeature(run, record, named);
+        }
+        return true;
+    }
+    // Before the first write: from here on the recorded content is what gets filed.
+    record.written = true;
+    saveRecord(run.runDir, record);
+    const filed = fileFeature(run, record.feature, record.epic === null);
+    if (filed.number === null) {
+        record.written = record.epic !== null;
+        saveRecord(run.runDir, record);
+        result.remaining.push(`create the feature issue: ${record.feature.name}`);
+        return false;
+    }
+    result.featureIssue = { issue: `#${filed.number}`, created: filed.created ? "this-call" : "earlier" };
+    if (!filed.marked) {
+        result.remaining.push(`mark #${filed.number} as a feature issue`);
+        return false;
+    }
+    if (!filed.closed) result.remaining.push(`close the feature issue #${filed.number}`);
+    nameFeature(run, record, `#${filed.number}`);
+    saveRecord(run.runDir, record);
+    return true;
 }
 
 /** File what the record holds and does not exist yet. Returns the step that failed, or null. */
@@ -289,9 +362,13 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
     const { result } = run;
     const stories: PreparedStory[] = storiesOf(record);
     const known: string | null = record.epic;
+    if (!featureStep(run, record)) {
+        if (known === null) result.remaining.push("create the epic issue and its stories", ...surroundingSteps(run, record), ...stubSteps(record));
+        return "feature issue";
+    }
     const epic: string | null = known ?? fileEpic(run, record);
     if (epic === null) {
-        result.remaining.push("create the epic issue and its stories");
+        result.remaining.push("create the epic issue and its stories", ...surroundingSteps(run, record), ...stubSteps(record));
         return "epic";
     }
     result.epic = { issue: `#${epic}`, created: known === null ? "this-call" : "earlier" };
@@ -326,22 +403,34 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
         });
     }
     if (!complete) {
-        result.remaining.push(`link the stories under #${epic} and record their blockers`);
+        result.remaining.push(`link the stories under #${epic} and record their blockers`, ...surroundingSteps(run, record), ...stubSteps(record));
         return "stories";
     }
 
     const frontmatter: Record<string, string> = parseDraft(record.filing).frontmatter;
-    confirmOnGitHub(run, frontmatter, epic, stories.map((story: PreparedStory) => numbers.get(story) as string), result);
+    const byTitle: Map<string, string> = new Map(stories.map((story: PreparedStory) => [story.title, numbers.get(story) as string]));
+    attachRecordedAssets(run, record, epic, byTitle, result.assets, result.remaining);
+    if (record.decisions !== null) postDecisions(run, record.decisions, epic, result.remaining);
+    writeNavigation(run, record, epic, result.remaining);
+    result.remaining.push(...stubSteps(record));
+    confirmOnGitHub(run, frontmatter, epic, [...byTitle.values()], result);
+    const feature: string = frontmatter["feature_issue"] ?? "";
+    if (feature !== "") confirmFeatureLink(run, feature, epic, result.remaining);
     if (wired !== 0) {
         result.remaining.push("record the blockers and resolve the references between the stories");
         return "story links";
     }
-    result.remaining.push(...surroundingSteps(run, record, frontmatter));
     return null;
 }
 
 /** Prepare and check what the draft says now. Returns null, with the reasons on the result, when it cannot be filed. */
-function prepareRecord(run: Run, promote: string | null, epic: string | null, knownRefs: string[]): FilingRecord | null {
+function prepareRecord(
+    run: Run,
+    promote: string | null,
+    epic: string | null,
+    knownRefs: string[],
+    earlier: FilingRecord | null = null,
+): FilingRecord | null {
     const { result } = run;
     const content: string = fs.readFileSync(run.draft, "utf8");
     const { frontmatter } = parseDraft(content);
@@ -349,35 +438,51 @@ function prepareRecord(run: Run, promote: string | null, epic: string | null, kn
         result.toSupply.push("the 'epic' title in the draft's frontmatter");
         return null;
     }
-    if (epic === null && resolveFeatureMode(run.root) !== "docs" && (frontmatter["feature"] ?? "") !== "" && (frontmatter["feature_issue"] ?? "") === "") {
-        result.refusals.push({ reason: "the draft names a feature but no feature_issue, and filing a feature issue is not supported yet" });
-        return null;
-    }
-
     const prepared: PreparedDraft = prepareDraft(content, knownRefs);
     result.leftOut = prepared.leftOut;
-    const labels = readLabels(run.runDir);
-    if (typeof labels === "string") {
-        result.refusals.push({ reason: labels });
+    const inputs: Inputs | string = readInputs(run.runDir);
+    if (typeof inputs === "string") {
+        result.refusals.push({ reason: inputs });
         return null;
     }
     const drafted: string[] = prepared.stories.map((story: PreparedStory) => story.title).concat(prepared.leftOut);
-    const refusals: Refusal[] = [...prepared.refusals, ...labelRefusals(run, labels, drafted)];
-    if (refusals.length > 0) {
+    const refusals: Refusal[] = [...prepared.refusals, ...labelRefusals(run, inputs.labels, drafted)];
+    const assets: string[] | string = declaredAssets(run.root, run.runDir);
+    if (typeof assets === "string") refusals.push({ reason: assets });
+    else if (assets.length > 0) {
+        const available = artifactsAvailable(run.gh);
+        if (!available.ok) refusals.push({ reason: available.message });
+    }
+    const readme: string | null = navigationReadme(run.root, frontmatter);
+    const featureIsNew: boolean = earlier?.featureIsNew ?? (readme !== null && !fs.existsSync(readme));
+    if (readme !== null && !insideCheckout(run.root, readme)) refusals.push({ reason: "the draft's feature_path leads out of the checkout" });
+    else if (readme !== null && !fs.existsSync(readme) && inputs.statement === "") {
+        result.toSupply.push("'statement', the feature's one line, in the inputs file");
+    }
+    // Once the epic exists no feature issue is filed, since it would be filed out of order (G4).
+    const feature: FeaturePlan | null = epic === null ? planFeature(run, frontmatter, inputs.statement) : null;
+    if (feature?.refusal) refusals.push({ reason: feature.refusal });
+    result.toSupply.push(...(feature?.missing ?? []));
+    if (refusals.length > 0 || result.toSupply.length > 0) {
         result.refusals.push(...refusals);
         return null;
     }
 
-    const inputs: string = path.join(run.runDir, INPUTS_FILE);
+    const reused: string | null = feature?.reused ?? null;
     return {
         written: false,
         continued: false,
         epic,
         promote,
-        filing: prepared.filing,
+        filing: reused === null ? prepared.filing : (withFeatureIssue(prepared.filing, reused).content ?? prepared.filing),
         stories: prepared.stories.map((story: PreparedStory) => ({ ...story, blockedBy: story.blockedBy.map((blocker: PreparedStory) => blocker.title) })),
-        labels,
-        decisions: fs.existsSync(inputs) && Boolean((JSON.parse(fs.readFileSync(inputs, "utf8")) as { decisions?: string }).decisions),
+        labels: inputs.labels,
+        decisions: inputs.decisions,
+        feature: feature?.owed ?? null,
+        featureIsNew,
+        statement: inputs.statement,
+        assets: assets as string[],
+        attached: {},
         leftOut: prepared.leftOut,
         askedLeftOut: prepared.askedLeftOut,
     };
@@ -413,7 +518,7 @@ function recordFor(run: Run, promote: string | null): FilingRecord | null {
         result.leftOut = loaded.leftOut;
         return { ...loaded, epic };
     }
-    if (loaded !== null || epic === null) return prepareRecord(run, promote ?? loaded?.promote ?? null, epic, []);
+    if (loaded !== null || epic === null) return prepareRecord(run, promote ?? loaded?.promote ?? null, epic, [], loaded);
 
     // The draft records an epic and there is no filing record: the stage left this run half filed.
     const ledger: Ledger | null = stageLedger(run.runDir);

@@ -5,6 +5,19 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.57.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now does the work around the issues.** It files and closes the feature issue
+  before the epic when one is owed, and checks that the feature issue lists the epic. It attaches the
+  assets in `assets.json`, posts the decisions comment once, and, where features live in the docs tree,
+  links the epic from the feature's README and adds the index row for a new feature.
+- **The caller supplies two new values** in `epic-file.inputs.json`: `statement`, the feature's one
+  line, and `decisions`, the text of the decisions comment. A run that needs `statement` and lacks it
+  writes nothing.
+- **A filing is complete only when this work is done.** The result names each asset and each step that
+  remains, and the run folder is kept. The deferral stub and `--select` are still not handled.
+
 ## 1.56.0
 
 - No change to how any pipeline stage behaves.

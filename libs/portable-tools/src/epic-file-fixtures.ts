@@ -26,6 +26,10 @@ export interface Issue {
     labels: string[];
     type: string | null;
     parent: string | null;
+    state?: "open" | "closed";
+    comments?: string[];
+    related?: string[];
+    artifacts?: { number: number; name: string; url: string; body: string }[];
 }
 
 export interface Platform {
@@ -42,8 +46,8 @@ export interface Platform {
 function isWrite(args: string[]): boolean {
     if (args[0] === "issue") return args[1] === "create" || args[1] === "edit" || args[1] === "comment" || args[1] === "close";
     if (args[0] === "label") return args[1] === "create";
-    if (args[0] !== "api") return false;
-    return args.includes("--method") || args.some((arg: string) => arg.startsWith("query=") && arg.includes("mutation"));
+    if (args[0] !== "api") return args[0] === "issue" && args[1] === "artifact" && args[2] === "create";
+    return args.includes("--method") || args.includes("-X") || args.some((arg: string) => arg.startsWith("query=") && arg.includes("mutation"));
 }
 
 export function platform(answers: (args: string[], made: Created[]) => RunResult | undefined = () => undefined): Platform {
@@ -60,7 +64,69 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
     const flagged = (args: string[], flag: string): string[] => args.filter((_: string, i: number) => args[i - 1] === flag);
     const bodyFrom = (args: string[]): string => fs.readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
     const numberIn = (args: string[]): string => args.slice(2).find((arg: string) => /^\d+$/.test(arg)) ?? "";
+    const field = (args: string[], name: string): string => (args.find((arg: string) => arg.startsWith(`${name}=`)) ?? "").slice(name.length + 1);
+    const rest = (number: string): object => {
+        const { title, labels, type, state } = issue(number);
+        return {
+            number: Number(number),
+            title,
+            state: state ?? "open",
+            body: bodies[number] ?? "",
+            labels: labels.map((name: string) => ({ name })),
+            type: type === null ? null : { name: type },
+        };
+    };
+    /** The calls the work around the issues makes: features, relations, comments and artifacts. */
+    const surrounding = (args: string[]): RunResult | undefined => {
+        const line: string = args.join(" ");
+        if (args[0] === "issue" && args[1] === "artifact") {
+            const held = (): NonNullable<Issue["artifacts"]> => (issue(args[3]).artifacts ??= []);
+            if (args[2] === "list") return OK(JSON.stringify(held()));
+            if (args[2] !== "create") return OK("");
+            const name: string = flagged(args, "--name")[0];
+            const number: number = held().length + 1;
+            const body: string = args.includes("--body") ? flagged(args, "--body")[0] : fs.readFileSync(args[4], "utf8");
+            held().push({ number, name, body, url: `https://github.com/${REPO}/issues/${args[3]}/artifacts/${number}` });
+            return OK("");
+        }
+        if (args[0] === "issue" && args[1] === "view" && args.includes("url")) return OK(`https://github.com/${REPO}/issues/${numberIn(args)}\n`);
+        if (args[0] === "issue" && args[1] === "view" && args.includes("body") && !args.includes("--jq")) {
+            return OK(JSON.stringify({ body: bodies[numberIn(args)] ?? "" }));
+        }
+        if (args[0] !== "api") return undefined;
+        if (line.includes("addRelatesTo")) {
+            (issue(field(args, "related").slice(2)).related ??= []).push(field(args, "issue").slice(2));
+            return OK("{}");
+        }
+        if (line.includes("relatesTo(")) {
+            const number: string = field(args, "num");
+            const { labels, type, related } = issue(number);
+            const nodes = (related ?? []).map((other: string) => ({ number: Number(other), repository: { nameWithOwner: REPO } }));
+            const found = { id: `I_${number}`, issueType: type === null ? null : { name: type }, labels: { nodes: labels.map((name: string) => ({ name })) }, relatesTo: { nodes } };
+            return OK(JSON.stringify({ data: { repository: { issue: found } } }));
+        }
+        const commented: RegExpExecArray | null = /issues\/(\d+)\/comments/.exec(line);
+        if (commented !== null) {
+            const held: string[] = (issue(commented[1]).comments ??= []);
+            if (args.includes("POST")) held.push(field(args, "body"));
+            return OK(JSON.stringify([held.map((body: string) => ({ body, author_association: "OWNER" }))]));
+        }
+        if (args.includes("PATCH")) {
+            issue(/issues\/(\d+)/.exec(line)?.[1] ?? "").state = "closed";
+            return OK("{}");
+        }
+        const listing: string | undefined = args.find((arg: string) => arg.includes("/issues?state=all"));
+        if (listing !== undefined) {
+            const label: string = /labels=([^&]+)/.exec(listing)?.[1] ?? "";
+            return OK(JSON.stringify([Object.keys(issues).filter((number: string) => issues[number].labels.includes(label)).map(rest)]));
+        }
+        const whole: RegExpExecArray | null = /^repos\/[^ ]+\/issues\/(\d+)$/.exec(args[1] ?? "");
+        if (args.length === 2 && whole !== null) return OK(JSON.stringify(rest(whole[1])));
+        return undefined;
+    };
     const answer = (args: string[]): RunResult => {
+        const around: RunResult | undefined = surrounding(args);
+        if (around !== undefined) return around;
         if (args[0] === "repo" && args[1] === "view") return OK(`${REPO}\n`);
         if (args[0] === "issue" && args[1] === "create") {
             const number = String(next++);

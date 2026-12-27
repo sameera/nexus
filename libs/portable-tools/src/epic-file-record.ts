@@ -19,6 +19,13 @@ export interface RecordedStory {
     blockedBy: string[];
 }
 
+/** A feature issue this run files, as the caller supplied it. */
+export interface NewFeature {
+    name: string;
+    path: string;
+    statement: string;
+}
+
 export interface FilingRecord {
     /** Set just before the first write: from then on the content below is what gets filed. */
     written: boolean;
@@ -30,8 +37,17 @@ export interface FilingRecord {
     filing: string;
     stories: RecordedStory[];
     labels: Record<string, string[]>;
-    /** The caller supplied the text of a decisions comment. */
-    decisions: boolean;
+    /** The text of the decisions comment, when the caller supplied one. */
+    decisions: string | null;
+    /** The feature issue this run files, or null when it files none. */
+    feature: NewFeature | null;
+    /** The feature had no README the first time the run looked. */
+    featureIsNew: boolean;
+    statement: string;
+    /** The declared asset paths. */
+    assets: string[];
+    /** `<issue>:<path>` of each finished attachment, to its address when that is known. */
+    attached: Record<string, string | null>;
     leftOut: string[];
     askedLeftOut: string[];
 }

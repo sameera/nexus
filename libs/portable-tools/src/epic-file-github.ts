@@ -57,7 +57,7 @@ export function readChildren(target: Target, epic: string): IssueRead[] | null {
     return issuesIn(target.gh(["api", "--paginate", `repos/${slugOf(target)}/issues/${epic}/sub_issues?per_page=100`, "--jq", `.[] | ${ISSUE_JQ}`]));
 }
 
-function readIssue(target: Target, number: string): IssueRead | null {
+export function readIssue(target: Target, number: string): IssueRead | null {
     return issuesIn(target.gh(["api", `repos/${slugOf(target)}/issues/${number}`, "--jq", ISSUE_JQ]))?.[0] ?? null;
 }
 
@@ -77,7 +77,7 @@ function storyConfig(layers: RootLayers): FilerConfig {
 }
 
 /** The repository's issue types by lower-cased name, or null when GitHub did not answer. */
-function readTypes(target: Target): Map<string, string> | null {
+export function readTypes(target: Target): Map<string, string> | null {
     const read: RunResult = target.gh([
         "api", "graphql",
         "-f", "query=query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){issueTypes(first:50){nodes{id name}}}}",

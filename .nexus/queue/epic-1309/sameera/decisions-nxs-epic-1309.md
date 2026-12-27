@@ -32,3 +32,18 @@
 - **Choice:** The parent-link warnings are no longer read from the filer's output; the children are read back from GitHub.
 - **Why:** The read-back covers links that failed in an earlier process, which the output cannot.
 - **Refuted alternative:** Keep reading the output and add the read-back for markers only.
+
+## 2026-12-27 — the inputs file key for the feature's line is `statement`
+- **Choice:** `epic-file.inputs.json` holds `labels`, `statement` and `decisions`.
+- **Why:** The record lists the values but names no keys.
+- **Refuted alternative:** A nested `feature` object.
+
+## 2026-12-27 — a feature issue this run filed is known by its ledger
+- **Choice:** A path with an entry in the run's feature ledger is owned by the run, and is not put through the lookup.
+- **Why:** The lookup refuses an issue that lacks its marker, which a repeat has to set first.
+- **Refuted alternative:** Run the lookup and treat `not-a-feature` on the ledger's issue as a marker to set.
+
+## 2026-12-27 — no feature issue is filed once the epic exists
+- **Choice:** A continued run whose draft names no feature issue files none.
+- **Why:** It would be created after the epic, against the order of creates.
+- **Refuted alternative:** File it and edit the epic body to name it.
