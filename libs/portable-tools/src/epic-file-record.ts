@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { type DeferralStub } from "./epic-file-stub.js";
 
 /** The command's own record of the run. */
 export const RECORD_FILE = "epic-filing.json";
@@ -50,6 +51,10 @@ export interface FilingRecord {
     attached: Record<string, string | null>;
     leftOut: string[];
     askedLeftOut: string[];
+    /** The deferral stub this run owes, or null when it owes none. */
+    stub: DeferralStub | null;
+    /** The promoted stub's own deferral counted one story, so nothing further is deferred. */
+    floor: boolean;
 }
 
 /** The record of the run in `runDir`, null when there is none, or why it cannot be used. */

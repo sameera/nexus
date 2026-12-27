@@ -97,7 +97,7 @@ export function readTypes(target: Target): Map<string, string> | null {
  * When the repository classifies by issue type, warn about a type that is not declared or that GitHub
  * says does not exist. A read without an answer leaves the marker as a step that remains (G36).
  */
-function checkTypes(target: Target, frontmatter: Record<string, string>, findings: Findings): Map<string, string> | null {
+function checkTypes(target: Target, frontmatter: Record<string, string>, stub: string | null, findings: Findings): Map<string, string> | null {
     const epic: EpicConfig = resolveEpicConfig(target.layers, frontmatter);
     if (epic.classification !== "types") return null;
     const storyType: string | null = storyConfig(target.layers).classificationType;
@@ -105,6 +105,7 @@ function checkTypes(target: Target, frontmatter: Record<string, string>, finding
         ["the epic", epic.issueType, (frontmatter["type"] ?? "") !== "" ? "the draft's type" : "github.epic-type"],
         ["the stories", storyType, "github.story-type"],
     ];
+    if (stub !== null) wanted.push(["the deferral stub", resolveEpicConfig(target.layers, {}).issueType, "github.epic-type"]);
     const types: Map<string, string> | null = readTypes(target);
     for (const [what, type, setting] of wanted) {
         if (type === null) findings.warnings.push(`${setting} declares no issue type, so ${what} carry no type`);
@@ -150,8 +151,15 @@ function ensureMarker(
 }
 
 /** Read the filed issues back, set what is missing, and name what still is. */
-export function confirmOnGitHub(target: Target, frontmatter: Record<string, string>, epic: string, stories: string[], findings: Findings): void {
-    const types: Map<string, string> | null = checkTypes(target, frontmatter, findings);
+export function confirmOnGitHub(
+    target: Target,
+    frontmatter: Record<string, string>,
+    epic: string,
+    stories: string[],
+    stub: string | null,
+    findings: Findings,
+): void {
+    const types: Map<string, string> | null = checkTypes(target, frontmatter, stub, findings);
     const platform: Platform = new Platform(throwingRunner(target.gh), slugOf(target));
     const epicConfig: EpicConfig = resolveEpicConfig(target.layers, frontmatter);
     const story: FilerConfig = storyConfig(target.layers);
@@ -168,6 +176,14 @@ export function confirmOnGitHub(target: Target, frontmatter: Record<string, stri
         const issue: IssueRead | null = child ?? readIssue(target, number);
         if (issue === null) findings.remaining.push(`confirm the kind of #${number}: GitHub did not answer`);
         else ensureMarker(target, platform, { ...issue, number }, storyKind, epicConfig.classification, types, findings);
+    }
+
+    if (stub !== null) {
+        const issue: IssueRead | null = readIssue(target, stub);
+        // A stub is an unplanned epic, filed under the declared type.
+        const stubKind: Kind = { label: epicConfig.epicLabel, types: [resolveEpicConfig(target.layers, {}).issueType] };
+        if (issue === null) findings.remaining.push(`confirm the kind of #${stub}: GitHub did not answer`);
+        else ensureMarker(target, platform, { ...issue, number: stub }, stubKind, epicConfig.classification, types, findings);
     }
 
     const filed: IssueRead | null = readIssue(target, epic);

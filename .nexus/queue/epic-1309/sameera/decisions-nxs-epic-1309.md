@@ -47,3 +47,13 @@
 - **Choice:** A continued run whose draft names no feature issue files none.
 - **Why:** It would be created after the epic, against the order of creates.
 - **Refuted alternative:** File it and edit the epic body to name it.
+
+## 2026-12-27 — the deferral stub's line is checked as one line of prose
+- **Choice:** A stub line that is several lines, or holds a list mark, drafting mark or story reference, is refused before the first write.
+- **Why:** It is the only free text in the stub body, which must hold no acceptance criteria and no batch reference.
+- **Refuted alternative:** File the caller's text as written.
+
+## 2026-12-27 — a draft that records its stub is taken at its word
+- **Choice:** When the draft already records `deferral_link`, the command files no stub, needs no line or estimate, and reports that stub as filed earlier.
+- **Why:** The stage records the number the same way, so a run it left half filed keeps its stub.
+- **Refuted alternative:** Trust only the stub batch's own ledger.

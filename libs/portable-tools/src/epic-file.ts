@@ -14,7 +14,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { defaultEpicEnvironment, type EpicEnvironment } from "@nexus/delivery-config/epic-filer/environment";
-import { withFeatureIssue, withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
+import { withDeferralLink, withFeatureIssue, withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
 import { runCreateEpic } from "@nexus/delivery-config/epic-filer/run";
 import { resolveOwnerRepo, type GhRunner, type RunResult } from "@nexus/delivery-config/gh";
 import { layersAt, resolveKeyFromLayers, type RootLayers } from "@nexus/delivery-config/resolve";
@@ -29,6 +29,7 @@ import { prepareDraft, storyGroups, type PreparedDraft, type PreparedStory, type
 import { confirmOnGitHub } from "./epic-file-github.js";
 import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
 import { holdsPreparedBody, matchStageRun, stageLedger, type StageMatch } from "./epic-file-resume.js";
+import { checkStubInput, deferralFloor, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
     type AssetResult,
     attachRecordedAssets,
@@ -48,7 +49,9 @@ export const EPIC_FILE_USAGE: string = [
     "      File the approved draft in its planning run folder: the epic, then one issue per story of the",
     "      ticked set in the order of the draft's ordering block. --promote fills in the named stub's own",
     "      issue as the epic. epic-file.inputs.json in the run folder holds the story labels, the new",
-    "      feature's one-line statement and the text of the decisions comment. It files a feature issue",
+    "      feature's one-line statement, the text of the decisions comment and the deferral stub's line",
+    "      and estimate. Asked-for stories left out are filed last as one unplanned stub, unless the",
+    "      promoted stub's own deferral counted one story. It files a feature issue",
     "      when one is owed, attaches the assets assets.json declares, posts the decisions comment and,",
     "      where features are recorded in the docs tree, writes the feature's navigation. Prints one",
     "      JSON result, and removes the run folder when the filing is complete. A non-empty --select and",
@@ -77,6 +80,9 @@ export interface EpicFileResult {
     stories: (FiledIssue & { title: string })[];
     sequence: { issue: string; blockedBy: string[] }[];
     leftOut: string[];
+    deferralStub: FiledIssue | null;
+    /** Why no stub was filed, with the asked-for stories that go unrecorded for that reason. */
+    noStub: { reason: string; stories: string[] } | null;
     remaining: string[];
     toSupply: string[];
     refusals: Refusal[];
@@ -126,6 +132,8 @@ function emptyResult(): EpicFileResult {
         stories: [],
         sequence: [],
         leftOut: [],
+        deferralStub: null,
+        noStub: null,
         remaining: [],
         toSupply: [],
         refusals: [],
@@ -172,20 +180,26 @@ interface Inputs {
     labels: Record<string, string[]>;
     statement: string;
     decisions: string | null;
+    stub: StubInput;
 }
 
 function readInputs(runDir: string): Inputs | string {
     const file: string = path.join(runDir, INPUTS_FILE);
-    if (!fs.existsSync(file)) return { labels: {}, statement: "", decisions: null };
+    if (!fs.existsSync(file)) return { labels: {}, statement: "", decisions: null, stub: { line: "", estimate: "" } };
     try {
-        const data = JSON.parse(fs.readFileSync(file, "utf8")) as { labels?: unknown; statement?: unknown; decisions?: unknown };
+        const data = JSON.parse(fs.readFileSync(file, "utf8")) as { labels?: unknown; statement?: unknown; decisions?: unknown; stub?: { line?: unknown; estimate?: unknown } | null };
         const labels: unknown = data.labels ?? {};
         const lists: unknown[] = Object.values(labels as Record<string, unknown>);
         if (!lists.every((list: unknown) => Array.isArray(list) && list.every((name: unknown) => typeof name === "string"))) {
             return `${INPUTS_FILE}: 'labels' must map each story title to a list of label names`;
         }
         const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-        return { labels: labels as Record<string, string[]>, statement: text(data.statement), decisions: text(data.decisions) || null };
+        return {
+            labels: labels as Record<string, string[]>,
+            statement: text(data.statement),
+            decisions: text(data.decisions) || null,
+            stub: { line: text(data.stub?.line), estimate: text(data.stub?.estimate) },
+        };
     } catch {
         return `${INPUTS_FILE} cannot be read as JSON`;
     }
@@ -268,9 +282,37 @@ function surroundingSteps(run: Run, record: FilingRecord): string[] {
     return steps;
 }
 
-/** The deferral stub is not filed by this command yet, so the filing is not complete without it. */
 const stubSteps = (record: FilingRecord): string[] =>
-    record.askedLeftOut.length > 0 ? [`file the deferral stub for: ${record.askedLeftOut.join("; ")}`] : [];
+    record.stub === null ? [] : [`file the deferral stub for: ${record.stub.stories.join("; ")}`];
+
+/** Why this run files no stub. */
+function withoutStub(record: FilingRecord): { reason: string; stories: string[] } {
+    if (record.continued) return { reason: "the stage started this run, so what it left out cannot be known", stories: [] };
+    if (record.askedLeftOut.length === 0) return { reason: "no asked-for story was left out", stories: [] };
+    return { reason: "the promoted stub's own deferral counted one story", stories: record.askedLeftOut };
+}
+
+/**
+ * File the deferral stub when one is owed and does not exist, and name it on the draft. A stub the
+ * draft already records is reused. Returns false when an owed stub could not be filed.
+ */
+function stubStep(run: Run, record: FilingRecord, epic: string): boolean {
+    const content: string = fs.readFileSync(run.draft, "utf8");
+    const recorded: string | null = numberOf(parseDraft(content).frontmatter["deferral_link"] ?? "");
+    if (recorded !== null) {
+        run.result.deferralStub = { issue: `#${recorded}`, created: "earlier" };
+        return true;
+    }
+    if (record.stub === null) {
+        run.result.noStub = withoutStub(record);
+        return true;
+    }
+    const filed: StubFiling = fileStub(run, record.stub, record.filing, epic);
+    if (filed.number === null) return false;
+    run.result.deferralStub = { issue: `#${filed.number}`, created: filed.created ? "this-call" : "earlier" };
+    fs.writeFileSync(run.draft, withDeferralLink(content, filed.number).content ?? content);
+    return true;
+}
 
 /** The recorded stories with each blocker as the story it names. */
 function storiesOf(record: FilingRecord): PreparedStory[] {
@@ -412,12 +454,19 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
     attachRecordedAssets(run, record, epic, byTitle, result.assets, result.remaining);
     if (record.decisions !== null) postDecisions(run, record.decisions, epic, result.remaining);
     writeNavigation(run, record, epic, result.remaining);
-    result.remaining.push(...stubSteps(record));
-    confirmOnGitHub(run, frontmatter, epic, [...byTitle.values()], result);
+    const unwired: string[] = wired === 0 ? [] : ["record the blockers and resolve the references between the stories"];
+    if (!stubStep(run, record, epic)) {
+        result.remaining.push(...stubSteps(record), ...unwired, "read the filing back from GitHub");
+        return "deferral stub";
+    }
+    const stub: string | null = result.deferralStub === null ? null : numberOf(result.deferralStub.issue);
+    confirmOnGitHub(run, frontmatter, epic, [...byTitle.values()], stub, result);
     const feature: string = frontmatter["feature_issue"] ?? "";
-    if (feature !== "") confirmFeatureLink(run, feature, epic, result.remaining);
+    if (feature !== "") {
+        for (const number of stub === null ? [epic] : [epic, stub]) confirmFeatureLink(run, feature, number, result.remaining);
+    }
     if (wired !== 0) {
-        result.remaining.push("record the blockers and resolve the references between the stories");
+        result.remaining.push(...unwired);
         return "story links";
     }
     return null;
@@ -430,6 +479,7 @@ function prepareRecord(
     epic: string | null,
     knownRefs: string[],
     earlier: FilingRecord | null = null,
+    continued = false,
 ): FilingRecord | null {
     const { result } = run;
     const content: string = fs.readFileSync(run.draft, "utf8");
@@ -463,6 +513,20 @@ function prepareRecord(
     const feature: FeaturePlan | null = epic === null ? planFeature(run, frontmatter, inputs.statement) : null;
     if (feature?.refusal) refusals.push({ reason: feature.refusal });
     result.toSupply.push(...(feature?.missing ?? []));
+    // What a run the stage started left out cannot be known, so it owes no stub.
+    const deferred: string[] = continued || (frontmatter["deferral_link"] ?? "") !== "" ? [] : prepared.askedLeftOut;
+    let floor = false;
+    if (deferred.length > 0 && promote !== null) {
+        const counted: boolean | null = deferralFloor(run, promote);
+        if (counted === null) refusals.push({ reason: `#${promote} could not be read, to tell whether its deferral counted one story` });
+        floor = counted === true;
+    }
+    const owed: boolean = deferred.length > 0 && !floor;
+    if (owed) {
+        const check = checkStubInput(inputs.stub);
+        result.toSupply.push(...check.missing);
+        refusals.push(...check.refusals.map((reason: string) => ({ body: "deferral stub", reason })));
+    }
     if (refusals.length > 0 || result.toSupply.length > 0) {
         result.refusals.push(...refusals);
         return null;
@@ -485,6 +549,8 @@ function prepareRecord(
         attached: {},
         leftOut: prepared.leftOut,
         askedLeftOut: prepared.askedLeftOut,
+        stub: owed ? { ...inputs.stub, title: `${frontmatter["epic"]} — deferred scope`, stories: deferred } : null,
+        floor,
     };
 }
 
@@ -522,7 +588,7 @@ function recordFor(run: Run, promote: string | null): FilingRecord | null {
 
     // The draft records an epic and there is no filing record: the stage left this run half filed.
     const ledger: Ledger | null = stageLedger(run.runDir);
-    const record: FilingRecord | null = prepareRecord(run, null, epic, Object.keys(ledger ?? {}));
+    const record: FilingRecord | null = prepareRecord(run, null, epic, Object.keys(ledger ?? {}), null, true);
     if (record === null) return null;
     const match: StageMatch = matchStageRun(run, ledger, epic, record.stories);
     if (match.held.length > 0) {

@@ -218,8 +218,10 @@ describe("the result", () => {
     });
 
     it("names the asked-for stories left out as a step that remains (1309:G7)", () => {
-        const run: Run = checkout(draftText([{ title: "Alpha" }, { title: "Later", unticked: true }, { title: "Maybe", unticked: true, inferred: true }]));
-        const gh: Platform = platform();
+        const run: Run = checkout(draftText([{ title: "Alpha" }, { title: "Later", unticked: true }, { title: "Maybe", unticked: true, inferred: true }]), {
+            run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "Later is unbuilt.", estimate: "S" } }) },
+        });
+        const gh: Platform = platform((args: string[]) => (args[1] === "create" && args.includes("Demo epic — deferred scope") ? FAIL() : undefined));
         const { result } = file(run, gh);
         expect(titles(gh)).toEqual(["Demo epic", "Alpha"]);
         expect(result.leftOut).toEqual(["Later", "Maybe"]);

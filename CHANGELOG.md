@@ -5,6 +5,17 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.58.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now files the deferral stub.** After every story exists, it files the asked-for
+  stories that were left out as one unplanned epic that names the originating epic and lists their
+  titles. A promoted stub whose own deferral counted one story defers nothing further, and the result
+  names what was dropped.
+- **The caller supplies one new value** in `epic-file.inputs.json`: `stub`, with `line` (what is still
+  unbuilt) and `estimate` (`S` or `M`). A run that owes a stub and lacks either writes nothing.
+- **`--select` and `--stop-before-filing` are still not handled.**
+
 ## 1.57.0
 
 - No change to how any pipeline stage behaves.
