@@ -38,7 +38,9 @@ export function configUsage(): string {
         "  resolve <key> [--root <path>]   Resolve one github-block key through the precedence chain.",
         "  backlog-query [--form <form>]   Print the cross-feature backlog query (list | search | exclude).",
         "  detect-classification           Probe whether the repository exposes issue types.",
-        "  write-github [--root <path>]    Seed absent github-block keys into settings.yml (add-only).",
+        "  write-github [--root <path>] [--<key> <value>...] [--comment <text>]",
+        "                                  Seed absent github-block keys into settings.yml (add-only).",
+        `                                  Keys: ${WRITE_GITHUB_KEYS.join(", ")}.`,
         "",
         `Run \`${`${PROGRAM_NAME} ${CAPABILITY}`} <command> --help\` for a command's own arguments.`,
     ].join("\n");

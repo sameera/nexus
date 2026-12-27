@@ -27,3 +27,18 @@
 - **Choice:** The bullets on foggy scope, on a finished discovery and on excluding stubs from epic queries keep their instructions. Only the two bullets on planning and on stubs are removed whole.
 - **Why:** Each of the three still tells the run what to do. The planning invariants block and Phases 2 and 2b hold what the other two said.
 - **Refuted alternative:** Remove all five bullets.
+
+## 2026-12-27 — The flag check is its own module beside the check on names
+- **Choice:** `component-flags.ts` reuses the span reader of the check on command names and walks the command line itself.
+- **Why:** The check on names cuts a command at the first `<`, bracket or bar, so it never sees most flags, and its results must not change.
+- **Refuted alternative:** Teach the existing scanner about flags and give its result a new field.
+
+## 2026-12-27 — A command with no synopsis fails only where an instruction runs it
+- **Choice:** The check fails an instruction that runs such a command, not the declaration itself.
+- **Why:** The retired subcommands of `epic-verdicts` are declared so that they can refuse, and they have no usage on purpose.
+- **Refuted alternative:** Fail for every declared command without a synopsis.
+
+## 2026-12-27 — Two details of the reading list moved into its usage
+- **Choice:** The usage of `nexus reading-list` now says that direct matches come first and that a kept list includes hand edits.
+- **Why:** The stage no longer says either, and no other text did.
+- **Refuted alternative:** Keep both sentences in the stage.

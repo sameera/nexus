@@ -2,7 +2,8 @@
  * The `/nxs.epic` stage states the action and the command where the razor or the asset contract
  * applies, and leaves the rule to that owner (epic #1283, stories #1303 and #1304, decision record #1387).
  * Its two planning invariants stand in one block that the phases refer to (story #1305). Its history
- * stands in a design document that no run reads (story #1306).
+ * stands in a design document that no run reads (story #1306). What a command does is the executable's
+ * own usage to say, and the stage says what to do with each result (story #1307).
  *
  * A rule may leave the stage only when its owner states it, so each removed rule is checked twice:
  * the step names the owner, and the owner holds the rule.
@@ -11,6 +12,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { VERB_USAGES } from "./nexus-cli";
 import { NO_BEHAVIOUR_CHANGE, parseChangelog, type ReleaseEntry } from "./release-notes";
 
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
@@ -425,7 +427,6 @@ describe("the stage's commands", () => {
 });
 
 describe("a razor command whose output the stage used to describe", () => {
-    // The commands of the other steps belong to story #1307, which adds its own cases.
     it.each([
         { result: "the checker's list", step: STEPS[2], handled: /Transcribe it; derive nothing/, described: /each band in the order the/ },
         { result: "a set that is not closed", step: STEPS[3], handled: /non-zero exit \*\*returns to the choice\*\* with the pair it named/, described: /the arm could never fire/ },
@@ -441,6 +442,107 @@ describe("a razor command whose output the stage used to describe", () => {
         expect(gate).toMatch(/blocking razor finding is a high finding: do not render the Phase 5 digest/);
         expect(gate).toMatch(/mechanism observations\*\* do not block[^.]*\. Carry each into the Phase 5 digest/);
         expect(gate).toMatch(/Exception: unresolved `\[NEEDS CLARIFICATION\]` markers/);
+    });
+});
+
+/** Each passage that repeated a command's usage: where it stood, what a run still does there, and the usage that says the rest. */
+const USAGE_RESTATED: { passage: string; from: string; to: string; handled: RegExp[]; described: RegExp; usage: RegExp }[] = [
+    {
+        passage: "the plan check",
+        from: "**Plan intake",
+        to: "Read the plan in full",
+        handled: [/Non-zero exit → stop before drafting and report the diagnostic verbatim/, /record `PLAN`.*`PLAN_NAME`.*`PLAN_KEPT_AS`/],
+        described: /missing-plan|empty-plan/,
+        usage: /a missing or empty plan exits 1 as missing-plan or empty-plan, naming the file/,
+    },
+    {
+        passage: "the context lookup and the restamp",
+        from: "**Promotion under an initiative also reads",
+        to: "Under an initiative, the initiative's body",
+        handled: [
+            /`context-changed` → ask the lead to accept or restore/,
+            /When `baseline` is `not-found`, say that/,
+            /non-zero restamp exit stops the run the same way/,
+            /Any other non-zero exit → stop before drafting/,
+            /`no-initiative`/,
+            /`body-only`/,
+            /`context`\*\*: say whether/,
+        ],
+        described: /comments-unreadable|context-missing|an editor without write access/,
+        usage: /exits 1 \(context-missing, context-changed, comments-unreadable, legacy-folder\).*Refuses \(exit 1\) an editor without write access/,
+    },
+    {
+        passage: "the run folder",
+        from: "**Establish the run folder",
+        to: "## Resolve the feature",
+        handled: [/Capture the `path` it prints as \*\*`RUN_DIR`\*\*/],
+        described: /It creates \(or, on a resume, reuses\)/,
+        usage: /Create \(or reuse\) the run's planning folder and print \{ path \}/,
+    },
+    {
+        passage: "the feature listing",
+        from: "**List the features first.**",
+        to: "1. **Promotion mode**",
+        handled: [/On `"off"`/, /On any other answer/, /non-zero exit stops the run with nothing filed: report its stderr line/],
+        described: /each with `number`, `name`/,
+        usage: /List every feature issue, open and closed.*features: \[\{ number, name, state, featurePath, statement, retired \}\]/,
+    },
+    {
+        passage: "the feature issue lookup",
+        from: "### Feature issue lookup",
+        to: "**The feature batch.**",
+        handled: [/\*\*`off`\*\*/, /`type-missing`\*\* \(exit 1\)/, /\*\*`file-new`\*\*/, /\*\*`reuse`\*\*/, /non-zero exit stops the run: report the stderr line and \*\*file nothing\*\*/],
+        described: /`not-a-feature`|It read nothing from GitHub/,
+        usage: /ambiguous, not-a-feature or an unreadable listing exits 1, naming why/,
+    },
+    {
+        passage: "closing the feature issue",
+        from: "Then close it, before the epic",
+        to: "**Naming the feature issue.**",
+        handled: [/If it exits non-zero, still file the epic and stubs, then report the run incomplete/, /never close or reopen a feature issue this run did not file/],
+        described: /is repeat-safe/,
+        usage: /Close the feature issue the run's own ledger records for <path>, if it is still open\. Repeat-safe/,
+    },
+    {
+        passage: "rendering and posting the initiative's context",
+        from: "**Render the body with its context.**",
+        to: "**Then name the initiative as each stub's parent.**",
+        handled: [/Use `rendered\/body\.md` as the work item's body/, /With none.*there is nothing to post/, /If it exits non-zero, stop and report the run incomplete, naming the part/, /render again with `--headroom <characters>` larger than before/],
+        described: /sits collapsed in the body|skips a part already there/,
+        usage: /The context stays in the body, collapsed, when it fits; otherwise it is split into numbered parts.*A part already on the issue is skipped/,
+    },
+    {
+        passage: "the reading list",
+        from: "**Propose the reading list**",
+        to: "## Phase 4b",
+        handled: [/An empty store or no match leaves `concepts: \[\]`; that is not an error/, /Never write page text onto the draft or any issue/],
+        described: /as whole phrases|one step away/,
+        usage: /active pages' titles and aliases as whole phrases, add the pages they name one step away, cap the list at seven \(direct matches first/,
+    },
+    {
+        passage: "applying the reading list",
+        from: "0. **Write the approved reading list.**",
+        to: "1. **Refuse a selection",
+        handled: [/On a non-zero exit, report the refusal and return to the choice, filing nothing/],
+        described: /It refuses a page that was not offered/,
+        usage: /refuses a page that was not offered and any set larger than seven/,
+    },
+    {
+        passage: "the checker's second run",
+        from: "6. **Re-run the checker and the gate",
+        to: "## Phase 6",
+        handled: [/A non-zero exit blocks the filing/, /re-run the gate/],
+        described: /It checks closure again/,
+        usage: /the set is closed under its blockers.*the complexity rollup and the design warrant describe the stories actually filed/,
+    },
+];
+
+describe("a passage that repeated a command's usage", () => {
+    it.each(USAGE_RESTATED)("keeps what the stage does with each result, and the usage says the rest: $passage (1283:G30)", ({ from, to, handled, described, usage }) => {
+        const part: string = stagePart(from, to);
+        for (const action of handled) expect(part).toMatch(action);
+        expect(part).not.toMatch(described);
+        expect(flat(VERB_USAGES.join("\n"))).toMatch(usage);
     });
 });
 
@@ -506,6 +608,21 @@ describe("a reason no owner gives", () => {
         expect(keptUnder("Phase 5 ")).toMatch(/asserts a necessity the epic does not have/);
         expect(keptUnder("Phase 5 ")).toMatch(/A stale banner asserts a sizing the epic no longer has/);
         expect(keptUnder("Phase 6 ")).toMatch(/The two files have different jobs/);
+    });
+});
+
+describe("the ordinary test run", () => {
+    it("collects no trial: every project takes spec files only, and the trials are in eval files (1283:G36)", async () => {
+        const root: { default: { test: { projects: string[] } } } = await import(path.join(REPO_ROOT, "vitest.config.mts"));
+        expect(root.default.test.projects).toEqual(["libs/*/vitest.config.mts"]);
+        const configs: string[] = fs.readdirSync(path.join(REPO_ROOT, "libs")).map((lib: string) => path.join(REPO_ROOT, "libs", lib, "vitest.config.mts")).filter((file: string) => fs.existsSync(file));
+        expect(configs.length).toBeGreaterThan(5);
+        for (const file of configs) {
+            const project: { default: { test: { include: string[] } } } = await import(file);
+            for (const pattern of project.default.test.include) expect(pattern, file).toMatch(/\.\{test,spec\}\.\{[a-z,]+\}$/);
+        }
+        const harness: string[] = fs.readdirSync(path.join(REPO_ROOT, "libs", "eval-harness", "src"));
+        expect(harness.filter((file: string) => /\.eval\.ts$/.test(file)).length).toBeGreaterThan(0);
     });
 });
 

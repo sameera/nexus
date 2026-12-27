@@ -20,6 +20,11 @@ behaviour says so.
 - **The instructions of `/nxs.epic` no longer carry the history of the stage.** Notes on earlier shapes
   of the stage and of the epic document moved to a design document for maintainers. A draft from an
   older version still resumes with its recorded feature as the default.
+- **The instructions of `/nxs.epic` no longer repeat what a command's own usage says.** They give the
+  call and what the stage does with each result. `nexus --help` now lists every flag of
+  `nexus create-epic`, `nexus create-story` and `nexus config write-github`, and no longer lists two
+  that were refused. A maintainer's test run fails when an instruction gives a command a flag its usage
+  does not declare.
 
 ## 1.54.2
 

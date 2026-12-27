@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { INITIATIVE_CONTEXT_USAGE } from "./initiative-context-cli";
 
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
 const AUTHORED: string = path.join(REPO_ROOT, "components");
@@ -155,7 +156,8 @@ describe("the initiative states the objective, the order, and what each epic rea
 
     it("writes the stubs' issue numbers into the order once the stubs exist (D6, G8)", () => {
         expect(UNDER_FLAT).toMatch(/after step 4/i);
-        expect(UNDER_FLAT).toMatch(/replaces each `STUB-<NN>` outside the collapsed context block/);
+        expect(UNDER_FLAT).toMatch(/name each stub by the `#<issue>` the stubs' ledger records for its `ref`/);
+        expect(INITIATIVE_CONTEXT_USAGE.replace(/\s+/g, " ")).toMatch(/in place of its STUB-<NN> reference, leaving the collapsed context and its record untouched/);
         expect(UNDER).toContain("nexus initiative-context stub-numbers");
         expect(UNDER).toMatch(/gh issue edit "\$\{INITIATIVE_URL\}" --body-file/);
         expect(UNDER_FLAT).toMatch(/changes nothing else/);

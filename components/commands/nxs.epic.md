@@ -121,8 +121,8 @@ nexus assets check --asset <path> [--asset <path> ...]
 nexus initiative-context check-plan --plan <path>
 ```
 
-- **Non-zero exit → stop before drafting and report the diagnostic verbatim.** It names the plan that does not exist (`missing-plan`) or that is empty (`empty-plan`).
-- **Success** prints `{ path, name, keptAs }`. Record `PLAN` (the path), `PLAN_NAME` (the file name shown at the gate) and `PLAN_KEPT_AS` (the file name the context keeps it under).
+- **Non-zero exit → stop before drafting and report the diagnostic verbatim.**
+- **Success** → record `PLAN` (its `path`), `PLAN_NAME` (its `name`, shown at the gate) and `PLAN_KEPT_AS` (its `keptAs`, the file name the context keeps it under).
 
 Read the plan in full. It is part of the intent this run sizes and decomposes: the split, the objective and the reach statements may draw on it as they draw on the typed description.
 
@@ -155,8 +155,8 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
         nexus initiative-context lookup --issue <n>
         ```
 
-      - **`context-changed` → ask the lead to accept or restore.** The diagnostic names the initiative. Preview the edit with `nexus initiative-context restamp --issue <initiative>`. Show the lead every change it prints: the part (or the body), the editors, and the diff. When `baseline` is `not-found`, say that the filed version is no longer in the edit history, so the diff shows the whole context as new. Ask once: accept the edited context, or stop and restore it. On accept, run `nexus initiative-context restamp --issue <initiative> --accept <token>` with the preview's token, run the lookup again, and continue from its result. On stop, or when no lead can be asked, stop before drafting and report the diagnostic verbatim. A non-zero restamp exit (an editor without write access, a missing part, an unreadable history, or a context that changed after the preview) stops the run the same way; report it verbatim.
-      - **Any other non-zero exit → stop before drafting and report the diagnostic verbatim.** The lookup reads the initiative issue only, never the checkout. `context-missing` names the initiative and the part that is missing. `comments-unreadable` means the initiative's comments could not be read. `legacy-folder` means the initiative's body still names a context folder: its context must be moved onto the issue first, and the diagnostic names the folder. Draft nothing.
+      - **`context-changed` → ask the lead to accept or restore.** The diagnostic names the initiative. Preview the edit with `nexus initiative-context restamp --issue <initiative>`. Show the lead every change it prints: the part (or the body), the editors, and the diff. When `baseline` is `not-found`, say that the filed version is no longer in the edit history, so the diff shows the whole context as new. Ask once: accept the edited context, or stop and restore it. On accept, run `nexus initiative-context restamp --issue <initiative> --accept <token>` with the preview's token, run the lookup again, and continue from its result. On stop, or when no lead can be asked, stop before drafting and report the diagnostic verbatim. A non-zero restamp exit stops the run the same way; report it verbatim.
+      - **Any other non-zero exit → stop before drafting and report the diagnostic verbatim.** Draft nothing.
       - **`no-initiative`**: the stub has no initiative above it. Promotion proceeds exactly as it does without this step.
       - **`body-only`**: the initiative has no kept context. Say that no additional context was found, and read the initiative body alone.
       - **`context`**: say whether the context was read from the initiative body or from its numbered comments, and say it ignored each comment the lookup reported on stderr (a part from someone who cannot speak for the repository, or one the initiative's record does not list), naming its author. Record `INITIATIVE_CONTEXT = <initiative>`.
@@ -207,7 +207,7 @@ This phase asks nothing. The feature is resolved later, under "Resolve the featu
 nexus planning-dir ensure --name "nxs-epic-${RUN_NAME}"
 ```
 
-It creates (or, on a resume, reuses) the folder and prints `{ path }`. Capture that as **`RUN_DIR`**. It is repository-relative, under the gitignored `.nexus/tmp/planning/`, never renamed once created, and every later phase in this run reads and writes inside it and nowhere else.
+Capture the `path` it prints as **`RUN_DIR`**. It is repository-relative, under the gitignored `.nexus/tmp/planning/`, never renamed once created, and every later phase in this run reads and writes inside it and nowhere else.
 
 ## Resolve the feature
 
@@ -229,7 +229,7 @@ nexus feature-issue features
 ```
 
 - On `"off"`, features are recorded in the docs tree: run the steps below, reading the feature folders and `<docs-root>/features/README.md`.
-- On any other answer, the repository records features as issues. Its `features` list is every feature, open or closed, each with `number`, `name`, `state`, `featurePath`, `statement` and `retired`. **Read no feature README and no features index in this run.** Match features only against that list. A non-zero exit stops the run with nothing filed: report its stderr line.
+- On any other answer, the repository records features as issues. **Read no feature README and no features index in this run.** Match features only against the `features` list it printed. A non-zero exit stops the run with nothing filed: report its stderr line.
 
 1. **Promotion mode** → already resolved: the `feature_path` recorded in the stub issue's meta block. When the listing answered `"off"`, create the directory if it does not exist (a stub writes nothing to the tree, so a feature whose first epic is a promotion has no container yet). Continue.
 2. **Discovery mode** → already resolved: the `feature_path` recorded in the discovery doc, confirmed once when the discovery was started. When the listing answered `"off"`, create the directory if it does not exist. A per-stub override is offered in Phase 2b; nothing is re-confirmed here.
@@ -252,14 +252,14 @@ nexus feature-issue lookup --feature-path "<feature-path>" \
                         # or the listed feature the lead confirmed
 ```
 
-It prints `{ outcome, line, ... }`. Keep `line` for the digest and the stubs consent text, and act on `outcome`:
+Keep the `line` it prints for the digest and the stubs consent text, and act on `outcome`:
 
-- **`off`**: `github.features` is `docs` or unset. It read nothing from GitHub, and `line` is empty. Run exactly as without features as issues: no feature line anywhere, no feature batch, nothing else changes.
+- **`off`**: `github.features` is `docs` or unset. Run exactly as without features as issues: no feature line anywhere, no feature batch, nothing else changes.
 - **`no-type`**, **`unknown-mode`** or **`type-missing`** (exit 1): the repository set `github.features: types` and names no feature issue type, set `github.features` to a value other than `docs`, `types` or `labels`, or the epic repository does not have the type it names. Stop before anything is filed, say `line`, and **file nothing, not even the epic**. Never fall back to a label.
 - **`file-new`**: no feature issue records this feature path, whether or not a README exists there. This run files one, in the feature batch, after the approval or the stubs consent. Keep `classification`, `label`, `type` and `ref` from the output for that batch.
 - **`reuse`**: `issue` is the feature issue to use, open or closed as `state` says. File no feature issue.
 
-A non-zero exit (`ambiguous`, `not-a-feature`, or a listing GitHub did not answer) stops the run: report the stderr line and **file nothing**. Never file a feature issue by hand to get past it.
+Any other non-zero exit stops the run: report the stderr line and **file nothing**. Never file a feature issue by hand to get past it.
 
 **The feature batch.** On `file-new`, only after the lead approved the epic (Phase 6) or consented to the stubs (Phase 2b), and before the epic, any initiative and any stub, write the work item and file it as its own one-item batch with a kept ledger:
 
@@ -281,7 +281,7 @@ Then close it, before the epic, any initiative and any stub is filed:
 nexus feature-issue close --ledger "${RUN_DIR}/feature/.nxs-created.json" --feature-path "<feature-path>"
 ```
 
-The close step closes only the issue this run's ledger records, never reopens one, and is repeat-safe. If it exits non-zero, still file the epic and stubs, then report the run incomplete and keep the run folder; a repeat closes the issue without filing another. A reused feature issue, open or closed, is left in its state: never close or reopen a feature issue this run did not file. The final read-back confirms the new feature issue is closed: when this run filed it, pass `--filed` to the read-back below. The work item has no parent and no labels, and `--classification` files it in the feature mode whatever the epics use, so the issue carries only the feature marker. It is filed into the epic repository. `--issues-repo` names that repository, because the filer otherwise files into the story repository, and the lookup, the epic filer and the read-back all look for the feature issue in the epic repository. The kept ledger is what makes a repeat reuse it: the next lookup reads `--ledger` first and answers `reuse`. Read its number from the ledger under the `ref` the lookup printed. If the filing is `⚠️ INCOMPLETE`, or the filer warned that the feature's issue type was not found, stop and report the run incomplete: file no epic and no stub until the feature issue exists and carries its marker. With several feature paths, file each path's batch in its own folder, `${RUN_DIR}/feature-<n>`, and pass that folder's ledger to its lookup.
+If it exits non-zero, still file the epic and stubs, then report the run incomplete and keep the run folder; a repeat closes the issue without filing another. A reused feature issue, open or closed, is left in its state: never close or reopen a feature issue this run did not file. The final read-back confirms the new feature issue is closed: when this run filed it, pass `--filed` to the read-back below. The work item has no parent and no labels, and `--classification` files it in the feature mode whatever the epics use, so the issue carries only the feature marker. It is filed into the epic repository. `--issues-repo` names that repository, because the filer otherwise files into the story repository, and the lookup, the epic filer and the read-back all look for the feature issue in the epic repository. The kept ledger is what makes a repeat reuse it: the next lookup reads `--ledger` first and answers `reuse`. Read its number from the ledger under the `ref` the lookup printed. If the filing is `⚠️ INCOMPLETE`, or the filer warned that the feature's issue type was not found, stop and report the run incomplete: file no epic and no stub until the feature issue exists and carries its marker. With several feature paths, file each path's batch in its own folder, `${RUN_DIR}/feature-<n>`, and pass that folder's ledger to its lookup.
 
 **Naming the feature issue.** Once a feature issue is known, from `reuse` or from the feature batch, call its number `FEATURE_ISSUE`. Every epic and stub this run files under that feature path names it beside the feature path, and is linked to it by the filer:
 
@@ -602,7 +602,7 @@ Never write the run's `source.md` or the lead's typed capability description int
 nexus initiative-context render --body "${RUN_DIR}/initiative/summary.md" --context "${RUN_DIR}/initiative/context.md" --dir "${RUN_DIR}/initiative/rendered"
 ```
 
-It prints `{ body, parts, where }`. With `where: "body"` the whole context sits collapsed in the body. With `where: "comments"` the body keeps the summary and a sentence giving the part count, and `part-N.md` files are written beside it. Use `rendered/body.md` as the work item's body.
+Keep the `parts` and `where` it prints: `parts` decides whether there is anything to post below, and `where` is what the completion report says. Use `rendered/body.md` as the work item's body in both cases.
 
 Write `${RUN_DIR}/initiative/STORY-INITIATIVE.md` as the template's frontmatter followed by the full text of `rendered/body.md`, which already ends with the context. The template shows what `summary.md` holds after its frontmatter. Never file `summary.md` itself, which lacks the hidden record and the collapsed context, and add no second `## Planning context` heading:
 
@@ -634,7 +634,7 @@ nexus create-story "${RUN_DIR}/initiative" \
     --keep-manifest
 ```
 
-`--keep-manifest` keeps the filer's ledger at `${RUN_DIR}/initiative/.nxs-created.json` after a `✅ Complete` run. That ledger is where the run folder records the initiative's number, and it is why repeating this command never files a second initiative: the ledger already shows the one it filed.
+The kept ledger, `${RUN_DIR}/initiative/.nxs-created.json`, is where the run folder records the initiative's number, and it is why repeating this command never files a second initiative: the ledger already shows the one it filed.
 
 ```bash
 MANIFEST="${RUN_DIR}/initiative/.nxs-created.json"
@@ -642,11 +642,11 @@ INITIATIVE=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1]
 INITIATIVE_URL=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).initiative.url' "$MANIFEST")
 ```
 
-If the filer rejects the body as too long, render again with `--headroom <characters>` larger than before (the default is 8192), which moves the context to comments sooner, and repeat the filing.
+If the filer rejects the body as too long, render again with `--headroom <characters>` larger than before (the default is 8192), and repeat the filing.
 
 If the filing is `⚠️ INCOMPLETE`, or the filer warned that the initiative's issue type was not found, stop and report the run incomplete. File no stub until the initiative exists and carries its marker.
 
-**Then post the context parts, when there are any.** `render` (above) reported how many parts there are. With none, the context is already in the initiative body and there is nothing to post. Otherwise post every part and read it back before any stub is filed. The command reads the initiative's comments before each part and skips a part already there, so a repeat after an interruption posts nothing twice:
+**Then post the context parts, when there are any.** `render` (above) reported how many parts there are. With none, the context is already in the initiative body and there is nothing to post. Otherwise post every part and read it back before any stub is filed:
 
 ```bash
 nexus initiative-context post-parts --issue "${INITIATIVE}" --dir "${RUN_DIR}/initiative/rendered"
@@ -664,7 +664,7 @@ The link is made by step 4's filer and by nothing else. The filer reads what tha
 
 **In step 4, add `--keep-manifest`** to the stubs' `nexus create-story` command, so the ledger at `${RUN_DIR}/.nxs-created.json` still maps each stub's `ref` to its issue number once the batch is complete.
 
-**After step 4, write the stub numbers and the initiative's number into the initiative.** The filer rewrites names only within one batch, and the initiative's batch finished before any stub existed, so this is the run's own single edit to the initiative's body. Read the body back from GitHub, name each stub by the `#<issue>` the stubs' ledger records for its `ref` with the command below, which replaces each `STUB-<NN>` outside the collapsed context block, and change nothing inside the collapsed context block or the hidden context record, then write it back:
+**After step 4, write the stub numbers and the initiative's number into the initiative.** The filer rewrites names only within one batch, and the initiative's batch finished before any stub existed, so this is the run's own single edit to the initiative's body. Read the body back from GitHub, name each stub by the `#<issue>` the stubs' ledger records for its `ref` with the command below, and change nothing inside the collapsed context block or the hidden context record, then write it back:
 
 ```bash
 gh issue view "${INITIATIVE_URL}" --json body --jq .body > "${RUN_DIR}/initiative/body.md"
@@ -757,7 +757,7 @@ nexus reading-list --draft "${DRAFT_DIR}/epic.md" --input "${DRAFT_DIR}/source.m
 
 **In promotion mode under an initiative, pass `--input "${DRAFT_DIR}/stub-source.md"` instead.** The reading list is built from the stub body and the draft, never from the initiative's context: the list is capped at seven pages, and a context covering the whole initiative would crowd out the pages this stub needs.
 
-It matches the source text, the draft's title and its Description against every active concept page's title and aliases as whole phrases, adds the pages those matches name one step away and no further, caps the list at seven (direct matches first, then neighbours named by more matches) and writes the list into the draft's `concepts:` field. It also saves the offered pages, with the ones beyond the cap, beside the draft for the digest. Archived and deprecated pages are never proposed. A resumed draft that already carries a list keeps it, hand edits included. An empty store or no match leaves `concepts: []`; that is not an error. Never write page text onto the draft or any issue: the field holds page names only.
+It writes the list into the draft itself. An empty store or no match leaves `concepts: []`; that is not an error. Never write page text onto the draft or any issue: the field holds page names only.
 
 The feature nav index (`<feature-path>/README.md`) is **not** written here. It is written in Phase 6, after the epic issue exists, so its `## Epics` entry links directly to the issue.
 
@@ -839,8 +839,7 @@ one place the reviewer reads them.
 nexus razor-offer --draft "${DRAFT_DIR}/epic.md"
 ```
 
-It prints one numbered list: the stories, the model-added acceptance criteria, the assumptions and the
-out-of-scope items. Each line carries its tick, its number, its blockers and its provenance.
+Each line carries its tick, its number, its blockers and its provenance.
 **Transcribe it; derive nothing.**
 
 **Render it inside a fenced code block**, under this heading, with the checker's lines pasted between
@@ -908,7 +907,7 @@ label and its effect:
 
 The **filed set** is the ticked set after the reviewer's flips are applied: the smallest usable version, minus any story they unticked, plus any story they ticked. Everything here is an edit to `${DRAFT_DIR}/epic.md`, made **before** Phase 6 derives the filing body. Nothing is added or removed after something is filed.
 
-0. **Write the approved reading list.** Take the ticked pages of the reading-list group after the reviewer's flips and run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --apply <page,page,…>` (an empty set is `--apply ""`). It refuses a page that was not offered and any set over seven; report the refusal and return to the choice, filing nothing. The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged. A plain approval applies the list exactly as ticked.
+0. **Write the approved reading list.** Take the ticked pages of the reading-list group after the reviewer's flips and run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --apply <page,page,…>` (an empty set is `--apply ""`). On a non-zero exit, report the refusal and return to the choice, filing nothing. The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged. A plain approval applies the list exactly as ticked.
 1. **Refuse a selection naming already-filed content.** If a prior partial run filed the epic or a story (the draft's frontmatter carries `link`, or a story carries an issue number), a number naming it is **refused with the reason stated**, never silently applied. Report which numbers were refused and what remains.
 2. **Refuse an empty filed set.** At least one story is always filed; a selection that would file none is a revise, not an approval. Say so and return to the choice.
 3. **Re-check closure over the filed set — before any edit, over the graph as drafted** (nxs-razor §11):
@@ -932,7 +931,7 @@ The **filed set** is the ticked set after the reviewer's flips are applied: the 
     nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<the same filed titles>"
     ```
 
-    The same command, now over the edited draft. It checks closure again, and blocks on a `complexity` or a `complexity_drivers` that step 5 left describing stories nobody filed. Then **re-run the gate** (Phase 4b).
+    The same command, now over the edited draft. A non-zero exit blocks the filing: correct what step 5 left behind and run it again. Then **re-run the gate** (Phase 4b).
 
 ## Phase 6 — File the epic and story issues (on approve)
 
