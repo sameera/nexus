@@ -507,7 +507,7 @@ const USAGE_RESTATED: { passage: string; from: string; to: string; handled: RegE
         passage: "rendering and posting the initiative's context",
         from: "**Render the body with its context.**",
         to: "**Then name the initiative as each stub's parent.**",
-        handled: [/Use `rendered\/body\.md` as the work item's body/, /With none.*there is nothing to post/, /If it exits non-zero, stop and report the run incomplete, naming the part/, /render again with `--headroom <characters>` larger than before/],
+        handled: [/Use `rendered\/body\.md` as the work item's body/, /With none.*there is nothing to post/, /If it exits non-zero, stop and report the run incomplete, naming the part/, /render again with `--headroom <characters>` larger than before/, /keep the new `parts` and `where`/],
         described: /sits collapsed in the body|skips a part already there/,
         usage: /The context stays in the body, collapsed, when it fits; otherwise it is split into numbered parts.*A part already on the issue is skipped/,
     },

@@ -119,6 +119,8 @@ describe("where a flag can stand in an instruction", () => {
         ["on a line continued after a trailing comment", fence("nexus file a \\", "    --label x \\ # omit --root when empty", "    --bad"), 4],
         ["in a command substitution", fence('X="$(nexus file a --to "<repo>" --bad)"'), 2],
         ["after a command substitution", fence('nexus file "$(gh repo view --json name)" --bad'), 2],
+        ["between a quoted substitution and a quoted value", fence('nexus file "$(x)" --bad "y"'), 2],
+        ["between two quoted substitutions", fence('nexus file "$DIR" --to "$(gh api user)" --bad "$(gh repo view)"'), 2],
         ["with its value attached", fence("nexus file a --bad=1"), 2],
     ])("is seen %s, on its own line (1283:G17)", (_where, body, line) => {
         expect(check(body)).toEqual([expect.objectContaining({ command: "file", flag: "--bad", line })]);

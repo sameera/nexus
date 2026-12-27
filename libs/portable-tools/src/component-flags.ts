@@ -101,7 +101,7 @@ function maskLine(text: string): string {
         text
             .replace(/<[^\s<>(][^<>]*>/g, fill)
             // A quoted value that runs a command keeps its text: the command inside is an instruction too.
-            .replace(/"(?:(?!\$\()[^"])*"|'[^']*'/g, fill)
+            .replace(/"(?:\$\([^()]*\)|[^"])*"|'[^']*'/g, (quoted: string): string => (quoted.startsWith('"') && quoted.includes("$(") ? quoted : fill(quoted)))
             // `#<n>` and `#12` are issue references, not comments.
             .replace(/(?<=^|\s)#(?![X\d]).*$/, blank)
     );

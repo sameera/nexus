@@ -487,7 +487,7 @@ File **one open GitHub issue per functional goal**. A stub is not a third kind o
 
 The stub choice at the Phase 2 gate (`split-*` or `stubs-*`) is the consent for this filing (Planning invariants).
 
-**In intent mode, ask the feature question first.** The stubs choice is the first point this run needs the feature. Ask it now, as "Resolve the feature" describes, then run the feature issue lookup. Its answer, with the option description that says whether a new feature issue is filed, is the consent for the feature issue. In promotion and discovery mode the feature is already known, and nothing is asked.
+**In intent mode, ask the feature question first.** The stubs choice is the first point this run needs the feature. Ask it now, as "Resolve the feature" describes, then run the feature issue lookup. Its answer, with the option description that says whether a new feature issue is filed, is the consent for the feature issue. Wait for that answer before the lookup and the filing. In promotion and discovery mode the feature is already known, and nothing is asked.
 
 1. **Resolve the classification and the unplanned label** (never hard-code either):
 
@@ -642,7 +642,7 @@ INITIATIVE=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1]
 INITIATIVE_URL=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).initiative.url' "$MANIFEST")
 ```
 
-If the filer rejects the body as too long, render again with `--headroom <characters>` larger than before (the default is 8192), and repeat the filing.
+If the filer rejects the body as too long, render again with `--headroom <characters>` larger than before (the default is 8192), which can move the context to comments: keep the new `parts` and `where`, and repeat the filing.
 
 If the filing is `⚠️ INCOMPLETE`, or the filer warned that the initiative's issue type was not found, stop and report the run incomplete. File no stub until the initiative exists and carries its marker.
 
@@ -931,7 +931,7 @@ The **filed set** is the ticked set after the reviewer's flips are applied: the 
     nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<the same filed titles>"
     ```
 
-    The same command, now over the edited draft. A non-zero exit blocks the filing: correct what step 5 left behind and run it again. Then **re-run the gate** (Phase 4b).
+    The same command, now over the edited draft. A non-zero exit blocks the filing: correct what step 4 or step 5 left behind and run it again. Then **re-run the gate** (Phase 4b).
 
 ## Phase 6 — File the epic and story issues (on approve)
 
