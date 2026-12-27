@@ -1,8 +1,8 @@
 ---
 title: "Component Invocation Gate"
 aliases: ["code-span invocation scan", "addressing-form classification", "declared-surface check", "pending migration register", "no silent regression to a path"]
-touches: ["verb-reachability", "toolkit-location", "shipped-payload", "release-gate", "portable-tooling", "checkout-only-path-gate", "inert-declaration-removal", "additive-surface-fold", "resolver-skill-gate"]
-last_updated_by: "#1085"
+touches: ["verb-reachability", "toolkit-location", "shipped-payload", "release-gate", "portable-tooling", "checkout-only-path-gate", "inert-declaration-removal", "additive-surface-fold", "resolver-skill-gate", "component-flag-gate"]
+last_updated_by: "#1283"
 status: active
 verification: verified
 ---
@@ -26,7 +26,7 @@ The span reader tracks the length of the marker opening a fenced block, because 
 3. The declared surface is never duplicated for the gate's benefit; a surface that cannot be obtained fails the gate, which never assumes a list.
 4. The gate executes nothing — it reads the declared surface as a value — and needs no network access, no credentials, and never a string read from a body.
 5. Every failure names the offending body, its line, and the offending name.
-6. The gate checks dispatch names only; flags and argument shapes have no declared surface to check against.
+6. The gate checks dispatch names, and long flags against each command's synopsis. It never checks argument shapes.
 7. Enforcement is unconditional: the register of not-yet-migrated bodies reached empty and was removed, so a reintroduced path fails at once. Narrowing the form set never narrows that: a script under the component tree, a bundle by filename, or a workspace alias still fails.
 
 ## Integration Points
@@ -40,6 +40,7 @@ The span reader tracks the length of the marker opening a fenced block, because 
 - [portable-tooling](portable-tooling.md) — the source-repo gate this check was added to, beside the parity check already run there.
 - [checkout-only-path-gate](checkout-only-path-gate.md) — the sibling scan over the same shipped bodies, checking the locations they name where this one checks invocations.
 - [resolver-skill-gate](resolver-skill-gate.md) — a line scan over the same bodies that catches a prose mention of the resolver skill, which this code-span scan cannot see.
+- [component-flag-gate](component-flag-gate.md) — the flag half of this gate: it reads the same code spans with this gate's span reader and checks each long flag against the command's synopsis.
 
 ## Decision Log
 
@@ -67,3 +68,7 @@ A second scan over the same shipped bodies now fails on any mention of the resol
 ### 2026-12-24 — #1085 — The link to portable-tooling no longer names the removed fingerprint pin
 
 The fingerprint pin was removed because nothing built is committed and packing rebuilds first. This page's link to portable-tooling still named it, so that link is corrected. Nothing else this page asserts has changed.
+
+### 2026-12-27 — #1283 — The gate now checks long flags against each command's synopsis
+
+Invariant 6 said the gate checks dispatch names only, because flags had no declared surface. A second check now compares each long flag a shipped instruction gives a command with the synopsis in that command's usage. The usage is already the source the check on names relies on, so no second list is needed. This reverses two earlier statements on this page: that flags have no declared surface, and, in the entry of #351, that the gate never reads human prose. The gate still executes nothing and keeps no copy, but it now reads the synopsis part of a usage text. The check on names fails in every case it failed in before. This page was at its size cap, so the new check has its own page, component-flag-gate. That page states how the check reads a command and what it cannot see, including that it cannot tell when a synopsis differs from what the command accepts. Nothing was removed from this page except the old wording of invariant 6. **Refuted alternative:** give every command a structured list of flags and print the usage from that list. It is stricter and reads no text. It lost because it rewrites the usage of about 110 commands inside one small story.

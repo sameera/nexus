@@ -1,8 +1,8 @@
 ---
 title: "Verb Reachability"
 aliases: ["component-invoked capability", "verb registry", "one executable many verbs", "reachability rather than size", "process-boundary hoisting", "migration-axis parity"]
-touches: ["component-invocation-gate", "portable-tooling", "nexus-setup-cli", "pr-worktree", "record-digest", "distiller", "issue-sourced-planning", "target-root-convention", "toolkit-location", "release-identity", "environment-guard", "delegating-port", "additive-surface-fold", "prose-verification", "update-notice"]
-last_updated_by: "#1085"
+touches: ["component-invocation-gate", "portable-tooling", "nexus-setup-cli", "pr-worktree", "record-digest", "distiller", "issue-sourced-planning", "target-root-convention", "toolkit-location", "release-identity", "environment-guard", "delegating-port", "additive-surface-fold", "prose-verification", "update-notice", "component-flag-gate"]
+last_updated_by: "#1283"
 status: active
 verification: verified
 ---
@@ -42,6 +42,7 @@ Every reachable capability is declared once in one registry, mapping a name to i
 - [additive-surface-fold](additive-surface-fold.md) — rows added here while a second name still declared the same capabilities, which is what let the caller rewrite ship separately from the withdrawal.
 - [prose-verification](prose-verification.md) — a shipped component body invokes the translation check by name, so it earns a declared verb over a library.
 - [update-notice](update-notice.md) — its background check reruns this executable through an internal argument, not a declared verb, because no component body invokes it.
+- [component-flag-gate](component-flag-gate.md) — reads this registry's usage text, and takes the synopsis of each command as the declared list of that command's flags.
 
 ## Decision Log
 
@@ -93,3 +94,7 @@ Mechanical reciprocity fan-out: the update notice's background check runs on thi
 ### 2026-12-24 — #1085 — The link to portable-tooling no longer names the removed fingerprint pin
 
 The fingerprint pin was removed because nothing built is committed and packing rebuilds first. This page's link to portable-tooling still named it, so that link is corrected. Nothing else this page asserts has changed. The same link also said the distiller's capabilities keep standalone builds, which were deleted earlier; that clause is removed.
+
+### 2026-12-27 — #1283 — Reciprocal link from component-flag-gate
+
+Mechanical reciprocity fan-out: a new check reads the usage text this registry holds for each command, and fails a shipped instruction that gives a command a flag its synopsis does not declare. Nothing else this page asserts has changed.
