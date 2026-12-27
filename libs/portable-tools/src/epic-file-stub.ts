@@ -37,18 +37,23 @@ export interface StubCheck {
     refusals: string[];
 }
 
+/** Whether `text` is one line of prose, with nothing in it that must not reach an issue. */
+export function isOneLineOfProse(text: string): boolean {
+    return !(
+        /[\r\n]/.test(text) ||
+        /^([-*+#>|]|\d+\.)\s/.test(text) ||
+        survivingTokens(text).length > 0 ||
+        rewriteStoryRefs(text, new Map())[1].length > 0
+    );
+}
+
 /** Every reason the caller's line and estimate cannot make a stub body. */
 export function checkStubInput(input: StubInput): StubCheck {
     const check: StubCheck = { missing: [], refusals: [] };
     if (input.line === "") check.missing.push("'stub.line', what the deferred stories leave unbuilt, in the inputs file");
     if (input.estimate === "") check.missing.push("'stub.estimate', S or M, in the inputs file");
     else if (input.estimate !== "S" && input.estimate !== "M") check.refusals.push(`'stub.estimate' must be S or M, not '${input.estimate}'`);
-    const unfit: boolean =
-        /[\r\n]/.test(input.line) ||
-        /^([-*+#>|]|\d+\.)\s/.test(input.line) ||
-        survivingTokens(input.line).length > 0 ||
-        rewriteStoryRefs(input.line, new Map())[1].length > 0;
-    if (unfit) check.refusals.push("'stub.line' must be one line of prose, with no list mark, drafting mark or story reference");
+    if (!isOneLineOfProse(input.line)) check.refusals.push("'stub.line' must be one line of prose, with no list mark, drafting mark or story reference");
     return check;
 }
 

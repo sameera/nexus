@@ -22,6 +22,7 @@ import { defaultEnvironment, type FilerEnvironment } from "@nexus/delivery-confi
 import { normalizeRef } from "@nexus/delivery-config/story-filer/frontmatter";
 import { ledgerPathFor, loadLedger, saveLedger, type Ledger } from "@nexus/delivery-config/story-filer/ledger";
 import { artifactsAvailable } from "@nexus/delivery-config/issue-artifacts";
+import { rewriteStoryRefs } from "@nexus/delivery-config/story-filer/rewrite";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
 import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { PLANNING_NAMESPACE, removePlanningDir } from "@nexus/epic-resolve/planning-dir";
@@ -34,6 +35,7 @@ import { checklistLines, parseSelection, planSelection, sameSelection, type Appl
 import { checkStubInput, deferralFloor, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
     type AssetResult,
+    assetsToAttach,
     attachRecordedAssets,
     confirmFeatureLink,
     declaredAssets,
@@ -45,7 +47,7 @@ import {
     postDecisions,
     writeNavigation,
 } from "./epic-file-surround.js";
-import { reportRemaining } from "./epic-file-stop.js";
+import { featureSteps, issueSteps } from "./epic-file-stop.js";
 import { readingListPath, type ReadingList } from "./reading-list.js";
 
 export const EPIC_FILE_USAGE: string = [
@@ -287,9 +289,10 @@ function filedNumbers(run: Run, stories: PreparedStory[]): Map<PreparedStory, st
 }
 
 /** The steps that wait for every story to exist. */
-function surroundingSteps(run: Run, record: FilingRecord): string[] {
+function surroundingSteps(run: Run, record: FilingRecord, epic: string | null, filed: Map<string, string>): string[] {
     const steps: string[] = [];
-    if (record.assets.length > 0) steps.push("attach the declared assets");
+    const assets: string[] = assetsToAttach(record, epic, filed);
+    if (assets.length > 0) steps.push(`attach the declared assets: ${assets.join("; ")}`);
     if (record.decisions !== null) steps.push("post the decisions comment on the epic");
     if (navigationReadme(run.root, parseDraft(record.filing).frontmatter) !== null) steps.push("write the feature navigation");
     return steps;
@@ -297,6 +300,33 @@ function surroundingSteps(run: Run, record: FilingRecord): string[] {
 
 const stubSteps = (record: FilingRecord): string[] =>
     record.stub === null ? [] : [`file the deferral stub for: ${record.stub.stories.join("; ")}`];
+
+/** The stub the draft records, or null. */
+const recordedStub = (run: Run): string | null => numberOf(parseDraft(fs.readFileSync(run.draft, "utf8")).frontmatter["deferral_link"] ?? "");
+
+/** Every step after the feature issue that remains, given the numbers of the filed stories by title. */
+function outstanding(run: Run, record: FilingRecord, epic: string | null, filed: Map<string, string>, verb = "create"): string[] {
+    const stories: string[] = record.stories.filter((story: RecordedStory) => !filed.has(story.title)).map((story: RecordedStory) => `${verb} the story issue: ${story.title}`);
+    return issueSteps(record, epic, stories, surroundingSteps(run, record, epic, filed), recordedStub(run) === null ? stubSteps(record) : []);
+}
+
+/** Put what earlier calls filed on the result. Returns the stories' numbers by title. */
+function reportFiled(run: Run, record: FilingRecord): Map<string, string> {
+    const { result } = run;
+    const stories: PreparedStory[] = storiesOf(record);
+    const numbers: Map<PreparedStory, string> = filedNumbers(run, stories);
+    if (record.epic !== null) result.epic = { issue: `#${record.epic}`, created: "earlier" };
+    for (const story of stories) {
+        const number: string | undefined = numbers.get(story);
+        if (number === undefined) continue;
+        result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
+        const blockedBy: string[] = story.blockedBy.flatMap((blocker: PreparedStory) => (numbers.has(blocker) ? [`#${numbers.get(blocker)}`] : []));
+        result.sequence.push({ issue: `#${number}`, blockedBy });
+    }
+    const stub: string | null = recordedStub(run);
+    if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
+    return new Map([...numbers].map(([story, number]: [PreparedStory, string]) => [story.title, number]));
+}
 
 /** Why this run files no stub. */
 function withoutStub(record: FilingRecord): { reason: string; stories: string[] } {
@@ -398,14 +428,10 @@ function featureStep(run: Run, record: FilingRecord): boolean {
     if (filed.number === null) {
         record.written = record.epic !== null;
         saveRecord(run.runDir, record);
-        result.remaining.push(`create the feature issue: ${record.feature.name}`);
         return false;
     }
     result.featureIssue = { issue: `#${filed.number}`, created: filed.created ? "this-call" : "earlier" };
-    if (!filed.marked) {
-        result.remaining.push(`mark #${filed.number} as a feature issue`);
-        return false;
-    }
+    if (!filed.marked) return false;
     if (!filed.closed) result.remaining.push(`close the feature issue #${filed.number}`);
     nameFeature(run, record, `#${filed.number}`);
     saveRecord(run.runDir, record);
@@ -418,12 +444,12 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
     const stories: PreparedStory[] = storiesOf(record);
     const known: string | null = record.epic;
     if (!featureStep(run, record)) {
-        if (known === null) result.remaining.push("create the epic issue and its stories", ...surroundingSteps(run, record), ...stubSteps(record));
+        result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, known, reportFiled(run, record)));
         return "feature issue";
     }
     const epic: string | null = known ?? fileEpic(run, record);
     if (epic === null) {
-        result.remaining.push("create the epic issue and its stories", ...surroundingSteps(run, record), ...stubSteps(record));
+        result.remaining.push(...outstanding(run, record, null, new Map()));
         return "epic";
     }
     result.epic = { issue: `#${epic}`, created: known === null ? "this-call" : "earlier" };
@@ -447,23 +473,20 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
 
     for (const story of stories) {
         const number: string | undefined = numbers.get(story);
-        if (number === undefined) {
-            result.remaining.push(`create the story issue: ${story.title}`);
-            continue;
-        }
+        if (number === undefined) continue;
         result.stories.push({ title: story.title, issue: `#${number}`, created: earlier.has(story) ? "earlier" : "this-call" });
         result.sequence.push({
             issue: `#${number}`,
             blockedBy: story.blockedBy.map((blocker: PreparedStory) => `#${numbers.get(blocker)}`),
         });
     }
+    const byTitle: Map<string, string> = new Map([...numbers].map(([story, number]: [PreparedStory, string]) => [story.title, number]));
     if (!complete) {
-        result.remaining.push(`link the stories under #${epic} and record their blockers`, ...surroundingSteps(run, record), ...stubSteps(record));
+        result.remaining.push(...outstanding(run, record, epic, byTitle));
         return "stories";
     }
 
     const frontmatter: Record<string, string> = parseDraft(record.filing).frontmatter;
-    const byTitle: Map<string, string> = new Map(stories.map((story: PreparedStory) => [story.title, numbers.get(story) as string]));
     attachRecordedAssets(run, record, epic, byTitle, result.assets, result.remaining);
     if (record.decisions !== null) postDecisions(run, record.decisions, epic, result.remaining);
     writeNavigation(run, record, epic, result.remaining);
@@ -535,6 +558,10 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
     else if (assets.length > 0) {
         const available = artifactsAvailable(run.gh);
         if (!available.ok) refusals.push({ reason: available.message });
+        // The story filer would replace the reference inside the path before the asset is attached.
+        for (const asset of assets.filter((one: string) => rewriteStoryRefs(one, prepared.refs)[0] !== one)) {
+            refusals.push({ reason: `the asset path ${asset} holds what reads as a reference to a story of this batch; rename it` });
+        }
     }
     const readme: string | null = navigationReadme(run.root, frontmatter);
     const featureIsNew: boolean = earlier?.featureIsNew ?? (readme !== null && !fs.existsSync(readme));
@@ -555,6 +582,10 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         floor = counted === true;
     }
     const owed: boolean = deferred.length > 0 && !floor;
+    // The stub's title is made from the epic's.
+    if ((epic === null || owed) && frontmatter["epic"].includes("---")) {
+        refusals.push({ body: "epic", reason: "the epic title holds '---', which a work item cannot carry" });
+    }
     if (owed) {
         const check = checkStubInput(inputs.stub);
         result.toSupply.push(...check.missing);
@@ -710,7 +741,7 @@ function recordFor(run: Run, promote: string | null, given: number[], stop: bool
         if (holds === null) {
             result.ended = "failed";
             result.failedStep = "epic";
-            result.remaining.push(`read #${loaded.promote}, to tell whether it was promoted`);
+            result.remaining.push(`read #${loaded.promote}, to tell whether it was promoted`, ...outstanding(run, loaded, null, new Map()));
             return null;
         }
         if (holds) epic = loaded.promote;
@@ -754,11 +785,14 @@ function recordFor(run: Run, promote: string | null, given: number[], stop: bool
         result.ended = "failed";
         result.failedStep = "stories";
         result.epic = { issue: `#${epic}`, created: "earlier" };
+        const filed: Map<string, string> = new Map();
         for (const story of record.stories) {
             const number: string | undefined = match.seed[story.ref.slice("STORY-".length)]?.number;
-            if (number !== undefined) result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
+            if (number === undefined) continue;
+            filed.set(story.title, number);
+            result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
         }
-        result.remaining.push(...match.held.map((title: string) => `link or create the story issue: ${title}`));
+        result.remaining.push(...outstanding(run, record, epic, filed, "link or create"));
         return null;
     }
     const folder: string = path.join(run.runDir, "stories");
@@ -774,26 +808,10 @@ function stopHere(run: Run, record: FilingRecord): void {
     // A run the stage started is matched again by the next call, so it is not recorded.
     if (!record.written && !record.continued) saveRecord(run.runDir, record);
 
-    const stories: PreparedStory[] = storiesOf(record);
-    const numbers: Map<PreparedStory, string> = filedNumbers(run, stories);
-    const epic: string | null = record.epic;
-    if (epic !== null) result.epic = { issue: `#${epic}`, created: "earlier" };
-    for (const story of stories) {
-        const number: string | undefined = numbers.get(story);
-        if (number === undefined) continue;
-        result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
-        const blockedBy: string[] = story.blockedBy.flatMap((blocker: PreparedStory) => (numbers.has(blocker) ? [`#${numbers.get(blocker)}`] : []));
-        result.sequence.push({ issue: `#${number}`, blockedBy });
-    }
+    const filed: Map<string, string> = reportFiled(run, record);
     const named: string = parseDraft(record.filing).frontmatter["feature_issue"] ?? "";
     if (record.feature === null && named !== "") result.featureIssue = { issue: named, created: "earlier" };
-
-    const attached: string[] = Object.keys(record.attached);
-    const pending: FilingRecord = { ...record, assets: record.assets.filter((asset: string) => !attached.some((done: string) => done.endsWith(`:${asset}`))) };
-    const stubbed: string | null = numberOf(parseDraft(fs.readFileSync(run.draft, "utf8")).frontmatter["deferral_link"] ?? "");
-    if (stubbed !== null) result.deferralStub = { issue: `#${stubbed}`, created: "earlier" };
-    const unfiled: string[] = stories.filter((story: PreparedStory) => !numbers.has(story)).map((story: PreparedStory) => story.title);
-    reportRemaining(run, record, unfiled, surroundingSteps(run, pending), stubbed === null ? stubSteps(record) : []);
+    result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed));
 }
 
 /** Everything from the draft's path to the last issue, filling `result` as it goes. */

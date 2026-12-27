@@ -20,6 +20,7 @@ import { type Runner } from "@nexus/workspace/run";
 import { type EpicFileEnvironment } from "./epic-file.js";
 import { readIssue, readTypes, type IssueRead, type Target } from "./epic-file-github.js";
 import { saveRecord, type FilingRecord, type NewFeature, type RecordedStory } from "./epic-file-record.js";
+import { isOneLineOfProse } from "./epic-file-stub.js";
 import { GhReader } from "./feature-issue-cli.js";
 import {
     type FeatureLookup,
@@ -56,7 +57,7 @@ function ledgerNumber(runDir: string, featurePath: string): number | null {
     return readLedgerNumber(path.join(featureDir(runDir), ".nxs-created.json"), featurePath);
 }
 
-function reader(target: Target): GhReader {
+export function reader(target: Target): GhReader {
     const runner: Runner = (_command: string, args: string[]) => target.gh(args);
     return new GhReader(runner, target.root, slugOf(target));
 }
@@ -106,6 +107,9 @@ export function planFeature(target: SurroundTarget, frontmatter: Record<string, 
     if (lookup.outcome !== "file-new") return { ...plan, refusal: describeLookup(lookup, featurePath) };
     // Owed although the line is missing, so a stop can still name the step.
     if (statement === "") return { ...plan, owed: { name, path: featurePath, statement }, missing: ["'statement', the feature's one line, in the inputs file"] };
+    if (!isOneLineOfProse(statement)) {
+        return { ...plan, refusal: "'statement' must be one line of prose, with no list mark, drafting mark or story reference" };
+    }
     return { ...plan, owed: { name, path: featurePath, statement } };
 }
 
@@ -195,6 +199,32 @@ export function declaredAssets(root: string, runDir: string): string[] | string 
     return list.ok ? declared : list.message;
 }
 
+const names = (body: string, declared: string): boolean => bodyReferences(body, { declared } as DeclaredAsset);
+
+/** Each filed body as prepared, with its issue number once it has one. */
+function preparedBodies(record: FilingRecord, epic: string | null, stories: Map<string, string>): [string | null, string][] {
+    return [
+        [epic, deriveFiledBody(record.filing)],
+        ...record.stories.map((story: RecordedStory): [string | null, string] => [stories.get(story.title) ?? null, story.body]),
+    ];
+}
+
+/** The assets a filed body names that are not recorded as attached to its issue. */
+export function assetsToAttach(record: FilingRecord, epic: string | null, stories: Map<string, string>): string[] {
+    const bodies: [string | null, string][] = preparedBodies(record, epic, stories);
+    return record.assets.filter((asset: string) => bodies.some(([issue, body]) => names(body, asset) && (issue === null || !(`${issue}:${asset}` in record.attached))));
+}
+
+/** Whether the issue's body links to an artifact of the asset's name, which only an earlier attach leaves there. */
+function attachedBefore(target: Target, issue: string, declared: string): boolean {
+    const listed: RunResult = target.gh(["issue", "artifact", "list", issue, "--json", "name,url", "--repo", slugOf(target)]);
+    const viewed: RunResult = target.gh(["issue", "view", issue, "--json", "body", "--repo", slugOf(target)]);
+    if (listed.status !== 0 || viewed.status !== 0) return false;
+    const { body } = JSON.parse(viewed.stdout) as { body: string };
+    const artifacts = JSON.parse(listed.stdout) as { name: string; url: string }[];
+    return artifacts.some((one) => one.name === path.basename(declared) && body.split(one.url).slice(1).some((rest: string) => !/^\d/.test(rest)));
+}
+
 /** Attach each asset to the existing issues whose filed body names it. */
 export function attachRecordedAssets(
     target: SurroundTarget,
@@ -204,11 +234,8 @@ export function attachRecordedAssets(
     results: AssetResult[],
     remaining: string[],
 ): void {
-    const bodies: [string, string][] = [
-        [epic, deriveFiledBody(record.filing)],
-        ...record.stories.map((story: RecordedStory): [string, string] => [stories.get(story.title) as string, story.body]),
-    ];
-    const names = (body: string, declared: string): boolean => bodyReferences(body, { declared } as DeclaredAsset);
+    // Every story exists by now, so every body has its issue.
+    const bodies = preparedBodies(record, epic, stories) as [string, string][];
     for (const [issue, body] of bodies) {
         const at: string = `#${issue}`;
         const pending: string[] = [];
@@ -229,8 +256,13 @@ export function attachRecordedAssets(
             continue;
         }
         for (const declared of pending) {
-            // A live body that no longer names the path was rewritten by an attach that was not recorded.
             const url: string | null = outcome.summary.attached.find((one) => one.declared === declared)?.url ?? null;
+            // The live body no longer names the path: an attach that was not recorded, or an edit.
+            if (url === null && !attachedBefore(target, issue, declared)) {
+                results.push({ path: declared, issue: at, url: null, state: "pending" });
+                remaining.push(`attach ${declared} to ${at}, whose body no longer names it and links to no such file`);
+                continue;
+            }
             record.attached[`${issue}:${declared}`] = url;
             results.push({ path: declared, issue: at, url, state: url === null ? "attached-earlier" : "attached" });
         }

@@ -55,6 +55,11 @@
             "import": "./src/record.ts",
             "default": "./src/record.ts"
         },
+        "./document": {
+            "types": "./src/document.ts",
+            "import": "./src/document.ts",
+            "default": "./src/document.ts"
+        },
         "./offer": {
             "types": "./src/offer.ts",
             "import": "./src/offer.ts",

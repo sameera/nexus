@@ -4,10 +4,12 @@
  * Nothing here reaches GitHub or writes a file.
  */
 
+import { normalize } from "@nexus/scope-razor/citations";
+import { criteria, readClaim } from "@nexus/scope-razor/document";
 import { stripLabels } from "@nexus/scope-razor/labels";
 import { checklist, type ChecklistItem, type ChecklistKind } from "@nexus/scope-razor/offer";
 import { NECESSITY_HEADING, ORDERING_HEADING, parseOrdering, storyHeadingTitle, storyTitles, unmetBlockers, type UnmetBlocker } from "@nexus/scope-razor/ordering";
-import { type Refusal } from "./epic-file-draft.js";
+import { codeLines, type Refusal } from "./epic-file-draft.js";
 import { applySelection, readListedPages, withConcepts, type ReadingEntry, type ReadingList, type Selection } from "./reading-list.js";
 
 /** The selection a run applied, as the filing record keeps it. */
@@ -24,8 +26,6 @@ export interface AppliedSelection {
 }
 
 export type SelectionPlan = { refusals: Refusal[] } | { draft: string; applied: AppliedSelection };
-
-const key = (title: string): string => title.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** The numbers, sorted and each once, or the words that are no number. */
 export function parseSelection(text: string): number[] | string {
@@ -47,7 +47,8 @@ export function checklistLines(draft: string): string {
 
 /** Where the section that opens at `start` ends: the next heading no deeper than `depth`. */
 function sectionEnd(lines: string[], start: number, depth: number): number {
-    const next: number = lines.findIndex((line: string, index: number) => index > start && new RegExp(`^#{1,${depth}} `).test(line));
+    const code: Set<number> = codeLines(lines);
+    const next: number = lines.findIndex((line: string, index: number) => index > start && !code.has(index) && new RegExp(`^#{1,${depth}} `).test(line));
     return next === -1 ? lines.length : next;
 }
 
@@ -63,11 +64,11 @@ function edited(draft: string, items: ChecklistItem[], filed: ChecklistItem[]): 
     const lines: string[] = draft.split("\n");
     const dropped: Set<number> = new Set();
     const stories: ChecklistItem[] = filed.filter((item: ChecklistItem) => item.kind === "story");
-    const isFiled = (title: string): boolean => stories.some((item: ChecklistItem) => key(item.text) === key(title));
+    const isFiled = (title: string): boolean => stories.some((item: ChecklistItem) => normalize(item.text) === normalize(title));
     const unticked = (item: ChecklistItem): boolean => !filed.includes(item);
-    /** Drop the n-th matching list line of a section for every unticked n-th item. */
-    const dropItems = (from: number, to: number, pattern: RegExp, group: ChecklistItem[]): void => {
-        const at: number[] = lines.map((_: string, i: number) => i).filter((i: number) => i > from && i < to && pattern.test(lines[i]));
+    /** Drop the n-th list line of a section that counts for every unticked n-th item. */
+    const dropItems = (from: number, to: number, counts: (line: string) => boolean, group: ChecklistItem[]): void => {
+        const at: number[] = lines.map((_: string, i: number) => i).filter((i: number) => i > from && i < to && counts(lines[i]));
         group.forEach((item: ChecklistItem, n: number) => {
             if (unticked(item)) for (const i of itemLines(lines, at[n])) dropped.add(i);
         });
@@ -78,13 +79,13 @@ function edited(draft: string, items: ChecklistItem[], filed: ChecklistItem[]): 
         if (title !== undefined) {
             const end: number = sectionEnd(lines, start, 3);
             if (!isFiled(title)) for (let i = start; i < end; i++) dropped.add(i);
-            const own: ChecklistItem[] = items.filter((item: ChecklistItem) => item.kind === "criterion" && key(item.parent ?? "") === key(title));
+            const own: ChecklistItem[] = items.filter((item: ChecklistItem) => item.kind === "criterion" && normalize(item.parent ?? "") === normalize(title));
             // Only the model-added criteria are numbered, so only those are counted.
-            dropItems(start, end, /^- \[[ x]\] (?!.*\[asked:)/, own);
+            dropItems(start, end, (text: string) => criteria([text]).length > 0 && readClaim(text).provenance === "inferred", own);
         }
         const boundary: ChecklistKind | null = /^## Assumptions\b/.test(line) ? "assumption" : /^## Out of Scope\b/.test(line) ? "out-of-scope" : null;
         if (boundary !== null) {
-            dropItems(start, sectionEnd(lines, start, 2), /^- /, items.filter((item: ChecklistItem) => item.kind === boundary));
+            dropItems(start, sectionEnd(lines, start, 2), (text: string) => /^- /.test(text), items.filter((item: ChecklistItem) => item.kind === boundary));
         }
         if (line.trim() === ORDERING_HEADING) {
             for (let i = start + 1; i < sectionEnd(lines, start, 2); i++) {
@@ -111,9 +112,9 @@ function withSmallestVersion(lines: string[], titles: string[]): string[] {
     const named: string[] = lines
         .slice(start + 1, end)
         .flatMap((line: string) => stripLabels(line).split(";"))
-        .map((name: string) => key(name.replace(/^[ \t]*[-*][ \t]+/, "").replace(/\*\*/g, "")))
+        .map((name: string) => normalize(name.replace(/^[ \t]*[-*][ \t]+/, "").replace(/\*\*/g, "")))
         .filter((name: string) => name !== "");
-    if (sameSet(named, titles.map(key))) return lines;
+    if (sameSet(named, titles.map(normalize))) return lines;
     return [...lines.slice(0, start), ...answer, ...lines.slice(end)];
 }
 
@@ -137,7 +138,7 @@ export function planSelection(draft: string, offered: ReadingList | null, number
     const unknown: number[] = numbers.filter((n: number) => n < 1 || n > items.length + pages.length);
     if (unknown.length > 0) return refuse(`the checklist has no line ${unknown.join(", ")}`, unknown);
     const titles: string[] = storyTitles(draft);
-    if (new Set(titles.map(key)).size !== titles.length) return refuse("two stories of the draft share a title", numbers);
+    if (new Set(titles.map(normalize)).size !== titles.length) return refuse("two stories of the draft share a title", numbers);
 
     const filed: ChecklistItem[] = items.filter((item: ChecklistItem) => item.filed !== numbers.includes(item.number));
     const stories: ChecklistItem[] = filed.filter((item: ChecklistItem) => item.kind === "story");
@@ -147,10 +148,10 @@ export function planSelection(draft: string, offered: ReadingList | null, number
 
     const unmet: UnmetBlocker[] = unmetBlockers(parseOrdering(draft), stories.map((item: ChecklistItem) => item.text));
     if (unmet.length > 0) {
-        const ends: string[] = unmet.flatMap((pair: UnmetBlocker) => [key(pair.story), key(pair.blocker)]);
+        const ends: string[] = unmet.flatMap((pair: UnmetBlocker) => [normalize(pair.story), normalize(pair.blocker)]);
         return refuse(
             unmet.map((pair: UnmetBlocker) => `"${pair.story}" waits on "${pair.blocker}", which the set leaves out`).join("; "),
-            storyLines.filter((item: ChecklistItem) => numbers.includes(item.number) && ends.includes(key(item.text))).map((item: ChecklistItem) => item.number),
+            storyLines.filter((item: ChecklistItem) => numbers.includes(item.number) && ends.includes(normalize(item.text))).map((item: ChecklistItem) => item.number),
         );
     }
 

@@ -76,6 +76,17 @@ describe("the deferral stub", () => {
         expect(stubs(gh)[0].body).toMatch(/\*\*deferred:\*\* 1 story\s*$/);
     });
 
+    it("writes nothing for an epic title that would cut the stub's frontmatter short (1309:G14, 1309:G29)", () => {
+        const run: Run = checkout(draftText([{ title: "Alpha" }, { title: "Later", unticked: true }], { frontmatter: { epic: '"Demo --- epic"' } }), {
+            run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "Later is unbuilt.", estimate: "S" } }) },
+        });
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals).toEqual([expect.objectContaining({ body: "epic", reason: expect.stringContaining("---") })]);
+    });
+
     it("is created after every story (1309:G4, 1309:G29)", () => {
         const gh: Platform = platform();
         file(deferring([{ title: "Alpha" }, { title: "Beta", blockedBy: ["Alpha"] }, { title: "Later", unticked: true }]), gh);

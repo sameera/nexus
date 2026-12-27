@@ -6,6 +6,7 @@
 
 import { deriveFiledBody } from "@nexus/delivery-config/epic-filer/document";
 import { rewriteStoryRefs } from "@nexus/delivery-config/story-filer/rewrite";
+import { normalize } from "@nexus/scope-razor/citations";
 import { criterionIdFindings } from "@nexus/scope-razor/criterion-ids";
 import { deriveFilingBody, survivingTokens } from "@nexus/scope-razor/labels";
 import { checklist, type ChecklistItem } from "@nexus/scope-razor/offer";
@@ -38,9 +39,33 @@ export interface PreparedDraft {
     leftOut: string[];
     askedLeftOut: string[];
     refusals: Refusal[];
+    /** The batch references the filer will replace, each with a stand-in number. */
+    refs: Map<string, string>;
 }
 
-const key = (title: string): string => title.toLowerCase().replace(/\s+/g, " ").trim();
+const storyIn = (line: string): string | undefined => {
+    const heading: string | undefined = /^###[ \t]+(.+)$/.exec(line)?.[1];
+    return heading === undefined ? undefined : storyHeadingTitle(heading);
+};
+
+/**
+ * The indexes of the lines of every closed code block, fences included. A block never runs past a
+ * story heading, so a fence somebody forgot to close cannot swallow the next story.
+ */
+export function codeLines(lines: string[]): Set<number> {
+    const found: Set<number> = new Set();
+    for (let i = 0; i < lines.length; i++) {
+        const fence: string | undefined = /^[ \t]*(`{3,}(?!.*`)|~{3,})/.exec(lines[i])?.[1];
+        if (fence === undefined) continue;
+        const closing: RegExp = new RegExp(`^[ \\t]*${fence[0]}{${fence.length},}[ \\t]*\\r?$`);
+        let end: number = i + 1;
+        while (end < lines.length && !closing.test(lines[end]) && storyIn(lines[end]) === undefined) end++;
+        if (end === lines.length || !closing.test(lines[end])) continue;
+        for (; i < end; i++) found.add(i);
+        found.add(end);
+    }
+    return found;
+}
 
 /** Each story's section of the clean body, copied exactly, without its heading. */
 function storySections(filing: string): Map<string, string> {
@@ -48,40 +73,60 @@ function storySections(filing: string): Map<string, string> {
     let title: string | undefined;
     let lines: string[] = [];
     const close = (): void => {
-        if (title !== undefined) sections.set(key(title), lines.join("\n").trim());
+        if (title !== undefined) sections.set(normalize(title), lines.join("\n").trim());
         title = undefined;
         lines = [];
     };
-    for (const line of filing.split("\n")) {
-        if (/^#{1,3} /.test(line)) {
+    const all: string[] = filing.split("\n");
+    const code: Set<number> = codeLines(all);
+    all.forEach((line: string, index: number) => {
+        const story: string | undefined = code.has(index) ? undefined : storyIn(line);
+        // Any other heading stays in the story, where the body check refuses it.
+        if (story !== undefined || (!code.has(index) && /^##[ \t]/.test(line))) {
             close();
-            title = line.startsWith("### ") ? storyHeadingTitle(line.slice(4)) : undefined;
+            title = story;
         } else if (title !== undefined) lines.push(line);
-    }
+    });
     close();
     return sections;
 }
 
-/** A list line under the acceptance criteria that is no checkbox line, so it was given no ID. */
+/** A list line under the acceptance criteria that was given no ID. */
 function unnumberedCriteria(body: string): { line: number; text: string }[] {
     const found: { line: number; text: string }[] = [];
     let inCriteria = false;
-    body.split("\n").forEach((text: string, index: number) => {
+    const lines: string[] = body.split("\n");
+    const code: Set<number> = codeLines(lines);
+    lines.forEach((text: string, index: number) => {
+        if (code.has(index)) return;
         if (/^#{1,6}[ \t]/.test(text)) inCriteria = /^#{2,5}[ \t]+Acceptance Criteria[ \t]*$/i.test(text);
-        else if (inCriteria && /^([-*+]|\d+\.)[ \t]+/.test(text) && !/^- \[[ x]\]/.test(text)) found.push({ line: index + 1, text });
+        else if (inCriteria && /^([-*+]|\d+\.)[ \t]+/.test(text) && !/^- \[[ x]\][ \t]+AC\d+:/.test(text)) found.push({ line: index + 1, text });
     });
     return found;
+}
+
+/** The lines of a story at which its text would be cut, or run on into the epic's body. */
+function cuttingLines(name: string, body: string): Refusal[] {
+    const lines: string[] = body.split("\n");
+    const code: Set<number> = codeLines(lines);
+    return lines.flatMap((line: string, index: number) => {
+        if (!code.has(index) && /^(#|###)[ \t]/.test(line)) return [{ body: name, line: index + 1, reason: `a story holds no heading above level 4: ${line}` }];
+        if (code.has(index) && /^##\s/.test(line)) return [{ body: name, line: index + 1, reason: `the epic filer ends the stories at a line that starts with '## ', in a code block too: ${line}` }];
+        return [];
+    });
 }
 
 /** Every reason one body cannot be filed. `refs` holds the batch's own references. */
 function bodyRefusals(name: string, body: string, refs: Map<string, string>): Refusal[] {
     const lines: string[] = body.split("\n");
-    const lineOf = (token: string): number => lines.findIndex((line: string) => line.includes(token)) + 1;
+    const lineOf = (ref: string): number => lines.findIndex((line: string) => rewriteStoryRefs(line, refs)[1].includes(ref)) + 1;
+    const ids = criterionIdFindings(body);
+    const unnumbered = unnumberedCriteria(body).filter((found) => !ids.some((id) => id.line === found.line));
     return [
         ...survivingTokens(body).map((found) => ({ body: name, line: found.line, reason: `drafting mark '${found.token}'` })),
-        ...criterionIdFindings(body).map((found) => ({ body: name, line: found.line, reason: `criterion ID ${found.kind}: ${found.text}` })),
-        ...unnumberedCriteria(body).map((found) => ({ body: name, line: found.line, reason: `criterion without an ID: ${found.text}` })),
-        ...rewriteStoryRefs(body, refs)[1].map((ref: string) => ({ body: name, line: lineOf(ref.slice("STORY-".length)), reason: `reference '${ref}' names no story of this batch` })),
+        ...ids.map((found) => ({ body: name, line: found.line, reason: `criterion ID ${found.kind}: ${found.text}` })),
+        ...unnumbered.map((found) => ({ body: name, line: found.line, reason: `criterion without an ID: ${found.text}` })),
+        ...rewriteStoryRefs(body, refs)[1].map((ref: string) => ({ body: name, line: lineOf(ref), reason: `reference '${ref}' names no story of this batch` })),
     ];
 }
 
@@ -91,7 +136,7 @@ function bodyRefusals(name: string, body: string, refs: Map<string, string>): Re
  */
 function walk(rows: OrderingEntry[]): OrderingEntry[] | null {
     const placed: OrderingEntry[] = [];
-    const isPlaced = (title: string): boolean => placed.some((row: OrderingEntry) => key(row.title) === key(title));
+    const isPlaced = (title: string): boolean => placed.some((row: OrderingEntry) => normalize(row.title) === normalize(title));
     while (placed.length < rows.length) {
         const next: OrderingEntry | undefined = rows.find((row: OrderingEntry) => !isPlaced(row.title) && row.blockedBy.every(isPlaced));
         if (next === undefined) return null;
@@ -112,16 +157,17 @@ export function prepareDraft(content: string, knownRefs: string[] = []): Prepare
         leftOut: out.map((item: ChecklistItem) => item.text),
         askedLeftOut: out.filter((item: ChecklistItem) => item.provenance === "asked").map((item: ChecklistItem) => item.text),
         refusals: [],
+        refs: new Map(),
     };
     const refuse = (reason: string): PreparedDraft => ({ ...prepared, refusals: [{ reason }] });
 
     const drafted: string[] = storyTitles(content);
-    if (new Set(drafted.map(key)).size !== drafted.length) return refuse("two stories of the draft share a title");
+    if (new Set(drafted.map(normalize)).size !== drafted.length) return refuse("two stories of the draft share a title");
     if (drafted.some((title: string) => title.includes("---"))) return refuse("a story title holds '---', which a work item cannot carry");
     if (filed.length === 0) return refuse("the ticked set holds no story; the smallest usable version must name at least one");
 
-    const rows: OrderingEntry[] = parseOrdering(content).filter((row: OrderingEntry) => filed.some((item: ChecklistItem) => key(item.text) === key(row.title)));
-    const unordered: ChecklistItem[] = filed.filter((item: ChecklistItem) => !rows.some((row: OrderingEntry) => key(row.title) === key(item.text)));
+    const rows: OrderingEntry[] = parseOrdering(content).filter((row: OrderingEntry) => filed.some((item: ChecklistItem) => normalize(item.text) === normalize(row.title)));
+    const unordered: ChecklistItem[] = filed.filter((item: ChecklistItem) => !rows.some((row: OrderingEntry) => normalize(row.title) === normalize(item.text)));
     if (unordered.length > 0) return refuse(`the ordering block has no row for: ${unordered.map((item: ChecklistItem) => item.text).join("; ")}`);
     const order: OrderingEntry[] | null = walk(rows);
     if (order === null) return refuse("the ordering block leaves a filed story waiting on one that is not filed before it");
@@ -131,22 +177,22 @@ export function prepareDraft(content: string, knownRefs: string[] = []): Prepare
     const byTitle: Map<string, PreparedStory> = new Map();
     for (const [index, row] of order.entries()) {
         const place: string = String(index + 1).padStart(width, "0");
-        const title: string = (filed.find((item: ChecklistItem) => key(item.text) === key(row.title)) as ChecklistItem).text;
+        const title: string = (filed.find((item: ChecklistItem) => normalize(item.text) === normalize(row.title)) as ChecklistItem).text;
         const story: PreparedStory = {
             title,
             ref: `STORY-${place}`,
             fileName: `STORY-${place}.md`,
-            body: sections.get(key(title)) ?? "",
-            blockedBy: row.blockedBy.map((blocker: string) => byTitle.get(key(blocker)) as PreparedStory),
+            body: sections.get(normalize(title)) ?? "",
+            blockedBy: row.blockedBy.map((blocker: string) => byTitle.get(normalize(blocker)) as PreparedStory),
         };
-        byTitle.set(key(title), story);
+        byTitle.set(normalize(title), story);
         prepared.stories.push(story);
     }
 
-    const refs: Map<string, string> = new Map([...knownRefs, ...prepared.stories.map((story: PreparedStory) => story.ref.slice("STORY-".length))].map((ref: string) => [ref, "0"]));
+    prepared.refs = new Map([...knownRefs, ...prepared.stories.map((story: PreparedStory) => story.ref.slice("STORY-".length))].map((ref: string) => [ref, "0"]));
     prepared.refusals = [
-        ...bodyRefusals("epic", deriveFiledBody(filing), refs),
-        ...prepared.stories.flatMap((story: PreparedStory) => bodyRefusals(story.title, story.body, refs)),
+        ...bodyRefusals("epic", deriveFiledBody(filing), prepared.refs),
+        ...prepared.stories.flatMap((story: PreparedStory) => [...cuttingLines(story.title, story.body), ...bodyRefusals(story.title, story.body, prepared.refs)]),
     ];
     return prepared;
 }

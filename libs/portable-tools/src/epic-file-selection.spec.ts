@@ -98,6 +98,42 @@ describe("applying a selection", () => {
         expect(epic).not.toContain("page-1");
     });
 
+    it("drops the unticked criterion when another one's text mentions the asked label (1309:G17, 1309:G19)", () => {
+        const criteria: string[] = [
+            '- [ ] Alpha works `[asked: "do it"]`',
+            "- [ ] Alpha prints an [asked: mark `[inferred]`",
+            "- [ ] Alpha logs `[inferred]`",
+            "- [ ] Alpha retries `[inferred]`",
+        ];
+        for (const [unticked, kept] of [["Alpha prints an [asked: mark", "Alpha logs"], ["Alpha logs", "Alpha retries"]]) {
+            const run: Run = prepared([{ title: "Alpha", criteria }]);
+            const gh: Platform = platform();
+            expect(select(run, gh, String(numberFor(read(run), unticked))).code).toBe(0);
+            const body: string = (gh.created.find((c: Created) => c.title === "Alpha") as Created).body;
+            expect(body).not.toContain(unticked);
+            expect(body).toContain(kept);
+            expect(body).toContain("Alpha works");
+        }
+    });
+
+    it("matches a title across dash and quote forms, as the printed checklist does (1309:G17, 1309:G19)", () => {
+        const draft: string = draftText([{ title: "Alpha \u2014 the \u201cfirst\u201d" }, { title: "Beta", blockedBy: ["Alpha - the \"first\""], unticked: true }]);
+        const run: Run = checkout(draft.replace(/^- \*\*Alpha .*?\*\*/m, '- **Alpha - the "first"**'), { run: INPUTS });
+        const gh: Platform = platform();
+        const { code, result } = select(run, gh, "2");
+        expect(result.refusals).toEqual([]);
+        expect(code).toBe(0);
+        expect(result.filedSet).toEqual(["Alpha \u2014 the \u201cfirst\u201d", "Beta"]);
+        expect(result.sequence[1].blockedBy).toEqual([result.sequence[0].issue]);
+    });
+
+    it("removes a left-out story whole when its code block holds a line like a heading (1309:G19)", () => {
+        const run: Run = prepared([{ title: "Alpha" }, { title: "Beta", unticked: true, notes: "```sh\n# install\n```\n\nThe end of Beta." }]);
+        stop(run, platform());
+        expect(read(run)).not.toContain("The end of Beta.");
+        expect(read(run)).toContain("Something holds");
+    });
+
     it("property: the filed set is the ticked set with exactly the named lines flipped (1309:G17, 1309:G19)", () => {
         for (let seed = 1; seed <= 40; seed++) {
             const pick = chooser(seed * 7 + 3);
@@ -382,6 +418,26 @@ describe("the stop before filing", () => {
         expect(result.stories.map((s) => s.title)).toEqual(["Alpha"]);
         expect(result.filedSet).toEqual(["Alpha", "Beta"]);
         expect(result.remaining.join("\n")).toContain("Beta");
+    });
+
+    it.each([
+        ["marked", ["feature"], false],
+        ["not marked", [], true],
+    ])("names closing the open feature issue of a partly filed run, %s (1309:G22, 1309:G24)", (_: string, labels: string[], marking: boolean) => {
+        const run: Run = checkout(draftText([{ title: "Alpha" }], { frontmatter: { feature: '"Onboarding"', feature_path: "docs/features/onboarding" } }), {
+            github: { features: "labels", "feature-label": "feature" },
+            run: { "epic-file.inputs.json": JSON.stringify({ statement: "New users reach a first result." }) },
+        });
+        const gh: Platform = platform((args: string[]) => (args.includes("PATCH") ? FAIL("down") : undefined));
+        file(run, gh);
+        gh.issues["100"].labels = labels;
+        const before: number = gh.writes().length;
+        const open: Outcome = stop(run, gh);
+        expect(open.result.remaining.join("\n")).toMatch(/close .*#100/);
+        expect(/mark #100/.test(open.result.remaining.join("\n"))).toBe(marking);
+        gh.issues["100"].state = "closed";
+        expect(stop(run, gh).result.remaining.join("\n")).not.toMatch(/close .*#100/);
+        expect(gh.writes()).toHaveLength(before);
     });
 
     it("is followed by the same call without it, which files (1309:G22)", () => {

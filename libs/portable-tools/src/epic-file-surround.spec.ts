@@ -126,6 +126,41 @@ describe("assets", () => {
         }
     });
 
+    it.each(["mocks/story-01/flow.png", "mocks/STORY-01/flow.png"])("writes nothing when a named asset's path %s reads as a batch reference (1309:G23)", (asset: string) => {
+        const run: Run = checkout(draftText([{ title: "Alpha", notes: `See ${asset}.` }]), { run: { "assets.json": assetList(asset) }, files: { [asset]: "png" } });
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals.map((r) => r.reason).join("\n")).toContain(asset);
+    });
+
+    it("does not call an asset attached because its path is gone from the issue (1309:G23)", () => {
+        const run: Run = withAssets();
+        const gh: Platform = platform((args: string[]) => {
+            if (args[1] === "artifact" && args[2] === "list") gh.bodies["100"] = "Rewritten by hand.";
+            if (args[0] === "issue" && args[1] === "view" && args[2] === "100" && args.includes("body")) gh.bodies["100"] = "Rewritten by hand.";
+            return undefined;
+        });
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(result.assets).toContainEqual({ path: "mocks/flow.md", issue: "#100", url: null, state: "pending" });
+        expect(result.remaining.join("\n")).toMatch(/mocks\/flow\.md to #100/);
+    });
+
+    it("reports an attach that was never recorded as made earlier (1309:G23)", () => {
+        const run: Run = withAssets();
+        const { gh, heal } = faulty((args) => args.join(" ").includes("sub_issues"));
+        file(run, gh);
+        const record: string = path.join(run.runDir, "epic-filing.json");
+        fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, "utf8")), attached: {} }));
+        heal();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(result.assets.filter((asset) => asset.path === "mocks/flow.md").map((asset) => asset.state)).toEqual(["attached-earlier", "attached-earlier"]);
+        expect(gh.issues["100"].artifacts).toHaveLength(1);
+    });
+
     it("writes nothing when a declared asset is missing", () => {
         const run: Run = withAssets({ files: {} });
         const gh: Platform = platform();
@@ -193,6 +228,41 @@ describe("the feature issue", () => {
         expect(code).toBe(0);
         expect(gh.issues["100"].labels).toContain("feature");
         expect(titles(gh)).toEqual(["Onboarding", "Demo epic", "Alpha", "Beta"]);
+    });
+
+    it("names every step that remains when the marker cannot be read on a repeat that has its epic (1309:G7, 1309:G35)", () => {
+        const run: Run = checkout(featureDraft([...STORIES, { title: "Later", unticked: true }]), {
+            github: { features: "labels", "feature-label": "feature" },
+            run: {
+                ...inputs({ statement: STATEMENT, decisions: "Chosen.", stub: { line: "Later is unbuilt.", estimate: "S" } }),
+                "assets.json": assetList("mocks/flow.md"),
+            },
+            files: { "mocks/flow.md": "# Flow\n" },
+        });
+        let fault: (args: string[]) => boolean = (args) => args[1] === "create" && args.includes("Beta");
+        const gh: Platform = platform((args: string[]) => (fault(args) ? FAIL("down") : undefined));
+        file(run, gh);
+        fault = (args) => args[0] === "api" && args[1] === `repos/${REPO}/issues/100`;
+        const { result } = file(run, gh);
+        expect(result.failedStep).toBe("feature issue");
+        expect(result.epic).toEqual({ issue: `#${titled(gh, "Demo epic").number}`, created: "earlier" });
+        expect(result.stories.map((s) => s.title)).toEqual(["Alpha"]);
+        const steps: string = result.remaining.join("\n");
+        for (const step of [/mark #100/, /close .*#100/, /story issue: Beta/, /assets/, /decisions comment/, /deferral stub/]) expect(steps).toMatch(step);
+        expect(steps).not.toMatch(/story issue: Alpha|create the epic/);
+    });
+
+    it.each([
+        ["a provenance label", "Users reach a result `[inferred]`"],
+        ["a drafting mark", "Users reach {{result}}."],
+        ["a batch reference", "Users reach what STORY-01 builds."],
+        ["more than one line", "Users reach a result.\n\n- [ ] And more."],
+    ])("writes nothing when the statement holds %s (1309:G3, 1309:G14)", (_: string, statement: string) => {
+        const gh: Platform = platform();
+        const { code, result } = file(asIssues({ run: inputs({ statement }) }), gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals.map((r) => r.reason).join("\n")).toContain("statement");
     });
 
     it("is incomplete and keeps the run folder while the feature issue does not list the epic (1309:G25)", () => {

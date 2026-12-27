@@ -16,6 +16,11 @@ behaviour says so.
   the recorded `complexity` does not fit it, nothing is filed and the result names it for re-deriving.
 - **`--stop-before-filing` applies and checks everything, then writes nothing to GitHub.** The result
   names the filed set, the stories left out, the values still missing and the steps that remain.
+- **More faults stop the command before it writes to GitHub.** It refuses an epic title that holds `---`,
+  a `statement` that is not one line of clean prose, an asset path that reads as a story reference, and a
+  story that holds a heading above level 4. A line like a heading inside a code block no longer cuts a
+  story short.
+- **An incomplete result names every step that remains**, also when the feature issue is what failed.
 
 ## 1.58.0
 

@@ -186,6 +186,15 @@ describe("continuing a run the stage left half filed", () => {
         for (const title of ["Alpha", "Beta", "Gamma"]) expect(result.remaining.join("\n")).toContain(title);
     });
 
+    it("names every step that remains when stories are held, not only those stories (1309:G7, 1309:G11)", () => {
+        const { run, gh } = stageRun({ Renamed: "7" }, []);
+        fs.writeFileSync(path.join(run.runDir, "epic-file.inputs.json"), JSON.stringify({ decisions: "Chosen." }));
+        const { result } = file(run, gh);
+        const steps: string = result.remaining.join("\n");
+        for (const step of [/Gamma/, /link the stories/, /decisions comment/, /read the filing back/]) expect(steps).toMatch(step);
+        expect(result.epic).toEqual({ issue: "#5", created: "earlier" });
+    });
+
     it("creates every story when the record is gone and only the decision record is a child (1309:G11)", () => {
         const { run, gh } = stageRun(null, [], { record: true });
         const { code } = file(run, gh);

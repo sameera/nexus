@@ -262,6 +262,62 @@ describe("refusing before the first write", () => {
         expect(result.refusals).toContainEqual(expect.objectContaining({ body: "Alpha", line: expect.any(Number) }));
     });
 
+    it.each(["STORY-1", "story-1", "`STORY-1`"])("names the line that holds the unknown reference %s, not one that holds its number (1309:G14)", (reference: string) => {
+        const notes = `First, 1 of 10.\n\nSee STORY-01.\n\nThen ${reference}.`;
+        const gh: Platform = platform();
+        const { result } = file(checkout(draftText([{ title: "Alpha", notes }])), gh);
+        expect(gh.writes()).toEqual([]);
+        // The body opens at the size line: criteria heading 3, criterion 5, notes heading 7, notes 9.
+        expect(result.refusals).toEqual([expect.objectContaining({ body: "Alpha", line: 13 })]);
+    });
+
+    it("property: an unknown reference is reported on the line that holds it, wherever that is (1309:G14)", () => {
+        for (let seed = 1; seed <= 30; seed++) {
+            const pick = chooser(seed);
+            const lines: string[] = Array.from({ length: 2 + pick(8) }, () => ["Part 7 of 77.", "See STORY-01.", "Prose.", "AC7 holds."][pick(4)]);
+            const at: number = pick(lines.length);
+            lines[at] = "Waits on STORY-7.";
+            const { result } = file(checkout(draftText([{ title: "Alpha", notes: lines.join("\n") }])), platform());
+            expect(result.refusals.map((r) => r.line), `seed ${seed}`).toEqual([9 + at]);
+        }
+    });
+
+    it("files a story whole when a code block in it holds a line like a heading (1309:G1, 1309:G14)", () => {
+        const notes = "Run:\n\n```sh\n# install\npnpm i\n### Usage\n```\n\nThe end of Alpha.";
+        const gh: Platform = platform();
+        const { code } = file(checkout(draftText([{ title: "Alpha", notes }, { title: "Beta" }])), gh);
+        expect(code).toBe(0);
+        expect(gh.bodies[numberOf(gh, "Alpha")]).toContain(notes);
+        expect(gh.bodies[numberOf(gh, "Beta")]).toContain("Beta works");
+    });
+
+    it("keeps every story apart when a code block is never closed (1309:G1)", () => {
+        const gh: Platform = platform();
+        file(checkout(draftText([{ title: "Alpha", notes: "```sh\npnpm i" }, { title: "Beta", notes: "```sh\nls\n```" }])), gh);
+        expect(gh.bodies[numberOf(gh, "Alpha")]).not.toContain("Beta");
+        expect(gh.bodies[numberOf(gh, "Beta")]).toContain("Beta works");
+    });
+
+    it.each([
+        ["a heading of level 3", "Text.\n\n### Usage\n\nMore."],
+        ["a heading of level 1", "Text.\n\n# Usage\n\nMore."],
+        ["a code line the epic filer ends the stories at", "Text.\n\n```sh\n## Usage\n```"],
+    ])("refuses a story that holds %s, naming its line (1309:G14)", (_: string, notes: string) => {
+        const gh: Platform = platform();
+        const { code, result } = file(checkout(draftText([{ title: "Alpha", notes }, { title: "Beta" }])), gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals).toEqual([expect.objectContaining({ body: "Alpha", line: notes.includes("```") ? 12 : 11 })]);
+    });
+
+    it("refuses a criterion that got no ID because it follows a code block (1309:G14)", () => {
+        const criteria: string[] = ["- [ ] Alpha works `[asked: \"do it\"]`", "", "```sh", "# install", "```", "", "- [ ] Alpha also logs `[inferred]`"];
+        const gh: Platform = platform();
+        const { result } = file(checkout(draftText([{ title: "Alpha", criteria }])), gh);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals).toEqual([expect.objectContaining({ body: "Alpha", line: 11 })]);
+    });
+
     it("property: a criterion without an ID anywhere in the draft writes nothing (1309:G14)", () => {
         for (let seed = 1; seed <= 15; seed++) {
             const stories: DraftStory[] = randomStories(seed);
