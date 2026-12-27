@@ -99,6 +99,51 @@
       "types": "./src/issue-artifacts.ts",
       "import": "./src/issue-artifacts.ts",
       "default": "./src/issue-artifacts.ts"
+    },
+    "./epic-filer/configure": {
+      "types": "./src/epic-filer/configure.ts",
+      "import": "./src/epic-filer/configure.ts",
+      "default": "./src/epic-filer/configure.ts"
+    },
+    "./epic-filer/document": {
+      "types": "./src/epic-filer/document.ts",
+      "import": "./src/epic-filer/document.ts",
+      "default": "./src/epic-filer/document.ts"
+    },
+    "./epic-filer/environment": {
+      "types": "./src/epic-filer/environment.ts",
+      "import": "./src/epic-filer/environment.ts",
+      "default": "./src/epic-filer/environment.ts"
+    },
+    "./epic-filer/link": {
+      "types": "./src/epic-filer/link.ts",
+      "import": "./src/epic-filer/link.ts",
+      "default": "./src/epic-filer/link.ts"
+    },
+    "./story-filer/args": {
+      "types": "./src/story-filer/args.ts",
+      "import": "./src/story-filer/args.ts",
+      "default": "./src/story-filer/args.ts"
+    },
+    "./story-filer/configure": {
+      "types": "./src/story-filer/configure.ts",
+      "import": "./src/story-filer/configure.ts",
+      "default": "./src/story-filer/configure.ts"
+    },
+    "./story-filer/frontmatter": {
+      "types": "./src/story-filer/frontmatter.ts",
+      "import": "./src/story-filer/frontmatter.ts",
+      "default": "./src/story-filer/frontmatter.ts"
+    },
+    "./story-filer/ledger": {
+      "types": "./src/story-filer/ledger.ts",
+      "import": "./src/story-filer/ledger.ts",
+      "default": "./src/story-filer/ledger.ts"
+    },
+    "./story-filer/rewrite": {
+      "types": "./src/story-filer/rewrite.ts",
+      "import": "./src/story-filer/rewrite.ts",
+      "default": "./src/story-filer/rewrite.ts"
     }
   },
   "dependencies": {

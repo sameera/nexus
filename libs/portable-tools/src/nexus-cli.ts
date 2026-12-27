@@ -119,6 +119,7 @@ import { cleanupDeps, runDistillCleanup } from "./distill-cleanup.js";
 import { distillDeps, runDetachedFromEnv, runDistillCommand, type DistillHarness, type DistillTarget } from "./distill-command.js";
 import { EXCLUDED_STORES, excludePathspecs } from "@nexus/workspace/pipeline-stores";
 import { LANDED_CHANGE_SUBVERBS, LANDED_CHANGE_USAGE, runLandedChange } from "./landed-change-cli.js";
+import { EPIC_FILE_USAGE, runEpicFile } from "./epic-file.js";
 import { FEATURE_ISSUE_SUBVERBS, FEATURE_ISSUE_USAGE, runFeatureIssue } from "./feature-issue-cli.js";
 import { DISCOVER_SUBVERBS, DISCOVER_USAGE, runDiscover } from "./discovery-graph-cli.js";
 import { INITIATIVE_CONTEXT_SUBVERBS, INITIATIVE_CONTEXT_USAGE, runInitiativeContext } from "./initiative-context-cli.js";
@@ -1058,6 +1059,11 @@ const REGISTRY: Record<string, VerbEntry> = {
         summary: "Run the declared test command at a pull request's head and post the result on it.",
         usage: TEST_RUN_USAGE,
         run: (argv, io) => Promise.resolve(runTestRunCli(argv, io)),
+    },
+    "epic-file": {
+        summary: "File an approved epic draft as an epic issue and one issue per story.",
+        usage: EPIC_FILE_USAGE,
+        run: (argv, io) => Promise.resolve(runEpicFile(argv, io)),
     },
     "create-epic": {
         summary: "File a GitHub issue from an epic document.",

@@ -1,0 +1,216 @@
+/**
+ * The scaffolding the `nexus epic-file` specs share: a scratch checkout with a planning run folder,
+ * a fake platform client both filers and the command answer from, and the draft builder.
+ */
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { type GhRunner, type RunResult } from "@nexus/delivery-config/gh";
+import { type EpicFileEnvironment, type EpicFileResult, runEpicFile } from "./epic-file.js";
+
+export const OK = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
+export const FAIL = (stderr = "boom"): RunResult => ({ status: 1, stdout: "", stderr });
+
+export const REPO = "acme/tracker";
+
+export interface Created {
+    number: string;
+    title: string;
+    labels: string[];
+    body: string;
+}
+
+export interface Platform {
+    env: EpicFileEnvironment;
+    calls: string[][];
+    created: Created[];
+    bodies: Record<string, string>;
+    /** Every call that changes something on the platform. */
+    writes: () => string[][];
+}
+
+function isWrite(args: string[]): boolean {
+    if (args[0] === "issue") return args[1] === "create" || args[1] === "edit" || args[1] === "comment" || args[1] === "close";
+    if (args[0] === "label") return args[1] === "create";
+    if (args[0] !== "api") return false;
+    return args.includes("--method") || args.some((arg: string) => arg.startsWith("query=") && arg.includes("mutation"));
+}
+
+export function platform(answers: (args: string[], made: Created[]) => RunResult | undefined = () => undefined): Platform {
+    const calls: string[][] = [];
+    const created: Created[] = [];
+    const bodies: Record<string, string> = {};
+    let next = 100;
+    const bodyFrom = (args: string[]): string => fs.readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
+    const numberIn = (args: string[]): string => args.slice(2).find((arg: string) => /^\d+$/.test(arg)) ?? "";
+    const answer = (args: string[]): RunResult => {
+        if (args[0] === "repo" && args[1] === "view") return OK(`${REPO}\n`);
+        if (args[0] === "issue" && args[1] === "create") {
+            const number = String(next++);
+            const labels: string[] = args.filter((_: string, i: number) => args[i - 1] === "--label");
+            bodies[number] = bodyFrom(args);
+            created.push({ number, title: args[args.indexOf("--title") + 1], labels, body: bodies[number] });
+            return OK(`https://github.com/${REPO}/issues/${number}\n`);
+        }
+        if (args[0] === "issue" && args[1] === "edit") {
+            if (args.includes("--body-file")) bodies[numberIn(args)] = bodyFrom(args);
+            return OK("");
+        }
+        if (args[0] === "issue" && args[1] === "view") {
+            if (args.includes("number,title,labels")) return OK(JSON.stringify({ labels: [{ name: "needs-refinement" }] }));
+            if (args.includes("body")) return OK(bodies[numberIn(args)] ?? "");
+            return OK("I_node\n");
+        }
+        if (args[0] === "api" && args[3] === ".id") return OK(`900${/issues\/(\d+)/.exec(args[1])?.[1]}\n`);
+        return OK("");
+    };
+    const run: GhRunner = (args: string[]): RunResult => {
+        calls.push(args);
+        return answers(args, created) ?? answer(args);
+    };
+    return {
+        calls,
+        created,
+        bodies,
+        writes: () => calls.filter(isWrite),
+        env: {
+            filer: { runnerFor: () => run, sleep: () => undefined, random: () => 0 },
+            epic: {
+                runnerFor: () => run,
+                gitFor: () => () => OK("true\n"),
+                hasGh: () => true,
+                interactive: () => false,
+                isTerminal: () => false,
+                prompt: () => null,
+            },
+        },
+    };
+}
+
+export interface DraftStory {
+    title: string;
+    blockedBy?: string[];
+    /** Extra prose under the story's Notes. */
+    notes?: string;
+    /** The acceptance criteria lines, as written. */
+    criteria?: string[];
+    /** Outside the smallest usable version. */
+    unticked?: boolean;
+    inferred?: boolean;
+}
+
+export interface DraftOptions {
+    frontmatter?: Record<string, string>;
+    description?: string;
+}
+
+export function draftText(stories: DraftStory[], options: DraftOptions = {}): string {
+    const fields: Record<string, string> = { epic: '"Demo epic"', complexity: "M", ...options.frontmatter };
+    const label = (story: DraftStory): string => (story.inferred ? "`[inferred]`" : '`[asked: "do it"]`');
+    return [
+        "---",
+        ...Object.entries(fields).map(([key, value]: [string, string]) => `${key}: ${value}`),
+        "---",
+        "",
+        "# Epic: Demo epic",
+        "",
+        "## Description",
+        "",
+        options.description ?? "A demo.",
+        "",
+        "## Implementation Order",
+        "",
+        ...stories.map((story: DraftStory) => `- **${story.title}** — blocked by: ${story.blockedBy?.join("; ") || "none"}`),
+        "",
+        "## Smallest Usable Version",
+        "",
+        stories.filter((story: DraftStory) => !story.unticked).map((story: DraftStory) => story.title).join("; "),
+        "",
+        "## User Stories",
+        "",
+        ...stories.flatMap((story: DraftStory, index: number) => [
+            `### Story ${index + 1}: ${story.title} ${label(story)}`,
+            "",
+            "- **size:** S",
+            "",
+            "#### Acceptance Criteria",
+            "",
+            ...(story.criteria ?? [`- [ ] ${story.title} works \`[asked: "do it"]\``]),
+            "",
+            "#### Notes",
+            "",
+            story.notes ?? "None.",
+            "",
+        ]),
+        "## Assumptions",
+        "",
+        "- Something holds `[inferred]`",
+        "",
+    ].join("\n");
+}
+
+export interface Run {
+    root: string;
+    runDir: string;
+    draft: string;
+}
+
+export interface CheckoutOptions {
+    github?: Record<string, string>;
+    /** Files relative to the run folder. */
+    run?: Record<string, string>;
+    /** Files relative to the checkout root. */
+    files?: Record<string, string>;
+}
+
+export function checkout(draft: string, options: CheckoutOptions = {}): Run {
+    const root: string = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nexus-epic-file-")));
+    const github: Record<string, string> = {
+        classification: "labels",
+        "epic-label": "epic",
+        "story-label": "story",
+        "epic-repo": REPO,
+        project: "none",
+        ...options.github,
+    };
+    const runDir: string = path.join(root, ".nexus", "tmp", "planning", "nxs-epic-demo");
+    const files: Record<string, string> = {
+        ".nexus/config/settings.yml": ["github:", ...Object.entries(github).filter(([, v]) => v !== "").map(([k, v]) => `  ${k}: ${v}`), ""].join("\n"),
+        ...options.files,
+    };
+    for (const [name, content] of Object.entries({ "epic.md": draft, ...options.run })) {
+        files[path.join(".nexus", "tmp", "planning", "nxs-epic-demo", name)] = content;
+    }
+    for (const [relative, content] of Object.entries(files)) {
+        const file: string = path.join(root, relative);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, content);
+    }
+    return { root, runDir, draft: path.join(runDir, "epic.md") };
+}
+
+export interface Outcome {
+    code: number;
+    result: EpicFileResult;
+    /** Whether the run folder still stood when the result was written out. */
+    standingAtResult: boolean;
+}
+
+export function file(run: Run, gh: Platform, argv?: string[]): Outcome {
+    const out: string[] = [];
+    let standingAtResult = false;
+    const code: number = runEpicFile(
+        argv ?? ["--draft", run.draft],
+        {
+            cwd: run.root,
+            stdout: (line: string) => {
+                standingAtResult = fs.existsSync(run.runDir);
+                out.push(line);
+            },
+            stderr: () => undefined,
+        },
+        gh.env,
+    );
+    return { code, result: JSON.parse(out.join("\n")) as EpicFileResult, standingAtResult };
+}

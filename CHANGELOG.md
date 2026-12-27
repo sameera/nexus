@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.55.0
+
+- No change to how any pipeline stage behaves.
+- **A new command, `nexus epic-file`, files an approved epic draft.** `/nxs.epic` does not call it yet.
+  `--draft <epic.md>` creates the
+  epic issue and one issue per ticked story, in the order of the draft's ordering block, and prints one
+  JSON result. `--promote <issue>` fills in a stub's issue as the epic. It does not yet attach assets,
+  write feature navigation, file a deferral stub, apply a selection or finish a run that stopped. A
+  result with such a step left is reported incomplete and keeps the run folder.
+
 ## 1.54.3
 
 - No change to how any pipeline stage behaves.
