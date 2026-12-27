@@ -25,6 +25,8 @@ behaviour says so.
   `nexus create-epic`, `nexus create-story` and `nexus config write-github`, and no longer lists two
   that were refused. A maintainer's test run fails when an instruction gives a command a flag its usage
   does not declare.
+- **The instructions of `/nxs.epic` are about 10% smaller.** They went from 1,320 to 1,293 lines and from
+  132,793 to 119,235 bytes, so each run of the stage reads less.
 
 ## 1.54.2
 
