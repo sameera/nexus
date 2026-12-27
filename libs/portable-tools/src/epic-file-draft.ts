@@ -98,7 +98,8 @@ function walk(rows: OrderingEntry[]): OrderingEntry[] | null {
     return placed;
 }
 
-export function prepareDraft(content: string): PreparedDraft {
+/** `knownRefs` are references that already have an issue, so a body may still hold them. */
+export function prepareDraft(content: string, knownRefs: string[] = []): PreparedDraft {
     const filing: string = deriveFilingBody(content);
     const items: ChecklistItem[] = checklist(content).filter((item: ChecklistItem) => item.kind === "story");
     const filed: ChecklistItem[] = items.filter((item: ChecklistItem) => item.filed);
@@ -140,7 +141,7 @@ export function prepareDraft(content: string): PreparedDraft {
         prepared.stories.push(story);
     }
 
-    const refs: Map<string, string> = new Map(prepared.stories.map((story: PreparedStory) => [story.ref.slice("STORY-".length), "0"]));
+    const refs: Map<string, string> = new Map([...knownRefs, ...prepared.stories.map((story: PreparedStory) => story.ref.slice("STORY-".length))].map((ref: string) => [ref, "0"]));
     prepared.refusals = [
         ...bodyRefusals("epic", deriveFiledBody(filing), refs),
         ...prepared.stories.flatMap((story: PreparedStory) => bodyRefusals(story.title, story.body, refs)),

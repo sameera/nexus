@@ -1,0 +1,77 @@
+/**
+ * What a repeat works out before it files: whether an interrupted promotion already happened, and
+ * which stories of a run the stage left half filed exist (decision record #1395, D7 and D8).
+ */
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { deriveFiledBody } from "@nexus/delivery-config/epic-filer/document";
+import { type RunResult } from "@nexus/delivery-config/gh";
+import { LEDGER_NAME, type Ledger, type LedgerEntry } from "@nexus/delivery-config/story-filer/ledger";
+import { stubKeyLines } from "@nexus/delivery-config/stub-key";
+import { isDecisionRecord, readChildren, type IssueRead, type Target } from "./epic-file-github.js";
+import { type RecordedStory } from "./epic-file-record.js";
+
+/** A body without its line-ending, trailing-space and close-key differences. */
+function comparable(body: string): string {
+    const keys: string[] = stubKeyLines(body);
+    return body
+        .split(/\r?\n/)
+        .map((line: string) => line.trimEnd())
+        .filter((line: string) => !keys.includes(line.trim()))
+        .join("\n")
+        .trim();
+}
+
+/** Whether the stub's issue holds the epic body this run prepared, or null when it cannot be read. */
+export function holdsPreparedBody(target: Target, stub: string, filing: string): boolean | null {
+    const repo = `${target.repo.owner}/${target.repo.name}`;
+    const read: RunResult = target.gh(["issue", "view", stub, "-R", repo, "--json", "body", "--jq", ".body"]);
+    if (read.status !== 0) return null;
+    return comparable(read.stdout) === comparable(deriveFiledBody(filing));
+}
+
+/** The stage's own ledger in the run folder, or null when it is not there or cannot be read. */
+export function stageLedger(runDir: string): Ledger | null {
+    try {
+        const data: unknown = JSON.parse(fs.readFileSync(path.join(runDir, LEDGER_NAME), "utf8"));
+        return data !== null && typeof data === "object" && !Array.isArray(data) ? (data as Ledger) : null;
+    } catch {
+        return null;
+    }
+}
+
+export interface StageMatch {
+    /** The ledger entries the command's story filer starts from: under its own refs and the stage's. */
+    seed: Ledger;
+    /** The missing stories that must not be created, since they may exist already. */
+    held: string[];
+}
+
+/** Match the stories of `epic` that the stage already filed. */
+export function matchStageRun(target: Target, ledger: Ledger | null, epic: string, stories: RecordedStory[]): StageMatch {
+    const seed: Ledger = {};
+    let mayCreate = true;
+    if (ledger !== null) {
+        for (const [ref, entry] of Object.entries(ledger)) {
+            const story: RecordedStory | undefined = stories.find((s: RecordedStory) => s.title === entry.title);
+            if (story === undefined || entry.number === undefined) {
+                mayCreate = false;
+                continue;
+            }
+            seed[ref] = entry;
+            seed[story.ref.slice("STORY-".length)] = { ...entry };
+        }
+    } else {
+        const children: IssueRead[] | null = readChildren(target, epic);
+        const others: IssueRead[] = children?.filter((issue: IssueRead) => !isDecisionRecord(target, issue)) ?? [];
+        mayCreate = children !== null && others.length === 0;
+        for (const story of stories) {
+            const found: IssueRead | undefined = others.find((issue: IssueRead) => issue.title === story.title);
+            const entry: LedgerEntry | null = found === undefined ? null : { number: found.number, title: story.title };
+            if (entry !== null) seed[story.ref.slice("STORY-".length)] = entry;
+        }
+    }
+    const missing: string[] = stories.filter((s: RecordedStory) => seed[s.ref.slice("STORY-".length)] === undefined).map((s: RecordedStory) => s.title);
+    return { seed, held: mayCreate ? [] : missing };
+}

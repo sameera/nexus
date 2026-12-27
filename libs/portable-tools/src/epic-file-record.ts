@@ -1,0 +1,57 @@
+/**
+ * The filing record: the run state only `nexus epic-file` writes (decision record #1395, D7). It
+ * holds the approved content as the run prepared it, so a repeat files that and derives nothing
+ * again once something was written.
+ */
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+/** The command's own record of the run. */
+export const RECORD_FILE = "epic-filing.json";
+
+export interface RecordedStory {
+    title: string;
+    ref: string;
+    fileName: string;
+    body: string;
+    /** The titles of the stories this one waits on. */
+    blockedBy: string[];
+}
+
+export interface FilingRecord {
+    /** Set just before the first write: from then on the content below is what gets filed. */
+    written: boolean;
+    /** The run was left half filed by the stage, so what it left out cannot be known. */
+    continued: boolean;
+    epic: string | null;
+    promote: string | null;
+    /** The derived filing draft the epic filer is handed. */
+    filing: string;
+    stories: RecordedStory[];
+    labels: Record<string, string[]>;
+    /** The caller supplied the text of a decisions comment. */
+    decisions: boolean;
+    leftOut: string[];
+    askedLeftOut: string[];
+}
+
+/** The record of the run in `runDir`, null when there is none, or why it cannot be used. */
+export function loadRecord(runDir: string): FilingRecord | null | string {
+    const file: string = path.join(runDir, RECORD_FILE);
+    if (!fs.existsSync(file)) return null;
+    try {
+        const record = JSON.parse(fs.readFileSync(file, "utf8")) as FilingRecord;
+        if (typeof record.filing === "string" && Array.isArray(record.stories)) return record;
+    } catch {
+        // Reported below, with a record of the wrong shape.
+    }
+    return `${RECORD_FILE} cannot be read, so what an earlier run filed is unknown`;
+}
+
+/** Replaced atomically, so a stop never leaves half a record. */
+export function saveRecord(runDir: string, record: FilingRecord): void {
+    const file: string = path.join(runDir, RECORD_FILE);
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(record, null, 2));
+    fs.renameSync(`${file}.tmp`, file);
+}

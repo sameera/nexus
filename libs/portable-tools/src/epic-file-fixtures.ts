@@ -21,11 +21,20 @@ export interface Created {
     body: string;
 }
 
+export interface Issue {
+    title: string;
+    labels: string[];
+    type: string | null;
+    parent: string | null;
+}
+
 export interface Platform {
     env: EpicFileEnvironment;
     calls: string[][];
     created: Created[];
     bodies: Record<string, string>;
+    /** The labels, issue type and parent the platform holds for each issue. */
+    issues: Record<string, Issue>;
     /** Every call that changes something on the platform. */
     writes: () => string[][];
 }
@@ -41,7 +50,14 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
     const calls: string[][] = [];
     const created: Created[] = [];
     const bodies: Record<string, string> = {};
+    const issues: Record<string, Issue> = {};
     let next = 100;
+    const issue = (number: string): Issue => (issues[number] ??= { title: "", labels: [], type: null, parent: null });
+    const shown = (number: string): string => {
+        const { title, labels, type } = issue(number);
+        return JSON.stringify({ number: Number(number), title, labels, type });
+    };
+    const flagged = (args: string[], flag: string): string[] => args.filter((_: string, i: number) => args[i - 1] === flag);
     const bodyFrom = (args: string[]): string => fs.readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
     const numberIn = (args: string[]): string => args.slice(2).find((arg: string) => /^\d+$/.test(arg)) ?? "";
     const answer = (args: string[]): RunResult => {
@@ -51,17 +67,31 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
             const labels: string[] = args.filter((_: string, i: number) => args[i - 1] === "--label");
             bodies[number] = bodyFrom(args);
             created.push({ number, title: args[args.indexOf("--title") + 1], labels, body: bodies[number] });
+            issues[number] = { title: args[args.indexOf("--title") + 1], labels: [...labels], type: null, parent: null };
             return OK(`https://github.com/${REPO}/issues/${number}\n`);
         }
         if (args[0] === "issue" && args[1] === "edit") {
+            const edited: Issue = issue(numberIn(args));
             if (args.includes("--body-file")) bodies[numberIn(args)] = bodyFrom(args);
+            if (args.includes("--title")) edited.title = flagged(args, "--title")[0];
+            edited.labels = [...edited.labels.filter((label: string) => !flagged(args, "--remove-label").includes(label)), ...flagged(args, "--add-label")];
             return OK("");
         }
         if (args[0] === "issue" && args[1] === "view") {
-            if (args.includes("number,title,labels")) return OK(JSON.stringify({ labels: [{ name: "needs-refinement" }] }));
+            if (args.includes("number,title,labels")) return OK(JSON.stringify({ labels: (issues[numberIn(args)]?.labels ?? ["needs-refinement"]).map((name: string) => ({ name })) }));
             if (args.includes("body")) return OK(bodies[numberIn(args)] ?? "");
-            return OK("I_node\n");
+            return OK(`I_${numberIn(args)}\n`);
         }
+        const link = /issueId: "I_(\d+)",\s*subIssueId: "I_(\d+)"/.exec(args.join(" "));
+        if (link !== null) issue(link[2]).parent = link[1];
+        const typed: string | undefined = args.find((arg: string) => arg.startsWith("typeId=T_"));
+        if (typed !== undefined) issue((args.find((arg: string) => arg.startsWith("issueId=I_")) as string).slice("issueId=I_".length)).type = typed.slice("typeId=T_".length);
+        const listed = /issues\/(\d+)\/sub_issues/.exec(args.join(" "));
+        if (args[0] === "api" && listed !== null) {
+            return OK(Object.keys(issues).filter((number: string) => issues[number].parent === listed[1]).map((number: string) => `${shown(number)}\n`).join(""));
+        }
+        const read = /^repos\/[^ ]+\/issues\/(\d+)$/.exec(args[1] ?? "");
+        if (args[0] === "api" && read !== null && args[2] === "--jq") return OK(`${shown(read[1])}\n`);
         if (args[0] === "api" && args[3] === ".id") return OK(`900${/issues\/(\d+)/.exec(args[1])?.[1]}\n`);
         return OK("");
     };
@@ -73,6 +103,7 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
         calls,
         created,
         bodies,
+        issues,
         writes: () => calls.filter(isWrite),
         env: {
             filer: { runnerFor: () => run, sleep: () => undefined, random: () => 0 },

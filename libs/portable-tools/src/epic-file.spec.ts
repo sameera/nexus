@@ -291,10 +291,10 @@ describe("refusing before the first write", () => {
         expect(gh.writes()).toEqual([]);
     });
 
-    it("files nothing for a draft that already records its epic", () => {
+    it("creates no epic issue for a draft that already records one (1309:G9)", () => {
         const gh: Platform = platform();
         file(checkout(draftText(CHAIN, { frontmatter: { link: '"#5"' } })), gh);
-        expect(gh.writes()).toEqual([]);
+        expect(titles(gh)).not.toContain("Demo epic");
     });
 
     it("leaves a folder outside the planning run folders alone", () => {

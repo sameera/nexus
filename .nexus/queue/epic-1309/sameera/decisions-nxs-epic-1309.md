@@ -12,3 +12,23 @@
 - **Choice:** The command marks the filing incomplete when the filer warns that a sub-issue link failed.
 - **Why:** The read-back of parent links belongs to #1312, and the filer alone still reports success.
 - **Refuted alternative:** Add the read-back of D9 now.
+
+## 2026-12-27 — a failed epic create unfixes the recorded content
+- **Choice:** The filing record is marked written before the epic filer is called, and unmarked when it returns with no epic number.
+- **Why:** A stop during the create keeps the approved content, while a refused create still lets the lead correct the draft.
+- **Refuted alternative:** Fix the content at the first attempt.
+
+## 2026-12-27 — a held stage run writes no filing record
+- **Choice:** When a half-filed stage run has a story that may already exist, the command writes nothing and records nothing.
+- **Why:** A repeat then matches again after the lead linked or renamed the issue.
+- **Refuted alternative:** Record the match and keep a held list to re-check.
+
+## 2026-12-27 — the stage's refs stay known to the story filer
+- **Choice:** A continued run seeds the command's ledger with each filed story under both the command's ref and the stage's.
+- **Why:** A body the stage filed may still hold its own ref, which the last filer pass then resolves.
+- **Refuted alternative:** Seed the command's refs only and report such a ref as unresolved.
+
+## 2026-12-27 — kind markers are confirmed in their own module
+- **Choice:** The parent-link warnings are no longer read from the filer's output; the children are read back from GitHub.
+- **Why:** The read-back covers links that failed in an earlier process, which the output cannot.
+- **Refuted alternative:** Keep reading the output and add the read-back for markers only.

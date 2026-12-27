@@ -64,6 +64,21 @@
       "import": "./src/assets-cli.ts",
       "default": "./src/assets-cli.ts"
     },
+    "./epic-filer/design": {
+      "types": "./src/epic-filer/design.ts",
+      "import": "./src/epic-filer/design.ts",
+      "default": "./src/epic-filer/design.ts"
+    },
+    "./epic-filer/platform": {
+      "types": "./src/epic-filer/platform.ts",
+      "import": "./src/epic-filer/platform.ts",
+      "default": "./src/epic-filer/platform.ts"
+    },
+    "./story-filer/platform": {
+      "types": "./src/story-filer/platform.ts",
+      "import": "./src/story-filer/platform.ts",
+      "default": "./src/story-filer/platform.ts"
+    },
     "./epic-filer/run": {
       "types": "./src/epic-filer/run.ts",
       "import": "./src/epic-filer/run.ts",

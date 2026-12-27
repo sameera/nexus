@@ -5,6 +5,19 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.56.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now finishes a filing that stopped partway.** Run it again with `--draft` on the
+  same run folder. It creates only what is missing, also from a new session, and files the text that was
+  approved even if the draft was edited since. It also continues a run that `/nxs.epic` left half filed.
+  When it cannot tell that a story was not filed before, it creates none and names them.
+- **The command reads GitHub back before it reports complete.** It links stories to their epic and sets
+  a missing kind label, issue type or design label. What it cannot set or confirm leaves the filing
+  incomplete.
+- **`nexus create-story` records a new issue's number before it does anything else with it**, so a run
+  stopped right after a create does not create that issue again.
+
 ## 1.55.0
 
 - No change to how any pipeline stage behaves.
