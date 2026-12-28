@@ -369,6 +369,20 @@ describe("the feature issue", () => {
         expect(file(run, gh).code).toBe(0);
     });
 
+    it("completes when epic-repo is spelled in another letter case than GitHub's name (1309:G25)", () => {
+        const run: Run = asIssues({ github: { features: "labels", "feature-label": "feature", "epic-repo": REPO.toUpperCase() } });
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(result.remaining).toEqual([]);
+        expect(code).toBe(0);
+    });
+
+    it("still names an epic the feature issue does not list when the case differs (1309:G25)", () => {
+        const run: Run = asIssues({ github: { features: "labels", "feature-label": "feature", "epic-repo": REPO.toUpperCase() } });
+        const { gh } = faulty((args) => args.join(" ").includes("addRelatesTo"));
+        expect(file(run, gh).result.remaining.join("\n")).toContain(`link #${titled(gh, "Demo epic").number} to the feature issue`);
+    });
+
     it("leaves a reused feature issue open or closed as it was (1309:G33)", () => {
         for (const state of ["open", "closed"] as const) {
             const run: Run = asIssues({}, { feature_issue: '"#7"' });

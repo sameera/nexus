@@ -457,6 +457,88 @@ describe("what an incomplete repeat names", () => {
         for (const step of [/create the story issue: Beta/, /create the story issue: Gamma/, /blockers/]) expect(result.remaining.join("\n")).toMatch(step);
     });
 
+    describe("whatever ends a repeat early (1309:G7)", () => {
+        const earlier = (issue: string): object => ({ issue, created: "earlier" });
+        /** A run that filed its feature issue, epic, Alpha, Gamma and nothing more. */
+        const partly = (): { run: Run; gh: Platform } => {
+            const run: Run = featured();
+            const { gh } = faulty(createOf("Beta"));
+            file(run, gh);
+            return { run, gh };
+        };
+
+        it.each([
+            ["an option it does not know", (run: Run): string[] => ["--draft", run.draft, "--bogus"], 2],
+            ["an option without its value", (run: Run): string[] => ["--draft", run.draft, "--select"], 2],
+            ["a draft that is gone", (run: Run): string[] => (fs.rmSync(run.draft), ["--draft", run.draft]), 1],
+        ])("names every issue already filed, given %s", (_: string, spoil: (run: Run) => string[], exit: number) => {
+            const { run, gh } = partly();
+            const before: number = gh.writes().length;
+            const { code, result } = file(run, gh, spoil(run));
+            expect(code).toBe(exit);
+            expect(result.featureIssue).toEqual(earlier("#100"));
+            expect(result.epic).toEqual(earlier("#101"));
+            expect(result.stories.map((s) => s.title)).toEqual(["Alpha", "Gamma"]);
+            const steps: string = result.remaining.join("\n");
+            expect(steps).toMatch(/story issue: Beta/);
+            expect(steps).not.toMatch(/create the (feature|epic)|story issue: (Alpha|Gamma)/);
+            expect(gh.writes()).toHaveLength(before);
+        });
+
+        it("names every issue already filed when the filing record cannot be read", () => {
+            const { run, gh } = partly();
+            fs.writeFileSync(path.join(run.runDir, "epic-filing.json"), "{");
+            for (const answers of [gh, platform(() => FAIL("down"))]) {
+                const { code, result } = file(run, answers);
+                expect(code).toBe(1);
+                expect(result.featureIssue).toEqual(earlier("#100"));
+                expect(result.epic).toEqual(earlier("#101"));
+                expect(result.stories.map((s) => s.title)).toEqual(["Alpha", "Gamma"]);
+                expect(result.remaining).toEqual([expect.stringMatching(/finish the filing of #101/)]);
+            }
+        });
+
+        it("names the feature issue the stage filed before a refused first call", () => {
+            for (const argv of [["--select", "two"], ["--select", "99"], []]) {
+                const run: Run = featured();
+                fs.mkdirSync(path.join(run.runDir, "feature"));
+                fs.writeFileSync(path.join(run.runDir, "feature", ".nxs-created.json"), JSON.stringify({ "feature-docs-features-onboarding": { number: "3", title: "Onboarding" } }));
+                fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("None.", "{{slot}}"));
+                const { result } = file(run, platform(), ["--draft", run.draft, ...argv]);
+                expect(result.ended).toBe("refused");
+                expect(result.featureIssue).toEqual(earlier("#3"));
+                expect(result.remaining).toEqual([expect.stringMatching(/finish the filing/)]);
+            }
+        });
+
+        it("names the feature issue and a story the draft no longer titles so, when stories are held", () => {
+            const { run, gh } = stageRun({ Alpha: "7", Renamed: "8" }, []);
+            fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("---\n", '---\nfeature_issue: "#3"\n'));
+            const { result } = file(run, gh);
+            expect(result.failedStep).toBe("stories");
+            expect(result.featureIssue).toEqual(earlier("#3"));
+            expect(result.stories).toEqual([
+                { title: "Alpha", ...earlier("#7") },
+                { title: "Renamed", ...earlier("#8") },
+            ]);
+        });
+
+        it("names a story the draft no longer titles so when the repository cannot be told", () => {
+            const { run } = stageRun({ Alpha: "7", Renamed: "8" }, []);
+            const settings: string = path.join(run.root, ".nexus/config/settings.yml");
+            fs.writeFileSync(settings, fs.readFileSync(settings, "utf8").replace(/^ {2}epic-repo:.*\n/m, ""));
+            expect(file(run, platform(() => FAIL("down"))).result.stories.map((s) => s.issue)).toEqual(["#7", "#8"]);
+        });
+
+        it("names the stub the stage filed when the create of a missing story fails", () => {
+            const { run } = stageRun({ Alpha: "7" }, []);
+            fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("---\n", '---\ndeferral_link: "#8"\n'));
+            const { result } = file(run, faulty(createOf("Beta")).gh);
+            expect(result.failedStep).toBe("stories");
+            expect(result.deferralStub).toEqual(earlier("#8"));
+        });
+    });
+
     describe("when a run the stage started is refused for a fault of the whole draft", () => {
         const FAULTS: [string, (draft: string) => string][] = [
             ["an ordering block with no row for a story", (draft: string) => draft.replace(/^- \*\*Beta\*\*.*\n/m, "")],

@@ -309,6 +309,90 @@ describe("a repeat after the stub was created", () => {
         expect(result.deferralStub).toEqual({ issue: `#${number}`, created: "earlier" });
     });
 
+    describe("when the first run ended before the draft named it", () => {
+        /** The stub is in its own ledger, and the draft reads as it did just before the stub's number was written to it. */
+        function unnamed(options: { github?: Record<string, string>; frontmatter?: Record<string, string> } = {}): { run: Run; gh: Platform; number: string; fail: (fault: (args: string[]) => boolean) => void } {
+            let fault = (args: string[]): boolean => args.join(" ").includes("sub_issues?per_page");
+            const gh: Platform = platform((args: string[]) => (fault(args) ? FAIL("down") : undefined));
+            const run: Run = checkout(draftText(STORIES, { frontmatter: options.frontmatter }), {
+                github: options.github,
+                run: inputs({ statement: "New users reach a first result.", stub: { line: LINE, estimate: "S" } }),
+            });
+            file(run, gh);
+            fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace(/^deferral_link:.*\n/m, ""));
+            return { run, gh, number: stubs(gh)[0].number, fail: (next: (args: string[]) => boolean): void => void (fault = next) };
+        }
+        const reportsIt = (outcome: Outcome, number: string): void => {
+            expect(outcome.result.completion).toBe("incomplete");
+            expect(outcome.result.deferralStub).toEqual({ issue: `#${number}`, created: "earlier" });
+            expect(outcome.result.remaining.join("\n")).not.toContain("file the deferral stub");
+        };
+
+        it("is named as filed earlier by the stop before filing (1309:G7, 1309:G22)", () => {
+            const { run, gh, number, fail } = unnamed();
+            fail(() => false);
+            reportsIt(file(run, gh, ["--draft", run.draft, "--stop-before-filing"]), number);
+        });
+
+        it("is named as filed earlier when the repository cannot be told (1309:G7, 1309:G37)", () => {
+            const { run, gh, number, fail } = unnamed({ github: { "epic-repo": "" } });
+            fail(() => true);
+            reportsIt(file(run, gh), number);
+        });
+
+        it("is named as filed earlier when the feature issue step fails (1309:G7, 1309:G35)", () => {
+            const { run, gh, number, fail } = unnamed({
+                github: { features: "labels", "feature-label": "feature" },
+                frontmatter: { feature: '"Onboarding"', feature_path: "docs/features/onboarding" },
+            });
+            gh.issues["100"].labels = [];
+            fail((args: string[]) => args.includes("--add-label"));
+            const outcome: Outcome = file(run, gh);
+            expect(outcome.result.failedStep).toBe("feature issue");
+            reportsIt(outcome, number);
+        });
+
+        it("is not filed again, and the draft names it once the filing is complete (1309:G8, 1309:G29)", () => {
+            const { run, gh, number, fail } = unnamed();
+            // Still incomplete, so the draft can be read after the call.
+            const { result } = file(run, gh);
+            expect(result.deferralStub).toEqual({ issue: `#${number}`, created: "earlier" });
+            expect(fs.readFileSync(run.draft, "utf8")).toContain(`deferral_link: "#${number}"`);
+            fail(() => false);
+            expect(file(run, gh).result.completion).toBe("complete");
+            expect(stubs(gh)).toHaveLength(1);
+        });
+    });
+
+    it("is not complete while the draft cannot name it (1309:G8, 1309:G13)", () => {
+        const { run, gh, heal } = stopped();
+        file(run, gh);
+        const whole: string = fs.readFileSync(run.draft, "utf8").replace(/^deferral_link:.*\n/m, "");
+        fs.writeFileSync(run.draft, whole.replace(/^---\n[\s\S]*?\n---\n/, ""));
+        heal();
+        const { result } = file(run, gh);
+        const number: string = stubs(gh)[0].number;
+        expect(result.completion).toBe("incomplete");
+        expect(result.deferralStub).toEqual({ issue: `#${number}`, created: "earlier" });
+        expect(result.remaining).toEqual([expect.stringContaining(`deferral_link: "#${number}"`)]);
+        fs.writeFileSync(run.draft, whole);
+        expect(file(run, gh).result.completion).toBe("complete");
+        expect(stubs(gh)).toHaveLength(1);
+    });
+
+    it("is reused and named on the draft when the filing record is gone (1309:G8, 1309:G29)", () => {
+        const { run, gh } = stopped();
+        file(run, gh);
+        const number: string = stubs(gh)[0].number;
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace(/^deferral_link:.*\n/m, ""));
+        fs.rmSync(path.join(run.runDir, "epic-filing.json"));
+        fs.copyFileSync(path.join(run.runDir, "stories", ".nxs-created.json"), path.join(run.runDir, ".nxs-created.json"));
+        const { result } = file(run, gh);
+        expect(result.deferralStub).toEqual({ issue: `#${number}`, created: "earlier" });
+        expect(result.noStub).toBeNull();
+        expect(fs.readFileSync(run.draft, "utf8")).toContain(`deferral_link: "#${number}"`);
+    });
+
     it("files the stub once after its create failed, as approved (1309:G8, 1309:G10, 1309:G13)", () => {
         let broken = true;
         const gh: Platform = platform((args: string[]) => (broken && args[1] === "create" && args.includes(TITLE) ? FAIL() : undefined));

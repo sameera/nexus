@@ -103,14 +103,20 @@ export interface StubFiling {
     created: boolean;
 }
 
+const stubFolder = (runDir: string): string => path.join(runDir, "stub");
+
+/** The stub's number on its own ledger, which holds it before the draft does, or null. */
+export function filedStub(target: Pick<SurroundTarget, "runDir" | "child">): string | null {
+    return loadLedger(ledgerPathFor(stubFolder(target.runDir)), target.child)[normalizeRef(STUB_REF)]?.number ?? null;
+}
+
 /** File the stub in its own batch, classified as an epic, unless its ledger already holds it. */
 export function fileStub(target: SurroundTarget, stub: DeferralStub, filing: string, epic: string): StubFiling {
-    const folder: string = path.join(target.runDir, "stub");
-    const filed = (): string | null => loadLedger(ledgerPathFor(folder), target.child)[normalizeRef(STUB_REF)]?.number ?? null;
-    fs.mkdirSync(folder, { recursive: true });
-    const earlier: string | null = filed();
+    const earlier: string | null = filedStub(target);
     if (earlier !== null) return { number: earlier, created: false };
 
+    const folder: string = stubFolder(target.runDir);
+    fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, `STORY-${STUB_REF}.md`), workItem(target, stub, filing, epic));
     const config: EpicConfig = resolveEpicConfig(target.layers, {});
     const marker: [string, string][] = [
@@ -123,6 +129,6 @@ export function fileStub(target: SurroundTarget, stub: DeferralStub, filing: str
         target.child,
         target.env.filer,
     );
-    const number: string | null = filed();
+    const number: string | null = filedStub(target);
     return { number, created: number !== null };
 }

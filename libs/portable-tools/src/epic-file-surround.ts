@@ -9,7 +9,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { deriveFiledBody, parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { type IssueAt, linkToFeature, missingFromFeature, parseIssueAt } from "@nexus/delivery-config/feature-link";
-import { ensureLabel, setIssueType, type RunResult } from "@nexus/delivery-config/gh";
+import { ensureLabel, setIssueType, type GhRunner, type RunResult } from "@nexus/delivery-config/gh";
 import { isDeclaredFeature } from "@nexus/delivery-config/issue-kind";
 import { attachAssets, type AttachOutcome, bodyReferences, checkAssetList, rewriteAssetPath, type AssetListCheck, type DeclaredAsset } from "@nexus/delivery-config/issue-artifacts";
 import { escapeRegExp } from "@nexus/workspace/regexp";
@@ -54,7 +54,7 @@ const slugOf = (target: Target): string => `${target.repo.owner}/${target.repo.n
 
 const featureDir = (runDir: string): string => path.join(runDir, "feature");
 
-function ledgerNumber(runDir: string, featurePath: string): number | null {
+export function ledgerNumber(runDir: string, featurePath: string): number | null {
     return readLedgerNumber(path.join(featureDir(runDir), ".nxs-created.json"), featurePath);
 }
 
@@ -173,15 +173,25 @@ export function fileFeature(target: SurroundTarget, feature: NewFeature, mayCrea
     return { number: String(number), created, marked, closed: marked && reader(target).close(number) };
 }
 
+/** GitHub's answers with every repository name in lower case, since a setting may spell it in another case. */
+const caseless = (gh: GhRunner): GhRunner => (args: string[]): RunResult => {
+    const answer: RunResult = gh(args);
+    return { ...answer, stdout: answer.stdout.replace(/"nameWithOwner":\s*"[^"]*"/g, (name: string) => name.replace(/"[^"]*"$/, (value: string) => value.toLowerCase())) };
+};
+
+const lowerCased = (at: IssueAt): IssueAt => ({ ...at, owner: at.owner.toLowerCase(), name: at.name.toLowerCase() });
+
 /** Confirm the feature issue lists the epic, adding the link when it is missing. */
 export function confirmFeatureLink(target: Target, reference: string, epic: string, remaining: string[]): void {
-    const feature: IssueAt | null = parseIssueAt(reference, target.repo);
-    if (feature === null) return;
-    const filed: IssueAt = { ...target.repo, number: epic };
-    let missing: string[] | null = missingFromFeature(target.gh, feature, [filed]);
+    const named: IssueAt | null = parseIssueAt(reference, target.repo);
+    if (named === null) return;
+    const gh: GhRunner = caseless(target.gh);
+    const feature: IssueAt = lowerCased(named);
+    const filed: IssueAt = lowerCased({ ...target.repo, number: epic });
+    let missing: string[] | null = missingFromFeature(gh, feature, [filed]);
     if (missing !== null && missing.length > 0) {
-        linkToFeature(target.gh, filed, feature);
-        missing = missingFromFeature(target.gh, feature, [filed]);
+        linkToFeature(gh, filed, feature);
+        missing = missingFromFeature(gh, feature, [filed]);
     }
     if (missing === null) remaining.push(`confirm the feature issue ${reference} lists #${epic}: GitHub did not answer`);
     else if (missing.length > 0) remaining.push(`link #${epic} to the feature issue ${reference}, which does not list it`);

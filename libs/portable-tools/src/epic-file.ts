@@ -34,7 +34,7 @@ import { confirmOnGitHub } from "./epic-file-github.js";
 import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
 import { holdsPreparedBody, matchStageRun, stageIssues, stageLedger, type StageMatch } from "./epic-file-resume.js";
 import { checklistLines, parseSelection, planSelection, removedStories, sameSelection, storyItems, type AppliedSelection, type RemovedStories, type SelectionPlan } from "./epic-file-selection.js";
-import { checkStubInput, deferralFloor, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
+import { checkStubInput, deferralFloor, filedStub, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
     type AssetResult,
     assetsToAttach,
@@ -45,6 +45,7 @@ import {
     type FeaturePlan,
     insideCheckout,
     lacksFeaturePath,
+    ledgerNumber,
     names,
     navigationMissing,
     navigationReadme,
@@ -121,20 +122,26 @@ interface Args {
     promote: string | null;
     select: string;
     stop: boolean;
+    /** The first thing wrong with the arguments, or null. */
+    error: string | null;
 }
 
-function parseArgs(argv: string[]): Args | string {
-    const args: Args = { draft: null, promote: null, select: "", stop: false };
+/** Reads on after a wrong argument, so the draft it names can still be told. */
+function parseArgs(argv: string[]): Args {
+    const args: Args = { draft: null, promote: null, select: "", stop: false, error: null };
     for (let i = 0; i < argv.length; i++) {
         const flag: string = argv[i];
         if (flag === "--stop-before-filing") {
             args.stop = true;
             continue;
         }
-        if (flag !== "--draft" && flag !== "--promote" && flag !== "--select") return `unrecognized argument '${flag}'`;
+        if (flag !== "--draft" && flag !== "--promote" && flag !== "--select") {
+            args.error ??= `unrecognized argument '${flag}'`;
+            continue;
+        }
         const value: string | undefined = argv[++i];
-        if (value === undefined) return `${flag} expects a value`;
-        if (flag === "--draft") args.draft = value;
+        if (value === undefined) args.error ??= `${flag} expects a value`;
+        else if (flag === "--draft") args.draft = value;
         else if (flag === "--promote") args.promote = value.replace(/^#/, "");
         else args.select = value.trim();
     }
@@ -175,6 +182,8 @@ interface Run {
     /** The io the filers write to: their progress is this command's error stream. */
     child: ToolkitIo;
     result: EpicFileResult;
+    /** Every line the filers wrote. */
+    said: string[];
     /** No repository could be told, so nothing is asked of GitHub. */
     offline?: boolean;
 }
@@ -315,8 +324,11 @@ function surroundingSteps(run: Run, record: FilingRecord, epic: string | null, f
 const stubSteps = (record: FilingRecord): string[] =>
     record.stub === null ? [] : [`file the deferral stub for: ${record.stub.stories.join("; ")}`];
 
-/** The stub the draft records, or null. */
-const recordedStub = (run: Run): string | null => numberOf(parseDraft(fs.readFileSync(run.draft, "utf8")).frontmatter["deferral_link"] ?? "");
+/** The draft's frontmatter, empty when there is no draft. */
+const draftFields = (run: Run): Record<string, string> => (fs.existsSync(run.draft) ? parseDraft(fs.readFileSync(run.draft, "utf8")).frontmatter : {});
+
+/** The stub an earlier call filed: the one the draft names or, before the draft did, the one on the stub's own ledger. */
+const recordedStub = (run: Run): string | null => numberOf(draftFields(run)["deferral_link"] ?? "") ?? filedStub(run);
 
 /** Every step after the feature issue that remains, given the numbers of the filed stories by title. */
 function outstanding(run: Run, record: FilingRecord, epic: string | null, filed: Map<string, string>, verb = "create"): string[] {
@@ -360,14 +372,17 @@ function stubStep(run: Run, record: FilingRecord, epic: string): boolean {
         run.result.deferralStub = { issue: `#${recorded}`, created: "earlier" };
         return true;
     }
-    if (record.stub === null) {
+    const earlier: string | null = filedStub(run);
+    if (record.stub === null && earlier === null) {
         run.result.noStub = withoutStub(record);
         return true;
     }
-    const filed: StubFiling = fileStub(run, record.stub, record.filing, epic);
+    const filed: StubFiling = record.stub === null ? { number: earlier, created: false } : fileStub(run, record.stub, record.filing, epic);
     if (filed.number === null) return false;
     run.result.deferralStub = { issue: `#${filed.number}`, created: filed.created ? "this-call" : "earlier" };
-    fs.writeFileSync(run.draft, withDeferralLink(content, filed.number).content ?? content);
+    const linked: string | null = withDeferralLink(content, filed.number).content;
+    if (linked === null) run.result.remaining.push(`add deferral_link: "#${filed.number}" to the draft's frontmatter, which cannot be read`);
+    else fs.writeFileSync(run.draft, linked);
     return true;
 }
 
@@ -811,27 +826,48 @@ function reportRecorded(run: Run, record: FilingRecord): void {
 function reportStageRun(run: Run, record: FilingRecord | null, until: string): void {
     const { result } = run;
     const epic: string | null = knownEpic(run, record);
-    const ledger: Ledger | null = stageLedger(run.runDir);
+    // The command's own ledger holds the stage's entries too, once it took over the run.
+    const ledger: Ledger | null = stageLedger(path.join(run.runDir, "stories")) ?? stageLedger(run.runDir);
     if (epic === null && ledger === null) return;
-    const content: string = fs.readFileSync(run.draft, "utf8");
+    const content: string = fs.existsSync(run.draft) ? fs.readFileSync(run.draft, "utf8") : "";
     if (epic !== null) result.epic = { issue: `#${epic}`, created: "earlier" };
-    const feature: string = parseDraft(content).frontmatter["feature_issue"] ?? "";
-    if (feature !== "") result.featureIssue = { issue: feature, created: "earlier" };
     const filed = stageIssues(run, ledger, epic, storyTitles(content));
     const order: string[] = prepareDraft(content).stories.map((story: PreparedStory) => story.title);
-    // A fault of the whole draft leaves no story to match, so every filed one is named.
-    const named = order.length === 0 ? filed : order.flatMap((title: string) => filed.filter((issue) => issue.title === title));
+    // One the draft no longer titles so, or cannot be read for, is named after the others.
+    const named = [...order.flatMap((title: string) => filed.filter((issue) => issue.title === title)), ...filed.filter((issue) => !order.includes(issue.title))];
     for (const { title, number } of named) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
-    const stub: string | null = recordedStub(run);
-    if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
     result.remaining.push(`finish the filing${epic === null ? "" : ` of #${epic}`}, whose steps can be told once ${until}`);
+}
+
+/** Refuse a filing record that cannot be read, naming what the ledgers and the draft still hold. */
+function reportUnreadRecord(run: Run, reason: string): void {
+    run.result.refusals.push({ reason });
+    reportStageRun(run, null, "the filing record can be read");
+}
+
+/**
+ * Whatever ended the call, name the feature issue and the stub an earlier call filed, and a step to
+ * finish what a refusal left without any.
+ */
+function nameEarlier(run: Run, refused: boolean): void {
+    const { result } = run;
+    const fields: Record<string, string> = draftFields(run);
+    const feature: number | null = ledgerNumber(run.runDir, (fields["feature_path"] ?? "").trim());
+    const named: string = knownEpic(run, null) === null ? "" : (fields["feature_issue"] ?? "");
+    if (feature !== null) result.featureIssue ??= { issue: `#${feature}`, created: "earlier" };
+    else if (named !== "") result.featureIssue ??= { issue: named, created: "earlier" };
+    const stub: string | null = recordedStub(run);
+    if (stub !== null) result.deferralStub ??= { issue: `#${stub}`, created: "earlier" };
+    if (refused && result.remaining.length === 0 && result.featureIssue !== null) {
+        result.remaining.push("finish the filing, whose steps can be told once what is refused or missing is mended");
+    }
 }
 
 /** Say what an earlier call filed and what remains, from the run folder alone. Writes nothing. */
 function reportFromFolder(run: Run): void {
     const loaded: FilingRecord | null | string = loadRecord(run.runDir);
     if (typeof loaded === "string") {
-        run.result.refusals.push({ reason: loaded });
+        reportUnreadRecord(run, loaded);
         return;
     }
     if (loaded === null || loaded.filing === "") {
@@ -854,7 +890,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
     if (typeof selected === "string") result.refusals.push({ reason: selected });
     const loaded: FilingRecord | null | string = loadRecord(run.runDir);
     if (typeof loaded === "string") {
-        result.refusals.push({ reason: loaded });
+        reportUnreadRecord(run, loaded);
         return null;
     }
     let epic: string | null = knownEpic(run, loaded);
@@ -936,8 +972,10 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
             filed.set(story.title, number);
             result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
         }
-        const stub: string | null = recordedStub(run);
-        if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
+        // An issue on the stage's ledger that no story of the draft matches is filed all the same.
+        for (const { title, number } of ledger === null ? [] : stageIssues(run, ledger, epic, [])) {
+            if (![...filed.values()].includes(number)) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
+        }
         result.remaining.push(...outstanding(run, record, epic, filed, match.held.length > 0 ? "link or create" : "create"));
         return null;
     }
@@ -955,38 +993,55 @@ function stopHere(run: Run, record: FilingRecord): void {
     reportState(run, record);
 }
 
-/** Everything from the draft's path to the last issue, filling `result` as it goes. */
-function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEnvironment, result: EpicFileResult): Run | null {
-    const refuse = (reason: string): null => {
-        result.refusals.push({ reason });
-        return null;
-    };
-    const draft: string = path.resolve(io.cwd, args.draft);
-    if (!fs.existsSync(draft)) return refuse(`no draft at ${args.draft}`);
-    const runDir: string = path.dirname(fs.realpathSync(draft));
+/** The run of the folder that `given` lies in, which asks nothing of GitHub yet, or why there is none. */
+function openRun(given: string, io: ToolkitIo, env: EpicFileEnvironment, result: EpicFileResult): Run | string {
+    const draft: string = path.resolve(io.cwd, given);
+    const found: boolean = fs.existsSync(draft);
+    if (!found && !fs.existsSync(path.dirname(draft))) return `no draft at ${given}`;
+    const runDir: string = found ? path.dirname(fs.realpathSync(draft)) : fs.realpathSync(path.dirname(draft));
     const root: string = path.resolve(runDir, "..", "..", "..", "..");
     if (path.join(root, PLANNING_NAMESPACE, path.basename(runDir)) !== runDir) {
-        return refuse(`the draft must be directly inside a planning run folder (${PLANNING_NAMESPACE}/<run>/)`);
+        return found ? `the draft must be directly inside a planning run folder (${PLANNING_NAMESPACE}/<run>/)` : `no draft at ${given}`;
     }
-
-    const layers: RootLayers = layersAt(root);
-    const gh: GhRunner = env.filer.runnerFor(root);
     const said: string[] = [];
     const child = (line: string): void => {
         said.push(line);
         io.stderr(line);
     };
-    const local: Omit<Run, "gh" | "repo"> = { root, runDir, draft, layers, env, child: { cwd: root, stdout: child, stderr: child }, result };
-    const repo = oneRepository(layers, gh);
-    if (typeof repo === "string") {
-        refuse(repo);
-        reportFromFolder({ ...local, gh: noAnswer, repo: { owner: "", name: "" }, offline: true });
+    const filers: ToolkitIo = { cwd: root, stdout: child, stderr: child };
+    return { root, runDir, draft, layers: layersAt(root), gh: noAnswer, repo: { owner: "", name: "" }, env, child: filers, result, said, offline: true };
+}
+
+/** Everything from the draft's path to the last issue, filling `result` as it goes. */
+function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEnvironment, result: EpicFileResult): Run | null {
+    if (args.error !== null) result.refusals.push({ reason: args.error });
+    const folder: Run | string = openRun(args.draft, io, env, result);
+    if (typeof folder === "string") {
+        result.refusals.push({ reason: folder });
         return null;
     }
+    const refuse = (reason: string | null): null => {
+        if (reason !== null) result.refusals.push({ reason });
+        reportFromFolder(folder);
+        nameEarlier(folder, true);
+        return null;
+    };
+    if (!fs.existsSync(folder.draft)) return refuse(`no draft at ${args.draft}`);
+    if (args.error !== null) return refuse(null);
 
+    const gh: GhRunner = env.filer.runnerFor(folder.root);
+    const repo = oneRepository(folder.layers, gh);
+    if (typeof repo === "string") return refuse(repo);
+    const run: Run = { ...folder, gh, repo, offline: false };
+    const ended: Run | null = fileRun(run, args);
+    nameEarlier(run, ended === null);
+    return ended;
+}
+
+/** File what the run still owes, or stop before it. Null when it was refused. */
+function fileRun(run: Run, args: Args): Run | null {
+    const { result, said } = run;
     const selected: number[] | string = parseSelection(args.select);
-    const run: Run = { ...local, gh, repo };
-
     const record: FilingRecord | null = recordFor(run, args.promote, selected, args.stop);
     if (record === null) return null;
     if (record.continued) result.warnings.push("this run was started by the stage, so the stories it left out cannot be known");
@@ -1010,17 +1065,18 @@ function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEn
 export function runEpicFile(argv: string[], io: ToolkitIo, env: EpicFileEnvironment = defaultEpicFileEnvironment): number {
     const result: EpicFileResult = emptyResult();
     const report = (): void => io.stdout(JSON.stringify(result, null, 2));
-    const args: Args | string = parseArgs(argv);
-    if (typeof args === "string" || args.draft === null) {
-        if (typeof args === "string") result.refusals.push({ reason: args });
+    const args: Args = parseArgs(argv);
+    if (args.error !== null || args.draft === null) io.stderr(EPIC_FILE_USAGE);
+    if (args.draft === null) {
+        if (args.error !== null) result.refusals.push({ reason: args.error });
         else result.toSupply.push("--draft");
-        io.stderr(EPIC_FILE_USAGE);
         report();
         return 2;
     }
     const run: Run | null = epicFile({ ...args, draft: args.draft }, io, env, result);
     // The result is written out before the folder that holds the run's state goes (G13).
     report();
+    if (args.error !== null) return 2;
     if (result.ended === "stopped") return 0;
     if (result.completion !== "complete" || run === null) return 1;
     removePlanningDir(run.root, path.basename(run.runDir));
