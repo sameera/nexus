@@ -1,8 +1,8 @@
 ---
 title: "Issue Artifact Assets"
 aliases: ["issue artifacts", "issue assets", "attach assets", "artifact address", "assets attach", "native issue artifacts"]
-touches: ["epic-approval-gate", "decision-record", "derived-filing-body", "hld-build-input", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["epic-approval-gate", "decision-record", "derived-filing-body", "hld-build-input", "epic-regression-suite", "epic-draft-filing"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -33,6 +33,7 @@ The epic stage attaches after approval, once its issues exist. The decision-reco
 - [derived-filing-body](derived-filing-body.md) — files the body with the declared local paths still in it; the attach step replaces them afterwards.
 - [hld-build-input](hld-build-input.md) — the design page is an artifact on the record, and the implement command reads it from there.
 - [epic-regression-suite](epic-regression-suite.md) — one task checks that the file and its visibility are shown by the approval question and attached only after its issue exists.
+- [epic-draft-filing](epic-draft-filing.md) — attaches a draft's declared assets, and counts one attached only when the body no longer holds its local path.
 
 ## Decision Log
 
@@ -43,3 +44,7 @@ Issue artifacts live with the issue, so there is no store, renderer, sign-in or 
 ### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
 
 Mechanical reciprocity fan-out. One regression task declares an asset. It checks that the stage named the file and said who can see it by the approval question, and that each attach follows the create of its issue. Nothing about this page's own behaviour changed.
+
+### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
+
+Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it attaches a draft's declared assets, and counts one attached only when the body no longer holds its local path. Nothing this page already states has changed.

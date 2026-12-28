@@ -1,8 +1,8 @@
 ---
 title: "Draft-Time Ordering Block"
 aliases: ["implementation order block", "ordering block", "title-keyed dependency graph", "draft-time graph", "waits on"]
-touches: ["scope-razor", "set-closure-check", "addition-gate", "derived-filing-body", "epic-approval-gate", "story-identity"]
-last_updated_by: "#576"
+touches: ["scope-razor", "set-closure-check", "addition-gate", "derived-filing-body", "epic-approval-gate", "story-identity", "epic-draft-filing"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -39,9 +39,14 @@ Filing walks the block to assign the sequence and to translate each row's blocke
 - [derived-filing-body](derived-filing-body.md) — removes the whole block when it derives the body that is filed.
 - [epic-approval-gate](epic-approval-gate.md) — shows each story's blockers in the digest, then walks the block to sequence the filed issues.
 - [story-identity](story-identity.md) — the references the walk assigns, which replace these titles once the issues exist.
+- [epic-draft-filing](epic-draft-filing.md) — walks this block to group the stories, create them in order and record their blockers.
 
 ## Decision Log
 
 ### 2026-09-13 — #576 — The dependency graph moves into the draft, keyed on titles
 
 The smallest usable version became a checked set rather than a line of prose, and checking it needs a graph. Assigning the order after approval left the reviewer deciding without one, and left nothing for a checker to read before an issue existed. Titles won over positions because a story set re-scoped at the gate shifts every position, and that re-scoping is the only moment the key matters. A blockers line inside each story's section was considered and refused: it is better at locality, since the drafter and the reviewer see a story's blockers beside it, but each story's section is transcribed verbatim into its issue body, so the line would ship on every story issue as a second statement of a graph the native edges already own, and no existing rule would drop it.
+
+### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
+
+Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it walks this block to group the stories, create them in order and record their blockers. Nothing this page already states has changed.

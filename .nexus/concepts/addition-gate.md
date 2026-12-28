@@ -1,8 +1,8 @@
 ---
 title: "Addition Gate"
 aliases: ["addition default", "opt-in scope", "offer list", "plain approval files the smallest usable version", "additions not cuts", "smallest usable version default"]
-touches: ["cut-gate", "scope-razor", "scope-provenance", "epic-approval-gate", "draft-ordering-block", "set-closure-check", "backlog-stub", "design-warrant"]
-last_updated_by: "#576"
+touches: ["cut-gate", "scope-razor", "scope-provenance", "epic-approval-gate", "draft-ordering-block", "set-closure-check", "backlog-stub", "design-warrant", "applied-selection"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -42,8 +42,14 @@ What the reviewer leaves is treated by where it came from. An asked-for story de
 - [backlog-stub](backlog-stub.md) — where asked-for scope the reviewer declined goes, as one unplanned epic issue.
 
 - [design-warrant](design-warrant.md) — re-derived whenever this gate's filed set differs from the drafted one.
+- [applied-selection](applied-selection.md) — applies this gate's typed selection to the draft by code, once.
+
 ## Decision Log
 
 ### 2026-09-13 — #576 — A plain approval files the smallest usable version, and nothing else
 
 Removing scope was already cheap, but accepting it was cheaper still: approving cost one keystroke while cutting cost reading a numbered list and typing a selection. A reviewer who is tired or merely trusting therefore shipped scope nobody asked for, because the default decided the outcome and the default was maximal. Filing every asked-for story by default was considered and rejected: it honours the request as literally written and never surprises a lead whose scope did not arrive, but it leaves the deferral producer firing only when a reviewer actively declines something, which is the same act of vigilance under a new name. The inversion stops at the story because a story is a unit of scope that can stand alone, while a criterion is a statement about scope already being filed; inverting criteria too would let an asked-for story file with none, and the razor admits no minimum-count rule to patch that. Declined model-added scope is discarded rather than banked, so a rejected suggestion costs nobody a later triage.
+
+### 2026-12-28 — #1309 — Reciprocal link from applied-selection
+
+Mechanical reciprocity fan-out. The applied-selection page names this page because it applies this gate's typed selection to the draft by code, once. Nothing this page already states has changed.

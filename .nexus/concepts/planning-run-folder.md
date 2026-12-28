@@ -1,8 +1,8 @@
 ---
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
-touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite"]
-last_updated_by: "#1292"
+touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite", "epic-draft-filing", "filing-repeat"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -33,6 +33,8 @@ The folder sits one level deeper than the shape the drain recognises and carries
 - [eval-outcome-grader](eval-outcome-grader.md) — finds this folder through the toolkit's listing and checks that it was removed or kept, as the task expects.
 - [epic-regression-suite](epic-regression-suite.md) — two tasks seed an unfiled draft in this folder and resume it.
 - [epic-target-suite](epic-target-suite.md) — two of its tasks resume a draft seeded here, and its checks read the drafts kept from here at each question.
+- [epic-draft-filing](epic-draft-filing.md) — files only a draft directly inside this folder, and removes the folder after a complete result.
+- [filing-repeat](filing-repeat.md) — keeps the filing record and the ledgers here, so a new process can finish the filing.
 
 ## Decision Log
 
@@ -55,3 +57,7 @@ Mechanical reciprocity fan-out. The run-folder grader checks that this folder wa
 ### 2026-12-26 — #1292 — Reciprocal link from epic-target-suite
 
 Mechanical reciprocity fan-out. Two target tasks resume a draft seeded in this folder, and the eval gate copies the drafts it holds at every question. Nothing about this folder's own behaviour changed.
+
+### 2026-12-28 — #1309 — Reciprocal links from epic-draft-filing and filing-repeat
+
+Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it files only a draft directly inside this folder, and removes the folder after a complete result. The filing-repeat page names this page because it keeps the filing record and the ledgers here, so a new process can finish the filing. Nothing this page already states has changed.

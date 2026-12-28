@@ -1,8 +1,8 @@
 ---
 title: "Approved-Set Filing"
 aliases: ["filing the approved set", "issue-first filing", "feature navigation index"]
-touches: ["epic-approval-gate"]
-last_updated_by: "#896"
+touches: ["epic-approval-gate", "epic-draft-filing"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -24,8 +24,13 @@ On approval, the stage files the epic issue and one issue per story for the appr
 ## Integration Points
 
 - [epic-approval-gate](epic-approval-gate.md) — the gate whose approval this filing follows.
+- [epic-draft-filing](epic-draft-filing.md) — does this filing as one command and keeps this order of creates; it refuses separate epic and story repositories.
 
 ## Decision Log
 
 ### 2026-10-09 — #896 — Split from epic-approval-gate
 The gate page passed its own-content cap when the digest gained the reading list. What approval files, and in what order, does not depend on what the digest shows, so each half loads on its own. The text moved without change. Refuted alternative: drop the repository-resolution rule to fit, which would lose the reason later stages address the epic where it was filed.
+
+### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
+
+Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it does this filing as one command and keeps this order of creates; it refuses separate epic and story repositories. Nothing this page already states has changed.

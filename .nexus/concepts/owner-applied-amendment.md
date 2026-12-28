@@ -1,8 +1,8 @@
 ---
 title: "Owner-Applied Amendment"
 aliases: ["apply pending changes", "record checkpoint apply offer", "apply the promised changes", "offer question", "approval code"]
-touches: ["decision-record", "removal-gate", "derived-filing-body"]
-last_updated_by: "#1188"
+touches: ["decision-record", "removal-gate", "clean-body-assertion"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -31,10 +31,14 @@ The apply repeats every preview test on freshly read issues and writes nothing i
 
 - [decision-record](decision-record.md) — the stage whose pre-filing checkpoint carries the offer, for the record's promised changes to its epic and stories.
 - [removal-gate](removal-gate.md) — keeps its four exits; the offer is a separate question asked before them, and the checklist is rebuilt after every apply.
-- [derived-filing-body](derived-filing-body.md) — every edited issue text is checked for drafting-time marks before it is sent, and an issue that fails is not edited.
+- [clean-body-assertion](clean-body-assertion.md) — every edited issue text is checked for drafting-time marks before it is sent, and an issue that fails is not edited.
 
 ## Decision Log
 
 ### 2026-12-14 — #1188 — The record checkpoint offers to apply the changes that block it
 
 The checkpoint used to list each pending change as a blocker and leave the lead to copy the exact wording into GitHub by hand. That handoff protects an epic owner from having their scope changed by someone else, and it protects nobody when the lead running the stage opened the epic. The stage now offers to apply the changes in that case. This reverses the earlier rule that the record stage never edits epic or story text; the rule still holds for every other answer and every other runner. A command makes the edit, because a model rewriting a long issue body cannot promise to leave every other byte unchanged, and a command can be tested for it. The offer is its own question because the four-exit question is full and applying is not an exit. The live issues, not the edit's own report, decide what is cleared, so a failed or overwritten edit never reads as amended. Refuted alternative: add an apply switch to the amendment check. It lost because every run uses that check, and its value is that it can never write. Refuted alternative: let anyone with write access to the epic's repository apply the changes. It lost because write access is common in a team, and it would let a lead rewrite a colleague's scope.
+
+### 2026-12-28 — #1309 — Reciprocal link from clean-body-assertion
+
+Mechanical reciprocity fan-out. The check this page runs before each edit moved from derived-filing-body to its own page, so the link now points there and the link to derived-filing-body is removed. Nothing this page already states has changed.
