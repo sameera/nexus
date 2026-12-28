@@ -97,3 +97,8 @@
 - **Choice:** When the filing record says nothing was written but the draft or the derived body records an epic, the record is set aside and the run is continued as one the stage started.
 - **Why:** The command saves that it writes before it files an epic, so that epic is not its own, and the stage's ledger holds the stories already filed.
 - **Refuted alternative:** Keep the record and merge the stage's ledger into it.
+
+## 2026-12-28 — a child the command cannot explain stops every create, also under its own record
+- **Choice:** Before a repeat creates a missing story, it matches the stage's ledger or the epic's children by title. A ledger entry or, without a ledger, a child that is not the command's own holds back the stories still missing.
+- **Why:** The stage may have filed a story under another title, and a duplicate issue cannot be taken back.
+- **Refuted alternative:** Create every story whose title no child has.

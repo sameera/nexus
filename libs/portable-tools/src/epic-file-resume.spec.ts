@@ -298,6 +298,187 @@ describe("a stopped run the stage then filed from", () => {
     });
 });
 
+describe("a stopped run the stage took over, whose selection is on record", () => {
+    /** Stopped after `--select 2`; the stage then filed the epic #5 and Alpha as #7. */
+    function selected(): { run: Run; gh: Platform; again: string[] } {
+        const run: Run = checkout(draftText([{ title: "Alpha" }, { title: "Beta", unticked: true }, { title: "Later", unticked: true }, { title: "Extra", unticked: true, inferred: true }]), {
+            run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "Later is unbuilt.", estimate: "S" } }) },
+        });
+        const again: string[] = ["--draft", run.draft, "--select", "2"];
+        file(run, platform(), [...again, "--stop-before-filing"]);
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("---\n", '---\nlink: "#5"\n'));
+        fs.writeFileSync(path.join(run.runDir, ".nxs-created.json"), JSON.stringify({ "5.01": { number: "7", title: "Alpha" } }));
+        const gh: Platform = platform();
+        gh.issues["7"] = { title: "Alpha", labels: ["story"], type: null, parent: "5" };
+        return { run, gh, again };
+    }
+
+    it("takes the same selection again and files the set it computed (1315:AC5, 1309:G21)", () => {
+        const { run, gh, again } = selected();
+        expect(file(run, gh, [...again, "--stop-before-filing"]).code).toBe(0);
+        const { code, result } = file(run, gh, again);
+        expect(code).toBe(0);
+        expect(titles(gh)).toEqual(["Beta"]);
+        expect(result.selection).toEqual({ numbers: [2], applied: "earlier" });
+        expect(result.filedSet).toEqual(["Alpha", "Beta"]);
+    });
+
+    it("refuses another selection, and the same one once a checklist line was edited (1309:G21)", () => {
+        const { run, gh, again } = selected();
+        const other = file(run, gh, ["--draft", run.draft, "--select", "3"]);
+        expect(other.result.refusals).toEqual([expect.objectContaining({ numbers: [3] })]);
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replaceAll("Beta", "Delta"));
+        const { result } = file(run, gh, again);
+        expect(result.refusals).toEqual([expect.objectContaining({ numbers: [2] })]);
+        expect(result.selection).toBeNull();
+        expect(gh.writes()).toEqual([]);
+    });
+
+    it("names what the selection left out, and files no stub for it (1309:G7, 1309:G11)", () => {
+        const { run } = selected();
+        let broken = true;
+        const gh: Platform = platform((args: string[]) => (broken && createOf("Beta")(args) ? FAIL("down") : undefined));
+        for (const last of [false, true]) {
+            broken = !last;
+            const { result } = file(run, gh);
+            expect(result.completion).toBe(last ? "complete" : "incomplete");
+            expect(result.leftOut).toEqual(["Later", "Extra"]);
+            expect(result.deferralStub).toBeNull();
+            const warned: string = result.warnings.filter((line: string) => line.includes("left out")).join("\n");
+            expect(warned).toContain("'Later'");
+            expect(warned).not.toContain("Extra");
+            if (last) expect(result.noStub?.stories).toEqual(["Later"]);
+        }
+    });
+
+    it("names it too when the call is refused before GitHub is asked (1309:G7)", () => {
+        const { run, gh } = selected();
+        const { result } = file(run, gh, ["--draft", run.draft, "--bogus"]);
+        expect(result.selection).toEqual({ numbers: [2], applied: "earlier" });
+        expect(result.leftOut).toEqual(["Later", "Extra"]);
+    });
+});
+
+describe("a run this command began and the stage filed more of", () => {
+    const children = (gh: Platform): number => gh.calls.filter((args: string[]) => args.join(" ").includes("/sub_issues?")).length;
+    const FEATURE = { github: { features: "labels", "feature-label": "feature" }, frontmatter: { feature: '"Onb"', feature_path: "docs/features/onb" } };
+
+    /** The create of `broken` failed, after which the stage filed `filed`, and the epic #5 if there was none. */
+    function begun(stories: DraftStory[], broken: string, filed: Record<string, string>, ledger: boolean, feature = false): { run: Run; gh: Platform; epic: string } {
+        const run: Run = checkout(draftText([...stories, { title: "Later", unticked: true }], feature ? { frontmatter: FEATURE.frontmatter } : {}), {
+            github: feature ? FEATURE.github : {},
+            run: { "epic-file.inputs.json": JSON.stringify({ statement: "New users reach a result.", stub: { line: "Later is unbuilt.", estimate: "S" } }) },
+        });
+        const { gh, heal } = faulty(createOf(broken));
+        file(run, gh);
+        heal();
+        const draft: string = fs.readFileSync(run.draft, "utf8");
+        const epic: string = /^link: "#(\d+)"/m.exec(draft)?.[1] ?? "5";
+        if (epic === "5") fs.writeFileSync(run.draft, draft.replace("---\n", '---\nlink: "#5"\n'));
+        // The stage numbers its stories in its own order.
+        const entries = Object.entries(filed).map(([title, number], i: number) => [`5.0${i + 1}`, { number, title }]);
+        if (ledger) fs.writeFileSync(path.join(run.runDir, ".nxs-created.json"), JSON.stringify(Object.fromEntries(entries)));
+        for (const [title, number] of Object.entries(filed)) gh.issues[number] = { title, labels: ["story"], type: null, parent: epic };
+        return { run, gh, epic };
+    }
+
+    it.each([
+        ["the epic is this command's", "Alpha", false, true],
+        ["the epic is this command's", "Alpha", false, false],
+        ["the epic is the stage's", "Demo epic", true, true],
+        ["the epic is the stage's", "Demo epic", true, false],
+    ])("files no story twice when %s (create of %s failed, feature %s, ledger %s) (1312:AC1, 1309:G8)", (_: string, broken: string, feature: boolean, ledger: boolean) => {
+        const { run, gh, epic } = begun([{ title: "Alpha" }], broken, { Alpha: "70" }, ledger, feature);
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(titles(gh)).not.toContain("Alpha");
+        expect(result.epic).toEqual({ issue: `#${epic}`, created: "earlier" });
+        expect(result.stories).toEqual([{ title: "Alpha", issue: "#70", created: "earlier" }]);
+        // The record is this command's own, so what it left out is known.
+        expect(result.leftOut).toEqual(["Later"]);
+        expect(result.selection).toEqual({ numbers: [], applied: "earlier" });
+        expect(titles(gh).at(-1)).toBe("Demo epic — deferred scope");
+    });
+
+    it("creates only what neither filed, whatever order the stage numbered its stories in (1309:G8)", () => {
+        const { run, gh } = begun(CHAIN, "Alpha", { Gamma: "70", Alpha: "71" }, true);
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(result.stories.map((s) => [s.title, s.created])).toEqual([["Alpha", "earlier"], ["Beta", "this-call"], ["Gamma", "earlier"]]);
+        expect(result.stories[0].issue).toBe("#71");
+        expect(result.stories[2].issue).toBe("#70");
+        expect(children(gh)).toBe(1);
+    });
+
+    it.each([
+        ["its ledger names a story the draft does not", { Renamed: "70" }, true],
+        ["its ledger holds an entry that says nothing", { Alpha: "70" }, true, { "5.09": null }],
+        ["its ledger is gone and the epic has a child this command did not file", { Alpha: "70" }, false],
+    ])("creates nothing when %s, on every repeat (1309:G11)", (_: string, filed: Record<string, string>, ledger: boolean, more: Record<string, null> = {}) => {
+        const { run, gh } = begun(CHAIN, "Alpha", filed, ledger);
+        const stage: string = path.join(run.runDir, ".nxs-created.json");
+        if (ledger) fs.writeFileSync(stage, JSON.stringify({ ...JSON.parse(fs.readFileSync(stage, "utf8")), ...more }));
+        const before: number = gh.writes().length;
+        for (let call = 0; call < 2; call++) {
+            const { code, result } = file(run, gh);
+            expect(code).toBe(1);
+            expect(result.failedStep).toBe("stories");
+            expect(result.stories.map((s) => s.issue)).toContain("#70");
+            expect(result.remaining.join("\n")).toMatch(/link or create the story issue: Beta/);
+            expect(result.remaining.join("\n")).toMatch(/deferral stub for: Later/);
+        }
+        expect(gh.writes()).toHaveLength(before);
+    });
+
+    it("finishes by itself after a failed create the stage had no part in, with one read of the children more (1309:G8)", () => {
+        const { run, gh } = begun(CHAIN, "Beta", {}, false);
+        const before: number = children(gh);
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(result.stories.map((s) => [s.title, s.created])).toEqual([["Alpha", "earlier"], ["Beta", "this-call"], ["Gamma", "earlier"]]);
+        // The other read is the one that confirms the filing.
+        expect(children(gh) - before).toBe(2);
+    });
+
+    it("reads no children to match on a first filing, or when every story exists (1309:G8)", () => {
+        const { gh, heal } = faulty(createOf("Demo epic — deferred scope"));
+        const run: Run = checkout(draftText([{ title: "Alpha" }, { title: "Later", unticked: true }]), { run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "Later is unbuilt.", estimate: "S" } }) } });
+        expect(file(run, gh).result.failedStep).toBe("deferral stub");
+        expect(children(gh)).toBe(0);
+        heal();
+        expect(file(run, gh).code).toBe(0);
+        expect(children(gh)).toBe(1);
+    });
+
+    it("creates nothing while the epic's children cannot be read, and a repeat finishes (1309:G11)", () => {
+        const { run, gh } = begun(CHAIN, "Beta", {}, false);
+        const before: number = gh.writes().length;
+        const runner = gh.env.filer.runnerFor(run.root);
+        const failing = (args: string[]) => (args.join(" ").includes("sub_issues?") ? FAIL("down") : runner(args));
+        const { code, result } = file(run, { ...gh, env: { ...gh.env, filer: { ...gh.env.filer, runnerFor: () => failing } } });
+        expect(code).toBe(1);
+        expect(gh.writes()).toHaveLength(before);
+        expect(result.stories.map((s) => s.title)).toEqual(["Alpha", "Gamma"].filter((title: string) => titles(gh).includes(title)));
+        expect(result.remaining.join("\n")).toMatch(/story issue: Beta/);
+        expect(file(run, gh).code).toBe(0);
+    });
+
+    it("names the stage's story when no repository can be told, and writes nothing (1309:G7, 1309:G37)", () => {
+        const { run, gh } = begun(CHAIN, "Alpha", { Alpha: "70" }, true);
+        const settings: string = path.join(run.root, ".nexus", "config", "settings.yml");
+        fs.writeFileSync(settings, fs.readFileSync(settings, "utf8").replace(/^ {2}epic-repo:.*\n/m, ""));
+        const own: string = path.join(run.runDir, "stories", ".nxs-created.json");
+        const held = (): string | null => (fs.existsSync(own) ? fs.readFileSync(own, "utf8") : null);
+        const before: string | null = held();
+        const { result } = file(run, platform(() => FAIL("down")));
+        expect(result.ended).toBe("refused");
+        expect(result.stories).toContainEqual({ title: "Alpha", issue: "#70", created: "earlier" });
+        expect(result.remaining.join("\n")).not.toContain("story issue: Alpha");
+        expect(held()).toBe(before);
+        expect(gh.issues["70"].title).toBe("Alpha");
+    });
+});
+
 describe("an interrupted promotion", () => {
     const argv = (run: Run): string[] => ["--draft", run.draft, "--promote", "42"];
 

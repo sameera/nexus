@@ -35,7 +35,9 @@ export function holdsPreparedBody(target: Target, stub: string, filing: string):
 export function stageLedger(runDir: string): Ledger | null {
     try {
         const data: unknown = JSON.parse(fs.readFileSync(path.join(runDir, LEDGER_NAME), "utf8"));
-        return data !== null && typeof data === "object" && !Array.isArray(data) ? (data as Ledger) : null;
+        if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
+        // An entry that says nothing is kept, as one no story matches.
+        return Object.fromEntries(Object.entries(data as Ledger).map(([ref, entry]: [string, LedgerEntry | null]) => [ref, entry ?? {}]));
     } catch {
         return null;
     }
@@ -68,28 +70,35 @@ export function stageIssues(target: Target, ledger: Ledger | null, epic: string 
     return [...titles].map(([number, title]: [string, string]) => ({ title, number })).sort((a, b) => Number(a.number) - Number(b.number));
 }
 
-/** Match the stories of `epic` that the stage already filed. */
-export function matchStageRun(target: Target, ledger: Ledger | null, epic: string, stories: RecordedStory[]): StageMatch {
-    const seed: Ledger = {};
+/**
+ * Match the stories of `epic` that the stage already filed. `own` is what this command filed itself:
+ * it stays as it is, and its issues neither match another story nor stop a create.
+ */
+export function matchStageRun(target: Target, ledger: Ledger | null, epic: string, stories: RecordedStory[], own: Ledger = {}): StageMatch {
+    const seed: Ledger = { ...own };
+    const mine: Set<string | undefined> = new Set(Object.values(own).map((entry: LedgerEntry) => entry.number));
     let mayCreate = true;
     if (ledger !== null) {
         for (const [ref, entry] of Object.entries(ledger)) {
+            if (entry.number !== undefined && mine.has(entry.number)) continue;
             const story: RecordedStory | undefined = stories.find((s: RecordedStory) => s.title === entry.title);
             if (story === undefined || entry.number === undefined) {
                 mayCreate = false;
                 continue;
             }
             seed[ref] = entry;
-            seed[story.ref.slice("STORY-".length)] = { ...entry };
+            const key: string = story.ref.slice("STORY-".length);
+            if (own[key] === undefined) seed[key] = { ...entry };
         }
     } else {
         const children: IssueRead[] | null = childStories(target, epic);
-        const others: IssueRead[] = children ?? [];
+        const others: IssueRead[] = (children ?? []).filter((issue: IssueRead) => !mine.has(issue.number));
         mayCreate = children !== null && others.length === 0;
         for (const story of stories) {
             const found: IssueRead | undefined = others.find((issue: IssueRead) => issue.title === story.title);
             const entry: LedgerEntry | null = found === undefined ? null : { number: found.number, title: story.title };
-            if (entry !== null) seed[story.ref.slice("STORY-".length)] = entry;
+            const key: string = story.ref.slice("STORY-".length);
+            if (entry !== null && own[key] === undefined) seed[key] = entry;
         }
     }
     const missing: string[] = stories.filter((s: RecordedStory) => seed[s.ref.slice("STORY-".length)] === undefined).map((s: RecordedStory) => s.title);

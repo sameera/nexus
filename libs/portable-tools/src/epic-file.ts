@@ -298,9 +298,17 @@ function fileStories(run: Run, stories: PreparedStory[], labels: Record<string, 
     return runCreateStory([folder, "--root", run.root, "--keep-manifest"], run.child, run.env.filer);
 }
 
+/** The command's own story ledger. */
+const ownLedger = (run: Run): Ledger => loadLedger(ledgerPathFor(path.join(run.runDir, "stories")), run.child);
+
+function saveOwnLedger(run: Run, ledger: Ledger): void {
+    const folder: string = path.join(run.runDir, "stories");
+    fs.mkdirSync(folder, { recursive: true });
+    saveLedger(ledgerPathFor(folder), ledger, run.child);
+}
+
 /** The issue number of each story the ledger holds. */
-function filedNumbers(run: Run, stories: PreparedStory[]): Map<PreparedStory, string> {
-    const ledger: Ledger = loadLedger(ledgerPathFor(path.join(run.runDir, "stories")), run.child);
+function filedNumbers(stories: PreparedStory[], ledger: Ledger): Map<PreparedStory, string> {
     const numbers: Map<PreparedStory, string> = new Map();
     for (const story of stories) {
         const number: string | undefined = ledger[normalizeRef(story.ref)]?.number;
@@ -340,10 +348,10 @@ function outstanding(run: Run, record: FilingRecord, epic: string | null, filed:
 }
 
 /** Put what earlier calls filed on the result. Returns the stories' numbers by title. */
-function reportFiled(run: Run, record: FilingRecord): Map<string, string> {
+function reportFiled(run: Run, record: FilingRecord, ledger: Ledger = ownLedger(run)): Map<string, string> {
     const { result } = run;
     const stories: PreparedStory[] = storiesOf(record);
-    const numbers: Map<PreparedStory, string> = filedNumbers(run, stories);
+    const numbers: Map<PreparedStory, string> = filedNumbers(stories, ledger);
     if (record.epic !== null) result.epic = { issue: `#${record.epic}`, created: "earlier" };
     for (const story of stories) {
         const number: string | undefined = numbers.get(story);
@@ -359,6 +367,7 @@ function reportFiled(run: Run, record: FilingRecord): Map<string, string> {
 
 /** Why this run files no stub. */
 function withoutStub(record: FilingRecord): { reason: string; stories: string[] } {
+    if (record.continued && record.askedLeftOut.length > 0) return { reason: "the stage took this run over, so what the selection left out is not deferred", stories: record.askedLeftOut };
     if (record.continued) return { reason: "the stage started this run, so what it left out cannot be known", stories: [] };
     if (record.askedLeftOut.length === 0) return { reason: "no asked-for story was left out", stories: [] };
     return { reason: "the promoted stub's own deferral counted one story", stories: record.askedLeftOut };
@@ -490,14 +499,14 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
     saveRecord(run.runDir, record);
     linkDraft(run, epic);
 
-    const earlier: Map<PreparedStory, string> = filedNumbers(run, stories);
+    const earlier: Map<PreparedStory, string> = filedNumbers(stories, ownLedger(run));
     let numbers: Map<PreparedStory, string> = earlier;
     let complete = true;
     for (const group of storyGroups(stories)) {
         if (group.every((story: PreparedStory) => numbers.has(story))) continue;
         // Without a parent or blockers these calls only create; their report is judged by the ledger.
         fileStories(run, group, record.labels, null);
-        numbers = filedNumbers(run, stories);
+        numbers = filedNumbers(stories, ownLedger(run));
         complete = group.every((story: PreparedStory) => numbers.has(story));
         if (!complete) break;
     }
@@ -755,6 +764,8 @@ function applyByHand(run: Run, content: string, earlier: AppliedSelection, promo
     return applied;
 }
 
+const LINE_EDITED = "a checklist line was edited after the selection was applied, so the numbers may name other lines; run again without --select";
+
 /**
  * Apply the selection to a draft nothing was filed from, unless it already was. Returns the selection
  * in force, or null, with the reason on the result, when this one cannot be taken.
@@ -774,7 +785,7 @@ function selectionStep(run: Run, loaded: FilingRecord | null, given: number[], p
             return refuse(`the selection '${earlier.numbers.join(", ")}' was already applied; edit the draft, or put back the copy in the filing record, to choose another`);
         }
         if (given.length > 0 && checklistLines(content) !== earlier.lines) {
-            return refuse("a checklist line was edited after the selection was applied, so the numbers may name other lines; run again without --select");
+            return refuse(LINE_EDITED);
         }
         result.selection = { numbers: earlier.numbers, applied: "earlier" };
         if (checklistLines(content) !== earlier.lines) return applyByHand(run, content, earlier, promote);
@@ -822,15 +833,48 @@ function reportRecorded(run: Run, record: FilingRecord): void {
     reportState(run, record);
 }
 
+interface Recorded {
+    /** The filing record in force, or why it cannot be used. */
+    loaded: FilingRecord | null | string;
+    /** The selection of a record that is set aside. */
+    aside: AppliedSelection | undefined;
+}
+
 /**
- * The filing record in force, or why it cannot be used. The command records that it writes before it
- * files the epic, so an epic beside a record that says nothing was written is the stage's, and the
- * run is continued as one the stage started.
+ * What the run folder records. The command records that it writes before it files the epic, so an
+ * epic beside a record that says nothing was written is the stage's: the record is set aside but for
+ * its selection, and the run is continued as one the stage started.
  */
-function recordInForce(run: Run): FilingRecord | null | string {
+function readRecord(run: Run): Recorded {
     const loaded: FilingRecord | null | string = loadRecord(run.runDir);
-    if (loaded === null || typeof loaded === "string" || loaded.written) return loaded;
-    return knownEpic(run, null) === null ? loaded : null;
+    if (loaded === null || typeof loaded === "string" || loaded.written || knownEpic(run, null) === null) return { loaded, aside: undefined };
+    return { loaded: null, aside: loaded.selection };
+}
+
+/** Say what is filed of a run and what remains, the stage's stories in `match` included. */
+function reportMatched(run: Run, record: FilingRecord, match: StageMatch): void {
+    const { result } = run;
+    const filed: Map<string, string> = reportFiled(run, record, match.seed);
+    // An issue on the stage's ledger that no story of the record matches is filed all the same.
+    const ledger: Ledger | null = stageLedger(run.runDir);
+    for (const { title, number } of ledger === null ? [] : stageIssues(run, ledger, record.epic, [])) {
+        if (![...filed.values()].includes(number)) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
+    }
+    result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed, match.held.length > 0 ? "link or create" : "create"));
+}
+
+/**
+ * The stories the stage filed after this command had begun to write, beside the command's own. Null
+ * when no story is missing, or there is no epic yet they could be under.
+ */
+function matchMissing(run: Run, record: FilingRecord): StageMatch | null {
+    const own: Ledger = ownLedger(run);
+    if (record.epic === null || filedNumbers(storiesOf(record), own).size === record.stories.length) return null;
+    // The recorded references are fixed, so the stage's, which may name other stories, are kept apart.
+    const ledger: Ledger | null = stageLedger(run.runDir);
+    const apart: Ledger | null = ledger === null ? null : Object.fromEntries(Object.entries(ledger).map(([ref, entry]) => [`stage-${ref}`, entry]));
+    const { seed, held } = matchStageRun(run, apart, record.epic, record.stories, own);
+    return { seed: Object.fromEntries(Object.entries(seed).filter(([ref]) => !ref.startsWith("stage-"))), held };
 }
 
 /**
@@ -883,19 +927,31 @@ function nameEarlier(run: Run, refused: boolean): void {
 
 /** Say what an earlier call filed and what remains, from the run folder alone. Writes nothing. */
 function reportFromFolder(run: Run, until: string): void {
-    const loaded: FilingRecord | null | string = recordInForce(run);
+    const { loaded, aside }: Recorded = readRecord(run);
     if (typeof loaded === "string") {
         reportUnreadRecord(run, loaded);
         return;
     }
     if (loaded === null || loaded.filing === "") {
         reportStageRun(run, until);
+        if (aside !== undefined) {
+            run.result.selection = { numbers: aside.numbers, applied: "earlier" };
+            run.result.leftOut = aside.leftOut.filter((title: string) => !run.result.stories.some((story) => story.title === title));
+        }
         return;
     }
     if (loaded.selection !== undefined) run.result.selection = { numbers: loaded.selection.numbers, applied: "earlier" };
     const epic: string | null = knownEpic(run, loaded);
+    const record: FilingRecord = { ...loaded, epic };
+    // Without the stage's ledger the match would have to ask GitHub.
+    const match: StageMatch | null = stageLedger(run.runDir) === null ? null : matchMissing(run, record);
     if (epic === null && loaded.promote !== null) reportUnreadPromotion(run, loaded, loaded.promote);
-    else reportRecorded(run, { ...loaded, epic });
+    else if (match === null) reportRecorded(run, record);
+    else {
+        run.result.filedSet = record.stories.map((story: RecordedStory) => story.title);
+        run.result.leftOut = record.leftOut;
+        reportMatched(run, record, match);
+    }
 }
 
 /**
@@ -906,7 +962,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
     const { result } = run;
     const given: number[] = typeof selected === "string" ? [] : selected;
     if (typeof selected === "string") result.refusals.push({ reason: selected });
-    const loaded: FilingRecord | null | string = recordInForce(run);
+    const { loaded, aside }: Recorded = readRecord(run);
     if (typeof loaded === "string") {
         reportUnreadRecord(run, loaded);
         return null;
@@ -927,21 +983,37 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
 
     const fixed: boolean = loaded !== null && (loaded.written || (epic !== null && loaded.filing !== ""));
     if (fixed || epic !== null) {
-        const applied: AppliedSelection | undefined = loaded?.selection;
+        const applied: AppliedSelection | undefined = loaded?.selection ?? aside;
+        // The draft of a run the stage took over is read again, so its lines must be the selected ones.
+        const edited: boolean = aside !== undefined && checklistLines(fs.readFileSync(run.draft, "utf8")) !== aside.lines;
         if (given.length > 0 && !(applied !== undefined && sameSelection(given, applied.numbers))) {
             const reason: string =
                 applied === undefined
                     ? "the lines of this draft are already filed, so no selection can change them"
                     : `the selection '${applied.numbers.join(", ")}' was applied and filing has begun, so no other can be`;
             result.refusals.push({ reason, numbers: given });
+        } else if (given.length > 0 && edited) {
+            result.refusals.push({ reason: LINE_EDITED, numbers: given });
         }
-        if (applied !== undefined) result.selection = { numbers: applied.numbers, applied: "earlier" };
+        if (applied !== undefined && !edited) result.selection = { numbers: applied.numbers, applied: "earlier" };
     }
     if (loaded !== null && fixed) {
         result.filedSet = loaded.stories.map((story: RecordedStory) => story.title);
         result.leftOut = loaded.leftOut;
         const record: FilingRecord = { ...loaded, epic };
-        if (mayGoOn(result, stop)) return record;
+        const goesOn: boolean = mayGoOn(result, stop);
+        const match: StageMatch | null = matchMissing(run, record);
+        if (match !== null && match.held.length > 0) {
+            if (goesOn) {
+                result.ended = "failed";
+                result.failedStep = "stories";
+            }
+            // Not saved, so a repeat matches again.
+            reportMatched(run, record, match);
+            return null;
+        }
+        if (match !== null) saveOwnLedger(run, match.seed);
+        if (goesOn) return record;
         reportState(run, record);
         return null;
     }
@@ -958,7 +1030,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
 
     // An epic is recorded and there is no filing record in force: the stage left this run half filed.
     const ledger: Ledger | null = stageLedger(run.runDir);
-    const record: FilingRecord | null = prepareRecord(run, { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true });
+    const record: FilingRecord | null = prepareRecord(run, { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true, ...(aside === undefined ? {} : { selection: { ...aside, changed: false } }) });
     const goesOn: boolean = mayGoOn(result, stop);
     // A draft with a fault as a whole yields no story, so no step can be told from it.
     if (record === null || record.stories.length === 0) {
@@ -972,25 +1044,12 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
             result.ended = "failed";
             result.failedStep = "stories";
         }
-        result.epic = { issue: `#${epic}`, created: "earlier" };
-        const filed: Map<string, string> = new Map();
-        for (const story of record.stories) {
-            const number: string | undefined = match.seed[story.ref.slice("STORY-".length)]?.number;
-            if (number === undefined) continue;
-            filed.set(story.title, number);
-            result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
-        }
-        // An issue on the stage's ledger that no story of the draft matches is filed all the same.
-        for (const { title, number } of ledger === null ? [] : stageIssues(run, ledger, epic, [])) {
-            if (![...filed.values()].includes(number)) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
-        }
-        result.remaining.push(...outstanding(run, record, epic, filed, match.held.length > 0 ? "link or create" : "create"));
+        reportMatched(run, record, match);
         return null;
     }
-    const folder: string = path.join(run.runDir, "stories");
-    fs.mkdirSync(folder, { recursive: true });
-    saveLedger(ledgerPathFor(folder), match.seed, run.child);
-    return { ...record, continued: true, askedLeftOut: [] };
+    saveOwnLedger(run, match.seed);
+    // Without a recorded selection, what was left out before the stage filed cannot be known.
+    return { ...record, continued: true, askedLeftOut: aside === undefined ? [] : record.askedLeftOut };
 }
 
 /** End the call before the next GitHub write, saying what is filed and what remains (D6). */
@@ -1051,7 +1110,14 @@ function fileRun(run: Run, args: Args): Run | null {
     const selected: number[] | string = parseSelection(args.select);
     const record: FilingRecord | null = recordFor(run, args.promote, selected, args.stop);
     if (record === null) return null;
-    if (record.continued) result.warnings.push("this run was started by the stage, so the stories it left out cannot be known");
+    if (record.continued) {
+        const deferred: string = recordedStub(run) === null ? record.askedLeftOut.map((title: string) => `'${title}'`).join(", ") : "";
+        result.warnings.push(
+            deferred === ""
+                ? "this run was started by the stage, so the stories it left out cannot be known"
+                : `the stage took this run over, so no deferral stub is filed for the asked-for stories the selection left out: ${deferred}. File them yourself if they are still wanted`,
+        );
+    }
 
     if (args.stop) {
         stopHere(run, record);
