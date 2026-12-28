@@ -89,6 +89,10 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
             held().push({ number, name, body, url: `https://github.com/${REPO}/issues/${args[3]}/artifacts/${number}` });
             return OK("");
         }
+        if (args[0] === "issue" && args[1] === "comment") {
+            (issue(args[2]).comments ??= []).push(bodyFrom(args));
+            return OK("");
+        }
         if (args[0] === "issue" && args[1] === "view" && args.includes("url")) return OK(`https://github.com/${REPO}/issues/${numberIn(args)}\n`);
         if (args[0] === "issue" && args[1] === "view" && args.includes("body") && !args.includes("--jq")) {
             return OK(JSON.stringify({ body: bodies[numberIn(args)] ?? "" }));
@@ -108,7 +112,6 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
         const commented: RegExpExecArray | null = /issues\/(\d+)\/comments/.exec(line);
         if (commented !== null) {
             const held: string[] = (issue(commented[1]).comments ??= []);
-            if (args.includes("POST")) held.push(field(args, "body"));
             return OK(JSON.stringify([held.map((body: string) => ({ body, author_association: "OWNER" }))]));
         }
         if (args.includes("PATCH")) {

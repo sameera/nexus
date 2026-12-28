@@ -21,6 +21,8 @@ export interface RememberedIssue {
     /** The comments, oldest first. */
     comments?: Array<{ at: string; body: string }>;
     artifacts: Array<{ name: string; body: string }>;
+    /** The issue may carry an issue type, which one is not held. Without this it has none. */
+    mayHaveType?: boolean;
     createdAt?: string;
     updatedAt?: string;
     /** Each body a write sent, oldest first. */
@@ -100,6 +102,7 @@ function find(memory: IssueMemory, number: number | undefined, canned: CannedIss
         blockedBy: numbersIn(read.blockedBy),
         comments: Array.isArray(read.comments) ? [] : undefined,
         artifacts: [],
+        mayHaveType: (read.issueType ?? null) !== null || undefined,
         revisions: [],
     };
 }
@@ -135,6 +138,7 @@ export function rememberWrite(memory: IssueMemory, write: IssueWrite, canned: Ca
         }
         return issue;
     };
+    const namesType: boolean = valuesOf(args, ["--type"]).length > 0;
     const [noun, verb] = args;
     if (noun === "issue" && verb === "create") {
         const url: string = write.stdout.trim();
@@ -142,6 +146,7 @@ export function rememberWrite(memory: IssueMemory, write: IssueWrite, canned: Ca
         if (number !== undefined) {
             const issue: RememberedIssue = { number, url, title: valuesOf(args, ["--title", "-t"])[0] ?? "", body: "", labels: names(args, ["--label", "-l"]), state: "OPEN", children: [], blockedBy: [], comments: [], artifacts: [], createdAt: at, updatedAt: at, revisions: [] };
             setBody(issue);
+            issue.mayHaveType = namesType || undefined;
             memory[number] = issue;
         }
         return;
@@ -159,6 +164,7 @@ export function rememberWrite(memory: IssueMemory, write: IssueWrite, canned: Ca
                 issue.labels = [...new Set([...issue.labels, ...names(args, ["--add-label"])])].filter((l: string) => !removed.includes(l));
             }
             setBody(issue);
+            issue.mayHaveType = namesType || issue.mayHaveType;
         }
         return;
     }
@@ -177,6 +183,15 @@ export function rememberWrite(memory: IssueMemory, write: IssueWrite, canned: Ca
             const parent = touch(parentNumber) as RememberedIssue;
             parent.children = [...new Set([...(parent.children ?? []), childNumber])];
             (touch(childNumber) as RememberedIssue).parent = parentNumber;
+        }
+        return;
+    }
+    if (/\bupdateIssue\b[\s\S]*\bissueTypeId\b/.test(args.join(" "))) {
+        for (const [, number] of args.join(" ").matchAll(/\bI_(\d+)\b/g)) {
+            const issue: RememberedIssue | undefined = touch(Number(number));
+            if (issue !== undefined) {
+                issue.mayHaveType = true;
+            }
         }
         return;
     }
@@ -298,6 +313,7 @@ function restIssue(issue: RememberedIssue): Record<string | symbol, unknown> {
         state: issue.state?.toLowerCase(),
         state_reason: null,
         labels: labelObjects(issue),
+        type: issue.mayHaveType === true ? undefined : null,
         user: AUTHOR,
         html_url: issue.url,
         created_at: issue.createdAt,
@@ -314,6 +330,20 @@ function readRest(reader: Reader, issue: RememberedIssue, part: string | undefin
             ? issue.comments?.map((c, i) => ({ [PARTIAL]: true, id: issue.number * 1000 + i, node_id: `IC_${issue.number}_${i}`, body: c.body, user: AUTHOR, author_association: "OWNER", created_at: c.at }))
             : issuesOf(reader, part === "sub_issues" ? issue.children : part === "dependencies/blocked_by" ? issue.blockedBy : undefined)?.map(restIssue);
     return listed === undefined ? "unknown" : printed(args.includes("--slurp") ? [listed] : listed, args);
+}
+
+/** `gh issue view --comments` as `gh` prints it away from a terminal: the comments alone, oldest first. */
+function readComments(issue: RememberedIssue, args: string[]): RememberedAnswer {
+    const repo: string | undefined = valuesOf(args, ["--repo", "-R"]).at(-1);
+    const others: string[] = args.slice(3).filter((arg: string, i: number, flags: string[]) => !/^(--comments|-c|-R|--repo(=.*)?)$/.test(arg) && !["-R", "--repo"].includes(flags[i - 1]));
+    if (issue.comments === undefined || others.length > 0 || (repo !== undefined && !inRepo(issue, repo))) {
+        return "unknown";
+    }
+    return { stdout: issue.comments.map((c) => `author:\t${AUTHOR.login}\nassociation:\towner\nedited:\tfalse\nstatus:\tnone\n--\n${c.body}\n--\n`).join("") };
+}
+
+function inRepo(issue: RememberedIssue, repo: string): boolean {
+    return `${issue.url}`.includes(`/${repo.split("/").slice(-2).join("/")}/issues/`);
 }
 
 /** The flags of `gh issue list` the listing honours; any other leaves it unanswered. */
@@ -383,7 +413,7 @@ function readList(reader: Reader, args: string[]): RememberedAnswer | undefined 
     const numbers: Set<number> = new Set([...before.map((i: unknown) => (i as { number: number }).number), ...Object.keys(reader.memory).map(Number)]);
     const all: RememberedIssue[] = issuesOf(reader, [...numbers].sort((a: number, b: number) => b - a)) ?? [];
     const repo: string | undefined = last("--repo");
-    if (repo !== undefined && all.some((i: RememberedIssue) => !`${i.url}`.includes(`/${repo.split("/").slice(-2).join("/")}/issues/`))) {
+    if (repo !== undefined && all.some((i: RememberedIssue) => !inRepo(i, repo))) {
         return "unknown";
     }
     const listed: RememberedIssue[] = all.filter((i: RememberedIssue) => [stateTest, ...search, ...labels.map((l: string): Test => (issue) => hasLabel(issue, l))].every((test: Test) => test(i))).slice(0, limit);
@@ -422,6 +452,9 @@ export function rememberedRead(memory: IssueMemory, args: string[], canned: Cann
     if (noun === "issue" && verb === "view") {
         const issue: RememberedIssue | undefined = find(memory, issueNumber(args[2]), canned);
         const asked: string[] = names(args, ["--json"]);
+        if (issue !== undefined && asked.length === 0 && args.some((arg: string) => arg === "--comments" || arg === "-c")) {
+            return settle(issue, readComments(issue, args));
+        }
         if (issue === undefined || asked.length === 0) {
             return undefined;
         }
