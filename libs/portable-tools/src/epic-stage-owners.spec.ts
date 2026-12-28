@@ -75,10 +75,10 @@ const STEPS: { step: string; from: string; to: string; action: RegExp; command: 
     },
     {
         step: "validate the selected set",
-        from: "3. **Re-check closure over the filed set",
-        to: "4. **Apply the selection.**",
-        action: /returns to the choice/,
-        command: /nexus razor-check --draft "\$\{DRAFT_DIR\}\/epic\.md" --filed/,
+        from: "### Applying the approved set",
+        to: "## Phase 7",
+        action: /returns to the approval choice/,
+        command: /nexus epic-file --draft "\$\{DRAFT_DIR\}\/epic\.md" --stop-before-filing \\\s*\[--select/,
         section: 11,
     },
     {
@@ -428,7 +428,7 @@ describe("the stage's commands", () => {
 describe("a razor command whose output the stage used to describe", () => {
     it.each([
         { result: "the checker's list", step: STEPS[2], handled: /Transcribe it; derive nothing/, described: /each band in the order the/ },
-        { result: "a set that is not closed", step: STEPS[3], handled: /non-zero exit \*\*returns to the choice\*\* with the pair it named/, described: /the arm could never fire/ },
+        { result: "a set that is not closed", step: STEPS[3], handled: /refused selection\*\* returns to the approval choice.*both stories of a set that is not closed/, described: /the arm could never fire/ },
         { result: "a body that does not derive clean", step: STEPS[4], handled: /`refusals`: mend what changes no approved text[^.]*\. Otherwise \*\*file nothing\*\* and report each reason/, described: /The assertion covers a surviving template placeholder/ },
     ])("keeps what the stage does with $result and drops the description (1283:G30)", ({ step, handled, described }) => {
         const part: string = stagePart(step.from, step.to);
@@ -520,17 +520,17 @@ const USAGE_RESTATED: { passage: string; from: string; to: string; handled: RegE
     },
     {
         passage: "applying the reading list",
-        from: "0. **Write the approved reading list.**",
-        to: "1. **Refuse a selection",
-        handled: [/On a non-zero exit, report the refusal and return to the choice, filing nothing/],
+        from: "### Applying the approved set",
+        to: "## Phase 6",
+        handled: [/refused selection\*\* returns to the approval choice/, /Create no issue/],
         described: /It refuses a page that was not offered/,
         usage: /refuses a page that was not offered and any set larger than seven/,
     },
     {
         passage: "the checker's second run",
-        from: "6. **Re-run the checker and the gate",
+        from: "2. **Re-run the gate**",
         to: "## Phase 6",
-        handled: [/A non-zero exit blocks the filing/, /re-run the gate/],
+        handled: [/Re-run the gate/],
         described: /It checks closure again/,
         usage: /the set is closed under its blockers.*the complexity rollup and the design warrant describe the stories actually filed/,
     },

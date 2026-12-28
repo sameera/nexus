@@ -43,6 +43,9 @@ A reason that the razor or the asset contract already gives is not repeated here
 
 Applying the approved set:
 
+The stage applied a selection by hand until `nexus epic-file` took it over. The step numbers below are those of the stage before that change.
+
+- **The reading list is written before the filing body is derived (step 0).** "The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged."
 - **Closure is re-checked before any edit (step 3).** "Nothing has been edited at this point, so there is nothing to undo."
 - **The necessity line is re-derived from the filed story set (step 4).** "It reaches the filed issue, so a line still naming a story nobody filed asserts a necessity the epic does not have."
 - **The re-derivation runs on a difference in either direction (step 5).** "An addition and a removal both change the set, and all three of these are properties of the set rather than of one direction of travel."

@@ -11,6 +11,9 @@ behaviour says so.
   checks everything and writes nothing to GitHub, then one call that files. The completion report
   repeats what the command says it filed. An incomplete filing is reported as incomplete, with each
   step that remains, and the stage creates no issue by hand.
+- **The numbers you type at approval go to the command as typed.** `/nxs.epic` no longer edits the
+  draft to apply them. A selection the command refuses brings back the same checklist with the
+  reason. After a selection was applied, the stage offers only `approve` and `revise`.
 - **`/nxs.epic` now files nothing where epics and stories go to different repositories**, until #1394
   is fixed. The stage names both repositories after the approval and keeps the run folder.
 

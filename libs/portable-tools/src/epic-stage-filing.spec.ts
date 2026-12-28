@@ -42,18 +42,20 @@ const STUB: Record<string, unknown> = { stub: { line: "Later is unbuilt.", estim
 const inputs = (value: Record<string, unknown>): Record<string, string> => ({ [INPUTS]: JSON.stringify(value) });
 
 /** Run the call the stage names, with the stop it names or without. */
-function call(run: Run, gh: Platform, checking: boolean): Outcome {
+function call(run: Run, gh: Platform, checking: boolean, typed?: string): Outcome {
     const line: string = checking ? CHECKING : FILING;
-    return file(run, gh, ["--draft", run.draft, ...(line.includes("--stop-before-filing") ? ["--stop-before-filing"] : [])]);
+    const select: string[] = typed !== undefined && line.includes("--select") ? ["--select", typed] : [];
+    return file(run, gh, ["--draft", run.draft, ...select, ...(line.includes("--stop-before-filing") ? ["--stop-before-filing"] : [])]);
 }
 
 const titles = (gh: Platform): string[] => gh.created.map((made) => made.title);
 
 describe("the stage's two calls", () => {
-    it("are a checking call and then a filing call, and neither names a number (1310:G1, 1310:G2)", () => {
+    it("are a checking call that takes the typed numbers and then a filing call that names none (1310:G1, 1310:G2, 1310:G7)", () => {
         expect(CALLS).toHaveLength(2);
         expect(PHASE_6.indexOf("--stop-before-filing")).toBeLessThan(PHASE_6.lastIndexOf('nexus epic-file --draft "${DRAFT_DIR}/epic.md"'));
-        expect(CALLS.join(" ")).not.toContain("--select");
+        expect(CHECKING).toContain('--select "<numbers as typed>"');
+        expect(FILING).not.toContain("--select");
         expect(flat(PHASE_6)).toMatch(/\*\*Make the checking call\*\*, always/);
     });
 
@@ -99,7 +101,7 @@ describe("the stage's two calls", () => {
 
     it("derive the complexity and run the epic gate on a changed story set before the first create (1310:G3)", () => {
         const between: string = flat(PHASE_6.slice(PHASE_6.indexOf("--stop-before-filing"), PHASE_6.lastIndexOf("nexus epic-file --draft")));
-        expect(between).toMatch(/names left-out stories.*steps 5 and 6 of "Applying the approved set"/);
+        expect(between).toMatch(/names left-out stories.*steps 1 and 2 of "Applying the approved set"/);
         expect(flat(APPLYING)).toMatch(/complexity` rollup.*re-run the gate/i);
 
         const large: DraftStory[] = [{ title: "First" }, { title: "Later", unticked: true }];
@@ -142,24 +144,123 @@ describe("what the stage supplies", () => {
     });
 });
 
-describe("the reviewer's selection, until the numbers are passed on", () => {
-    it("deletes no story, and names the filed ones in the smallest usable version line (1310:G8)", () => {
-        expect(flat(APPLYING)).toMatch(/Delete no `### Story` section/);
-        expect(flat(APPLYING)).not.toMatch(/Delete the `### Story` section/);
-        expect(flat(APPLYING)).toMatch(/`## Smallest Usable Version` line[^.]*filed/);
+describe("the reviewer's selection", () => {
+    /** Checklist lines: 1 First, 2 Second (waits on First), 3 Later (unticked), 4 the assumption. */
+    const fresh = (): Run => checkout(draftText(STORIES), { run: inputs(STUB) });
+
+    it("reaches the command as typed, and the filed issues show exactly those lines flipped (1310:G7, 1310:G1)", () => {
+        expect(flat(PHASE_6)).toMatch(/`--select`[^.]*exactly as the lead typed them/);
+        const run: Run = fresh();
+        const gh: Platform = platform();
+
+        const checked: Outcome = call(run, gh, true, "2, 3");
+
+        expect(checked.result.filedSet).toEqual(["First", "Later"]);
+        expect(gh.writes()).toEqual([]);
+        expect(call(run, gh, false).result.completion).toBe("complete");
+        expect(titles(gh)).toEqual(["Demo epic", "First", "Later", "Demo epic — deferred scope"]);
     });
 
-    it("keeps the reading list the reviewer approved through both calls (1310:G8)", () => {
-        const offered: string = JSON.stringify({ listed: [{ page: "first-page", reason: "matched" }], overflow: [] });
-        const draft: string = draftText(STORIES, { frontmatter: { concepts: "[]" } });
-        const run: Run = checkout(draft, { run: { ...inputs(STUB), "reading-list.json": offered } });
-        const removal: string = /^\s*rm -f "\$\{DRAFT_DIR\}\/(reading-list\.json)"$/m.exec(PHASE_6)?.[1] ?? "";
-        expect(removal).not.toBe("");
-        fs.rmSync(path.join(run.runDir, removal), { force: true });
+    it("property: for any typed numbers, the filed stories are the ticked ones with those lines flipped (1310:G7)", { timeout: 60000 }, () => {
+        let seed = 11;
+        const random = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+        for (let round = 0; round < 20; round++) {
+            const stories: DraftStory[] = Array.from({ length: 2 + Math.floor(random() * 4) }, (_: unknown, i: number) => ({ title: `Story number ${i}`, unticked: i > 0 && random() < 0.4 }));
+            // The checklist numbers the ticked stories first.
+            const listed: DraftStory[] = [...stories.filter((story) => !story.unticked), ...stories.filter((story) => story.unticked)];
+            const typed: number[] = listed.map((_: DraftStory, i: number) => i + 1).filter(() => random() < 0.4);
+            const expected: string[] = listed.filter((story, i: number) => !story.unticked !== typed.includes(i + 1)).map((story) => story.title);
+            if (expected.length === 0) continue;
+            const run: Run = checkout(draftText(stories), { run: inputs(STUB) });
 
-        call(run, platform(), true);
+            const checked: Outcome = call(run, platform(), true, typed.join(", "));
+
+            expect([...checked.result.filedSet].sort(), JSON.stringify({ stories, typed, result: checked.result })).toEqual([...expected].sort());
+        }
+    });
+
+    it("leaves the draft to the command: the stage deletes no story, criterion or boundary (1310:G8)", () => {
+        expect(flat(APPLYING)).toMatch(/deletes no story, criterion or boundary/);
+        expect(flat(APPLYING)).not.toMatch(/Delete the lines|Delete the `### Story` section|Re-derive the `## Smallest Usable Version` line/);
+        expect(flat(STAGE)).not.toMatch(/flip those lines/);
+    });
+
+    it("keeps the offered reading list for the command, which applies the flips to it (1310:G7, 1310:G8)", () => {
+        expect(PHASE_6).not.toMatch(/rm [^\n]*reading-list\.json/);
+        const offered: string = JSON.stringify({ listed: [{ page: "first-page", reason: "matched" }], overflow: [] });
+        const run: Run = checkout(draftText(STORIES, { frontmatter: { concepts: '["first-page"]' } }), { run: { ...inputs(STUB), "reading-list.json": offered } });
+
+        call(run, platform(), true, "5");
 
         expect(fs.readFileSync(run.draft, "utf8")).toContain("concepts: []");
+    });
+
+    it("matches the offered reading list to a resumed draft before its checklist is shown (1310:G7)", () => {
+        const resumed: string = flat(part("**Then render the checklist**", "Then ask for the decision"));
+        expect(resumed).toMatch(/resumed draft.*hand edits.*nexus reading-list --draft/i);
+    });
+
+    it("is returned to the approval choice when refused, with the numbers, the reason and both stories (1310:G9)", () => {
+        expect(flat(APPLYING)).toMatch(/refused selection.*approval choice.*refused numbers and the reason.*both stories.*add no story/i);
+        const run: Run = fresh();
+        const gh: Platform = platform();
+        const before: string = fs.readFileSync(run.draft, "utf8");
+
+        const { result }: Outcome = call(run, gh, true, "1");
+
+        expect(result.selection).toBeNull();
+        expect(result.refusals[0]?.numbers).toEqual([1]);
+        expect(result.refusals[0]?.reason).toMatch(/"Second".*"First"/);
+        expect(gh.writes()).toEqual([]);
+        expect(fs.readFileSync(run.draft, "utf8")).toBe(before);
+        // Nothing was applied, so a whole new selection is taken against the same numbering.
+        expect(call(run, gh, true, "2").result.filedSet).toEqual(["First"]);
+    });
+
+    it("is what the closure refusal task's seeded draft and answer meet (1310:G9)", () => {
+        const run: Run = checkout(read("libs/eval-harness/fixtures/closure-draft/epic.md"));
+        const gh: Platform = platform();
+
+        const { result }: Outcome = call(run, gh, true, "3");
+
+        expect(result.selection).toBeNull();
+        expect(result.refusals[0]?.numbers).toEqual([3]);
+        expect(gh.writes()).toEqual([]);
+    });
+
+    it("takes no further numbers once applied, also in a resumed session (1310:G10)", () => {
+        expect(flat(APPLYING)).toMatch(/applied selection.*epic-filing\.json.*only `approve` and `revise`/i);
+        expect(flat(PHASE_6)).toMatch(/until a result holds a `selection`[^.]*never after/);
+    });
+
+    it("property: after any applied selection, other numbers change nothing (1310:G10)", { timeout: 60000 }, () => {
+        for (const first of ["", "2", "3", "2, 3"]) {
+            for (const second of ["1", "2", "3", "4"].filter((one: string) => one !== first)) {
+                const run: Run = fresh();
+                call(run, platform(), true, first === "" ? undefined : first);
+                const applied: string = fs.readFileSync(run.draft, "utf8");
+                if (applied === draftText(STORIES)) continue;
+
+                const again: Outcome = call(run, platform(), true, second);
+
+                expect(again.result.refusals.length, `${first} then ${second}`).toBeGreaterThan(0);
+                expect(fs.readFileSync(run.draft, "utf8")).toBe(applied);
+            }
+        }
+    });
+
+    it("files nothing before the lead's approval, numbers or not (1310:G11)", () => {
+        const run: Run = fresh();
+        const gh: Platform = platform();
+
+        call(run, gh, true, "2");
+
+        expect(gh.writes()).toEqual([]);
+        expect(flat(STAGE)).toMatch(/\*\*Do NOT create any issue without an explicit approval\*\*/);
+    });
+
+    it("is not filed when the command's set is not the approved one (1310:G4)", () => {
+        expect(flat(PHASE_6)).toMatch(/`filedSet`[^.]*stories the lead approved, their numbers flipped/);
     });
 });
 
@@ -241,6 +342,13 @@ describe("the two sections this epic replaces", () => {
         expect(PHASE_6).not.toMatch(step);
     });
 
+    it.each([/nexus reading-list/, /nexus razor-check/, /refused with the reason stated/, /Refuse an empty filed set/, /Re-check closure/, /Delete the lines/, /Re-derive the `## Smallest Usable Version`/])(
+        "leave the mechanical step %s of applying the set to the command (1310:G25)",
+        (step: RegExp) => {
+            expect(APPLYING).not.toMatch(step);
+        },
+    );
+
     it("are together smaller than the bytes they held before (1310:G25)", () => {
         expect(Buffer.byteLength(PHASE_6) + Buffer.byteLength(APPLYING)).toBeLessThan(23657);
     });
@@ -277,6 +385,7 @@ describe("the release", () => {
         expect(items).toContain("/nxs.epic");
         expect(items).toMatch(/nexus epic-file/);
         expect(items).toMatch(/#1394/);
+        expect(items).toMatch(/numbers you type/);
         expect((JSON.parse(read("package.json")) as { version: string }).version).toBe("1.60.0");
     });
 });

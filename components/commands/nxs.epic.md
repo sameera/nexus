@@ -873,6 +873,8 @@ Type the numbers you want to flip, or nothing to take it as ticked.
 
 **The reading list is the last group of the same checklist.** `nexus razor-offer` appends it, numbered on from the boundaries: each proposed page ticked with the reason it was proposed (the phrase it matched, or the page it neighbours) and each page that qualified beyond the cap unticked. Transcribe it with the rest. The cap of seven holds for the reviewer: a selection that leaves more than seven pages ticked is refused, and the reviewer returns to the choice. Adding a page that was not offered takes a revise, by editing `concepts:` in the draft.
 
+**On a resumed draft**, match the offered reading list to the draft before rendering, so the checklist shows its `concepts:`, hand edits included: run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --input "${DRAFT_DIR}/source.md"` (`stub-source.md` where Phase 4 used it). When `concepts:` is empty, remove `${DRAFT_DIR}/reading-list.json` instead.
+
 **Keep the ticks in the text.** Do **not** render this as `AskUserQuestion` checkboxes. The question
 below carries only the three actions.
 
@@ -897,41 +899,27 @@ label and its effect:
 
 **Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of one of the two approve options, or an "Other" answer that clearly means approve). The assets line is part of what is approved.
 
-- `approve` → apply the step below with the filed set equal to the ticked set.
-- `approve with changes` → take the numbers (typed as a list, e.g. `2, 4`), flip those lines, apply the step below, then Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
+- `approve` → Phase 6, with no numbers.
+- `approve with changes` → keep the numbers exactly as typed (a list, e.g. `2, 4`) for Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
 - `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
 **Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. The filing command files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
 ### Applying the approved set (before any issue is created)
 
-The **filed set** is the ticked set after the reviewer's flips are applied: the smallest usable version, minus any story they unticked, plus any story they ticked. Everything here is an edit to `${DRAFT_DIR}/epic.md`, made **before** Phase 6 derives the filing body. Nothing is added or removed after something is filed. Delete no `### Story` section: the filing command has to see which stories were left out. Steps 0 to 4 run now. Steps 5 and 6 run in Phase 6, after its checking call.
+The **filed set** is the ticked set with the reviewer's numbers flipped. `nexus epic-file` applies them: Phase 6 hands it the numbers as typed. The stage edits no draft to apply a selection. It deletes no story, criterion or boundary, and it rewrites no line of the draft that the command derives. Nothing is added or removed after something is filed.
 
-0. **Write the approved reading list.** Take the ticked pages of the reading-list group after the reviewer's flips and run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --apply <page,page,…>` (an empty set is `--apply ""`). On a non-zero exit, report the refusal and return to the choice, filing nothing. The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged. A plain approval applies the list exactly as ticked.
-1. **Refuse a selection naming already-filed content.** If a prior partial run filed the epic or a story (the draft's frontmatter carries `link`, or a story carries an issue number), a number naming it is **refused with the reason stated**, never silently applied. Report which numbers were refused and what remains.
-2. **Refuse an empty filed set.** At least one story is always filed; a selection that would file none is a revise, not an approval. Say so and return to the choice.
-3. **Re-check closure over the filed set — before any edit, over the graph as drafted** (nxs-razor §11):
+**A refused selection** returns to the approval choice. Name the refused numbers and the reason, as the result gives them, and both stories of a set that is not closed. Nothing was applied, so show the same checklist again and take a whole new selection. Create no issue and add no story: **nothing is re-parented on their behalf** (nxs-razor §11).
 
-    ```bash
-    nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<Story Title>; <Story Title>; …"
-    ```
+**An applied selection** is never followed by new numbers, because the lines are numbered afresh. From then on, and on a resumed draft whose `${DRAFT_DIR}/epic-filing.json` holds a `selection`, offer only `approve` and `revise`.
 
-    A non-zero exit **returns to the choice** with the pair it named. The reviewer either takes the blocker too or drops the addition; **nothing is re-parented on their behalf**.
+1. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**.
 
-4. **Apply the selection.** Delete the lines of every criterion and every boundary the reviewer unticked. Keep every story's section and its row in the `## Implementation Order` block. **Re-derive the `## Smallest Usable Version` line from the filed story set**, so that it names exactly those stories, by title, separated by `;`. Step 3 refused any set with a surviving story that waits on a left-out one, so **no cascade follows and no edge is re-parented**.
-5. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**. Skip it only when the two sets are identical.
-
-    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. **Step 6's `--filed` run checks this one mechanically**: the rollup may not sit below the largest size in the filed set, and it may not sit above it with `complexity_drivers` stating nothing that raises it. How far cross-story integration raises it is still your judgment;
-    - the **needs-design** label that the filing command sets from that new value: M or larger carries it, S does not. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**. The label is not re-derived by hand: it follows from the checked rollup, and the `--filed` report names the warrant it implies;
+    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. How far cross-story integration raises it is your judgment, stated in `complexity_drivers`;
+    - the **needs-design** label that the filing command sets from that new value: M or larger carries it, S does not. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**;
     - any utilization-risk or scope banner in the epic body quoting the pre-change assessment, **re-derived, or removed**, so any warning the epic still carries **describes the story set that was actually filed**.
 
-6. **Re-run the checker and the gate on the edited draft**, then continue in Phase 6:
-
-    ```bash
-    nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<the same filed titles>"
-    ```
-
-    The same command, now over the edited draft. A non-zero exit blocks the filing: correct what step 4 or step 5 left behind and run it again. Then **re-run the gate** (Phase 4b).
+2. **Re-run the gate** (Phase 4b) on the edited draft, then continue in Phase 6.
 
 ## Phase 6 — File the epic and story issues (on approve)
 
@@ -959,21 +947,23 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 
     No value takes any part of `source.md` that the approved draft does not say.
 
-2. **Make the checking call**, always. It applies and checks everything and writes nothing to GitHub. The draft already holds the approved reading list, so first remove the offered one, which the command would otherwise apply over it:
+2. **Make the checking call**, always. It applies the selection, checks everything and writes nothing to GitHub:
 
     ```bash
-    rm -f "${DRAFT_DIR}/reading-list.json"
     nexus epic-file --draft "${DRAFT_DIR}/epic.md" --stop-before-filing \
-        [--promote <PROMOTE>]
+        [--select "<numbers as typed>"] [--promote <PROMOTE>]
     ```
+
+    Pass `--select` with the numbers exactly as the lead typed them, until a result holds a `selection`, and never after. Leave it out when the lead typed none.
 
 3. **Act on its JSON result**, and repeat the checking call after each change until it holds no refusal and nothing to supply.
 
+    - A refusal that names `numbers`, on a result whose `selection` is null, is a refused selection instead: handle it as "Applying the approved set" says.
     - `refusals`: mend what changes no approved text, such as a label. Otherwise **file nothing** and report each reason.
     - A refusal because epics and stories go to different repositories (#1394): report both repositories and #1394, **file nothing** and keep the run folder.
-    - `toSupply`: supply each value in the caller's file or the draft's frontmatter. A complexity to derive again is step 5 of "Applying the approved set".
-    - `filedSet`: when it is not exactly the stories the lead approved, **file nothing** and say so, naming both sets.
-    - When the result names left-out stories in `leftOut`, or step 4 of "Applying the approved set" deleted a line, run steps 5 and 6 of "Applying the approved set". A gate finding that needs a change to a line the lead approved returns to the approval choice.
+    - `toSupply`: supply each value in the caller's file or the draft's frontmatter. A complexity to derive again is step 1 of "Applying the approved set".
+    - `filedSet`: when it is not exactly the stories the lead approved, their numbers flipped, **file nothing** and say so, naming both sets.
+    - When the result names left-out stories in `leftOut`, or the lead typed numbers, run steps 1 and 2 of "Applying the approved set". A gate finding that needs a change to a line the lead approved returns to the approval choice.
 
 4. **Read the epic title, the complexity and each story's `story_type` from the draft.** A complete filing removes the run folder.
 

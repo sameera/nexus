@@ -54,13 +54,12 @@
         "razor-check"
     ],
     "Phase 5": [
-        "razor-check --draft --filed",
         "razor-offer",
         "razor-offer --draft",
-        "reading-list --apply --draft"
+        "reading-list --draft --input"
     ],
     "Phase 6": [
         "epic-file --draft",
-        "epic-file --draft --promote --stop-before-filing"
+        "epic-file --draft --promote --select --stop-before-filing"
     ]
 }

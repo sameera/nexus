@@ -353,7 +353,7 @@ describe("the approval digest", () => {
     });
 
     it("re-derives the necessity line from the filed set, since it reaches the issue", () => {
-        expect(epic).toMatch(/Re-derive the `## Smallest Usable Version` line from the filed story set/);
+        expect(epic).toMatch(/`nexus epic-file` applies them: Phase 6 hands it the numbers as typed/);
     });
 
     it("treats an empty selection as a plain approval", () => {
@@ -361,17 +361,18 @@ describe("the approval digest", () => {
     });
 
     it("applies the approved set before any issue is created", () => {
-        expect(epic).toMatch(/before\*\* Phase 6 derives the filing body/);
+        expect(epic).toContain("### Applying the approved set (before any issue is created)");
     });
 
     it("re-checks closure over the approved set before it edits the draft's graph", () => {
-        expect(epic).toMatch(/Re-check closure over the filed set — before any edit, over the graph as drafted/);
-        expect(epic).toMatch(/nexus razor-check --draft "\$\{DRAFT_DIR\}\/epic\.md" --filed/);
+        // The command checks closure over the graph as drafted, and edits nothing it refuses.
+        expect(epic).toMatch(/nexus epic-file --draft "\$\{DRAFT_DIR\}\/epic\.md" --stop-before-filing \\ \[--select/);
+        expect(epic).toMatch(/both stories of a set that is not closed\. Nothing was applied/);
     });
 
     it("re-parents nothing on the reviewer's behalf, so the apply-time arm can still fire", () => {
         expect(epic).toMatch(/nothing is re-parented on their behalf/i);
-        expect(epic).toMatch(/no cascade follows and no edge is re-parented/i);
+        expect(epic).toMatch(/add no story/i);
     });
 
     it("re-derives what the story set determined over the filed set", () => {
@@ -684,7 +685,8 @@ describe("re-deriving what the story set determined", () => {
     });
 
     it("re-checks closure and re-runs the gate in the same step", () => {
-        expect(epic).toMatch(/Re-check closure over the filed set/i);
+        // Each checking call of Phase 6 checks closure again, on the draft the gate reads.
+        expect(epic).toMatch(/repeat the checking call after each change/);
         expect(epic).toMatch(/re-run the gate/i);
     });
 });
