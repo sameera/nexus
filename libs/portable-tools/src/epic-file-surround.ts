@@ -11,7 +11,7 @@ import { deriveFiledBody, parseDraft } from "@nexus/delivery-config/epic-filer/d
 import { type IssueAt, linkToFeature, missingFromFeature, parseIssueAt } from "@nexus/delivery-config/feature-link";
 import { ensureLabel, setIssueType, type RunResult } from "@nexus/delivery-config/gh";
 import { isDeclaredFeature } from "@nexus/delivery-config/issue-kind";
-import { attachAssets, type AttachOutcome, bodyReferences, checkAssetList, type AssetListCheck, type DeclaredAsset } from "@nexus/delivery-config/issue-artifacts";
+import { attachAssets, type AttachOutcome, bodyReferences, checkAssetList, rewriteAssetPath, type AssetListCheck, type DeclaredAsset } from "@nexus/delivery-config/issue-artifacts";
 import { escapeRegExp } from "@nexus/workspace/regexp";
 import { Platform } from "@nexus/delivery-config/story-filer/platform";
 import { throwingRunner } from "@nexus/delivery-config/epic-filer/platform";
@@ -20,7 +20,7 @@ import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { type Runner } from "@nexus/workspace/run";
 import { type EpicFileEnvironment } from "./epic-file.js";
 import { readIssue, readTypes, type IssueRead, type Target } from "./epic-file-github.js";
-import { saveRecord, type FilingRecord, type NewFeature, type RecordedStory } from "./epic-file-record.js";
+import { saveRecord, type FilingRecord, type NewFeature, type RecordedStory, type SeenFeature } from "./epic-file-record.js";
 import { isOneLineOfProse } from "./epic-file-stub.js";
 import { GhReader } from "./feature-issue-cli.js";
 import {
@@ -106,6 +106,7 @@ export function planFeature(target: SurroundTarget, frontmatter: Record<string, 
     if (gh.failure !== null) return { ...plan, refusal: `the feature lookup got no answer: ${gh.failure}` };
     if (lookup.outcome === "reuse") return { ...plan, reused: `#${lookup.issue}` };
     if (lookup.outcome !== "file-new") return { ...plan, refusal: describeLookup(lookup, featurePath) };
+    if (name.includes("---")) return { ...plan, refusal: `the feature name '${name}' holds '---', which a work item cannot carry` };
     // Owed although the line is missing, so a stop can still name the step.
     if (statement === "") return { ...plan, owed: { name, path: featurePath, statement }, missing: ["'statement', the feature's one line, in the inputs file"] };
     if (!isOneLineOfProse(statement)) {
@@ -202,6 +203,20 @@ export function declaredAssets(root: string, runDir: string): string[] | string 
 
 export const names = (body: string, declared: string): boolean => bodyReferences(body, { declared } as DeclaredAsset);
 
+/** Matches every link to `url`. */
+const linksTo = (url: string): RegExp => new RegExp(`\\[[^\\]\\n]*\\]\\(${escapeRegExp(url)}(?!\\d)[^)\\n]*\\)`, "g");
+
+/** The links of a body that would still hold the asset's path after the attach, which replaces only a link to the path itself. */
+export function unattachableLinks(body: string, declared: string): { line: number; link: string }[] {
+    const url = "https://example.invalid/asset";
+    const asset = { declared, filename: path.basename(declared) } as DeclaredAsset;
+    return body.split("\n").flatMap((text: string, index: number) => {
+        const attached: string = rewriteAssetPath(text, asset, url).replace(linksTo(url), " ");
+        const kept: string[] = (attached.match(/!?\[[^\]\n]*\]\([^)\n]*\)/g) ?? []).filter((link: string) => names(link, declared));
+        return kept.map((link: string) => ({ line: index + 1, link }));
+    });
+}
+
 /** Each filed body as prepared, with its issue number once it has one. */
 function preparedBodies(record: FilingRecord, epic: string | null, stories: Map<string, string>): [string | null, string][] {
     return [
@@ -231,7 +246,7 @@ function pathReplaced(target: Target, issue: string, declared: string, url: stri
     const viewed: RunResult = target.gh(["issue", "view", issue, "--json", "body", "--repo", slugOf(target)]);
     if (viewed.status !== 0) return false;
     const { body } = JSON.parse(viewed.stdout) as { body: string };
-    return !names(body.replace(new RegExp(`\\[[^\\]\\n]*\\]\\(${escapeRegExp(url)}(?!\\d)[^)\\n]*\\)`, "g"), ""), declared);
+    return !names(body.replace(linksTo(url), ""), declared);
 }
 
 /** Attach each asset to the existing issues whose filed body names it. */
@@ -303,6 +318,19 @@ export function navigationReadme(root: string, frontmatter: Record<string, strin
     return path.join(root, featurePath, "README.md");
 }
 
+/** Whether the draft lacks the feature path the navigation needs. The stage names a feature for every epic it files. */
+export function lacksFeaturePath(root: string, frontmatter: Record<string, string>): boolean {
+    return (frontmatter["feature_path"] ?? "").trim() === "" && resolveFeatureSetting(root).state === "off";
+}
+
+/** Whether the draft's feature is new: the answer an earlier call recorded for the same path, or one read now. */
+export function seeFeature(root: string, frontmatter: Record<string, string>, earlier: SeenFeature | null): SeenFeature | null {
+    const readme: string | null = navigationReadme(root, frontmatter);
+    if (readme === null) return null;
+    const featurePath: string = frontmatter["feature_path"].trim();
+    return earlier?.path === featurePath ? earlier : { path: featurePath, isNew: !fs.existsSync(readme) };
+}
+
 /** Whether `file` is inside the checkout, so a feature path cannot lead a write out of it. */
 export function insideCheckout(root: string, file: string): boolean {
     return !path.relative(root, file).startsWith("..");
@@ -359,7 +387,7 @@ export function writeNavigation(target: Target, record: FilingRecord, epic: stri
         if (!content.includes(`](${url})`)) fs.writeFileSync(readme, withEpicEntry(content, entry));
     }
 
-    if (!record.featureIsNew) return;
+    if (record.featureSeen?.isNew !== true) return;
     const folder: string = path.dirname(readme);
     const index: string = path.join(path.dirname(folder), "README.md");
     const link: string = `(${path.basename(folder)}/README.md)`;

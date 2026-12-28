@@ -25,8 +25,17 @@ behaviour says so.
   names a declared asset.
 - **An incomplete result names every step that remains**, also when the feature issue is what failed, when
   a partly filed run is refused, and until the blockers between the stories were recorded.
-- **An asset counts as attached only when the issue no longer holds its local path.** A link such as
-  `flow.md#login` is left as written, so the filing stays incomplete and names the path to replace.
+- **An asset counts as attached only when the issue no longer holds its local path.** Attaching replaces
+  only a link to the path alone, so a draft with a link such as `[flow](flow.md#login)` is refused before
+  the first write to GitHub, and the result names the body, the line and the link.
+- **A story deleted from the draft after a selection was applied counts as left out.** An asked-for one is
+  listed on the deferral stub, and the complexity is checked against the smaller set.
+- **A missing `feature_path` is named as a value to supply** where features are recorded in the docs tree.
+  A new feature whose path is added or corrected before anything is filed gets its row in the features
+  index.
+- **A feature name that holds `---` is refused** when a feature issue would be filed under it.
+- **A repeat that cannot tell the repository still says what is filed.** With an expired GitHub login, the
+  result names the issues earlier calls filed and every step that remains, and writes nothing.
 - **Dropping a criterion or a boundary removes the whole item**, with its wrapped lines and paragraphs.
 - **A deferral stub carries no issue type when no epic type is declared**, where it got the story type.
 

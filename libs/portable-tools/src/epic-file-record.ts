@@ -28,6 +28,12 @@ export interface NewFeature {
     statement: string;
 }
 
+/** A feature of the docs tree, and whether it had no README the first time the run looked. */
+export interface SeenFeature {
+    path: string;
+    isNew: boolean;
+}
+
 export interface FilingRecord {
     /** The reviewer's selection, once applied. A run the stage started holds none. */
     selection?: AppliedSelection;
@@ -47,8 +53,8 @@ export interface FilingRecord {
     decisions: string | null;
     /** The feature issue this run files, or null when it files none. */
     feature: NewFeature | null;
-    /** The feature had no README the first time the run looked. */
-    featureIsNew: boolean;
+    /** Null until the draft names a feature path, and where features are recorded as issues. */
+    featureSeen: SeenFeature | null;
     statement: string;
     /** The declared asset paths. */
     assets: string[];

@@ -416,6 +416,62 @@ describe("a selection given again", () => {
         expect(gh.created[0].body).not.toContain("Delta works");
     });
 
+    describe("a story deleted from the edited draft to choose another set", () => {
+        /** The draft without the story's section, its ordering row and its name in the smallest usable version. */
+        const without = (draft: string, title: string): string =>
+            draft
+                .replace(new RegExp(`### Story \\d+: ${title} [\\s\\S]*?(?=\\n### |\\n## Assumptions)`), "")
+                .replace(new RegExp(`- \\*\\*${title}\\*\\* — .*\\n`), "")
+                .replace(`; ${title}`, "");
+        const edited = (run: Run, edit: (draft: string) => string): void => fs.writeFileSync(run.draft, edit(read(run)));
+
+        it("is left out, and the stub lists it when it was asked for (1309:G29)", () => {
+            const run: Run = prepared([{ title: "Alpha" }, { title: "Delta" }, { title: "Extra", inferred: true }]);
+            stop(run, platform());
+            edited(run, (draft: string) => without(without(draft, "Delta"), "Extra"));
+            const gh: Platform = platform();
+            const { result } = file(run, gh);
+            expect(result.filedSet).toEqual(["Alpha"]);
+            expect([...result.leftOut].sort()).toEqual(["Delta", "Extra"]);
+            const stub: Created = gh.created.find((c: Created) => c.title.endsWith("deferred scope")) as Created;
+            expect(stub.body).toContain("**candidate stories:** Delta\n");
+        });
+
+        it("stays left out through further edits, until the draft holds it again (1309:G29)", () => {
+            const run: Run = prepared([{ title: "Alpha" }, { title: "Delta" }, { title: "Omega" }]);
+            stop(run, platform());
+            const whole: string = read(run);
+            edited(run, (draft: string) => without(draft, "Delta"));
+            stop(run, platform());
+            edited(run, (draft: string) => without(draft, "Omega"));
+            expect([...stop(run, platform()).result.leftOut].sort()).toEqual(["Delta", "Omega"]);
+            edited(run, () => without(whole, "Omega"));
+            expect(stop(run, platform()).result.leftOut).toEqual(["Omega"]);
+        });
+
+        it("makes the recorded complexity one to check again (1309:G20)", () => {
+            const many: DraftStory[] = ["Alpha", "Beta", "Gamma", "Delta", "Omega"].map((title: string) => ({ title }));
+            const run: Run = prepared(many, { complexity: "L", complexity_drivers: "[]" });
+            stop(run, platform());
+            edited(run, (draft: string) => ["Beta", "Gamma", "Delta", "Omega"].reduce(without, draft));
+            const gh: Platform = platform();
+            const { result } = file(run, gh);
+            expect(result.toSupply.join("\n")).toContain("complexity");
+            expect(gh.writes()).toEqual([]);
+        });
+
+        it("is not left out when it was only given another title (1309:G30)", () => {
+            const run: Run = prepared([{ title: "Alpha" }, { title: "Delta" }]);
+            stop(run, platform());
+            edited(run, (draft: string) => draft.replace(": Delta `", ": Delta two `").replace("**Delta**", "**Delta two**").replace("; Delta", "; Delta two"));
+            const gh: Platform = platform();
+            const { result } = file(run, gh);
+            expect(result.filedSet).toEqual(["Alpha", "Delta two"]);
+            expect(result.leftOut).toEqual([]);
+            expect(result.deferralStub).toBeNull();
+        });
+    });
+
     it("refuses another selection after the first write (1309:G21)", () => {
         const run: Run = prepared();
         select(run, platform((args: string[]) => (args[1] === "create" && args.includes("Alpha") ? FAIL() : undefined)), "");

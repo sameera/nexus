@@ -72,3 +72,18 @@
 - **Choice:** With `--stop-before-filing`, missing values and a complexity to derive are listed and the call succeeds; bad bodies and labels still refuse.
 - **Why:** The stop exists so the caller can learn what to write before filing.
 - **Refuted alternative:** Refuse, as the filing call does.
+
+## 2026-12-28 — a docs-tree draft without a feature path is not filed
+- **Choice:** `feature_path` is asked for in a docs-tree repository also when the draft names no feature at all.
+- **Why:** The stage names a feature for every epic it files, so such a draft is one whose answer was lost.
+- **Refuted alternative:** Ask only when the draft names a feature without its path.
+
+## 2026-12-28 — a deleted story is told from a renamed one by its text
+- **Choice:** A story gone from the edited draft counts as left out, unless its unchanged text stands under a new title.
+- **Why:** A rename would otherwise file a deferral stub for a story that is being filed.
+- **Refuted alternative:** Compare titles only.
+
+## 2026-12-28 — a link the attach would leave is found with the attach's own rewrite
+- **Choice:** Each body is put through the shared rewrite with a stand-in address, and any link that still holds the path is refused.
+- **Why:** It covers every form the attach leaves, a query or a path used as another link's label included, and cannot drift from it.
+- **Refuted alternative:** Match only links that carry a fragment.

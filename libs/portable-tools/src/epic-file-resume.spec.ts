@@ -142,13 +142,14 @@ describe("repeating a run", () => {
     });
 
     it("re-reads the draft while nothing has been written (1309:G10)", () => {
-        const run: Run = checkout(draftText(CHAIN));
+        const run: Run = checkout(draftText(CHAIN), { run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "The rest is unbuilt.", estimate: "S" } }) } });
         const { gh, heal } = faulty(createOf("Demo epic"));
         file(run, gh);
         fs.writeFileSync(run.draft, draftText([{ title: "Alpha" }]));
         heal();
         file(run, gh);
-        expect(titles(gh)).toEqual(["Demo epic", "Alpha"]);
+        // The asked-for stories the edit took out are deferred.
+        expect(titles(gh)).toEqual(["Demo epic", "Alpha", "Demo epic — deferred scope"]);
     });
 });
 
@@ -294,6 +295,91 @@ describe("what an incomplete repeat names", () => {
         const { result } = file(run, gh);
         expect(result.failedStep).toBe("feature issue");
         for (const step of [/mark #100/, /blockers/]) expect(result.remaining.join("\n")).toMatch(step);
+    });
+
+    describe("when the repository cannot be told", () => {
+        const promoting = (run: Run): string[] => ["--draft", run.draft, "--promote", "42"];
+        /** The run folder's files with their content, and the draft's. */
+        const held = (dir: string): Record<string, string> =>
+            Object.fromEntries(
+                (fs.readdirSync(dir, { recursive: true }) as string[]).filter((name: string) => fs.statSync(path.join(dir, name)).isFile()).map((name: string) => [name, fs.readFileSync(path.join(dir, name), "utf8")]),
+            );
+        const silent = (): Platform => platform(() => FAIL("gh auth login"));
+        const undeclared = (draft: string = draftText(CHAIN), github: Record<string, string> = {}, run: Record<string, string> = {}): Run =>
+            checkout(draft, { github: { "epic-repo": "", ...github }, run });
+
+        it.each([[[]], [["--stop-before-filing"]]])("names what is filed and what remains, with no answer from GitHub, given %j (1309:G7, 1309:G37)", (more: string[]) => {
+            const run: Run = undeclared(draftText([...CHAIN, { title: "Later", unticked: true }]), {}, {
+                "epic-file.inputs.json": JSON.stringify({ decisions: "Chosen.", stub: { line: "Later is unbuilt.", estimate: "S" } }),
+            });
+            const { gh } = faulty(createOf("Beta"));
+            file(run, gh);
+            const before: Record<string, string> = held(run.root);
+            const down: Platform = silent();
+            const { code, result } = file(run, down, ["--draft", run.draft, ...more]);
+            expect(code).toBe(1);
+            expect(result).toMatchObject({ completion: "incomplete", ended: "refused", epic: { issue: "#100", created: "earlier" }, leftOut: ["Later"] });
+            expect(result.refusals.map((r) => r.reason).join("\n")).toContain("could not be resolved");
+            expect(result.stories).toEqual(["Alpha", "Gamma"].map((title: string) => ({ title, issue: `#${numberOf(gh, title)}`, created: "earlier" })));
+            const steps: string = result.remaining.join("\n");
+            for (const step of [/story issue: Beta/, /blockers/, /decisions comment/, /navigation/, /deferral stub/, /read the filing back/]) expect(steps).toMatch(step);
+            expect(steps).not.toMatch(/story issue: (Alpha|Gamma)|create the epic/);
+            expect(down.writes()).toEqual([]);
+            expect(held(run.root)).toEqual(before);
+        });
+
+        it("names them too when the settings now lead to two repositories (1309:G7, 1309:G37)", () => {
+            const run: Run = checkout(draftText(CHAIN));
+            const { gh } = faulty(createOf("Beta"));
+            file(run, gh);
+            fs.appendFileSync(path.join(run.root, ".nexus", "config", "settings.yml"), "  story-repo: acme/other\n");
+            const { result } = file(run, gh);
+            expect(result.ended).toBe("refused");
+            expect(result.epic).toEqual({ issue: "#100", created: "earlier" });
+            expect(result.remaining.join("\n")).toMatch(/story issue: Beta/);
+        });
+
+        it("names the feature issue and its steps (1309:G7, 1309:G37)", () => {
+            const run: Run = undeclared(draftText(CHAIN, { frontmatter: { feature: '"Onboarding"', feature_path: "docs/features/onboarding" } }), { features: "labels", "feature-label": "feature" }, {
+                "epic-file.inputs.json": JSON.stringify({ statement: "New users reach a first result." }),
+            });
+            const { gh } = faulty((args: string[]) => args.includes("PATCH") || createOf("Demo epic")(args));
+            file(run, gh);
+            const { result } = file(run, silent());
+            expect(result.featureIssue).toEqual({ issue: "#100", created: "earlier" });
+            expect(result.epic).toBeNull();
+            for (const step of [/close .*#100/, /create the epic/, /story issue: Alpha/]) expect(result.remaining.join("\n")).toMatch(step);
+        });
+
+        it("names the epic a killed run filed but never recorded (1309:G7, 1309:G37)", () => {
+            const run: Run = undeclared();
+            file(run, faulty(createOf("Alpha")).gh);
+            const record: string = path.join(run.runDir, "epic-filing.json");
+            fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, "utf8")), epic: null }));
+            fs.writeFileSync(run.draft, draftText(CHAIN));
+            expect(file(run, silent()).result.epic).toEqual({ issue: "#100", created: "earlier" });
+        });
+
+        it("says that an interrupted promotion has to be read (1309:G7, 1309:G12, 1309:G37)", () => {
+            const run: Run = undeclared();
+            const { gh } = faulty((args: string[]) => args[1] === "edit" && args[2] === "42");
+            gh.issues["42"] = { title: "Stub", labels: ["needs-refinement"], type: null, parent: null };
+            file(run, gh, promoting(run));
+            const { result } = file(run, silent());
+            for (const step of [/read #42/, /promote #42/, /Gamma/]) expect(result.remaining.join("\n")).toMatch(step);
+        });
+
+        it("says when the record of the earlier run cannot be read (1309:G7, 1309:G37)", () => {
+            const run: Run = undeclared();
+            fs.writeFileSync(path.join(run.runDir, "epic-filing.json"), "{");
+            expect(file(run, silent()).result.refusals.map((r) => r.reason).join("\n")).toMatch(/resolved[\s\S]*epic-filing\.json/);
+        });
+
+        it("names no step when there is no record (1309:G37)", () => {
+            const { result } = file(undeclared(), silent());
+            expect(result.epic).toBeNull();
+            expect(result.remaining).toEqual([]);
+        });
     });
 
     it.each(["2", "two"])("names what is filed and what remains when '--select %s' is refused on a partly filed run (1309:G7, 1309:G18)", (numbers: string) => {

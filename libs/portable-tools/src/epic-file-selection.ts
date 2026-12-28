@@ -17,6 +17,8 @@ export interface AppliedSelection {
     numbers: number[];
     /** The draft as the reviewer read it. */
     before: string;
+    /** The draft with the selection applied. */
+    after: string;
     /** The checklist lines the edited draft had. */
     lines: string;
     /** The filed story set differs from the drafted one. */
@@ -43,6 +45,30 @@ export function checklistLines(draft: string): string {
         checklist(draft).map((item: ChecklistItem) => [item.kind, item.text, item.size ?? "", item.blockedBy, item.parent ?? ""]),
         readListedPages(draft),
     ]);
+}
+
+const storyItems = (draft: string): ChecklistItem[] => checklist(draft).filter((item: ChecklistItem) => item.kind === "story");
+
+/** The text of each story's section without its heading, by normalized title. */
+function storyTexts(draft: string): Map<string, string> {
+    const lines: string[] = draft.split("\n");
+    const texts: Map<string, string> = new Map();
+    lines.forEach((line: string, start: number) => {
+        const title: string | undefined = line.startsWith("### ") ? storyHeadingTitle(line.slice(4)) : undefined;
+        if (title !== undefined) texts.set(normalize(title), lines.slice(start + 1, sectionEnd(lines, start, 3)).join("\n").trim());
+    });
+    return texts;
+}
+
+/** The stories of `previous` that `current` no longer holds. One whose text stands under a new title was renamed. */
+export function removedStories(previous: string, current: string): ChecklistItem[] {
+    const before: Map<string, string> = storyTexts(previous);
+    const now: Map<string, string> = storyTexts(current);
+    const added: string[] = [...now].filter(([title]: [string, string]) => !before.has(title)).map(([, text]: [string, string]) => text);
+    return storyItems(previous).filter((item: ChecklistItem) => {
+        const title: string = normalize(item.text);
+        return !now.has(title) && !added.includes(before.get(title) as string);
+    });
 }
 
 /** Where the section that opens at `start` ends: the next heading no deeper than `depth`. */
@@ -189,6 +215,7 @@ export function planSelection(draft: string, offered: ReadingList | null, number
         applied: {
             numbers,
             before: draft,
+            after: next,
             lines: checklistLines(next),
             changed: out.length > 0,
             leftOut: out.map((item: ChecklistItem) => item.text),

@@ -203,7 +203,7 @@ export interface DraftOptions {
 }
 
 export function draftText(stories: DraftStory[], options: DraftOptions = {}): string {
-    const fields: Record<string, string> = { epic: '"Demo epic"', complexity: "M", complexity_drivers: "[several parts that meet]", ...options.frontmatter };
+    const fields: Record<string, string> = { epic: '"Demo epic"', complexity: "M", complexity_drivers: "[several parts that meet]", feature_path: "docs/features/demo", ...options.frontmatter };
     const label = (story: DraftStory): string => (story.inferred ? "`[inferred]`" : '`[asked: "do it"]`');
     return [
         "---",
@@ -274,6 +274,7 @@ export function checkout(draft: string, options: CheckoutOptions = {}): Run {
     const runDir: string = path.join(root, ".nexus", "tmp", "planning", "nxs-epic-demo");
     const files: Record<string, string> = {
         ".nexus/config/settings.yml": ["github:", ...Object.entries(github).filter(([, v]) => v !== "").map(([k, v]) => `  ${k}: ${v}`), ""].join("\n"),
+        "docs/features/demo/README.md": "# Demo\n",
         ...options.files,
     };
     for (const [name, content] of Object.entries({ "epic.md": draft, ...options.run })) {

@@ -12,7 +12,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
+import { deriveFiledBody, parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { defaultEpicEnvironment, type EpicEnvironment } from "@nexus/delivery-config/epic-filer/environment";
 import { withDeferralLink, withFeatureIssue, withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
 import { runCreateEpic } from "@nexus/delivery-config/epic-filer/run";
@@ -27,11 +27,12 @@ import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
 import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { PLANNING_NAMESPACE, removePlanningDir } from "@nexus/epic-resolve/planning-dir";
 import { checkApplied, type RazorFinding } from "@nexus/scope-razor/check";
+import { type ChecklistItem } from "@nexus/scope-razor/offer";
 import { prepareDraft, storyGroups, type PreparedDraft, type PreparedStory, type Refusal } from "./epic-file-draft.js";
 import { confirmOnGitHub } from "./epic-file-github.js";
 import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
 import { holdsPreparedBody, matchStageRun, stageLedger, type StageMatch } from "./epic-file-resume.js";
-import { checklistLines, parseSelection, planSelection, sameSelection, type AppliedSelection, type SelectionPlan } from "./epic-file-selection.js";
+import { checklistLines, parseSelection, planSelection, removedStories, sameSelection, type AppliedSelection, type SelectionPlan } from "./epic-file-selection.js";
 import { checkStubInput, deferralFloor, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
     type AssetResult,
@@ -42,10 +43,13 @@ import {
     fileFeature,
     type FeaturePlan,
     insideCheckout,
+    lacksFeaturePath,
     names,
     navigationReadme,
     planFeature,
     postDecisions,
+    seeFeature,
+    unattachableLinks,
     writeNavigation,
 } from "./epic-file-surround.js";
 import { featureSteps, issueSteps } from "./epic-file-stop.js";
@@ -178,6 +182,9 @@ function repository(gh: GhRunner, declared: string | null): { owner: string; nam
     if (declared !== null && !declared.includes("/")) return null;
     return resolveOwnerRepo(gh, declared);
 }
+
+/** For a run that has no repository to ask: every read goes unanswered. */
+const noAnswer: GhRunner = () => ({ status: 1, stdout: "", stderr: "" });
 
 /** The one repository epics and stories go to, or the refusal that names why there is none (D14). */
 function oneRepository(layers: RootLayers, gh: GhRunner): { owner: string; name: string } | string {
@@ -572,9 +579,17 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         for (const asset of assets.filter((one: string) => rewriteStoryRefs(one, prepared.refs)[0] !== one)) {
             refusals.push({ reason: `the asset path ${asset} holds what reads as a reference to a story of this batch; rename it` });
         }
+        const bodies: [string, string][] = [["epic", deriveFiledBody(prepared.filing)], ...prepared.stories.map((story: PreparedStory): [string, string] => [story.title, story.body])];
+        for (const [body, text] of bodies) {
+            for (const asset of assets) {
+                for (const { line, link } of unattachableLinks(text, asset)) {
+                    refusals.push({ body, line, reason: `the link ${link} would keep the local path of the asset ${asset}; link the path alone, without a fragment` });
+                }
+            }
+        }
     }
     const readme: string | null = navigationReadme(run.root, frontmatter);
-    const featureIsNew: boolean = earlier?.featureIsNew ?? (readme !== null && !fs.existsSync(readme));
+    if (lacksFeaturePath(run.root, frontmatter)) result.toSupply.push("the 'feature_path' in the draft's frontmatter, for the feature's navigation");
     if (readme !== null && !insideCheckout(run.root, readme)) refusals.push({ reason: "the draft's feature_path leads out of the checkout" });
     else if (readme !== null && !fs.existsSync(readme) && inputs.statement === "") {
         result.toSupply.push("'statement', the feature's one line, in the inputs file");
@@ -627,7 +642,7 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         labels: inputs.labels,
         decisions: inputs.decisions,
         feature: feature?.owed ?? null,
-        featureIsNew,
+        featureSeen: seeFeature(run.root, frontmatter, earlier?.featureSeen ?? null),
         statement: inputs.statement,
         assets: typeof assets === "string" ? [] : assets,
         attached: {},
@@ -649,7 +664,6 @@ function offeredPages(draft: string): ReadingList | null {
 
 /** A record that holds only a selection, saved before the draft is edited. */
 function selectionRecord(run: Run, applied: AppliedSelection, promote: string | null, draft: string): FilingRecord {
-    const readme: string | null = navigationReadme(run.root, parseDraft(draft).frontmatter);
     return {
         selection: applied,
         written: false,
@@ -662,7 +676,7 @@ function selectionRecord(run: Run, applied: AppliedSelection, promote: string | 
         labels: {},
         decisions: null,
         feature: null,
-        featureIsNew: readme !== null && !fs.existsSync(readme),
+        featureSeen: seeFeature(run.root, parseDraft(draft).frontmatter, null),
         statement: "",
         assets: [],
         attached: {},
@@ -681,7 +695,8 @@ function replaceDraft(run: Run, content: string): void {
 
 /**
  * The lead chose another set by editing the draft, so its ticked set is applied to it, leaving it
- * with the filed stories only. The reading list stays as the draft now has it.
+ * with the filed stories only. A story the lead deleted is left out like one they unticked. The
+ * reading list stays as the draft now has it.
  */
 function applyByHand(run: Run, content: string, earlier: AppliedSelection, promote: string | null): AppliedSelection | null {
     const plan: SelectionPlan = planSelection(content, null, []);
@@ -689,12 +704,16 @@ function applyByHand(run: Run, content: string, earlier: AppliedSelection, promo
         run.result.refusals.push(...plan.refusals);
         return null;
     }
+    const removed: ChecklistItem[] = removedStories(earlier.after, content);
+    const titles = (items: ChecklistItem[]): string[] => items.map((item: ChecklistItem) => item.text);
+    const askedFor: ChecklistItem[] = removed.filter((item: ChecklistItem) => item.provenance === "asked");
     const applied: AppliedSelection = {
         ...earlier,
+        after: plan.applied.after,
         lines: plan.applied.lines,
-        changed: earlier.changed || plan.applied.changed,
-        leftOut: [...new Set([...earlier.leftOut, ...plan.applied.leftOut])],
-        askedLeftOut: [...new Set([...earlier.askedLeftOut, ...plan.applied.askedLeftOut])],
+        changed: earlier.changed || plan.applied.changed || removed.length > 0,
+        leftOut: [...new Set([...earlier.leftOut, ...plan.applied.leftOut, ...titles(removed)])],
+        askedLeftOut: [...new Set([...earlier.askedLeftOut, ...plan.applied.askedLeftOut, ...titles(askedFor)])],
     };
     saveRecord(run.runDir, selectionRecord(run, applied, promote, content));
     if (plan.draft !== content) replaceDraft(run, plan.draft);
@@ -748,6 +767,37 @@ function reportState(run: Run, record: FilingRecord): void {
     run.result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed));
 }
 
+/** The epic an earlier call filed, wherever its number was saved. */
+const knownEpic = (run: Run, record: FilingRecord | null): string | null => record?.epic ?? linkIn(run.draft) ?? linkIn(path.join(run.runDir, FILING_FILE));
+
+/** Say what the run folder records of a run whose promoted stub cannot be read. */
+function reportUnreadPromotion(run: Run, record: FilingRecord, stub: string): void {
+    run.result.remaining.push(`read #${stub}, to tell whether it was promoted`);
+    reportRecorded(run, record);
+}
+
+/** Say what the record holds and what is filed of it. */
+function reportRecorded(run: Run, record: FilingRecord): void {
+    run.result.filedSet = record.stories.map((story: RecordedStory) => story.title);
+    run.result.leftOut = record.leftOut;
+    reportState(run, record);
+}
+
+/** Say what an earlier call filed and what remains, from the run folder alone. Writes nothing. */
+function reportFromFolder(run: Run): void {
+    const loaded: FilingRecord | null | string = loadRecord(run.runDir);
+    if (typeof loaded === "string") {
+        run.result.refusals.push({ reason: loaded });
+        return;
+    }
+    // Without prepared content nothing was filed from the record.
+    if (loaded === null || loaded.filing === "") return;
+    if (loaded.selection !== undefined) run.result.selection = { numbers: loaded.selection.numbers, applied: "earlier" };
+    const epic: string | null = knownEpic(run, loaded);
+    if (epic === null && loaded.promote !== null) reportUnreadPromotion(run, loaded, loaded.promote);
+    else reportRecorded(run, { ...loaded, epic });
+}
+
 /**
  * The record to file from: the one an earlier run fixed, or one prepared now. Returns null, with the
  * reasons on the result, when nothing may be written.
@@ -761,8 +811,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
         result.refusals.push({ reason: loaded });
         return null;
     }
-    const filing: string = path.join(run.runDir, FILING_FILE);
-    let epic: string | null = loaded?.epic ?? linkIn(run.draft) ?? linkIn(filing);
+    let epic: string | null = knownEpic(run, loaded);
 
     // A promotion may have happened although the run stopped before it saved the number.
     if (epic === null && loaded !== null && loaded.promote !== null && loaded.filing !== "") {
@@ -770,10 +819,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
         if (holds === null) {
             result.ended = "failed";
             result.failedStep = "epic";
-            result.filedSet = loaded.stories.map((story: RecordedStory) => story.title);
-            result.leftOut = loaded.leftOut;
-            result.remaining.push(`read #${loaded.promote}, to tell whether it was promoted`);
-            reportState(run, loaded);
+            reportUnreadPromotion(run, loaded, loaded.promote);
             return null;
         }
         if (holds) epic = loaded.promote;
@@ -879,16 +925,21 @@ function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEn
 
     const layers: RootLayers = layersAt(root);
     const gh: GhRunner = env.filer.runnerFor(root);
-    const repo = oneRepository(layers, gh);
-    if (typeof repo === "string") return refuse(repo);
-
-    const selected: number[] | string = parseSelection(args.select);
     const said: string[] = [];
     const child = (line: string): void => {
         said.push(line);
         io.stderr(line);
     };
-    const run: Run = { root, runDir, draft, layers, gh, repo, env, child: { cwd: root, stdout: child, stderr: child }, result };
+    const local: Omit<Run, "gh" | "repo"> = { root, runDir, draft, layers, env, child: { cwd: root, stdout: child, stderr: child }, result };
+    const repo = oneRepository(layers, gh);
+    if (typeof repo === "string") {
+        refuse(repo);
+        reportFromFolder({ ...local, gh: noAnswer, repo: { owner: "", name: "" } });
+        return null;
+    }
+
+    const selected: number[] | string = parseSelection(args.select);
+    const run: Run = { ...local, gh, repo };
 
     const record: FilingRecord | null = recordFor(run, args.promote, selected, args.stop);
     if (record === null) return null;

@@ -148,10 +148,42 @@ describe("assets", () => {
         expect(result.remaining.join("\n")).toMatch(/mocks\/flow\.md to #100/);
     });
 
+    it.each([
+        ["a fragment", "[flow](mocks/flow.md#login)"],
+        ["a fragment on an image", "![flow](mocks/flow.md#login)"],
+        ["a query", "[flow](mocks/flow.md?plain=1)"],
+        ["the path as the label of another link", "[mocks/flow.md](https://example.test/flow)"],
+    ])("writes nothing when a body links the asset with %s, which no attach replaces (1309:G14, 1309:G23)", (_: string, link: string) => {
+        for (const [body, plain] of [["Alpha", "See mocks/flow.md for"], ["epic", "the flow in mocks/flow.md."]]) {
+            const run: Run = withAssets();
+            fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace(plain, plain.replace("mocks/flow.md", link)));
+            const gh: Platform = platform();
+            const { code, result } = file(run, gh);
+            expect(code, body).toBe(1);
+            expect(gh.writes(), body).toEqual([]);
+            expect(result.refusals, body).toEqual([expect.objectContaining({ body, line: expect.any(Number), reason: expect.stringContaining(link) })]);
+        }
+    });
+
+    it("files every form of naming an asset that the attach replaces (1309:G23)", () => {
+        const forms: string[] = ["mocks/flow.md", "[flow](mocks/flow.md)", "![flow](mocks/flow.md)", '[flow](mocks/flow.md "The flow")', "[flow](<mocks/flow.md>)", "`mocks/flow.md`", "mocks/flow.md#login"];
+        for (const form of forms) {
+            const run: Run = withAssets();
+            fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("See mocks/flow.md for", `See ${form} and [other](https://example.test/#login) for`));
+            expect(file(run, platform()).code, form).toBe(0);
+        }
+    });
+
     it("stays open while the issue still links the local path, and a repeat finishes once it does not (1309:G23)", () => {
         const run: Run = withAssets();
-        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("See mocks/flow.md for", "See [flow](mocks/flow.md#login) for"));
-        const gh: Platform = platform();
+        // Somebody edits the issue before the attach reads it.
+        const gh: Platform = platform((args: string[], made: Created[]) => {
+            const alpha: Created | undefined = made.find((c: Created) => c.title === "Alpha");
+            if (alpha !== undefined && args[1] === "view" && args[2] === alpha.number) {
+                gh.bodies[alpha.number] = gh.bodies[alpha.number].replace("See mocks/flow.md for", "See [flow](mocks/flow.md#login) for");
+            }
+            return undefined;
+        });
         const { code, result } = file(run, gh);
         const alpha: string = titled(gh, "Alpha").number;
         expect(code).toBe(1);
@@ -311,6 +343,20 @@ describe("the feature issue", () => {
         expect(result.refusals.map((r) => r.reason).join("\n")).toContain("statement");
     });
 
+    it("writes nothing for a feature name that would cut the work item's frontmatter short (1309:G14)", () => {
+        const gh: Platform = platform();
+        const { code, result } = file(asIssues({}, { feature: '"Onboarding --- first run"' }), gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals.map((r) => r.reason).join("\n")).toMatch(/feature name.*---/);
+    });
+
+    it("does not judge the name of a feature issue it reuses (1309:G33)", () => {
+        const gh: Platform = platform();
+        gh.issues["7"] = { title: "Onboarding", labels: ["feature"], type: null, parent: null, state: "open" };
+        expect(file(asIssues({}, { feature: '"Onboarding --- first run"', feature_issue: '"#7"' }), gh).code).toBe(0);
+    });
+
     it("is incomplete and keeps the run folder while the feature issue does not list the epic (1309:G25)", () => {
         const run: Run = asIssues();
         const { gh, heal } = faulty((args) => args.join(" ").includes("addRelatesTo"));
@@ -394,6 +440,39 @@ describe("docs-tree navigation", () => {
         const index: string = read(run, "docs/features/README.md");
         expect(count(index, "(onboarding/README.md)")).toBe(1);
         expect(index).toContain("(other/README.md)");
+    });
+
+    it.each([
+        ["names a feature without its path", { feature_path: "" }],
+        ["names no feature", { feature: "", feature_path: "" }],
+    ])("writes nothing and names the feature_path when the draft %s (1309:G15, 1309:G27)", (_: string, fields: Record<string, string>) => {
+        const run: Run = checkout(featureDraft(STORIES, fields), { run: inputs({ statement: STATEMENT }) });
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.toSupply.join("\n")).toContain("feature_path");
+    });
+
+    it("asks for no feature_path where features are issues and the draft names none (1309:G28)", () => {
+        const run: Run = checkout(draftText(STORIES, { frontmatter: { feature_path: "" } }), { github: { features: "labels", "feature-label": "feature" } });
+        const { code, result } = file(run, platform());
+        expect(code).toBe(0);
+        expect(result.toSupply).toEqual([]);
+    });
+
+    it.each([
+        ["added after a stop", "", ["--stop-before-filing"]],
+        ["added after a refused call", "", []],
+        ["corrected after a stop", "docs/features/other", ["--stop-before-filing"]],
+    ])("adds the index row of a new feature whose path was %s (1309:G27)", (_: string, first: string, more: string[]) => {
+        const files: Record<string, string> = { "docs/features/README.md": INDEX, "docs/features/other/README.md": "# Other\n" };
+        const run: Run = checkout(featureDraft(STORIES, { feature_path: first }), { run: inputs({ statement: STATEMENT }), files });
+        file(run, platform(), ["--draft", run.draft, ...more]);
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace(`feature_path: ${first}\n`, `feature_path: ${PATH}\n`));
+        expect(file(run, platform()).code).toBe(0);
+        expect(count(read(run, "docs/features/README.md"), "(onboarding/README.md)")).toBe(1);
+        expect(read(run, `${PATH}/README.md`)).toContain(STATEMENT);
     });
 
     it("appends to an existing README and leaves the index alone (1309:G27)", () => {
