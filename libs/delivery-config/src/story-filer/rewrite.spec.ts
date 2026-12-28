@@ -178,3 +178,71 @@ describe("pass 3 over a filed batch", () => {
         expect(io.err.join("\n")).toContain("Error reading body of #100");
     });
 });
+
+/** `count` cases drawn from a fixed seed, so a failing case fails again. */
+function generated<T>(count: number, make: (pick: (options: string) => string, upTo: (limit: number) => number) => T): T[] {
+    let state: number = 1316;
+    const upTo: (limit: number) => number = (limit: number): number => {
+        state = (state * 48271) % 2147483647;
+        return state % limit;
+    };
+    const pick: (options: string) => string = (options: string): string => options[upTo(options.length)];
+    return Array.from({ length: count }, () => make(pick, upTo));
+}
+
+describe("what counts as a ref when a batch is reported (1309:G32)", () => {
+    function file(body: string) {
+        const root: string = repo();
+        writeItem(root, "STORY-353.01.md", story("353.01", {}, body));
+        writeItem(root, "STORY-353.02.md", story("353.02", {}, "Nothing here.\n"));
+        const io = recordingIo(root);
+        const gh = platform();
+        const status: number = runCreateStory([scratch(root)], io, gh.env);
+        return { status, io, gh };
+    }
+
+    it("reports a batch complete and leaves the body unchanged when it holds only ordinary words (1309:G32)", () => {
+        const { status, io, gh } = file("A story-level change to the Story-driven flow.\n");
+        expect(status).toBe(0);
+        expect(gh.written).toEqual({});
+        expect(io.err.join("\n")).not.toContain("Unresolved");
+    });
+
+    it("names a sibling by its issue number beside an ordinary word (1309:G32)", () => {
+        const { status, gh } = file("A story-level change after STORY-353.02.\n");
+        expect(status).toBe(0);
+        expect(gh.written["100"]).toBe("A story-level change after #101.");
+    });
+
+    it("reports a batch incomplete and names a written ref that matches no story (1309:G32)", () => {
+        const { status, io, gh } = file("A story-level change after STORY-353.09.\n");
+        expect(status).not.toBe(0);
+        expect(io.err.join("\n")).toContain("STORY-353.09");
+        expect(gh.written).toEqual({});
+    });
+
+    it("never changes or reports generated ordinary words that start with story- (1309:G32)", () => {
+        const letters: string = "abcdefghijklmnopqrstuvwxyz";
+        const texts: string[] = generated(300, (pick, upTo) => {
+            const word: string = Array.from({ length: 1 + upTo(8) }, () => pick(letters)).join("");
+            const prefix: string = ["story-", "Story-"][upTo(2)];
+            return `A ${prefix}${word}${["", "-map", ".svg", "_2"][upTo(4)]} change.`;
+        });
+        for (const text of texts) expect(rewrite(text)).toEqual([text, []]);
+    });
+
+    it("resolves every generated ref of the batch and reports every one that matches no story (1309:G32)", () => {
+        const refs: [string, number][] = generated(300, (_pick, upTo) => {
+            const prefix: string = ["STORY-", "story-", "Story-"][upTo(3)];
+            const sequence: number = 1 + upTo(9);
+            return [`${prefix}353.0${sequence}`, sequence];
+        });
+        for (const [ref, sequence] of refs) {
+            const known: string | undefined = NUMBERS.get(`353.0${sequence}`);
+            const text: string = `After ${ref}, not before.`;
+            expect(rewrite(text)).toEqual(
+                known === undefined ? [text, [`STORY-353.0${sequence}`]] : [`After #${known}, not before.`, []],
+            );
+        }
+    });
+});

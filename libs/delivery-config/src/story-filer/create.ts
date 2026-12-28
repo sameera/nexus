@@ -105,12 +105,16 @@ function fileOne(
     io.stdout(`  Created issue: ${url}`);
 
     const number: string | null = extractIssueNumber(url);
-    const dbId: string | null = number !== null ? databaseId(number, deps, io) : null;
+    let dbId: string | null = null;
 
-    // Before anything else. The issue exists now; a duplicate is the one failure this capability
-    // cannot take back.
+    // Before anything else, the lookup of the database id included. The issue exists now; a
+    // duplicate is the one failure this capability cannot take back, and a resume fills in a
+    // missing id (decision record #1395, D8).
     if (number !== null) {
-        deps.ledger[item.ref] = { number, db_id: dbId, url, title };
+        deps.ledger[item.ref] = { number, db_id: null, url, title };
+        saveLedger(deps.ledgerPath, deps.ledger, io);
+        dbId = databaseId(number, deps, io);
+        deps.ledger[item.ref].db_id = dbId;
         saveLedger(deps.ledgerPath, deps.ledger, io);
     }
 

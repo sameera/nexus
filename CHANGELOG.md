@@ -5,6 +5,92 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.59.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now applies the reviewer's selection.** `--select` takes the numbers typed at the
+  `nexus razor-offer` checklist. The ticked set with those lines flipped is written into the draft once,
+  reading-list pages included. A selection that cannot be taken writes nothing and names the numbers and
+  the reason. With no selection the ticked set is applied, so unticked stories leave the draft.
+- **A changed story set is held to its complexity.** When the filed set differs from the drafted one and
+  the recorded `complexity` does not fit it, nothing is filed and the result names it for re-deriving.
+- **`--stop-before-filing` applies and checks everything, then writes nothing to GitHub.** The result
+  names the filed set, the stories left out, the values still missing and the steps that remain.
+- **More faults stop the command before it writes to GitHub.** It refuses an epic title that holds `---`,
+  a `statement` that is not one line of clean prose, an asset path that reads as a story reference, and a
+  story that holds a heading above level 4. A line like a heading inside a code block no longer cuts a
+  story short. It also refuses a story with a checkbox line that got no `AC<k>` ID or with no criterion
+  under a heading that reads exactly `Acceptance Criteria`, a ticked story whose title the smallest usable
+  version line cannot name (one that holds `;` or `**`), and a deferral stub or feature statement that
+  names a declared asset.
+- **An incomplete result names every step that remains**, also when the feature issue is what failed, when
+  a partly filed run is refused, and until the blockers between the stories were recorded.
+- **An asset counts as attached only when the issue no longer holds its local path.** Attaching replaces
+  only a link to the path alone, so a draft with a link such as `[flow](flow.md#login)` is refused before
+  the first write to GitHub, and the result names the body, the line and the link.
+- **A story deleted from the draft after a selection was applied counts as left out.** An asked-for one is
+  listed on the deferral stub, and the complexity is checked against the smaller set. A story that was
+  only given another title is not left out. When a story's title and text changed together, the result
+  warns and names both titles, so run it with `--stop-before-filing` after such an edit.
+- **A missing `feature_path` is named as a value to supply** where features are recorded in the docs tree.
+  A new feature whose path is added or corrected before anything is filed gets its row in the features
+  index.
+- **A feature name that holds `---` is refused** when a feature issue would be filed under it.
+- **A repeat that cannot tell the repository still says what is filed.** With an expired GitHub login, the
+  result names the issues earlier calls filed and every step that remains, and writes nothing. A step
+  that only GitHub could confirm is worded as a check. For a run `/nxs.epic` left half filed, it names
+  the epic and the stories on record, and one step to finish the filing. It does the same when such a run
+  is refused for a fault of the whole draft, such as an ordering block with no row for a story.
+- **Dropping a criterion or a boundary removes the whole item**, with its wrapped lines and paragraphs.
+- **A deferral stub carries no issue type when no epic type is declared**, where it got the story type.
+
+## 1.58.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now files the deferral stub.** After every story exists, it files the asked-for
+  stories that were left out as one unplanned epic that names the originating epic and lists their
+  titles. A promoted stub whose own deferral counted one story defers nothing further, and the result
+  names what was dropped.
+- **The caller supplies one new value** in `epic-file.inputs.json`: `stub`, with `line` (what is still
+  unbuilt) and `estimate` (`S` or `M`). A run that owes a stub and lacks either writes nothing.
+- **`--select` and `--stop-before-filing` are still not handled.**
+
+## 1.57.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now does the work around the issues.** It files and closes the feature issue
+  before the epic when one is owed, and checks that the feature issue lists the epic. It attaches the
+  assets in `assets.json`, posts the decisions comment once, and, where features live in the docs tree,
+  links the epic from the feature's README and adds the index row for a new feature.
+- **The caller supplies two new values** in `epic-file.inputs.json`: `statement`, the feature's one
+  line, and `decisions`, the text of the decisions comment. A run that needs `statement` and lacks it
+  writes nothing.
+- **A filing is complete only when this work is done.** The result names each asset and each step that
+  remains, and the run folder is kept. The deferral stub and `--select` are still not handled.
+
+## 1.56.0
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` now finishes a filing that stopped partway.** Run it again with `--draft` on the
+  same run folder. It creates only what is missing, also from a new session, and files the text that was
+  approved even if the draft was edited since. It also continues a run that `/nxs.epic` left half filed.
+  When it cannot tell that a story was not filed before, it creates none and names them.
+- **The command reads GitHub back before it reports complete.** It links stories to their epic and sets
+  a missing kind label, issue type or design label. What it cannot set or confirm leaves the filing
+  incomplete.
+- **`nexus create-story` records a new issue's number before it does anything else with it**, so a run
+  stopped right after a create does not create that issue again.
+
+## 1.55.0
+
+- No change to how any pipeline stage behaves.
+- **A new command, `nexus epic-file`, files an approved epic draft.** `/nxs.epic` does not call it yet.
+  `--draft <epic.md>` creates the
+  epic issue and one issue per ticked story, in the order of the draft's ordering block, and prints one
+  JSON result. `--promote <issue>` fills in a stub's issue as the epic. It does not yet attach assets,
+  write feature navigation, file a deferral stub, apply a selection or finish a run that stopped. A
+  result with such a step left is reported incomplete and keeps the run folder.
+
 ## 1.54.3
 
 - No change to how any pipeline stage behaves.
