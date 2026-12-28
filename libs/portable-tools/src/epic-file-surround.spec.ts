@@ -430,11 +430,29 @@ describe("the decisions comment", () => {
         expect(gh.issues["100"].comments).toEqual([`${MARKER}\n\nWe chose A because B.`]);
     });
 
+    it("is posted on the epic in the declared repository, with its text sent as a file", () => {
+        const decisions = `We chose "A" over B.\n\n${"A long reason with $HOME and `code`.\n".repeat(5000)}End.`;
+        const gh: Platform = platform();
+        const github: Record<string, string> = { "epic-repo": "acme/planning", "story-repo": "acme/planning" };
+        expect(file(checkout(draftText(STORIES), { github, run: inputs({ decisions }) }), gh).code).toBe(0);
+        expect(gh.issues["100"].comments).toEqual([`${MARKER}\n\n${decisions}`]);
+        const posts: string[][] = gh.calls.filter((args) => args[0] === "issue" && args[1] === "comment");
+        expect(posts).toEqual([["issue", "comment", "100", "--repo", "acme/planning", "--body-file", expect.any(String)]]);
+        expect(fs.existsSync(posts[0][6])).toBe(false);
+    });
+
+    it("stays a step that remains when GitHub refuses it", () => {
+        const { gh } = faulty((args) => args[0] === "issue" && args[1] === "comment");
+        const { code, result } = file(run(), gh);
+        expect(code).toBe(1);
+        expect(result.remaining).toEqual([expect.stringContaining("post the decisions comment on #100")]);
+    });
+
     it("posts nothing while the comments cannot be read (1309:G26)", () => {
         const { gh } = faulty((args) => args.join(" ").includes("/comments"));
         const { result } = file(run(), gh);
         expect(result.completion).toBe("incomplete");
-        expect(gh.writes().filter((args) => args.join(" ").includes("/comments"))).toEqual([]);
+        expect(gh.writes().filter((args) => args.join(" ").includes("/comments") || args[1] === "comment")).toEqual([]);
     });
 });
 

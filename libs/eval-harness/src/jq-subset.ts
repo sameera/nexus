@@ -92,6 +92,21 @@ function contains(value: unknown, part: unknown): boolean {
     return typeof value === "string" ? value.includes(string(part)) : same(value, part);
 }
 
+/** The value as jq encodes it, keys in order. An object held only in part has no such text. */
+function encodable(value: unknown): unknown {
+    if (Array.isArray(value)) {
+        return value.map(encodable);
+    }
+    if (kind(value) !== "object") {
+        return value;
+    }
+    if ((value as Record<symbol, unknown>)[PARTIAL] === true) {
+        throw new UnknownJq("the text of an object held only in part");
+    }
+    const held = value as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(held).sort().map((name: string) => [name, encodable(held[name])]));
+}
+
 function sorted(values: unknown[], by: Filter): unknown[] {
     return [...values].sort((a: unknown, b: unknown) => compare(by(a)[0], by(b)[0]));
 }
@@ -101,6 +116,7 @@ const PLAIN: Record<string, (value: unknown) => unknown> = {
     not: (v) => !truthy(v),
     tostring: text,
     ascii_downcase: (v) => string(v).toLowerCase(),
+    "@json": (v) => JSON.stringify(encodable(v)),
     "@tsv": (v) => list(v).map((x: unknown) => (x === null ? "" : text(x).replace(/\\/g, "\\\\").replace(/\t/g, "\\t").replace(/\n/g, "\\n").replace(/\r/g, "\\r"))).join("\t"),
 };
 

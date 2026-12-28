@@ -6,6 +6,7 @@
  */
 
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { deriveFiledBody, parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { type IssueAt, linkToFeature, missingFromFeature, parseIssueAt } from "@nexus/delivery-config/feature-link";
@@ -312,13 +313,25 @@ export function attachRecordedAssets(
     }
 }
 
+/** Post one comment, its text sent through a file so that no length or quoting can spoil it. */
+function postComment(target: Target, issue: string, body: string): boolean {
+    const dir: string = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-comment-"));
+    try {
+        const file: string = path.join(dir, "body.md");
+        fs.writeFileSync(file, body);
+        return target.gh(["issue", "comment", issue, "--repo", slugOf(target), "--body-file", file]).status === 0;
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
 /** Post the decisions comment on the epic unless a marked comment is already there. */
 export function postDecisions(target: Target, text: string, epic: string, remaining: string[]): void {
     const gh: GhReader = reader(target);
     const comments: { body: string }[] | null = gh.comments(Number(epic));
     if (comments !== null && comments.some((comment) => comment.body.includes(DECISIONS_MARKER))) return;
     const body: string = text.includes(DECISIONS_MARKER) ? text : `${DECISIONS_MARKER}\n\n${text}`;
-    if (comments === null || !gh.postComment(Number(epic), body)) remaining.push(`post the decisions comment on #${epic}`);
+    if (comments === null || !postComment(target, epic, body)) remaining.push(`post the decisions comment on #${epic}`);
 }
 
 /** The README of the feature the draft names, when features are recorded in the docs tree. */

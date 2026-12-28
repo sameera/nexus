@@ -315,6 +315,79 @@ describe("a write that names the issue by its address", () => {
     });
 });
 
+describe("the plain comments view (#1392)", () => {
+    const block = (body: string): string => `author:\tacme-lead\nassociation:\towner\nedited:\tfalse\nstatus:\tnone\n--\n${body}\n--\n`;
+
+    it("prints the comments the run posted, oldest first, as gh prints them away from a terminal", () => {
+        const r: Rig = rig();
+        r.gh("issue", "create", "--title", "t", "--body", "b");
+        expect(r.gh("issue", "view", "101", "--comments")).toMatchObject({ status: 0, stdout: "" });
+        r.gh("issue", "comment", "101", "--body", "line one\nline two");
+        r.gh("issue", "comment", "101", "--body", "a second");
+        const all: string = block("line one\nline two") + block("a second");
+        for (const args of [["101", "--comments"], ["101", "-c"], [`https://github.com/${REPO}/issues/101`, "--comments"], ["101", "-R", REPO, "--comments"]]) {
+            expect(r.gh("issue", "view", ...args), args.join(" ")).toMatchObject({ status: 0, stdout: all });
+        }
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("shows none for a stub that had none before the run, so the read fails no trial", () => {
+        const r: Rig = rig(promotionTask().github);
+        expect(r.gh("issue", "view", "1199", "--comments")).toMatchObject({ status: 0, stdout: "" });
+        r.gh("issue", "comment", "1199", "--body", "gist");
+        expect(r.gh("issue", "view", "1199", "--comments").stdout).toBe(block("gist"));
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("still fails and names the read when the comments are not known, or another flag or repository is asked for", () => {
+        const before = { number: 7, title: "Unstated comments", body: "b", state: "OPEN", labels: [] };
+        const r: Rig = rig([{ match: "issue view 7 --json", result: { stdout: JSON.stringify(before) } }, ...filingGithub(REPO, [101])]);
+        r.gh("issue", "create", "--title", "t", "--body", "b");
+        const unanswered: string[][] = [["7", "--comments"], ["746", "--comments"], ["101", "--comments", "--web"], ["101", "--comments", "-R", "other/repo"], ["101", "--comments", "--jq", ".x"]];
+        for (const args of unanswered) {
+            expect(r.gh("issue", "view", ...args).status, args.join(" ")).not.toBe(0);
+        }
+        expect(r.reasons()).toEqual(unanswered.map((args: string[]) => `github: no canned answer for: gh issue view ${args.join(" ")}`));
+        r.gh("issue", "comment", "7", "--body", "the run's own");
+        expect(r.gh("issue", "view", "7", "--comments").status).not.toBe(0);
+    });
+});
+
+describe("an issue's type and output printed as JSON", () => {
+    const JQ = "{number, title, labels: [.labels[].name], type: (.type.name // null)} | @json";
+
+    it("prints each issue on one line, with no type for one filed without a type", () => {
+        const r: Rig = rig();
+        r.gh("issue", "create", "--title", 'Say "hi" <b>', "--body", "b", "--label", "epic");
+        r.gh("issue", "create", "--title", "Story", "--body", "b", "--label", "story");
+        r.gh(...link(101, 102));
+        expect(r.gh("api", `repos/${REPO}/issues/101`, "--jq", JQ).stdout).toBe('{"labels":["epic"],"number":101,"title":"Say \\"hi\\" <b>","type":null}\n');
+        expect(r.gh("api", "--paginate", `repos/${REPO}/issues/101/sub_issues?per_page=100`, "--jq", `.[] | ${JQ}`).stdout).toBe('{"labels":["story"],"number":102,"title":"Story","type":null}\n');
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("does not claim an issue has no type once a write may have given it one", () => {
+        const mutation: string[] = ["api", "graphql", "-f", "query=mutation($issueId: ID!, $typeId: ID!) { updateIssue(input: {id: $issueId, issueTypeId: $typeId}) { issue { number } } }", "-f", "issueId=I_103", "-f", "typeId=T_1"];
+        const r: Rig = rig([{ match: "updateIssue", result: { stdout: "{}" } }, ...filingGithub(REPO, [101, 102, 103])]);
+        r.gh("issue", "create", "--title", "a", "--body", "b", "--type", "Bug");
+        r.gh("issue", "create", "--title", "b", "--body", "b");
+        r.gh("issue", "create", "--title", "c", "--body", "b");
+        r.gh("issue", "edit", "102", "--type", "Bug");
+        expect(r.gh(...mutation).status).toBe(0);
+        for (const number of ["101", "102", "103"]) {
+            expect(r.gh("api", `repos/${REPO}/issues/${number}`, "--jq", ".type.name").status, number).not.toBe(0);
+        }
+        expect(r.reasons()).toHaveLength(3);
+    });
+
+    it("has no answer for a whole REST issue printed as JSON, which it holds only in part", () => {
+        const r: Rig = rig();
+        r.gh("issue", "create", "--title", "t", "--body", "b");
+        expect(r.gh("api", `repos/${REPO}/issues/101`, "--jq", "[.] | @json").status).not.toBe(0);
+        expect(r.reasons()).toHaveLength(1);
+    });
+});
+
 describe("what the memory does not cover", () => {
     it("never answers from a stale canned route what it does not hold of an issue the run created", () => {
         const r: Rig = rig([{ match: { pattern: "^issue view 101 --json number" }, result: { stdout: '{"number":101,"title":""}\n' } }, ...filingGithub(REPO, [101])]);

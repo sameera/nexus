@@ -5,6 +5,16 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.59.1
+
+- No change to how any pipeline stage behaves.
+- **`nexus epic-file` posts the decisions comment with `gh issue comment`**, the call `/nxs.epic` uses.
+  The comment, its marker and where it goes are the same, and it is still posted once. Its text now goes
+  through a file, so a long set of decisions no longer has to fit on a command line.
+- **For maintainers of Nexus itself, the eval harness's stand-in for GitHub answers more reads:** an
+  issue's type, output printed as JSON, and the plain comments view of an issue. The harness is not part
+  of the installed package.
+
 ## 1.59.0
 
 - No change to how any pipeline stage behaves.
