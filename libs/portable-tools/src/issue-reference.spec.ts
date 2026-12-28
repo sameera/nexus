@@ -10,6 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { checkout, draftText, FAIL, file, platform, REPO, type Run } from "./epic-file-fixtures.js";
 import { authoredComponentRoot } from "./vendor-components.js";
 
 const SRC_DIR: string = __dirname;
@@ -101,7 +102,12 @@ describe("/nxs.close writes no reference itself: nexus close applies the rule in
 
 describe("/nxs.epic keeps the materialized epic.md's own references bare and fixes two missing $REPO_ARG calls", () => {
     it("writes issues_repo beside link at filing time", () => {
-        expect(EPIC).toMatch(/`issues_repo: "<owner>\/<repo>"` beside/);
+        // The stage files through the command, which writes both onto the draft. A failed story
+        // keeps the run folder, so the draft is still there to read.
+        const run: Run = checkout(draftText([{ title: "Only" }]));
+        file(run, platform((args) => (args[0] === "issue" && args[1] === "create" && args.includes("Only") ? FAIL() : undefined)));
+        expect(EPIC).toContain("nexus epic-file");
+        expect(fs.readFileSync(run.draft, "utf8")).toMatch(new RegExp(`^issues_repo: "${REPO}"$`, "m"));
     });
 
     it("states that the story headings and sequence table stay bare, and points at the shared skill", () => {
@@ -116,7 +122,7 @@ describe("/nxs.epic keeps the materialized epic.md's own references bare and fix
 
     it("never builds the feature-nav issue URL from a bare gh repo view (the current-repo fallback bug)", () => {
         expect(EPIC).not.toMatch(/gh repo view --json url -q \.url`\) \+ `\/issues\/<EPIC>/);
-        expect(EPIC).toMatch(/gh repo view \$REPO_ARG --json url -q\s*\n?\s*\.url/);
+        expect(EPIC).toContain("nexus epic-file");
     });
 });
 

@@ -111,7 +111,7 @@ function expectComplete(filing: Filing): void {
 }
 
 // Each filing takes seconds alone, and several times that beside the rest of the suite.
-describe("nexus epic-file reaches a complete result against the stand-in", { timeout: 180000 }, () => {
+describe("nexus epic-file reaches a complete result against the stand-in, under the graders as they are (1310:G29)", { timeout: 180000 }, () => {
     it.concurrent("files an epic and its story", async () => {
         const filing: Filing = await file();
         expectComplete(filing);

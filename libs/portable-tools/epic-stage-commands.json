@@ -60,15 +60,7 @@
         "reading-list --apply --draft"
     ],
     "Phase 6": [
-        "assets attach",
-        "assets attach --asset --issue --repo",
-        "config resolve epic-repo",
-        "create-epic",
-        "create-epic --promote",
-        "create-story",
-        "planning-dir remove --name",
-        "razor-check --assert-clean --draft",
-        "razor-check --assert-criterion-ids --draft",
-        "razor-check --derive --draft"
+        "epic-file --draft",
+        "epic-file --draft --promote --stop-before-filing"
     ]
 }

@@ -139,7 +139,7 @@ describe("every completion report a stage command writes uses the layout", () =>
 describe("stage-specific content keeps its place under the heading it belongs to", () => {
     it("puts the epic's implementation sequence under Changed", () => {
         expect(under(EPIC_REPORT, "Changed")).toMatch(/implementation sequence/i);
-        expect(under(EPIC_REPORT, "Changed")).toMatch(/Phase 6 step 5/);
+        expect(under(EPIC_REPORT, "Changed")).toMatch(/result's `sequence`/);
     });
 
     it("puts distill's counts under Found, laid out over the one run summary", () => {
