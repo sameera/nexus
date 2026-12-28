@@ -324,8 +324,11 @@ function surroundingSteps(run: Run, record: FilingRecord, epic: string | null, f
 const stubSteps = (record: FilingRecord): string[] =>
     record.stub === null ? [] : [`file the deferral stub for: ${record.stub.stories.join("; ")}`];
 
-/** The draft's frontmatter, empty when there is no draft. */
-const draftFields = (run: Run): Record<string, string> => (fs.existsSync(run.draft) ? parseDraft(fs.readFileSync(run.draft, "utf8")).frontmatter : {});
+/** The draft's frontmatter or, when there is no draft, that of the content prepared from it. */
+function draftFields(run: Run): Record<string, string> {
+    const file: string | undefined = [run.draft, path.join(run.runDir, FILING_FILE)].find((one: string) => fs.existsSync(one));
+    return file === undefined ? {} : parseDraft(fs.readFileSync(file, "utf8")).frontmatter;
+}
 
 /** The stub an earlier call filed: the one the draft names or, before the draft did, the one on the stub's own ledger. */
 const recordedStub = (run: Run): string | null => numberOf(draftFields(run)["deferral_link"] ?? "") ?? filedStub(run);
@@ -381,7 +384,7 @@ function stubStep(run: Run, record: FilingRecord, epic: string): boolean {
     if (filed.number === null) return false;
     run.result.deferralStub = { issue: `#${filed.number}`, created: filed.created ? "this-call" : "earlier" };
     const linked: string | null = withDeferralLink(content, filed.number).content;
-    if (linked === null) run.result.remaining.push(`add deferral_link: "#${filed.number}" to the draft's frontmatter, which cannot be read`);
+    if (linked === null) run.result.warnings.push(`the draft's frontmatter cannot be read, so the draft does not name the deferral stub #${filed.number}`);
     else fs.writeFileSync(run.draft, linked);
     return true;
 }
@@ -820,14 +823,29 @@ function reportRecorded(run: Run, record: FilingRecord): void {
 }
 
 /**
+ * The filing record in force, or why it cannot be used. The command records that it writes before it
+ * files the epic, so an epic beside a record that says nothing was written is the stage's, and the
+ * run is continued as one the stage started.
+ */
+function recordInForce(run: Run): FilingRecord | null | string {
+    const loaded: FilingRecord | null | string = loadRecord(run.runDir);
+    if (loaded === null || typeof loaded === "string" || loaded.written) return loaded;
+    return knownEpic(run, null) === null ? loaded : null;
+}
+
+/**
  * The same for a run without prepared content, which the stage may have left half filed. Its steps
  * cannot be told one by one before what `until` names is mended.
  */
-function reportStageRun(run: Run, record: FilingRecord | null, until: string): void {
+function reportStageRun(run: Run, until: string): void {
     const { result } = run;
-    const epic: string | null = knownEpic(run, record);
-    // The command's own ledger holds the stage's entries too, once it took over the run.
-    const ledger: Ledger | null = stageLedger(path.join(run.runDir, "stories")) ?? stageLedger(run.runDir);
+    const epic: string | null = knownEpic(run, null);
+    // The command's own ledger holds the stories too, once it took over the run.
+    const own: Ledger | null = stageLedger(path.join(run.runDir, "stories"));
+    const stage: Ledger | null = stageLedger(run.runDir);
+    // Both may use one reference for different stories, so the command's are kept apart.
+    const taken: Ledger = Object.fromEntries(Object.entries(own ?? {}).map(([ref, entry]) => [`own-${ref}`, entry]));
+    const ledger: Ledger | null = own === null && stage === null ? null : { ...stage, ...taken };
     if (epic === null && ledger === null) return;
     const content: string = fs.existsSync(run.draft) ? fs.readFileSync(run.draft, "utf8") : "";
     if (epic !== null) result.epic = { issue: `#${epic}`, created: "earlier" };
@@ -842,7 +860,7 @@ function reportStageRun(run: Run, record: FilingRecord | null, until: string): v
 /** Refuse a filing record that cannot be read, naming what the ledgers and the draft still hold. */
 function reportUnreadRecord(run: Run, reason: string): void {
     run.result.refusals.push({ reason });
-    reportStageRun(run, null, "the filing record can be read");
+    reportStageRun(run, "the filing record can be read");
 }
 
 /**
@@ -864,14 +882,14 @@ function nameEarlier(run: Run, refused: boolean): void {
 }
 
 /** Say what an earlier call filed and what remains, from the run folder alone. Writes nothing. */
-function reportFromFolder(run: Run): void {
-    const loaded: FilingRecord | null | string = loadRecord(run.runDir);
+function reportFromFolder(run: Run, until: string): void {
+    const loaded: FilingRecord | null | string = recordInForce(run);
     if (typeof loaded === "string") {
         reportUnreadRecord(run, loaded);
         return;
     }
     if (loaded === null || loaded.filing === "") {
-        reportStageRun(run, loaded, "the repository can be resolved");
+        reportStageRun(run, until);
         return;
     }
     if (loaded.selection !== undefined) run.result.selection = { numbers: loaded.selection.numbers, applied: "earlier" };
@@ -888,7 +906,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
     const { result } = run;
     const given: number[] = typeof selected === "string" ? [] : selected;
     if (typeof selected === "string") result.refusals.push({ reason: selected });
-    const loaded: FilingRecord | null | string = loadRecord(run.runDir);
+    const loaded: FilingRecord | null | string = recordInForce(run);
     if (typeof loaded === "string") {
         reportUnreadRecord(run, loaded);
         return null;
@@ -938,23 +956,13 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
         return mayGoOn(result, stop) ? fresh : null;
     }
 
-    // The draft records an epic and there is no filing record: the stage left this run half filed.
+    // An epic is recorded and there is no filing record in force: the stage left this run half filed.
     const ledger: Ledger | null = stageLedger(run.runDir);
-    const record: FilingRecord | null = prepareRecord(
-        run,
-        loaded === null
-            ? { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true }
-            : { promote: stubToPromote, epic, earlier: loaded, selection: loaded.selection },
-    );
+    const record: FilingRecord | null = prepareRecord(run, { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true });
     const goesOn: boolean = mayGoOn(result, stop);
     // A draft with a fault as a whole yields no story, so no step can be told from it.
     if (record === null || record.stories.length === 0) {
-        reportStageRun(run, loaded, "the faults of the draft and the inputs file are mended");
-        return null;
-    }
-    if (loaded !== null) {
-        if (goesOn) return record;
-        reportState(run, record);
+        reportStageRun(run, "the faults of the draft and the inputs file are mended");
         return null;
     }
     const match: StageMatch = matchStageRun(run, ledger, epic, record.stories);
@@ -1014,24 +1022,23 @@ function openRun(given: string, io: ToolkitIo, env: EpicFileEnvironment, result:
 
 /** Everything from the draft's path to the last issue, filling `result` as it goes. */
 function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEnvironment, result: EpicFileResult): Run | null {
-    if (args.error !== null) result.refusals.push({ reason: args.error });
     const folder: Run | string = openRun(args.draft, io, env, result);
     if (typeof folder === "string") {
         result.refusals.push({ reason: folder });
         return null;
     }
-    const refuse = (reason: string | null): null => {
-        if (reason !== null) result.refusals.push({ reason });
-        reportFromFolder(folder);
+    const refuse = (until: string, reason?: string): null => {
+        if (reason !== undefined) result.refusals.push({ reason });
+        reportFromFolder(folder, until);
         nameEarlier(folder, true);
         return null;
     };
-    if (!fs.existsSync(folder.draft)) return refuse(`no draft at ${args.draft}`);
-    if (args.error !== null) return refuse(null);
+    if (!fs.existsSync(folder.draft)) return refuse("the draft is back", `no draft at ${args.draft}`);
+    if (args.error !== null) return refuse("the options are right");
 
     const gh: GhRunner = env.filer.runnerFor(folder.root);
     const repo = oneRepository(folder.layers, gh);
-    if (typeof repo === "string") return refuse(repo);
+    if (typeof repo === "string") return refuse("the repository can be resolved", repo);
     const run: Run = { ...folder, gh, repo, offline: false };
     const ended: Run | null = fileRun(run, args);
     nameEarlier(run, ended === null);
@@ -1067,13 +1074,20 @@ export function runEpicFile(argv: string[], io: ToolkitIo, env: EpicFileEnvironm
     const report = (): void => io.stdout(JSON.stringify(result, null, 2));
     const args: Args = parseArgs(argv);
     if (args.error !== null || args.draft === null) io.stderr(EPIC_FILE_USAGE);
+    if (args.error !== null) result.refusals.push({ reason: args.error });
+    else if (args.draft === null) result.toSupply.push("--draft");
     if (args.draft === null) {
-        if (args.error !== null) result.refusals.push({ reason: args.error });
-        else result.toSupply.push("--draft");
         report();
         return 2;
     }
-    const run: Run | null = epicFile({ ...args, draft: args.draft }, io, env, result);
+    let run: Run | null = null;
+    try {
+        run = epicFile({ ...args, draft: args.draft }, io, env, result);
+    } catch (error) {
+        // A wrong option is answered with the result, whatever the run folder holds.
+        if (args.error === null) throw error;
+        result.warnings.push(`the run folder could not be read whole, so what is filed may be named only in part: ${String(error)}`);
+    }
     // The result is written out before the folder that holds the run's state goes (G13).
     report();
     if (args.error !== null) return 2;

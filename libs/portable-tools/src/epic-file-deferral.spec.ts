@@ -364,19 +364,17 @@ describe("a repeat after the stub was created", () => {
         });
     });
 
-    it("is not complete while the draft cannot name it (1309:G8, 1309:G13)", () => {
+    it("completes with a warning when the draft cannot name it (1309:G8, 1309:G13)", () => {
         const { run, gh, heal } = stopped();
         file(run, gh);
-        const whole: string = fs.readFileSync(run.draft, "utf8").replace(/^deferral_link:.*\n/m, "");
-        fs.writeFileSync(run.draft, whole.replace(/^---\n[\s\S]*?\n---\n/, ""));
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace(/^---\n[\s\S]*?\n---\n/, ""));
         heal();
-        const { result } = file(run, gh);
+        const { code, result } = file(run, gh);
         const number: string = stubs(gh)[0].number;
-        expect(result.completion).toBe("incomplete");
+        expect(code).toBe(0);
+        expect(result.completion).toBe("complete");
         expect(result.deferralStub).toEqual({ issue: `#${number}`, created: "earlier" });
-        expect(result.remaining).toEqual([expect.stringContaining(`deferral_link: "#${number}"`)]);
-        fs.writeFileSync(run.draft, whole);
-        expect(file(run, gh).result.completion).toBe("complete");
+        expect(result.warnings.join("\n")).toContain(`#${number}`);
         expect(stubs(gh)).toHaveLength(1);
     });
 

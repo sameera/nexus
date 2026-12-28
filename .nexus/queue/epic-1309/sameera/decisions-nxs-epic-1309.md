@@ -92,3 +92,8 @@
 - **Choice:** Without an answer from GitHub, closing the feature issue and posting the decisions comment are listed as "check whether to", and the navigation is read from the checkout.
 - **Why:** Nothing in the run folder says whether they were done, and naming them as outstanding could be wrong.
 - **Refuted alternative:** Record each finished step in the filing record.
+
+## 2026-12-28 — an epic beside an unwritten filing record is the stage's
+- **Choice:** When the filing record says nothing was written but the draft or the derived body records an epic, the record is set aside and the run is continued as one the stage started.
+- **Why:** The command saves that it writes before it files an epic, so that epic is not its own, and the stage's ledger holds the stories already filed.
+- **Refuted alternative:** Keep the record and merge the stage's ledger into it.
