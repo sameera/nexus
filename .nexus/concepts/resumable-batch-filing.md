@@ -1,8 +1,8 @@
 ---
 title: "Resumable Batch Filing"
 aliases: ["resume ledger", "batch filing", "re-runnable batch", "half-filed batch", "duplicate-issue guard", "keep manifest"]
-touches: ["delegating-port", "backlog-stub", "publishing-config-resolution", "story-identity", "target-root-convention", "report-free-shared-layer", "filing-preflight", "initiative", "initiative-filing"]
-last_updated_by: "#998"
+touches: ["delegating-port", "backlog-stub", "publishing-config-resolution", "story-identity", "target-root-convention", "report-free-shared-layer", "filing-preflight", "initiative", "initiative-filing", "epic-draft-filing", "filing-repeat"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -15,7 +15,7 @@ Filing a folder of work items into issues is a batch that is always safe to re-r
 
 A run first passes the filing preflight, which proves the batch legal and establishes every label before any issue exists.
 
-Three passes follow. The first files each item, classifies it, links its parent, and writes its ledger entry the moment the issue's identity resolves. On a repeat it retries the parent link of every issue the ledger already records. When the batch names a feature issue, the first pass also links each issue to it with a relates-to link, and the run first refuses a named issue that does not read as a feature. The second wires the declared dependency edges. The third rewrites surviving authoring refs in the filed bodies, reading each back from the platform so a human edit made since is never reverted.
+Three passes follow. The first files each item and writes its ledger entry the moment the issue's number is known. It then looks up the identity its dependency edges need, classifies the issue and links its parent. On a repeat it retries the parent link of every issue the ledger already records. When the batch names a feature issue, the first pass also links each issue to it with a relates-to link, and the run first refuses a named issue that does not read as a feature. The second wires the declared dependency edges. The third rewrites surviving authoring refs in the filed bodies, reading each back from the platform so a human edit made since is never reverted.
 
 The run then reports what it created, reused, wired and rewrote, and — where anything failed or went unresolved — the ledger's location and the command that resumes it.
 
@@ -39,6 +39,8 @@ The run then reports what it created, reused, wired and rewrote, and — where a
 - [filing-preflight](filing-preflight.md) — the legality check and label establishment every batch passes before its first issue, split from this page.
 - [initiative](initiative.md) — filed as its own one-item batch before the stubs that name it, whose parent links a repeat retries.
 - [initiative-filing](initiative-filing.md) — the run that files an initiative and then its stubs through this batch path.
+- [epic-draft-filing](epic-draft-filing.md) — files a draft's feature issue, stories and deferral stub as separate batches through this path.
+- [filing-repeat](filing-repeat.md) — reads these ledgers to tell which issues of a stopped filing exist.
 
 ## Decision Log
 
@@ -61,3 +63,7 @@ Mechanical reciprocity fan-out: the initiative filing run, split from the initia
 ### 2026-11-21 — #998 — The relates-to link to a feature issue is a filer step after the ledger entry
 
 Both filers, the single-epic filer and the batch filer, now add a relates-to link to a named feature issue once an issue's ledger entry is written. Before creating anything they refuse a batch whose named feature issue does not read as a feature, so the filer checks the kind itself instead of trusting its caller. A failed link warns and a repeat retries it, as for the parent link. The filers never make the feature issue a parent, because an epic under an initiative already has one. Refuted alternative: the epic stage adds the links itself with direct platform calls after filing. It touches no filer, and it lost because it creates a second write path that neither the ledger nor the pre-filing check sees.
+
+### 2026-12-28 — #1309 — The ledger entry is written before the identity lookup
+
+The entry used to be written once the created issue's identity was resolved. That lookup is a call to the platform that may be retried, so a stop during it filed the item twice on the next run. The filer now saves the number first and fills in the identity afterwards, for every caller. This is safe because a repeat already fills in a missing identity. It is the improvement that the entry for #353 set aside as belonging in its own change. A small window remains between the create and the save. This entry also records the links from epic-draft-filing and filing-repeat. Refuted alternative: leave the order as it is and accept the wider window. It lost because a stop during the lookup files the story twice.

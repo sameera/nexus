@@ -1,28 +1,25 @@
 ---
 title: "Derived Filing Body"
-aliases: ["drafting-time token", "clean body assertion", "label stripping", "placeholder leak", "assertion mode", "derive and assert"]
-touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets", "criterion-id", "owner-applied-amendment"]
-last_updated_by: "#1188"
+aliases: ["label stripping", "derive and assert", "labelled draft", "derived copy"]
+touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets", "criterion-id", "epic-draft-filing", "filing-repeat", "clean-body-assertion"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
 
 # Derived Filing Body
 
-A stage never files the draft it wrote. It derives a clean body from the labelled draft, asserts that no drafting-time token survived into it, and files nothing until that assertion passes. Four things exist only while a draft is being written: the provenance label, the epic's ordering block, the template placeholder, and the marker a gate puts beside an advisory observation. None of them is a durable reader's to read. A declared local asset path is not one of them: it is filed as written, and the attach step replaces it with the artifact's address once the issue exists.
+A stage never files the draft it wrote. It derives a clean body from the labelled draft, and files nothing until the clean-body assertion passes over that body. The provenance label and the epic's ordering block exist only while a draft is being written, and deriving removes both.
 
 ## How It Works
 
-Deriving the body and asserting that nothing survived are one command rather than a habit, because remembering to strip a label out of a dozen headings is exactly the clerical pass a model drops one line of. The provenance label and the whole ordering block are derived away. Removing a label leaves a correct sentence behind, and the ordering block has no reader after filing, when the tracker's own dependency edges own the graph. A surviving placeholder is a question nobody answered and a surviving observation marker is a verdict the body was never meant to state, so both are reported for a human to resolve rather than deleted. The assertion runs over every body that reaches the tracker, not only the first — a story body transcribed out of an already-asserted epic body is still a copy made by hand, and clean-by-copying is the remembered-not-checked mode this exists to end.
+Deriving the body and asserting that nothing survived are one command rather than a habit, because remembering to strip a label out of a dozen headings is exactly the clerical pass a model drops one line of. The provenance label and the whole ordering block are derived away. Removing a label leaves a correct sentence behind, and the ordering block has no reader after filing, when the tracker's own dependency edges own the graph. A declared local asset path is not removed: it is filed as written, and the attach step replaces it with the artifact's address once the issue exists.
 
 ## Key Invariants
 
 1. Nothing is filed from the labelled draft; every filed body is derived from it and asserted first.
-2. A surviving drafting-time token of any kind fails the run before any issue is created or updated.
-3. The provenance label and the ordering block are removed automatically; a surviving placeholder or observation marker is reported for a human instead.
-4. The observation marker is matched by name rather than by syntax, as one named sentinel, so a body's own callouts are never mistaken for leaks.
-5. Every body that reaches the tracker is asserted on its own terms, including one transcribed from a body already asserted.
-6. The derived body is rebuilt on every run, so the filed issue number is recorded on the labelled draft and never on the derived copy.
+2. The provenance label and the ordering block are removed automatically.
+3. ~~The derived body is rebuilt on every run, so the filed issue number is recorded on the labelled draft and never on the derived copy.~~ The filed issue number is recorded on the labelled draft, because the derived body can be rebuilt. The filing command rebuilds the derived body only until its first write to the tracker, and before that it copies to the draft any number found only on the derived copy.
 
 ## Integration Points
 
@@ -33,7 +30,9 @@ Deriving the body and asserting that nothing survived are one command rather tha
 - [decision-record](decision-record.md) — derives its body after the checkpoint, so what is filed and hashed is what the reviewer approved.
 - [issue-artifact-assets](issue-artifact-assets.md) — the body is filed with each declared local path still in it, and the attach step replaces those paths afterwards.
 - [criterion-id](criterion-id.md) — numbers each story's criteria in the derive step, and the filing check refuses a missing or duplicate ID.
-- [owner-applied-amendment](owner-applied-amendment.md) — asserts each edited issue text for drafting-time marks before sending it, and skips an issue that fails.
+- [epic-draft-filing](epic-draft-filing.md) — derives and checks every body before its first write to the tracker.
+- [filing-repeat](filing-repeat.md) — files the recorded bodies after the first write and derives nothing again.
+- [clean-body-assertion](clean-body-assertion.md) — checks the derived body for surviving drafting-time tokens; split from this page.
 
 ## Decision Log
 
@@ -60,3 +59,7 @@ The derive step now numbers each story's criteria, and the filing check refuses 
 ### 2026-12-14 — #1188 — Reciprocal link from owner-applied-amendment
 
 Editing an epic or story issue's text at the record checkpoint now runs this page's drafting-time check before each edit is sent.
+
+### 2026-12-28 — #1309 — The filing command fixes the derived body at its first write
+
+The page said the derived body is rebuilt on every run. The filing command rebuilds it only until its first write to the tracker, and files the recorded body after that. Rebuilding it from a draft edited between two runs could file text nobody approved. The issue number still belongs on the labelled draft. When a run stopped with the number only on the derived copy, the command first copies it to the draft. The approved wording pushed this page past the word cap, so the page was split. The assertion moved to clean-body-assertion, with the invariants on surviving tokens, the named observation marker and asserting every body. The edge to owner-applied-amendment moved with it, because that command asserts a text and never derives one. This entry also records the links from epic-draft-filing and filing-repeat. Refuted alternative: derive everything from the draft on each repeat, as the stage does. It lost because an edit between two runs could also skip the wrong story.

@@ -1,0 +1,66 @@
+---
+title: "Epic Draft Filing"
+aliases: ["filing command", "epic-file", "file an approved draft", "stop before filing", "filing result", "filing read-back", "story creation groups"]
+touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-artifact-assets", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion"]
+last_updated_by: "#1309"
+status: active
+verification: verified
+---
+
+# Epic Draft Filing
+
+One plain command files an approved epic draft, from the feature issue to the deferral stub, and uses no model. It composes the existing filers and checkers and rebuilds none of them. The epic stage does not call it yet and still files by hand.
+
+## How It Works
+
+The caller names the draft in its run folder and the numbers the reviewer typed. What takes judgment stands in one file in that folder: the feature's one-line statement, each story's labels, the stub's line and estimate, and the decisions comment.
+
+Everything that can be checked by reading is checked before the first write to the tracker. The caller can also ask the command to stop at that point. It then applies the selection, says what is missing and what remains, and files nothing.
+
+Stories go to the batch filer in groups. A new group starts when the next story waits on one in the current group. A last pass over all stories links them to the epic, records their blockers and resolves references. Assets, the decisions comment and the docs-tree navigation come between the stories and the stub.
+
+The command then reads the tracker back and sets missing links and kind markers. It returns one structured result, which names every filed issue, each step that remains and every refusal.
+
+## Key Invariants
+
+1. A missing value, a faulty body, an unknown story label or a complexity that does not fit a changed story set stops the run before any write to the tracker.
+2. Issues are created only in this order: the feature issue when one is owed, the epic, the stories, the deferral stub when one is owed.
+3. Stories follow the ordering block. After a failed create, no later group and no stub is started.
+4. A filing is complete only when the tracker confirms every parent link, feature link and kind marker. An issue type the repository lacks only warns.
+5. The run folder is removed only after a complete result was returned.
+6. A checkout that files epics and stories in different repositories, or whose repositories cannot be told, is refused before anything is changed.
+7. A stub is filed only for asked-for stories left out, and never when the promoted stub's own deferral counted one story.
+
+## Integration Points
+
+- [epic-issue-filing](epic-issue-filing.md) — creates the epic or promotes the stub through this single-issue path, and is never called for an epic already recorded.
+- [resumable-batch-filing](resumable-batch-filing.md) — files the feature issue, the stories and the stub as separate batches, each keeping its ledger until the run folder is removed.
+- [derived-filing-body](derived-filing-body.md) — prepares and checks the epic body and every story body before the first write.
+- [draft-ordering-block](draft-ordering-block.md) — the order in which stories are grouped and created, and the source of their blockers.
+- [backlog-stub](backlog-stub.md) — files the reviewer's declined asked-for stories as one deferral stub, after every story exists.
+- [issue-artifact-assets](issue-artifact-assets.md) — attaches each declared asset once its issue exists, and refuses beforehand a link the attach step could not replace.
+- [approved-set-filing](approved-set-filing.md) — the same filing done by the stage's own steps, whose order of creates this command keeps.
+- [planning-run-folder](planning-run-folder.md) — accepts only a draft directly inside such a folder, and removes the folder after a complete filing.
+- [publishing-config-resolution](publishing-config-resolution.md) — resolves the epic and story repositories here and refuses to file when they differ.
+- [feature-listing](feature-listing.md) — reuses the feature issue the draft names, or files and closes a new one before the epic.
+- [filing-repeat](filing-repeat.md) — how the same command finishes a filing that stopped partway.
+- [applied-selection](applied-selection.md) — turns the reviewer's typed numbers into the filed set before any body is prepared.
+- [clean-body-assertion](clean-body-assertion.md) — the check for surviving drafting marks, run over the epic body and every story body.
+
+## Decision Log
+
+### 2026-12-28 — #1309 — One tested command files the approved draft, in the stage's order
+
+Filing by hand meant that a model copied text and numbers between files, and no test could show a dropped step. The command does the same work as code. It keeps the stage's order of creates, so the stage can switch to it later without a change to what the eval tasks grade.
+
+Judgment stays with the caller, in one file in the run folder, because a repeat may have only that folder. Refuted alternative: one option for each value, which a repeat in a new process would not have.
+
+Every body is prepared and checked before the first write, because a fault found after the epic exists leaves a half-filed epic. Prose that names a sibling as "the third story" is filed as written. Refuted alternative: turn such phrases into issue numbers. The same words can mean a story of another epic, and the wrong link would go unnoticed.
+
+Complete means confirmed on the tracker, because the filers only warn when a link or a marker fails. Refuted alternative: make the filers fail instead, which would change every other batch.
+
+Stories are filed in groups because the batch filer continues after a failed create, so a story could exist before one it waits on. Refuted alternative: teach the shared filer to skip such a story, which changes every other batch.
+
+The caller asks for the stop before filing. Refuted alternative: always stop when the selection changed the story set. A plain approval often leaves stories out, so one call would often not file.
+
+Two repositories are refused, because the batch filer looks up the epic's number in the story repository and could link a story to an unrelated issue. Refuted alternative: link the stories inside this command, which repeats the filer's work. The repair belongs to #1394.

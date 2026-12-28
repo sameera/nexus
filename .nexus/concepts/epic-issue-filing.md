@@ -1,8 +1,8 @@
 ---
 title: "Epic Issue Filing"
 aliases: ["epic filer", "create-or-promote", "promotion legality gate", "decoration after existence"]
-touches: ["report-free-shared-layer", "publishing-config-resolution", "backlog-stub", "stub-promotion"]
-last_updated_by: "#352"
+touches: ["report-free-shared-layer", "publishing-config-resolution", "backlog-stub", "stub-promotion", "epic-draft-filing"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -35,6 +35,7 @@ Classification is decided before creation when a label must be established first
 - [publishing-config-resolution](publishing-config-resolution.md) — decides the classification mode, the project target, and the repository this contract files into.
 - [backlog-stub](backlog-stub.md) — the unplanned marker this contract checks for and clears is the same marker that state names.
 - [stub-promotion](stub-promotion.md) — the planning step that runs through this path to edit a stub in place and clear its unplanned marker.
+- [epic-draft-filing](epic-draft-filing.md) — the command that files a whole approved draft creates or promotes its epic through this path.
 
 ## Decision Log
 
@@ -45,3 +46,7 @@ This contract is the single-issue counterpart to the toolkit's existing batch-fi
 ### 2026-10-10 — #705 — Reciprocal link from stub-promotion
 
 Mechanical reciprocity fan-out: the stub-promotion page, split from backlog-stub, names this path as the one a promotion runs through to edit the stub in place.
+
+### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
+
+Mechanical reciprocity fan-out. The command that files a whole approved draft creates or promotes its epic through this path. Nothing this page already states has changed.

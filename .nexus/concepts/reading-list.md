@@ -1,8 +1,8 @@
 ---
 title: "Epic Reading List"
 aliases: ["reading list", "list builder", "overflow page", "pages-read sentence", "declared change", "concept departure"]
-touches: ["epic-approval-gate", "decision-record", "conformance-gate", "grep-native-retrieval", "distiller", "pr-verdict-answers", "initiative-context", "departure-quote"]
-last_updated_by: "#1352"
+touches: ["epic-approval-gate", "decision-record", "conformance-gate", "grep-native-retrieval", "distiller", "pr-verdict-answers", "initiative-context", "departure-quote", "applied-selection"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -35,6 +35,7 @@ The epic stage builds the list without a model. A page is a direct match when it
 - [pr-verdict-answers](pr-verdict-answers.md) — numbers and answers a concept departure like any other.
 - [initiative-context](initiative-context.md) — never an input: a promoted stub's list is built from its own body and the draft.
 - [departure-quote](departure-quote.md) — quotes a contradicted invariant and links its page as it was checked; a name not on the checked list stops publishing.
+- [applied-selection](applied-selection.md) — flips these pages by number with the rest of the checklist, and refuses more than seven.
 
 ## Decision Log
 
@@ -48,3 +49,7 @@ Mechanical reciprocity fan-out: a promoted stub's list is built from the stub bo
 ### 2026-12-24 — #1352 — Reciprocal link from departure-quote
 
 Mechanical reciprocity fan-out: departure-quote takes the text and page link of a broken invariant from the list the gate checked. Nothing this page already asserted has changed.
+
+### 2026-12-28 — #1309 — Reciprocal link from applied-selection
+
+Mechanical reciprocity fan-out. The applied-selection page names this page because it flips these pages by number with the rest of the checklist, and refuses more than seven. Nothing this page already states has changed.

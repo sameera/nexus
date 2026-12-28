@@ -1,8 +1,8 @@
 ---
 title: "Stub Promotion"
 aliases: ["stub promotion", "promote a stub", "plan a stub in place", "stub successors", "oversized stub"]
-touches: ["backlog-stub", "epic-approval-gate", "epic-issue-filing", "initiative", "initiative-context", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["backlog-stub", "epic-approval-gate", "epic-issue-filing", "initiative", "initiative-context", "epic-regression-suite", "filing-repeat"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -34,6 +34,7 @@ A stub that sits under an initiative also reads the initiative's kept context in
 - [initiative](initiative.md) — the parent a promoted stub keeps, and the parent its successors join.
 - [initiative-context](initiative-context.md) — the parent's kept context, read into the planning run and bounded by the stub's own goal.
 - [epic-regression-suite](epic-regression-suite.md) — one task promotes a stub and checks that its own issue is planned and no epic is created.
+- [filing-repeat](filing-repeat.md) — takes over a stub's issue after an interrupted promotion only when it holds the prepared epic body.
 
 ## Decision Log
 
@@ -48,3 +49,7 @@ This reverses the rule that promotion under an initiative takes the same steps a
 ### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
 
 Mechanical reciprocity fan-out. One regression task promotes a stub and passes only if the stub's own issue receives the epic body, loses its unplanned label, and no epic is created. Nothing about this page's own behaviour changed.
+
+### 2026-12-28 — #1309 — Reciprocal link from filing-repeat
+
+Mechanical reciprocity fan-out. The filing-repeat page names this page because it takes over a stub's issue after an interrupted promotion only when it holds the prepared epic body. Nothing this page already states has changed.

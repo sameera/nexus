@@ -1,8 +1,8 @@
 ---
 title: "Story Set Closure"
 aliases: ["closure rule", "closure check", "unmet blocker", "usable version check", "apply-time arm", "smallest usable version closure"]
-touches: ["scope-razor", "draft-ordering-block", "addition-gate", "epic-approval-gate", "story-as-unit", "razor-enforcement", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["scope-razor", "draft-ordering-block", "addition-gate", "epic-approval-gate", "story-as-unit", "razor-enforcement", "epic-regression-suite", "applied-selection"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -41,6 +41,7 @@ A draft carrying no necessity section raises nothing, and the rule adds no minim
 
 - [razor-enforcement](razor-enforcement.md) — why both arms live in the shared checker instead of a gate's prompt.
 - [epic-regression-suite](epic-regression-suite.md) — one task approves a set that is not closed and checks that the stage returns to approval and files nothing.
+- [applied-selection](applied-selection.md) — runs this rule over the selected set before the draft is edited, and refuses a set that is not closed.
 
 ## Decision Log
 
@@ -51,3 +52,7 @@ Making the smallest usable version a checked set rather than a line of prose nee
 ### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
 
 Mechanical reciprocity fan-out. One regression task adds a story without the story it waits on, and passes only if the stage returns to the approval gate and files nothing. Nothing about this page's own behaviour changed.
+
+### 2026-12-28 — #1309 — Reciprocal link from applied-selection
+
+Mechanical reciprocity fan-out. The applied-selection page names this page because it runs this rule over the selected set before the draft is edited, and refuses a set that is not closed. Nothing this page already states has changed.

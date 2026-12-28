@@ -1,8 +1,8 @@
 ---
 title: "Publishing Config Resolution"
 aliases: ["github publishing config", "delivery config resolver", "classification mode", "project target", "issues-repo targeting", "publishing precedence chain"]
-touches: ["workspace-resolution", "hub-settings-layer", "config-write-back", "epic-approval-gate", "nexus-setup-cli", "decision-record", "pr-worktree", "backlog-stub", "target-root-convention", "toolkit-location", "settings-key-catalogue", "resumable-batch-filing", "epic-issue-filing", "issue-kind-classification", "initiative", "filing-preflight", "unattended-epic-implementation", "feature-issue-migration", "harness-model-selection", "feature-listing"]
-last_updated_by: "#1149"
+touches: ["workspace-resolution", "hub-settings-layer", "config-write-back", "epic-approval-gate", "nexus-setup-cli", "decision-record", "pr-worktree", "backlog-stub", "target-root-convention", "toolkit-location", "settings-key-catalogue", "resumable-batch-filing", "epic-issue-filing", "issue-kind-classification", "initiative", "filing-preflight", "unattended-epic-implementation", "feature-issue-migration", "harness-model-selection", "feature-listing", "epic-draft-filing"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -51,6 +51,7 @@ Classification is an explicit issue-type mode, an explicit label mode, or the de
 - [feature-issue-migration](feature-issue-migration.md) — supplies the opt-in, feature marker and retired-feature label name the migration reads, never guessing a marker.
 - [harness-model-selection](harness-model-selection.md) — the planning and implementing models, resolved through this chain from a section named for each harness.
 - [feature-listing](feature-listing.md) — the listing resolves the features setting and the feature type name through this resolver.
+- [epic-draft-filing](epic-draft-filing.md) — resolves both target repositories here, and refuses to file when they are not the same one.
 
 ## Decision Log
 
@@ -129,3 +130,7 @@ The older features-as-issues switch is gone, so the features setting is the only
 ### 2026-12-11 — #1149 — Reciprocal link removed: issue-asset-store retired
 
 Mechanical reciprocity fan-out: the asset store is retired and its settings keys are removed, so the edge is removed here. A leftover key now fails as an unknown key. Nothing else about this concept changed.
+
+### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
+
+Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it resolves both target repositories here, and refuses to file when they are not the same one. Nothing this page already states has changed.

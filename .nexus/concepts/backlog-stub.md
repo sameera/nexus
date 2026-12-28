@@ -1,8 +1,8 @@
 ---
 title: "Epic Stub"
 aliases: ["epic stub", "backlog stub", "unplanned epic", "stub decomposition", "unplanned label", "needs-refinement label", "cross-feature backlog", "deferred scope filing", "deferral stub", "deferral floor", "deferred line"]
-touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate"]
-last_updated_by: "#1192"
+touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate", "epic-draft-filing"]
+last_updated_by: "#1309"
 status: active
 verification: verified
 ---
@@ -39,6 +39,7 @@ Three writers create stubs: the epic stage when scope exceeds one epic, the appr
 - [filing-preflight](filing-preflight.md) — refuses a batch in which a stub names any parent other than an initiative.
 - [feature-issue-migration](feature-issue-migration.md) — each existing stub, and each stub close files, names its epic's feature issue in its Meta section.
 - [intake-approval-gate](intake-approval-gate.md) — files a landed change's kept follow-ups here, through the same batch path a close already uses.
+- [epic-draft-filing](epic-draft-filing.md) — files the approval gate's deferral stub by code, in this same shape and after every story exists.
 
 ## Decision Log
 
@@ -85,3 +86,7 @@ Every existing stub now names its feature issue in its Meta section, and close n
 ### 2026-12-14 — #1192 — Reciprocal link from intake-approval-gate
 
 Mechanical reciprocity fan-out: intake follow-up filing moved to its own page. Each follow-up now names the feature settled at that gate. Nothing this page already asserted has changed.
+
+### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
+
+Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it files the approval gate's deferral stub by code, in this same shape and after every story exists. Nothing this page already states has changed.
