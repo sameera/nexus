@@ -9,24 +9,24 @@ verification: verified
 
 # Epic Draft Filing
 
-One plain command files an approved epic draft, from the feature issue to the deferral stub, and uses no model. It composes the existing filers and checkers and rebuilds none of them. The epic stage does not call it yet and still files by hand.
+One plain command files an approved epic draft, from the feature issue to the deferral stub, and uses no model. It composes the existing filers and checkers. The epic stage does not call it yet and files by hand.
 
 ## How It Works
 
 The caller names the draft in its run folder and the numbers the reviewer typed. What takes judgment stands in one file in that folder: the feature's one-line statement, each story's labels, the stub's line and estimate, and the decisions comment.
 
-Everything that can be checked by reading is checked before the first write to the tracker. The caller can also ask the command to stop at that point. It then applies the selection, says what is missing and what remains, and files nothing.
+Whatever reading can check is checked before the first write to the tracker. The caller can ask for a stop at that point. It then applies the selection, says what is missing and what remains, and files nothing.
 
 Stories go to the batch filer in groups. A new group starts when the next story waits on one in the current group. A last pass over all stories links them to the epic, records their blockers and resolves references. Assets, the decisions comment and the docs-tree navigation come between the stories and the stub.
 
-The command then reads the tracker back and sets missing links and kind markers. It returns one structured result, which names every filed issue, each step that remains and every refusal.
+The command then reads the tracker back and sets missing links and kind markers. It returns one result, which names every filed issue, each step that remains and every refusal.
 
 ## Key Invariants
 
 1. A missing value, a faulty body, an unknown story label or a complexity that does not fit a changed story set stops the run before any write to the tracker.
-2. Issues are created only in this order: the feature issue when one is owed, the epic, the stories, the deferral stub when one is owed.
+2. Issues are created only in this order: the feature issue when one is owed, the epic, the stories, the deferral stub when one is owed. No epic is created or promoted while its feature issue lacks the marker.
 3. Stories follow the ordering block. After a failed create, no later group and no stub is started.
-4. A filing is complete only when the tracker confirms every parent link, feature link and kind marker. An issue type the repository lacks only warns.
+4. A filing is complete only when the tracker confirms every parent link, feature link and kind marker. An issue type the repository lacks stops the run before any write for a feature issue, and only warns for the others.
 5. The run folder is removed only after a complete result was returned.
 6. A checkout that files epics and stories in different repositories, or whose repositories cannot be told, is refused before anything is changed.
 7. A stub is filed only for asked-for stories left out, and never when the promoted stub's own deferral counted one story.

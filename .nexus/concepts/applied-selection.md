@@ -17,15 +17,15 @@ The command numbers the checklist exactly as the reviewer saw it, with the readi
 
 An accepted selection is recorded first, together with the draft as the reviewer read it. The draft is then replaced in one step. It loses every story, criterion, boundary and order row outside the set, and its smallest usable version line names exactly the filed stories.
 
-The lead can still change the set before anything is filed, by putting the kept copy back or by editing the draft. A call without numbers then applies the ticks the edited draft has. An asked-for story deleted from it counts as left out and is deferred. A story whose unchanged text stands under a new title was only renamed. When that cannot be told, the story counts as left out and a warning names both titles.
+The lead can still change the set before anything is filed. With the kept copy put back, new numbers are accepted; without new numbers the recorded selection is applied again. With the draft edited, a call without numbers applies the ticks it then has. An asked-for story deleted from it counts as left out and is deferred. A story whose unchanged text stands under a new title was only renamed. When that cannot be told, the story counts as left out and a warning names both titles.
 
 ## Key Invariants
 
-1. The filed set is the ticked set with exactly the named lines flipped. An empty selection files the ticked set.
+1. The filed set is the ticked set with exactly the named lines flipped. An empty selection files the ticked set, as long as none is recorded.
 2. A refused selection changes neither the draft nor the tracker, and the result names the numbers and the reason.
 3. Closure is read from the ordering block as drafted, before any line is removed.
-4. The same selection given again is not applied again. A different one is refused, unless nothing is filed and the draft was put back as the reviewer read it.
-5. Numbers are refused once a checklist line was edited after the selection was applied.
+4. The same selection given again is not applied again, unless the kept copy was put back. A different one is refused, unless nothing is filed and that copy was put back.
+5. While nothing is filed, numbers are refused once a checklist line was edited after the selection was applied.
 6. When the story set changed and the recorded complexity does not fit it, nothing is filed and the complexity is named for deriving again.
 
 ## Integration Points

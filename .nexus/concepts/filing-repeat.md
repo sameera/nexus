@@ -9,7 +9,7 @@ verification: verified
 
 # Filing Repeat
 
-A filing that stopped partway is finished by running the same command on the same run folder, also from a new process. The filing record in that folder holds the approved content and the finished steps. A run the epic stage left half filed by hand is continued too.
+A filing that stopped partway is finished by running the same command on the same run folder, also from a new process. The filing record in that folder holds the approved content and the epic's number, and the ledgers hold the issue numbers. A run the epic stage left half filed by hand is continued too.
 
 ## How It Works
 
@@ -17,23 +17,23 @@ Until the first write, each call prepares the content from the draft again, so t
 
 An interrupted promotion is recognised by reading the stub's issue.
 
-A draft that names its epic but has no filing record comes from the stage. Its stories are matched by exact title, against the stage's ledger or, without one, against the epic's children. A missing story is created only when every ledger entry matches a story or, without a ledger, when a complete read shows no child except the decision record. Otherwise no story is created and the result names the missing titles. The lead links the issue or corrects the title, and repeats.
+A draft that names its epic without a filing record in force comes from the stage. A record that says nothing was written yet is then set aside. Its stories are matched by exact title, against the stage's ledger or, without one, against the epic's children. A missing story is created only when every ledger entry matches a story or, without a ledger, when a complete read shows no child except the decision record. Otherwise no story is created and the result names the missing titles. The lead links the issue or corrects the title, and repeats.
 
 Under its own filing record, the command reuses a child that carries a missing story's title and ignores other children.
 
 ## Key Invariants
 
-1. After a stop between any two steps, a repeat creates no issue twice. Creating an issue and saving its number counts as one step.
+1. After a stop between any two of its own steps, a repeat creates no issue twice. Creating an issue and saving its number counts as one step.
 2. After the first write, an edit to the draft or to the caller's file changes nothing that is filed.
 3. Run state stays in the filing record. The draft receives only issue numbers, because its metadata is published on the epic.
 4. A stub's issue is taken over after an interrupted promotion only when it holds the epic body this run prepared.
-5. A story that may already exist is never created. An unmatched entry on the stage's ledger or a failed read of the epic's children holds the missing stories back.
-6. A run the stage started files no deferral stub, because what it left out cannot be known.
+5. An unmatched entry on the stage's ledger or a failed read of the epic's children holds the missing stories back. Without a filing record in force, so does any child but the decision record when the stage's ledger is gone.
+6. A stage run without a filing record in force files no deferral stub. A selection recorded earlier still names what was left out.
 
 ## Integration Points
 
 - [epic-draft-filing](epic-draft-filing.md) — the command whose stopped runs this page finishes.
-- [planning-run-folder](planning-run-folder.md) — holds the filing record and the ledgers, which are all a repeat needs.
+- [planning-run-folder](planning-run-folder.md) — holds the draft, the filing record and the ledgers, which are all a repeat needs.
 - [derived-filing-body](derived-filing-body.md) — the prepared bodies are fixed at the first write and not derived again.
 - [resumable-batch-filing](resumable-batch-filing.md) — its ledgers tell a repeat which issues exist; the command seeds one from a run the stage started.
 - [stub-promotion](stub-promotion.md) — recognises a promotion that happened before the epic's number was saved.
@@ -45,8 +45,10 @@ Under its own filing record, the command reuses a child that carries a missing s
 
 A repeat that derived everything from the draft again could file text nobody approved, or skip the wrong story, because a batch reference depends on the story order. So the content is recorded and fixed. Refuted alternative: derive it again on each repeat, as the stage does.
 
+The command records that it writes before it creates the epic. An epic beside a record that says nothing was written is therefore the stage's.
+
 For a run the stage left half filed, a missing ledger beside existing children usually means that every story was filed and one is not linked. Creating the missing title then would duplicate it, so the command creates none and names it. When it holds a story back it also records nothing, so the next call matches again after the lead's repair. Refuted alternative: record the match and keep a list of held stories to check again.
 
 The rule is narrower under the command's own filing record. Holding back on any unknown child broke the guarantee that a repeat creates each missing issue once. Only an unmatched entry on the stage's ledger or a failed read still holds stories back there. Refuted alternative: hold back on every child the command did not file.
 
-One small window stays open. If the process dies after the tracker accepts a create and before the number is saved, a repeat files that issue again.
+Two small windows stay open. If the process dies after the tracker accepts a create and before the number is saved, a repeat files that issue again. If the stage's ledger is gone and every parent link of its batch failed, the epic shows no children, so its stories are filed again.
