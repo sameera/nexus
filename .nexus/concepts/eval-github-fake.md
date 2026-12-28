@@ -2,7 +2,7 @@
 title: "Eval GitHub Fake"
 aliases: ["fake gh", "canned GitHub table", "canned route", "GitHub call record", "unmatched call"]
 touches: ["stage-eval-trial", "eval-gate-script", "eval-outcome-grader", "eval-trial-verdict", "story-quality-grade"]
-last_updated_by: "#1292"
+last_updated_by: "#1400"
 status: active
 verification: verified
 ---
@@ -44,3 +44,7 @@ A grader needs an issue's number and its parent as the stage was told them, so e
 ### 2026-12-26 — #1292 — The stand-in remembers the issues a run wrote
 
 This reverses the first entry on this page, which chose a stand-in with no memory (D7 of decision record #1339). Sonnet 5.6 reads issues back after filing them, and a fixed answer made a correct run look unconfirmed. So a read now shows what the run's own writes made of an issue. The risk named then still stands: a mistake in the memory can look like a stage failure. To limit it, a read the memory does not understand fails by name and never falls back to the canned table, whose answer could be stale. Refuted: more canned read-backs per task, which cannot hold a body the stage words freshly on every run.
+
+### 2026-12-28 — #1400 — The stand-in answers the reads the filing command makes
+
+The stand-in had no answer for some reads the filing command makes, so no eval task that files an epic through the command could pass. That blocked the stories of #1310. It now answers an issue's type, output printed as JSON and the plain comments view of an issue the run wrote. Where a write may have set a type, the read still has no answer, because claiming there is none could be wrong. The ordinary test run now also runs the whole filing command against the stand-in.

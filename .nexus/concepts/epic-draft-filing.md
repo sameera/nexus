@@ -2,7 +2,7 @@
 title: "Epic Draft Filing"
 aliases: ["filing command", "epic-file", "file an approved draft", "stop before filing", "filing result", "filing read-back", "story creation groups"]
 touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-artifact-assets", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion"]
-last_updated_by: "#1309"
+last_updated_by: "#1400"
 status: active
 verification: verified
 ---
@@ -64,3 +64,7 @@ Stories are filed in groups because the batch filer continues after a failed cre
 The caller asks for the stop before filing. Refuted alternative: always stop when the selection changed the story set. A plain approval often leaves stories out, so one call would often not file.
 
 Two repositories are refused, because the batch filer looks up the epic's number in the story repository and could link a story to an unrelated issue. Refuted alternative: link the stories inside this command, which repeats the filer's work. The repair belongs to #1394.
+
+### 2026-12-28 — #1400 — The decisions comment is posted with the call the graders read
+
+The command posted the decisions comment through a different call from the one the epic stage uses. The eval graders look only at the stage's call, so a discovery filed by the command could not pass. That blocked the stories of #1310. The command now makes the same call as the stage and sends the text as a file, so a long set of decisions no longer has to fit on a command line. The comment, its marker and its place are unchanged.
