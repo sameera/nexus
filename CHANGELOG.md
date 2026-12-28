@@ -39,7 +39,8 @@ behaviour says so.
 - **A repeat that cannot tell the repository still says what is filed.** With an expired GitHub login, the
   result names the issues earlier calls filed and every step that remains, and writes nothing. A step
   that only GitHub could confirm is worded as a check. For a run `/nxs.epic` left half filed, it names
-  the epic and the stories on record, and one step to finish the filing.
+  the epic and the stories on record, and one step to finish the filing. It does the same when such a run
+  is refused for a fault of the whole draft, such as an ordering block with no row for a story.
 - **Dropping a criterion or a boundary removes the whole item**, with its wrapped lines and paragraphs.
 - **A deferral stub carries no issue type when no epic type is declared**, where it got the story type.
 

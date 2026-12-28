@@ -20,7 +20,7 @@ import { resolveOwnerRepo, type GhRunner, type RunResult } from "@nexus/delivery
 import { layersAt, resolveKeyFromLayers, type RootLayers } from "@nexus/delivery-config/resolve";
 import { defaultEnvironment, type FilerEnvironment } from "@nexus/delivery-config/story-filer/environment";
 import { normalizeRef } from "@nexus/delivery-config/story-filer/frontmatter";
-import { ledgerPathFor, loadLedger, saveLedger, type Ledger, type LedgerEntry } from "@nexus/delivery-config/story-filer/ledger";
+import { ledgerPathFor, loadLedger, saveLedger, type Ledger } from "@nexus/delivery-config/story-filer/ledger";
 import { artifactsAvailable } from "@nexus/delivery-config/issue-artifacts";
 import { rewriteStoryRefs } from "@nexus/delivery-config/story-filer/rewrite";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
@@ -28,10 +28,11 @@ import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { PLANNING_NAMESPACE, removePlanningDir } from "@nexus/epic-resolve/planning-dir";
 import { checkApplied, type RazorFinding } from "@nexus/scope-razor/check";
 import { type ChecklistItem } from "@nexus/scope-razor/offer";
+import { storyTitles } from "@nexus/scope-razor/ordering";
 import { prepareDraft, storyGroups, type PreparedDraft, type PreparedStory, type Refusal } from "./epic-file-draft.js";
 import { confirmOnGitHub } from "./epic-file-github.js";
 import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
-import { holdsPreparedBody, matchStageRun, stageLedger, type StageMatch } from "./epic-file-resume.js";
+import { holdsPreparedBody, matchStageRun, stageIssues, stageLedger, type StageMatch } from "./epic-file-resume.js";
 import { checklistLines, parseSelection, planSelection, removedStories, sameSelection, storyItems, type AppliedSelection, type RemovedStories, type SelectionPlan } from "./epic-file-selection.js";
 import { checkStubInput, deferralFloor, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
@@ -803,8 +804,11 @@ function reportRecorded(run: Run, record: FilingRecord): void {
     reportState(run, record);
 }
 
-/** The same for a run without prepared content, which the stage may have left half filed. */
-function reportStageRun(run: Run, record: FilingRecord | null): void {
+/**
+ * The same for a run without prepared content, which the stage may have left half filed. Its steps
+ * cannot be told one by one before what `until` names is mended.
+ */
+function reportStageRun(run: Run, record: FilingRecord | null, until: string): void {
     const { result } = run;
     const epic: string | null = knownEpic(run, record);
     const ledger: Ledger | null = stageLedger(run.runDir);
@@ -813,13 +817,14 @@ function reportStageRun(run: Run, record: FilingRecord | null): void {
     if (epic !== null) result.epic = { issue: `#${epic}`, created: "earlier" };
     const feature: string = parseDraft(content).frontmatter["feature_issue"] ?? "";
     if (feature !== "") result.featureIssue = { issue: feature, created: "earlier" };
-    for (const { title } of prepareDraft(content).stories) {
-        const number: string | undefined = Object.values(ledger ?? {}).find((entry: LedgerEntry) => entry.title === title)?.number;
-        if (number !== undefined) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
-    }
+    const filed = stageIssues(run, ledger, epic, storyTitles(content));
+    const order: string[] = prepareDraft(content).stories.map((story: PreparedStory) => story.title);
+    // A fault of the whole draft leaves no story to match, so every filed one is named.
+    const named = order.length === 0 ? filed : order.flatMap((title: string) => filed.filter((issue) => issue.title === title));
+    for (const { title, number } of named) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
     const stub: string | null = recordedStub(run);
     if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
-    result.remaining.push("finish the filing, whose steps can be told once the repository can be resolved");
+    result.remaining.push(`finish the filing${epic === null ? "" : ` of #${epic}`}, whose steps can be told once ${until}`);
 }
 
 /** Say what an earlier call filed and what remains, from the run folder alone. Writes nothing. */
@@ -830,7 +835,7 @@ function reportFromFolder(run: Run): void {
         return;
     }
     if (loaded === null || loaded.filing === "") {
-        reportStageRun(run, loaded);
+        reportStageRun(run, loaded, "the repository can be resolved");
         return;
     }
     if (loaded.selection !== undefined) run.result.selection = { numbers: loaded.selection.numbers, applied: "earlier" };
@@ -906,9 +911,9 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
             : { promote: stubToPromote, epic, earlier: loaded, selection: loaded.selection },
     );
     const goesOn: boolean = mayGoOn(result, stop);
-    if (record === null) {
-        result.epic = { issue: `#${epic}`, created: "earlier" };
-        result.remaining.push(`finish the filing of #${epic}, whose steps can be told once the draft and the inputs file are readable`);
+    // A draft with a fault as a whole yields no story, so no step can be told from it.
+    if (record === null || record.stories.length === 0) {
+        reportStageRun(run, loaded, "the faults of the draft and the inputs file are mended");
         return null;
     }
     if (loaded !== null) {

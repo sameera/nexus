@@ -48,6 +48,26 @@ export interface StageMatch {
     held: string[];
 }
 
+/** The children of `epic` apart from its decision record, or null when they cannot be read. */
+function childStories(target: Target, epic: string): IssueRead[] | null {
+    return readChildren(target, epic)?.filter((issue: IssueRead) => !isDecisionRecord(target, issue)) ?? null;
+}
+
+/**
+ * The issues the stage filed, in the order it created them, for a draft whose stories may not be
+ * readable: every one on its ledger, or without one the children of `epic` titled like a story of
+ * the draft.
+ */
+export function stageIssues(target: Target, ledger: Ledger | null, epic: string | null, drafted: string[]): { title: string; number: string }[] {
+    const found: LedgerEntry[] =
+        ledger !== null
+            ? Object.values(ledger)
+            : (epic === null ? [] : (childStories(target, epic) ?? [])).filter((issue: IssueRead) => drafted.includes(issue.title));
+    // A continued run holds a story under the stage's reference and under its own.
+    const titles: Map<string, string> = new Map(found.flatMap(({ number, title }: LedgerEntry): [string, string][] => (number === undefined ? [] : [[number, title ?? ""]])));
+    return [...titles].map(([number, title]: [string, string]) => ({ title, number })).sort((a, b) => Number(a.number) - Number(b.number));
+}
+
 /** Match the stories of `epic` that the stage already filed. */
 export function matchStageRun(target: Target, ledger: Ledger | null, epic: string, stories: RecordedStory[]): StageMatch {
     const seed: Ledger = {};
@@ -63,8 +83,8 @@ export function matchStageRun(target: Target, ledger: Ledger | null, epic: strin
             seed[story.ref.slice("STORY-".length)] = { ...entry };
         }
     } else {
-        const children: IssueRead[] | null = readChildren(target, epic);
-        const others: IssueRead[] = children?.filter((issue: IssueRead) => !isDecisionRecord(target, issue)) ?? [];
+        const children: IssueRead[] | null = childStories(target, epic);
+        const others: IssueRead[] = children ?? [];
         mayCreate = children !== null && others.length === 0;
         for (const story of stories) {
             const found: IssueRead | undefined = others.find((issue: IssueRead) => issue.title === story.title);
