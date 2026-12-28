@@ -264,6 +264,74 @@ describe("an interrupted promotion", () => {
     });
 });
 
+describe("what an incomplete repeat names", () => {
+    const featured = (): Run =>
+        checkout(draftText(CHAIN, { frontmatter: { feature: '"Onboarding"', feature_path: "docs/features/onboarding" } }), {
+            github: { features: "labels", "feature-label": "feature" },
+            run: { "epic-file.inputs.json": JSON.stringify({ statement: "New users reach a first result." }) },
+        });
+
+    it("names the feature issue's step when the promoted stub cannot be read (1309:G7)", () => {
+        const run: Run = featured();
+        let broken = (args: string[]): boolean => args.includes("PATCH") || (args[1] === "edit" && args[2] === "42");
+        const gh: Platform = platform((args: string[]) => (broken(args) ? FAIL("down") : undefined));
+        gh.issues["42"] = { title: "Stub", labels: ["needs-refinement"], type: null, parent: null };
+        file(run, gh, ["--draft", run.draft, "--promote", "42"]);
+        broken = (args: string[]): boolean => args[1] === "view" && args[2] === "42";
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(result.featureIssue).toEqual({ issue: "#100", created: "earlier" });
+        for (const step of [/close .*#100/, /promote #42/, /Gamma/]) expect(result.remaining.join("\n")).toMatch(step);
+    });
+
+    it("names recording the blockers when the feature step fails after every story exists (1309:G7)", () => {
+        const run: Run = featured();
+        let fault = "dependencies/blocked_by";
+        const gh: Platform = platform((args: string[]) => (args.join(" ").includes(fault) ? FAIL("down") : undefined));
+        expect(file(run, gh).result.stories).toHaveLength(3);
+        gh.issues["100"].labels = [];
+        fault = "--add-label feature";
+        const { result } = file(run, gh);
+        expect(result.failedStep).toBe("feature issue");
+        for (const step of [/mark #100/, /blockers/]) expect(result.remaining.join("\n")).toMatch(step);
+    });
+
+    it.each(["2", "two"])("names what is filed and what remains when '--select %s' is refused on a partly filed run (1309:G7, 1309:G18)", (numbers: string) => {
+        const run: Run = checkout(draftText(CHAIN));
+        const { gh } = faulty(createOf("Beta"));
+        file(run, gh);
+        const before: number = gh.writes().length;
+        const { code, result } = file(run, gh, ["--draft", run.draft, "--select", numbers]);
+        expect(code).toBe(1);
+        expect(result.ended).toBe("refused");
+        expect(result.epic).toEqual({ issue: "#100", created: "earlier" });
+        expect(result.stories.map((s) => s.title)).toEqual(["Alpha", "Gamma"].filter((t: string) => titles(gh).includes(t)));
+        for (const step of [/Beta/, /blockers/, /read the filing back/]) expect(result.remaining.join("\n")).toMatch(step);
+        expect(gh.writes()).toHaveLength(before);
+    });
+
+    it.each([
+        ["a selection", (_: Run): string[] => ["--select", "2"]],
+        ["a faulty body", (run: Run): string[] => (fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("None.", "{{slot}}")), [])],
+    ])("names them too when a run the stage started is refused for %s (1309:G7, 1309:G11)", (_: string, spoil: (run: Run) => string[]) => {
+        const { run, gh } = stageRun({ Alpha: "7" }, []);
+        const { result } = file(run, gh, ["--draft", run.draft, ...spoil(run)]);
+        expect(result.ended).toBe("refused");
+        expect(gh.writes()).toEqual([]);
+        expect(result.epic).toEqual({ issue: "#5", created: "earlier" });
+        expect(result.stories).toEqual([{ title: "Alpha", issue: "#7", created: "earlier" }]);
+        for (const step of [/create the story issue: Beta/, /create the story issue: Gamma/, /blockers/]) expect(result.remaining.join("\n")).toMatch(step);
+    });
+
+    it("names the epic when a run the stage started has an unreadable inputs file (1309:G7)", () => {
+        const { run, gh } = stageRun({ Alpha: "7" }, []);
+        fs.writeFileSync(path.join(run.runDir, "epic-file.inputs.json"), "{");
+        const { result } = file(run, gh);
+        expect(result.epic).toEqual({ issue: "#5", created: "earlier" });
+        expect(result.remaining.join("\n")).toContain("#5");
+    });
+});
+
 describe("how a run ends", () => {
     it("keeps the run folder and names the steps that remain (1309:G7, 1309:G13)", () => {
         const run: Run = checkout(draftText(CHAIN));

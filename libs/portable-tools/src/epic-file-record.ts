@@ -33,6 +33,8 @@ export interface FilingRecord {
     selection?: AppliedSelection;
     /** Set just before the first write: from then on the content below is what gets filed. */
     written: boolean;
+    /** The last filer call recorded every blocker, and every story was linked under the epic. */
+    linked: boolean;
     /** The run was left half filed by the stage, so what it left out cannot be known. */
     continued: boolean;
     epic: string | null;

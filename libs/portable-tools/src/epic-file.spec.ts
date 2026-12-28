@@ -330,6 +330,35 @@ describe("refusing before the first write", () => {
         }
     });
 
+    it.each([
+        ["a colon", "#### Acceptance Criteria:"],
+        ["a trailing comment", "#### Acceptance Criteria <!-- one per line -->"],
+        ["bold text for a heading", "**Acceptance Criteria**"],
+    ])("refuses criteria that got no ID because their heading has %s (1309:G14)", (_: string, heading: string) => {
+        const run: Run = checkout(draftText([{ title: "Alpha" }]).replace("#### Acceptance Criteria", heading));
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals).toEqual([expect.objectContaining({ body: "Alpha", line: 5 })]);
+    });
+
+    it.each([
+        ["no criterion at all", { criteria: ["None yet."] }],
+        ["an indented checkbox line", { criteria: ["- [ ] Fine", "  - [ ] Nested"] }],
+        ["a checkbox line under its notes", { notes: "- [ ] Also this" }],
+    ])("refuses a story with %s, naming the body and the line (1309:G14)", (_: string, story: Partial<DraftStory>) => {
+        const gh: Platform = platform();
+        const { result } = file(checkout(draftText([{ title: "Alpha", ...story }, { title: "Beta" }])), gh);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals).toEqual([expect.objectContaining({ body: "Alpha", line: expect.any(Number) })]);
+    });
+
+    it("files a story whose code block shows a checkbox line (1309:G14)", () => {
+        const { code } = file(checkout(draftText([{ title: "Alpha", notes: "```md\n- [ ] sample\n```" }])), platform());
+        expect(code).toBe(0);
+    });
+
     it("names a value the caller did not supply (1309:G15)", () => {
         const run: Run = checkout(draftText(CHAIN));
         const gh: Platform = platform();

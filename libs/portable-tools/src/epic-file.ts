@@ -42,6 +42,7 @@ import {
     fileFeature,
     type FeaturePlan,
     insideCheckout,
+    names,
     navigationReadme,
     planFeature,
     postDecisions,
@@ -470,6 +471,8 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
         if (!complete) break;
     }
     const wired: number = complete ? fileStories(run, stories, record.labels, epic) : 0;
+    record.linked = complete && wired === 0;
+    saveRecord(run.runDir, record);
 
     for (const story of stories) {
         const number: string | undefined = numbers.get(story);
@@ -496,7 +499,10 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
         return "deferral stub";
     }
     const stub: string | null = result.deferralStub === null ? null : numberOf(result.deferralStub.issue);
-    confirmOnGitHub(run, frontmatter, epic, [...byTitle.values()], stub, result);
+    if (!confirmOnGitHub(run, frontmatter, epic, [...byTitle.values()], stub, result)) {
+        record.linked = false;
+        saveRecord(run.runDir, record);
+    }
     const feature: string = frontmatter["feature_issue"] ?? "";
     if (feature !== "") {
         for (const number of stub === null ? [epic] : [epic, stub]) confirmFeatureLink(run, feature, number, result.remaining);
@@ -515,8 +521,6 @@ interface Preparation {
     earlier?: FilingRecord | null;
     selection?: AppliedSelection;
     continued?: boolean;
-    /** The call stops before filing, so a value still missing is listed and not a refusal. */
-    stop: boolean;
 }
 
 /** The recorded complexity must fit a story set the selection changed (G20). */
@@ -526,9 +530,15 @@ function complexityToDerive(content: string, titles: string[]): string[] {
         .map((finding: RazorFinding) => `'complexity' in the draft's frontmatter, to derive again: ${finding.where}: ${finding.message}`);
 }
 
-/** Prepare and check what the draft says now. Returns null, with the reasons on the result, when it cannot be filed. */
+/** Whether what was read so far lets the call go on. With the stop, a missing value is only listed. */
+const mayGoOn = (result: EpicFileResult, stop: boolean): boolean => result.refusals.length === 0 && (stop || result.toSupply.length === 0);
+
+/**
+ * Prepare and check what the draft says now, with every reason it cannot be filed on the result. The
+ * record of a draft that cannot be filed only serves to say what remains; null when there is none.
+ */
 function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
-    const { promote, epic, selection, stop } = from;
+    const { promote, epic, selection } = from;
     const earlier: FilingRecord | null = from.earlier ?? null;
     const continued: boolean = from.continued ?? false;
     const { result } = run;
@@ -592,15 +602,23 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         refusals.push(...check.refusals.map((reason: string) => ({ body: "deferral stub", reason })));
     }
     if (selection?.changed && filedSet.length > 0) result.toSupply.push(...complexityToDerive(content, filedSet));
-    if (refusals.length > 0 || (result.toSupply.length > 0 && !stop)) {
-        result.refusals.push(...refusals);
-        return null;
+    // An asset is attached to the epic and the stories only, so no other body may name one (G23).
+    const others: [string, string][] = [
+        ...(owed ? [["deferral stub", [inputs.stub.line, ...deferred].join("\n")] as [string, string]] : []),
+        ...(feature?.owed ? [["feature issue", `${feature.owed.name}\n${feature.owed.statement}`] as [string, string]] : []),
+    ];
+    for (const [body, text] of others) {
+        for (const asset of typeof assets === "string" ? [] : assets.filter((one: string) => names(text, one))) {
+            refusals.push({ body, reason: `it names the asset ${asset}, which is attached only to the epic and the stories; take the path out` });
+        }
     }
+    result.refusals.push(...refusals);
 
     const reused: string | null = feature?.reused ?? null;
     return {
         ...(selection === undefined ? {} : { selection }),
         written: false,
+        linked: false,
         continued: false,
         epic,
         promote,
@@ -611,7 +629,7 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         feature: feature?.owed ?? null,
         featureIsNew,
         statement: inputs.statement,
-        assets: assets as string[],
+        assets: typeof assets === "string" ? [] : assets,
         attached: {},
         leftOut,
         askedLeftOut,
@@ -635,6 +653,7 @@ function selectionRecord(run: Run, applied: AppliedSelection, promote: string | 
     return {
         selection: applied,
         written: false,
+        linked: false,
         continued: false,
         epic: null,
         promote,
@@ -721,12 +740,22 @@ function selectionStep(run: Run, loaded: FilingRecord | null, given: number[], p
     return plan.applied;
 }
 
+/** Say what is filed and which steps remain, for a call that files nothing more. */
+function reportState(run: Run, record: FilingRecord): void {
+    const filed: Map<string, string> = reportFiled(run, record);
+    const named: string = parseDraft(record.filing).frontmatter["feature_issue"] ?? "";
+    if (record.feature === null && named !== "") run.result.featureIssue = { issue: named, created: "earlier" };
+    run.result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed));
+}
+
 /**
  * The record to file from: the one an earlier run fixed, or one prepared now. Returns null, with the
  * reasons on the result, when nothing may be written.
  */
-function recordFor(run: Run, promote: string | null, given: number[], stop: boolean): FilingRecord | null {
+function recordFor(run: Run, promote: string | null, selected: number[] | string, stop: boolean): FilingRecord | null {
     const { result } = run;
+    const given: number[] = typeof selected === "string" ? [] : selected;
+    if (typeof selected === "string") result.refusals.push({ reason: selected });
     const loaded: FilingRecord | null | string = loadRecord(run.runDir);
     if (typeof loaded === "string") {
         result.refusals.push({ reason: loaded });
@@ -741,7 +770,10 @@ function recordFor(run: Run, promote: string | null, given: number[], stop: bool
         if (holds === null) {
             result.ended = "failed";
             result.failedStep = "epic";
-            result.remaining.push(`read #${loaded.promote}, to tell whether it was promoted`, ...outstanding(run, loaded, null, new Map()));
+            result.filedSet = loaded.stories.map((story: RecordedStory) => story.title);
+            result.leftOut = loaded.leftOut;
+            result.remaining.push(`read #${loaded.promote}, to tell whether it was promoted`);
+            reportState(run, loaded);
             return null;
         }
         if (holds) epic = loaded.promote;
@@ -756,34 +788,54 @@ function recordFor(run: Run, promote: string | null, given: number[], stop: bool
                     ? "the lines of this draft are already filed, so no selection can change them"
                     : `the selection '${applied.numbers.join(", ")}' was applied and filing has begun, so no other can be`;
             result.refusals.push({ reason, numbers: given });
-            return null;
         }
         if (applied !== undefined) result.selection = { numbers: applied.numbers, applied: "earlier" };
     }
     if (loaded !== null && fixed) {
         result.filedSet = loaded.stories.map((story: RecordedStory) => story.title);
         result.leftOut = loaded.leftOut;
-        return { ...loaded, epic };
+        const record: FilingRecord = { ...loaded, epic };
+        if (mayGoOn(result, stop)) return record;
+        reportState(run, record);
+        return null;
     }
     const stubToPromote: string | null = promote ?? loaded?.promote ?? null;
     if (epic === null) {
+        if (!mayGoOn(result, stop)) return null;
         const selection: AppliedSelection | null = selectionStep(run, loaded, given, stubToPromote);
         if (selection === null) return null;
         // Read again: a feature's answer to "is it new" was recorded with the selection.
         const earlier = loadRecord(run.runDir) as FilingRecord;
-        return prepareRecord(run, { promote: stubToPromote, epic, earlier, selection, stop });
+        const fresh: FilingRecord | null = prepareRecord(run, { promote: stubToPromote, epic, earlier, selection });
+        return mayGoOn(result, stop) ? fresh : null;
     }
-    if (loaded !== null) return prepareRecord(run, { promote: stubToPromote, epic, earlier: loaded, selection: loaded.selection, stop });
 
     // The draft records an epic and there is no filing record: the stage left this run half filed.
     const ledger: Ledger | null = stageLedger(run.runDir);
-    const record: FilingRecord | null = prepareRecord(run, { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true, stop });
-    if (record === null) return null;
+    const record: FilingRecord | null = prepareRecord(
+        run,
+        loaded === null
+            ? { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true }
+            : { promote: stubToPromote, epic, earlier: loaded, selection: loaded.selection },
+    );
+    const goesOn: boolean = mayGoOn(result, stop);
+    if (record === null) {
+        result.epic = { issue: `#${epic}`, created: "earlier" };
+        result.remaining.push(`finish the filing of #${epic}, whose steps can be told once the draft and the inputs file are readable`);
+        return null;
+    }
+    if (loaded !== null) {
+        if (goesOn) return record;
+        reportState(run, record);
+        return null;
+    }
     const match: StageMatch = matchStageRun(run, ledger, epic, record.stories);
-    if (match.held.length > 0) {
+    if (!goesOn || match.held.length > 0) {
         // Nothing is recorded, so a repeat matches again after the lead linked or renamed an issue.
-        result.ended = "failed";
-        result.failedStep = "stories";
+        if (goesOn) {
+            result.ended = "failed";
+            result.failedStep = "stories";
+        }
         result.epic = { issue: `#${epic}`, created: "earlier" };
         const filed: Map<string, string> = new Map();
         for (const story of record.stories) {
@@ -792,7 +844,9 @@ function recordFor(run: Run, promote: string | null, given: number[], stop: bool
             filed.set(story.title, number);
             result.stories.push({ title: story.title, issue: `#${number}`, created: "earlier" });
         }
-        result.remaining.push(...outstanding(run, record, epic, filed, "link or create"));
+        const stub: string | null = recordedStub(run);
+        if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
+        result.remaining.push(...outstanding(run, record, epic, filed, match.held.length > 0 ? "link or create" : "create"));
         return null;
     }
     const folder: string = path.join(run.runDir, "stories");
@@ -803,15 +857,10 @@ function recordFor(run: Run, promote: string | null, given: number[], stop: bool
 
 /** End the call before the next GitHub write, saying what is filed and what remains (D6). */
 function stopHere(run: Run, record: FilingRecord): void {
-    const { result } = run;
-    result.ended = "stopped";
+    run.result.ended = "stopped";
     // A run the stage started is matched again by the next call, so it is not recorded.
     if (!record.written && !record.continued) saveRecord(run.runDir, record);
-
-    const filed: Map<string, string> = reportFiled(run, record);
-    const named: string = parseDraft(record.filing).frontmatter["feature_issue"] ?? "";
-    if (record.feature === null && named !== "") result.featureIssue = { issue: named, created: "earlier" };
-    result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed));
+    reportState(run, record);
 }
 
 /** Everything from the draft's path to the last issue, filling `result` as it goes. */
@@ -834,8 +883,6 @@ function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEn
     if (typeof repo === "string") return refuse(repo);
 
     const selected: number[] | string = parseSelection(args.select);
-    if (typeof selected === "string") return refuse(selected);
-
     const said: string[] = [];
     const child = (line: string): void => {
         said.push(line);

@@ -157,6 +157,53 @@ describe("applying a selection", () => {
         }
     });
 
+    it("property: a ticked story is filed, or its title is refused with no write and no edit (1309:G17, 1309:G19)", () => {
+        const parts: string[] = ["Export", "; ", "**", " - ", "import", ": ", "\u2014", "`x`"];
+        for (let seed = 1; seed <= 40; seed++) {
+            const pick = chooser(seed * 13);
+            const title = `Beta ${Array.from({ length: 1 + pick(4) }, () => parts[pick(parts.length)]).join("")} end`;
+            const run: Run = prepared([{ title: "Alpha" }, { title, unticked: true }]);
+            const before: string = read(run);
+            const number: number = checklist(before).filter((item: ChecklistItem) => item.kind === "story")[1].number;
+            const gh: Platform = platform();
+            const { code, result } = select(run, gh, String(number));
+            if (code === 0) {
+                expect(stories(gh), title).toHaveLength(2);
+                continue;
+            }
+            expect(title).toMatch(/;|\*\*/);
+            expect(result.refusals, title).toHaveLength(1);
+            expect(result.refusals[0].numbers, title).toEqual([number]);
+            expect(gh.writes(), title).toEqual([]);
+            expect(read(run), title).toBe(before);
+        }
+    });
+
+    it.each(["Export; import", "Export **all** data"])("refuses the ticked title '%s', which the version line cannot name (1309:G17)", (title: string) => {
+        const gh: Platform = platform();
+        const outcome: Outcome = select(prepared([{ title: "Alpha" }, { title, unticked: true }]), gh, "2");
+        expect(outcome.code).toBe(1);
+        expect(reasons(outcome)).toContain(title);
+        expect(gh.writes()).toEqual([]);
+    });
+
+    it.each([
+        ["an unindented wrapped line", "\nDROPPED text"],
+        ["an indented wrapped line", "\n  DROPPED text"],
+        ["an indented paragraph after a blank line", "\n\n  DROPPED text"],
+        ["a code block with an unindented line", "\n\n  ```sh\nDROPPED\n\n# DROPPED\n  ```\n  DROPPED"],
+        ["nested items", "\n  - DROPPED one\n\n    DROPPED two"],
+    ])("drops a criterion and a boundary whole, with %s (1309:G19)", (_: string, more: string) => {
+        const criteria: string[] = ['- [ ] Alpha works `[asked: "do it"]`', `- [ ] Alpha also logs \`[inferred]\`${more}`, "- [ ] Alpha retries `[inferred]`\nand waits"];
+        const run: Run = prepared([{ title: "Alpha", criteria }]);
+        fs.writeFileSync(run.draft, read(run).replace("- Something holds `[inferred]`", `- Something holds \`[inferred]\`${more}\n- Another holds \`[inferred]\`\n\nA closing remark.`));
+        const numbers: number[] = [numberFor(read(run), "Alpha also logs"), numberFor(read(run), "Something holds")];
+        expect(stop(run, platform(), "--select", numbers.join(",")).code).toBe(0);
+        const after: string = read(run);
+        expect(after).not.toMatch(/DROPPED|also logs|Something holds/);
+        for (const kept of ["Alpha works", "Alpha retries `[inferred]`\nand waits", "#### Notes", "Another holds", "A closing remark."]) expect(after).toContain(kept);
+    });
+
     it.each([
         ["an unknown line", "99", [99], "99"],
         ["a set with no story", "1", [1], "no story"],
@@ -418,6 +465,25 @@ describe("the stop before filing", () => {
         expect(result.stories.map((s) => s.title)).toEqual(["Alpha"]);
         expect(result.filedSet).toEqual(["Alpha", "Beta"]);
         expect(result.remaining.join("\n")).toContain("Beta");
+    });
+
+    it("names linking the stories and recording their blockers until that was done (1309:G22)", () => {
+        const run: Run = prepared([{ title: "Alpha" }, { title: "Beta", blockedBy: ["Alpha"] }]);
+        let broken = "dependencies/blocked_by";
+        const gh: Platform = platform((args: string[]) => (broken !== "" && args.join(" ").includes(broken) ? FAIL("down") : undefined));
+        expect(file(run, gh).result.stories).toHaveLength(2);
+        const before: number = gh.writes().length;
+        const steps = (): string => stop(run, gh).result.remaining.join("\n");
+        expect(steps()).toMatch(/blockers/);
+        expect(gh.writes()).toHaveLength(before);
+        broken = "addSubIssue";
+        gh.issues["102"].parent = null;
+        file(run, gh);
+        expect(steps()).toMatch(/link the stories/);
+        broken = "sub_issues?";
+        file(run, gh);
+        broken = "";
+        expect(steps()).not.toMatch(/blockers/);
     });
 
     it.each([

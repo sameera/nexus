@@ -186,6 +186,20 @@ describe("the deferral stub", () => {
         expect(result.warnings.join("\n")).toContain("epic-type");
     });
 
+    it("carries no type, not the story type, when only a story type is declared (1309:G36)", () => {
+        const run: Run = checkout(draftText(STORIES), { github: { classification: "types", "story-type": "Story" }, run: inputs() });
+        const gh: Platform = platform((args: string[]) =>
+            args.some((a: string) => a.includes("issueTypes("))
+                ? { status: 0, stdout: JSON.stringify({ data: { repository: { issueTypes: { nodes: [{ id: "T_Story", name: "Story" }] } } } }), stderr: "" }
+                : undefined,
+        );
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(gh.issues[(gh.created.find((c: Created) => c.title === "Alpha") as Created).number].type).toBe("Story");
+        expect(gh.issues[stubs(gh)[0].number].type).toBeNull();
+        expect(result.warnings.join("\n")).toContain("github.epic-type");
+    });
+
     it("sends nothing of the run's source file (1309:G34)", () => {
         const run: Run = checkout(draftText(STORIES), { run: { ...inputs(), "source.md": "SECRET-PASTE\n" } });
         const gh: Platform = platform();

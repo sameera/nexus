@@ -148,6 +148,52 @@ describe("assets", () => {
         expect(result.remaining.join("\n")).toMatch(/mocks\/flow\.md to #100/);
     });
 
+    it("stays open while the issue still links the local path, and a repeat finishes once it does not (1309:G23)", () => {
+        const run: Run = withAssets();
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("See mocks/flow.md for", "See [flow](mocks/flow.md#login) for"));
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        const alpha: string = titled(gh, "Alpha").number;
+        expect(code).toBe(1);
+        expect(result.assets).toContainEqual({ path: "mocks/flow.md", issue: `#${alpha}`, url: null, state: "pending" });
+        expect(result.remaining.join("\n")).toMatch(new RegExp(`mocks/flow\\.md .*#${alpha}`));
+        gh.bodies[alpha] = gh.bodies[alpha].replace("mocks/flow.md#login", `https://github.com/${REPO}/issues/${alpha}/artifacts/1`);
+        expect(file(run, gh).code).toBe(0);
+        expect(gh.issues[alpha].artifacts).toHaveLength(1);
+    });
+
+    it("is attached when only the label of the link to it still reads as the path (1309:G23)", () => {
+        const run: Run = withAssets();
+        fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("See mocks/flow.md for", "See [mocks/flow.md](mocks/flow.md) for"));
+        expect(file(run, platform()).code).toBe(0);
+    });
+
+    it("is pending when the body cannot be read after the attach (1309:G23)", () => {
+        let edited = false;
+        const gh: Platform = platform((args: string[]) => {
+            if (args[1] === "edit" && args[2] === "100" && args.includes("--body-file")) edited = true;
+            return edited && args[1] === "view" && args[2] === "100" && args.includes("body") ? FAIL("down") : undefined;
+        });
+        const { result } = file(withAssets(), gh);
+        expect(result.assets).toContainEqual({ path: "mocks/flow.md", issue: "#100", url: null, state: "pending" });
+    });
+
+    it.each([
+        ["the deferral stub's line", { stub: { line: "The flow in mocks/flow.md is unbuilt.", estimate: "S" }, statement: STATEMENT }],
+        ["the feature's statement", { stub: { line: "Unbuilt.", estimate: "S" }, statement: "Users see mocks/flow.md." }],
+    ])("writes nothing when %s names a declared asset (1309:G23)", (_: string, values: object) => {
+        const run: Run = checkout(featureDraft([{ title: "Alpha" }, { title: "Later", unticked: true }]), {
+            github: { features: "labels", "feature-label": "feature" },
+            run: { ...inputs(values), "assets.json": assetList("mocks/flow.md") },
+            files: { "mocks/flow.md": "# Flow\n" },
+        });
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(gh.writes()).toEqual([]);
+        expect(result.refusals).toEqual([expect.objectContaining({ reason: expect.stringContaining("mocks/flow.md") })]);
+    });
+
     it("reports an attach that was never recorded as made earlier (1309:G23)", () => {
         const run: Run = withAssets();
         const { gh, heal } = faulty((args) => args.join(" ").includes("sub_issues"));

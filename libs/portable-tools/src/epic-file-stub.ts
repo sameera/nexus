@@ -115,10 +115,11 @@ export function fileStub(target: SurroundTarget, stub: DeferralStub, filing: str
     const config: EpicConfig = resolveEpicConfig(target.layers, {});
     const marker: [string, string][] = [
         ["--classification-label", config.epicLabel],
+        // Given empty as well: without the option the filer falls back to the story type.
         ["--classification-type", config.issueType ?? ""],
     ];
     runCreateStory(
-        [folder, "--root", target.root, "--keep-manifest", "--issues-repo", `${target.repo.owner}/${target.repo.name}`, ...marker.filter(([, value]) => value !== "").flat()],
+        [folder, "--root", target.root, "--keep-manifest", "--issues-repo", `${target.repo.owner}/${target.repo.name}`, ...marker.flat()],
         target.child,
         target.env.filer,
     );

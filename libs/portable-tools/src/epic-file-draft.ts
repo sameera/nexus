@@ -91,6 +91,8 @@ function storySections(filing: string): Map<string, string> {
     return sections;
 }
 
+const CRITERIA_HEADING: RegExp = /^#{2,5}[ \t]+Acceptance Criteria[ \t]*$/i;
+
 /** A list line under the acceptance criteria that was given no ID. */
 function unnumberedCriteria(body: string): { line: number; text: string }[] {
     const found: { line: number; text: string }[] = [];
@@ -99,10 +101,31 @@ function unnumberedCriteria(body: string): { line: number; text: string }[] {
     const code: Set<number> = codeLines(lines);
     lines.forEach((text: string, index: number) => {
         if (code.has(index)) return;
-        if (/^#{1,6}[ \t]/.test(text)) inCriteria = /^#{2,5}[ \t]+Acceptance Criteria[ \t]*$/i.test(text);
+        if (/^#{1,6}[ \t]/.test(text)) inCriteria = CRITERIA_HEADING.test(text);
         else if (inCriteria && /^([-*+]|\d+\.)[ \t]+/.test(text) && !/^- \[[ x]\][ \t]+AC\d+:/.test(text)) found.push({ line: index + 1, text });
     });
     return found;
+}
+
+/** What keeps a story's criteria from having IDs: a checkbox line without one anywhere, or no criterion at all. */
+function criteriaRefusals(name: string, body: string): Refusal[] {
+    const lines: string[] = body.split("\n");
+    const code: Set<number> = codeLines(lines);
+    const unnumbered: Set<number> = new Set(unnumberedCriteria(body).map((found) => found.line));
+    let inCriteria = false;
+    let criteria = 0;
+    const found: Refusal[] = [];
+    lines.forEach((text: string, index: number) => {
+        if (code.has(index)) return;
+        if (/^#{1,6}[ \t]/.test(text)) inCriteria = CRITERIA_HEADING.test(text);
+        else if (inCriteria && /^- \[[ x]\][ \t]+AC\d+:/.test(text)) criteria++;
+        else if (!unnumbered.has(index + 1) && /^[ \t]*([-*+]|\d+[.)])[ \t]+\[[ xX]\](?![ \t]+AC\d+:)/.test(text)) {
+            found.push({ body: name, line: index + 1, reason: `criterion without an ID: ${text}` });
+        }
+    });
+    if (criteria > 0 || found.length > 0 || unnumbered.size > 0) return found;
+    const heading: number = lines.findIndex((text: string) => /acceptance criteria/i.test(text));
+    return [{ body: name, line: Math.max(heading, 0) + 1, reason: "the story holds no criterion under a heading that reads exactly 'Acceptance Criteria'" }];
 }
 
 /** The lines of a story at which its text would be cut, or run on into the epic's body. */
@@ -192,7 +215,11 @@ export function prepareDraft(content: string, knownRefs: string[] = []): Prepare
     prepared.refs = new Map([...knownRefs, ...prepared.stories.map((story: PreparedStory) => story.ref.slice("STORY-".length))].map((ref: string) => [ref, "0"]));
     prepared.refusals = [
         ...bodyRefusals("epic", deriveFiledBody(filing), prepared.refs),
-        ...prepared.stories.flatMap((story: PreparedStory) => [...cuttingLines(story.title, story.body), ...bodyRefusals(story.title, story.body, prepared.refs)]),
+        ...prepared.stories.flatMap((story: PreparedStory) => [
+            ...cuttingLines(story.title, story.body),
+            ...bodyRefusals(story.title, story.body, prepared.refs),
+            ...criteriaRefusals(story.title, story.body),
+        ]),
     ];
     return prepared;
 }

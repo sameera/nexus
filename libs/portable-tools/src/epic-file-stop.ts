@@ -33,7 +33,7 @@ export function issueSteps(record: FilingRecord, epic: string | null, stories: s
     return [
         ...(epic === null ? [record.promote === null ? "create the epic issue" : `promote #${record.promote} to the epic`] : []),
         ...stories,
-        ...(epic === null || stories.length > 0 ? ["link the stories to the epic and record their blockers"] : []),
+        ...(epic === null || stories.length > 0 || !record.linked ? ["link the stories to the epic and record their blockers"] : []),
         ...surrounding,
         ...stub,
         "read the filing back from GitHub",

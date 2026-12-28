@@ -52,16 +52,28 @@ function sectionEnd(lines: string[], start: number, depth: number): number {
     return next === -1 ? lines.length : next;
 }
 
-/** The indexes of a list line and of the indented lines that continue it. */
-function itemLines(lines: string[], start: number): number[] {
-    const found: number[] = [start];
-    for (let i = start + 1; i < lines.length && /^[ \t]+\S/.test(lines[i]); i++) found.push(i);
-    return found;
+/**
+ * The indexes of a whole list item: the lines up to the next blank line, item or heading, and what is
+ * indented after a blank line. A code block that starts in the item belongs to it as a whole.
+ */
+function itemLines(lines: string[], code: Set<number>, start: number): number[] {
+    let last: number = start;
+    for (let i = start + 1; i < lines.length; i++) {
+        const inBlock: boolean = last === i - 1 && code.has(i) && code.has(i - 1);
+        if (!inBlock) {
+            if (lines[i].trim() === "") continue;
+            const next: boolean = /^(#{1,6}|[-*+]|\d+[.)])[ \t]/.test(lines[i]);
+            if (next || (last !== i - 1 && !/^[ \t]/.test(lines[i]))) break;
+        }
+        last = i;
+    }
+    return Array.from({ length: last - start + 1 }, (_: unknown, i: number) => start + i);
 }
 
 /** The draft holding only the filed stories, without the unticked criteria and boundaries. */
 function edited(draft: string, items: ChecklistItem[], filed: ChecklistItem[]): string {
     const lines: string[] = draft.split("\n");
+    const code: Set<number> = codeLines(lines);
     const dropped: Set<number> = new Set();
     const stories: ChecklistItem[] = filed.filter((item: ChecklistItem) => item.kind === "story");
     const isFiled = (title: string): boolean => stories.some((item: ChecklistItem) => normalize(item.text) === normalize(title));
@@ -70,7 +82,7 @@ function edited(draft: string, items: ChecklistItem[], filed: ChecklistItem[]): 
     const dropItems = (from: number, to: number, counts: (line: string) => boolean, group: ChecklistItem[]): void => {
         const at: number[] = lines.map((_: string, i: number) => i).filter((i: number) => i > from && i < to && counts(lines[i]));
         group.forEach((item: ChecklistItem, n: number) => {
-            if (unticked(item)) for (const i of itemLines(lines, at[n])) dropped.add(i);
+            if (unticked(item)) for (const i of itemLines(lines, code, at[n])) dropped.add(i);
         });
     };
 
@@ -156,6 +168,13 @@ export function planSelection(draft: string, offered: ReadingList | null, number
     }
 
     let next: string = edited(draft, items, filed);
+    // The version line is read back split at ';' and without '**', so it cannot name every title.
+    const named: string[] = checklist(next).filter((item: ChecklistItem) => item.kind === "story" && item.filed).map((item: ChecklistItem) => normalize(item.text));
+    const misread: ChecklistItem[] = stories.filter((item: ChecklistItem) => !named.includes(normalize(item.text)));
+    if (misread.length > 0) {
+        const titles: string = misread.map((item: ChecklistItem) => `"${item.text}"`).join(", ");
+        return refuse(`the smallest usable version line cannot name ${titles}; take ';' and '**' out of the title`, misread.map((item: ChecklistItem) => item.number));
+    }
     if (offered !== null) {
         const keep: string[] = pages.filter((page) => page.ticked !== numbers.includes(page.number)).map((page) => page.page);
         const chosen: Selection = applySelection(offered, keep);

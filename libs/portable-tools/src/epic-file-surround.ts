@@ -12,6 +12,7 @@ import { type IssueAt, linkToFeature, missingFromFeature, parseIssueAt } from "@
 import { ensureLabel, setIssueType, type RunResult } from "@nexus/delivery-config/gh";
 import { isDeclaredFeature } from "@nexus/delivery-config/issue-kind";
 import { attachAssets, type AttachOutcome, bodyReferences, checkAssetList, type AssetListCheck, type DeclaredAsset } from "@nexus/delivery-config/issue-artifacts";
+import { escapeRegExp } from "@nexus/workspace/regexp";
 import { Platform } from "@nexus/delivery-config/story-filer/platform";
 import { throwingRunner } from "@nexus/delivery-config/epic-filer/platform";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
@@ -199,7 +200,7 @@ export function declaredAssets(root: string, runDir: string): string[] | string 
     return list.ok ? declared : list.message;
 }
 
-const names = (body: string, declared: string): boolean => bodyReferences(body, { declared } as DeclaredAsset);
+export const names = (body: string, declared: string): boolean => bodyReferences(body, { declared } as DeclaredAsset);
 
 /** Each filed body as prepared, with its issue number once it has one. */
 function preparedBodies(record: FilingRecord, epic: string | null, stories: Map<string, string>): [string | null, string][] {
@@ -223,6 +224,14 @@ function attachedBefore(target: Target, issue: string, declared: string): boolea
     const { body } = JSON.parse(viewed.stdout) as { body: string };
     const artifacts = JSON.parse(listed.stdout) as { name: string; url: string }[];
     return artifacts.some((one) => one.name === path.basename(declared) && body.split(one.url).slice(1).some((rest: string) => !/^\d/.test(rest)));
+}
+
+/** Whether the issue's body no longer holds the asset's path, but for the label of a link to the attached file. */
+function pathReplaced(target: Target, issue: string, declared: string, url: string): boolean {
+    const viewed: RunResult = target.gh(["issue", "view", issue, "--json", "body", "--repo", slugOf(target)]);
+    if (viewed.status !== 0) return false;
+    const { body } = JSON.parse(viewed.stdout) as { body: string };
+    return !names(body.replace(new RegExp(`\\[[^\\]\\n]*\\]\\(${escapeRegExp(url)}(?!\\d)[^)\\n]*\\)`, "g"), ""), declared);
 }
 
 /** Attach each asset to the existing issues whose filed body names it. */
@@ -261,6 +270,11 @@ export function attachRecordedAssets(
             if (url === null && !attachedBefore(target, issue, declared)) {
                 results.push({ path: declared, issue: at, url: null, state: "pending" });
                 remaining.push(`attach ${declared} to ${at}, whose body no longer names it and links to no such file`);
+                continue;
+            }
+            if (url !== null && !pathReplaced(target, issue, declared, url)) {
+                results.push({ path: declared, issue: at, url: null, state: "pending" });
+                remaining.push(`replace the path ${declared} in the body of ${at} with ${url}, where the file is attached`);
                 continue;
             }
             record.attached[`${issue}:${declared}`] = url;

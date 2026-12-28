@@ -19,8 +19,16 @@ behaviour says so.
 - **More faults stop the command before it writes to GitHub.** It refuses an epic title that holds `---`,
   a `statement` that is not one line of clean prose, an asset path that reads as a story reference, and a
   story that holds a heading above level 4. A line like a heading inside a code block no longer cuts a
-  story short.
-- **An incomplete result names every step that remains**, also when the feature issue is what failed.
+  story short. It also refuses a story with a checkbox line that got no `AC<k>` ID or with no criterion
+  under a heading that reads exactly `Acceptance Criteria`, a ticked story whose title the smallest usable
+  version line cannot name (one that holds `;` or `**`), and a deferral stub or feature statement that
+  names a declared asset.
+- **An incomplete result names every step that remains**, also when the feature issue is what failed, when
+  a partly filed run is refused, and until the blockers between the stories were recorded.
+- **An asset counts as attached only when the issue no longer holds its local path.** A link such as
+  `flow.md#login` is left as written, so the filing stays incomplete and names the path to replace.
+- **Dropping a criterion or a boundary removes the whole item**, with its wrapped lines and paragraphs.
+- **A deferral stub carries no issue type when no epic type is declared**, where it got the story type.
 
 ## 1.58.0
 

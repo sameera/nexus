@@ -150,7 +150,7 @@ function ensureMarker(
     if (node === null || node === "" || !setIssueType(node, id, target.gh)) findings.remaining.push(`set the issue type on #${issue.number}`);
 }
 
-/** Read the filed issues back, set what is missing, and name what still is. */
+/** Read the filed issues back, set what is missing, and name what still is. False when a story is known not to be linked. */
 export function confirmOnGitHub(
     target: Target,
     frontmatter: Record<string, string>,
@@ -158,7 +158,8 @@ export function confirmOnGitHub(
     stories: string[],
     stub: string | null,
     findings: Findings,
-): void {
+): boolean {
+    let linked = true;
     const types: Map<string, string> | null = checkTypes(target, frontmatter, stub, findings);
     const platform: Platform = new Platform(throwingRunner(target.gh), slugOf(target));
     const epicConfig: EpicConfig = resolveEpicConfig(target.layers, frontmatter);
@@ -172,6 +173,7 @@ export function confirmOnGitHub(
         const child: IssueRead | undefined = children?.find((issue: IssueRead) => issue.number === number);
         if (child === undefined && children !== null && platform.assignParent(number, epic).value !== true) {
             findings.remaining.push(`link #${number} under #${epic}`);
+            linked = false;
         }
         const issue: IssueRead | null = child ?? readIssue(target, number);
         if (issue === null) findings.remaining.push(`confirm the kind of #${number}: GitHub did not answer`);
@@ -189,7 +191,7 @@ export function confirmOnGitHub(
     const filed: IssueRead | null = readIssue(target, epic);
     if (filed === null) {
         findings.remaining.push(`confirm the kind of #${epic}: GitHub did not answer`);
-        return;
+        return linked;
     }
     ensureMarker(target, platform, { ...filed, number: epic }, epicKind, epicConfig.classification, types, findings);
     // An epic that has its record has moved past the design label.
@@ -198,4 +200,5 @@ export function confirmOnGitHub(
     if (designDecision(frontmatter["complexity"]).needed && !designed && !filed.labels.some((label: string) => same(label, needs))) {
         if (!addLabel(target, epic, needs, "D4C5F9")) findings.remaining.push(`add the label '${needs}' to #${epic}`);
     }
+    return linked;
 }
