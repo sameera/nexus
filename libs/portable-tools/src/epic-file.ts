@@ -20,7 +20,7 @@ import { resolveOwnerRepo, type GhRunner, type RunResult } from "@nexus/delivery
 import { layersAt, resolveKeyFromLayers, type RootLayers } from "@nexus/delivery-config/resolve";
 import { defaultEnvironment, type FilerEnvironment } from "@nexus/delivery-config/story-filer/environment";
 import { normalizeRef } from "@nexus/delivery-config/story-filer/frontmatter";
-import { ledgerPathFor, loadLedger, saveLedger, type Ledger } from "@nexus/delivery-config/story-filer/ledger";
+import { ledgerPathFor, loadLedger, saveLedger, type Ledger, type LedgerEntry } from "@nexus/delivery-config/story-filer/ledger";
 import { artifactsAvailable } from "@nexus/delivery-config/issue-artifacts";
 import { rewriteStoryRefs } from "@nexus/delivery-config/story-filer/rewrite";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
@@ -32,7 +32,7 @@ import { prepareDraft, storyGroups, type PreparedDraft, type PreparedStory, type
 import { confirmOnGitHub } from "./epic-file-github.js";
 import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
 import { holdsPreparedBody, matchStageRun, stageLedger, type StageMatch } from "./epic-file-resume.js";
-import { checklistLines, parseSelection, planSelection, removedStories, sameSelection, type AppliedSelection, type SelectionPlan } from "./epic-file-selection.js";
+import { checklistLines, parseSelection, planSelection, removedStories, sameSelection, storyItems, type AppliedSelection, type RemovedStories, type SelectionPlan } from "./epic-file-selection.js";
 import { checkStubInput, deferralFloor, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
     type AssetResult,
@@ -45,6 +45,7 @@ import {
     insideCheckout,
     lacksFeaturePath,
     names,
+    navigationMissing,
     navigationReadme,
     planFeature,
     postDecisions,
@@ -173,6 +174,8 @@ interface Run {
     /** The io the filers write to: their progress is this command's error stream. */
     child: ToolkitIo;
     result: EpicFileResult;
+    /** No repository could be told, so nothing is asked of GitHub. */
+    offline?: boolean;
 }
 
 const slug = (repo: { owner: string; name: string }): string => `${repo.owner}/${repo.name}`;
@@ -301,8 +304,10 @@ function surroundingSteps(run: Run, record: FilingRecord, epic: string | null, f
     const steps: string[] = [];
     const assets: string[] = assetsToAttach(record, epic, filed);
     if (assets.length > 0) steps.push(`attach the declared assets: ${assets.join("; ")}`);
-    if (record.decisions !== null) steps.push("post the decisions comment on the epic");
-    if (navigationReadme(run.root, parseDraft(record.filing).frontmatter) !== null) steps.push("write the feature navigation");
+    // The comment is posted only once every story exists, and whether it was is not recorded.
+    const mayBePosted: boolean = record.continued || record.stories.every((story: RecordedStory) => filed.has(story.title));
+    if (record.decisions !== null) steps.push(mayBePosted ? "check whether to post the decisions comment on the epic" : "post the decisions comment on the epic");
+    if (navigationMissing(run.root, record, epic)) steps.push("write the feature navigation");
     return steps;
 }
 
@@ -693,6 +698,8 @@ function replaceDraft(run: Run, content: string): void {
     fs.renameSync(`${run.draft}.tmp`, run.draft);
 }
 
+const titles = (items: ChecklistItem[]): string[] => items.map((item: ChecklistItem) => item.text);
+
 /**
  * The lead chose another set by editing the draft, so its ticked set is applied to it, leaving it
  * with the filed stories only. A story the lead deleted is left out like one they unticked. The
@@ -704,16 +711,25 @@ function applyByHand(run: Run, content: string, earlier: AppliedSelection, promo
         run.result.refusals.push(...plan.refusals);
         return null;
     }
-    const removed: ChecklistItem[] = removedStories(earlier.after, content);
-    const titles = (items: ChecklistItem[]): string[] => items.map((item: ChecklistItem) => item.text);
+    const { removed, lookalikes }: RemovedStories = removedStories(earlier.after, content);
+    // A story an earlier edit took out may be back.
+    const held: string[] = titles(storyItems(content));
+    const stillOut = (recorded: string[]): string[] => recorded.filter((title: string) => !held.includes(title));
     const askedFor: ChecklistItem[] = removed.filter((item: ChecklistItem) => item.provenance === "asked");
+    if (askedFor.length > 0 && lookalikes.length > 0) {
+        const quoted = (names: string[]): string => names.map((name: string) => `'${name}'`).join(", ");
+        run.result.warnings.push(
+            `${quoted(titles(askedFor))} left the draft and counts as left out, while ${quoted(lookalikes)} is new in it. If a story was only given another title, ` +
+                "put its old title back, run with --stop-before-filing, and then change the title alone",
+        );
+    }
     const applied: AppliedSelection = {
         ...earlier,
         after: plan.applied.after,
         lines: plan.applied.lines,
         changed: earlier.changed || plan.applied.changed || removed.length > 0,
-        leftOut: [...new Set([...earlier.leftOut, ...plan.applied.leftOut, ...titles(removed)])],
-        askedLeftOut: [...new Set([...earlier.askedLeftOut, ...plan.applied.askedLeftOut, ...titles(askedFor)])],
+        leftOut: [...new Set([...stillOut(earlier.leftOut), ...plan.applied.leftOut, ...titles(removed)])],
+        askedLeftOut: [...new Set([...stillOut(earlier.askedLeftOut), ...plan.applied.askedLeftOut, ...titles(askedFor)])],
     };
     saveRecord(run.runDir, selectionRecord(run, applied, promote, content));
     if (plan.draft !== content) replaceDraft(run, plan.draft);
@@ -742,7 +758,11 @@ function selectionStep(run: Run, loaded: FilingRecord | null, given: number[], p
             return refuse("a checklist line was edited after the selection was applied, so the numbers may name other lines; run again without --select");
         }
         result.selection = { numbers: earlier.numbers, applied: "earlier" };
-        return checklistLines(content) === earlier.lines ? earlier : applyByHand(run, content, earlier, promote);
+        if (checklistLines(content) !== earlier.lines) return applyByHand(run, content, earlier, promote);
+        // Kept as it reads now, so a later edit is compared with this text.
+        const current: AppliedSelection = { ...earlier, after: content };
+        if (content !== earlier.after) saveRecord(run.runDir, { ...(loaded as FilingRecord), selection: current });
+        return current;
     }
 
     const numbers: number[] = earlier !== undefined && given.length === 0 ? earlier.numbers : given;
@@ -783,6 +803,25 @@ function reportRecorded(run: Run, record: FilingRecord): void {
     reportState(run, record);
 }
 
+/** The same for a run without prepared content, which the stage may have left half filed. */
+function reportStageRun(run: Run, record: FilingRecord | null): void {
+    const { result } = run;
+    const epic: string | null = knownEpic(run, record);
+    const ledger: Ledger | null = stageLedger(run.runDir);
+    if (epic === null && ledger === null) return;
+    const content: string = fs.readFileSync(run.draft, "utf8");
+    if (epic !== null) result.epic = { issue: `#${epic}`, created: "earlier" };
+    const feature: string = parseDraft(content).frontmatter["feature_issue"] ?? "";
+    if (feature !== "") result.featureIssue = { issue: feature, created: "earlier" };
+    for (const { title } of prepareDraft(content).stories) {
+        const number: string | undefined = Object.values(ledger ?? {}).find((entry: LedgerEntry) => entry.title === title)?.number;
+        if (number !== undefined) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
+    }
+    const stub: string | null = recordedStub(run);
+    if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
+    result.remaining.push("finish the filing, whose steps can be told once the repository can be resolved");
+}
+
 /** Say what an earlier call filed and what remains, from the run folder alone. Writes nothing. */
 function reportFromFolder(run: Run): void {
     const loaded: FilingRecord | null | string = loadRecord(run.runDir);
@@ -790,8 +829,10 @@ function reportFromFolder(run: Run): void {
         run.result.refusals.push({ reason: loaded });
         return;
     }
-    // Without prepared content nothing was filed from the record.
-    if (loaded === null || loaded.filing === "") return;
+    if (loaded === null || loaded.filing === "") {
+        reportStageRun(run, loaded);
+        return;
+    }
     if (loaded.selection !== undefined) run.result.selection = { numbers: loaded.selection.numbers, applied: "earlier" };
     const epic: string | null = knownEpic(run, loaded);
     if (epic === null && loaded.promote !== null) reportUnreadPromotion(run, loaded, loaded.promote);
@@ -934,7 +975,7 @@ function epicFile(args: Args & { draft: string }, io: ToolkitIo, env: EpicFileEn
     const repo = oneRepository(layers, gh);
     if (typeof repo === "string") {
         refuse(repo);
-        reportFromFolder({ ...local, gh: noAnswer, repo: { owner: "", name: "" } });
+        reportFromFolder({ ...local, gh: noAnswer, repo: { owner: "", name: "" }, offline: true });
         return null;
     }
 

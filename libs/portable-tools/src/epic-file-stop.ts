@@ -4,6 +4,7 @@
  */
 
 import * as path from "node:path";
+import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { isDeclaredFeature } from "@nexus/delivery-config/issue-kind";
 import { type EpicFileResult } from "./epic-file.js";
 import { type Target } from "./epic-file-github.js";
@@ -14,6 +15,8 @@ import { readLedgerNumber, resolveFeatureSetting, type FeatureIssueRef, type Fea
 interface Stopped extends Target {
     runDir: string;
     result: Pick<EpicFileResult, "featureIssue">;
+    /** No repository could be told, so nothing is asked of GitHub. */
+    offline?: boolean;
 }
 
 /** The steps left for the run's own feature issue. */
@@ -24,8 +27,13 @@ export function featureSteps(run: Stopped, record: FilingRecord): string[] {
     run.result.featureIssue ??= { issue: `#${number}`, created: "earlier" };
     const setting: FeatureSetting = resolveFeatureSetting(run.root);
     const issue: FeatureIssueRef | null = reader(run).read(number);
-    const marked: boolean = setting.state === "on" && issue !== null && isDeclaredFeature(setting.markers, { labels: issue.labels, issueType: issue.issueType });
-    return [...(marked ? [] : [`mark #${number} as a feature issue`]), ...(issue?.state === "closed" ? [] : [`close the feature issue #${number}`])];
+    if (issue === null) {
+        // The content to file names the feature issue only once it was marked.
+        const wasMarked: boolean = run.offline === true && parseDraft(record.filing).frontmatter["feature_issue"] === `#${number}`;
+        return [...(wasMarked ? [] : [`check whether to mark #${number} as a feature issue`]), `check whether to close the feature issue #${number}`];
+    }
+    const marked: boolean = setting.state === "on" && isDeclaredFeature(setting.markers, { labels: issue.labels, issueType: issue.issueType });
+    return [...(marked ? [] : [`mark #${number} as a feature issue`]), ...(issue.state === "closed" ? [] : [`close the feature issue #${number}`])];
 }
 
 /** The steps after the feature issue. `stories` holds one step for each story without an issue. */

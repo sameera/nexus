@@ -79,7 +79,7 @@
 - **Refuted alternative:** Ask only when the draft names a feature without its path.
 
 ## 2026-12-28 — a deleted story is told from a renamed one by its text
-- **Choice:** A story gone from the edited draft counts as left out, unless its unchanged text stands under a new title.
+- **Choice:** A story gone from the edited draft counts as left out, unless its unchanged text stands under a new title, and each new title answers for one story. When it cannot be told, the story is left out and a warning names both titles.
 - **Why:** A rename would otherwise file a deferral stub for a story that is being filed.
 - **Refuted alternative:** Compare titles only.
 
@@ -87,3 +87,8 @@
 - **Choice:** Each body is put through the shared rewrite with a stand-in address, and any link that still holds the path is refused.
 - **Why:** It covers every form the attach leaves, a query or a path used as another link's label included, and cannot drift from it.
 - **Refuted alternative:** Match only links that carry a fragment.
+
+## 2026-12-28 — steps GitHub cannot confirm are worded as checks
+- **Choice:** Without an answer from GitHub, closing the feature issue and posting the decisions comment are listed as "check whether to", and the navigation is read from the checkout.
+- **Why:** Nothing in the run folder says whether they were done, and naming them as outstanding could be wrong.
+- **Refuted alternative:** Record each finished step in the filing record.

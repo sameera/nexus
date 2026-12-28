@@ -29,13 +29,17 @@ behaviour says so.
   only a link to the path alone, so a draft with a link such as `[flow](flow.md#login)` is refused before
   the first write to GitHub, and the result names the body, the line and the link.
 - **A story deleted from the draft after a selection was applied counts as left out.** An asked-for one is
-  listed on the deferral stub, and the complexity is checked against the smaller set.
+  listed on the deferral stub, and the complexity is checked against the smaller set. A story that was
+  only given another title is not left out. When a story's title and text changed together, the result
+  warns and names both titles, so run it with `--stop-before-filing` after such an edit.
 - **A missing `feature_path` is named as a value to supply** where features are recorded in the docs tree.
   A new feature whose path is added or corrected before anything is filed gets its row in the features
   index.
 - **A feature name that holds `---` is refused** when a feature issue would be filed under it.
 - **A repeat that cannot tell the repository still says what is filed.** With an expired GitHub login, the
-  result names the issues earlier calls filed and every step that remains, and writes nothing.
+  result names the issues earlier calls filed and every step that remains, and writes nothing. A step
+  that only GitHub could confirm is worded as a check. For a run `/nxs.epic` left half filed, it names
+  the epic and the stories on record, and one step to finish the filing.
 - **Dropping a criterion or a boundary removes the whole item**, with its wrapped lines and paragraphs.
 - **A deferral stub carries no issue type when no epic type is declared**, where it got the story type.
 

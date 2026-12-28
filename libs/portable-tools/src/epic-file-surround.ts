@@ -367,6 +367,22 @@ function withIndexRow(index: string, row: string): string {
     return `${lines.join("\n")}\n`;
 }
 
+const entryStart = (title: string, epic: string): string => `- **${title}** — [#${epic}](`;
+
+const indexLink = (readme: string): string => `(${path.basename(path.dirname(readme))}/README.md)`;
+
+const featuresIndex = (readme: string): string => path.join(path.dirname(path.dirname(readme)), "README.md");
+
+/** Whether the checkout still lacks the README entry or the index row this run writes for the epic. */
+export function navigationMissing(root: string, record: FilingRecord, epic: string | null): boolean {
+    const frontmatter: Record<string, string> = parseDraft(record.filing).frontmatter;
+    const readme: string | null = navigationReadme(root, frontmatter);
+    if (readme === null) return false;
+    const holds = (file: string, text: string): boolean => fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(text);
+    if (epic === null || !holds(readme, entryStart(frontmatter["epic"], epic))) return true;
+    return record.featureSeen?.isNew === true && !holds(featuresIndex(readme), indexLink(readme));
+}
+
 /** Link the epic from the feature's README and, for a new feature, add its row to the index. */
 export function writeNavigation(target: Target, record: FilingRecord, epic: string, remaining: string[]): void {
     const frontmatter: Record<string, string> = parseDraft(record.filing).frontmatter;
@@ -378,7 +394,7 @@ export function writeNavigation(target: Target, record: FilingRecord, epic: stri
         return;
     }
     const name: string = (frontmatter["feature"] ?? "").trim() || path.basename(path.dirname(readme));
-    const entry: string = `- **${frontmatter["epic"]}** — [#${epic}](${url})`;
+    const entry: string = `${entryStart(frontmatter["epic"], epic)}${url})`;
     if (!fs.existsSync(readme)) {
         fs.mkdirSync(path.dirname(readme), { recursive: true });
         fs.writeFileSync(readme, ["---", `feature: ${JSON.stringify(name)}`, "---", "", `# ${name}`, "", record.statement, "", "## Epics", "", entry, ""].join("\n"));
@@ -388,9 +404,8 @@ export function writeNavigation(target: Target, record: FilingRecord, epic: stri
     }
 
     if (record.featureSeen?.isNew !== true) return;
-    const folder: string = path.dirname(readme);
-    const index: string = path.join(path.dirname(folder), "README.md");
-    const link: string = `(${path.basename(folder)}/README.md)`;
+    const index: string = featuresIndex(readme);
+    const link: string = indexLink(readme);
     const content: string = fs.existsSync(index) ? fs.readFileSync(index, "utf8") : "# Features\n";
     if (!content.includes(link)) fs.writeFileSync(index, withIndexRow(content, `| [${name}]${link} | ${record.statement} |`));
 }

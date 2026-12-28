@@ -17,7 +17,7 @@ export interface AppliedSelection {
     numbers: number[];
     /** The draft as the reviewer read it. */
     before: string;
-    /** The draft with the selection applied. */
+    /** The draft with the selection applied, as the last call that read it found it. */
     after: string;
     /** The checklist lines the edited draft had. */
     lines: string;
@@ -47,7 +47,7 @@ export function checklistLines(draft: string): string {
     ]);
 }
 
-const storyItems = (draft: string): ChecklistItem[] => checklist(draft).filter((item: ChecklistItem) => item.kind === "story");
+export const storyItems = (draft: string): ChecklistItem[] => checklist(draft).filter((item: ChecklistItem) => item.kind === "story");
 
 /** The text of each story's section without its heading, by normalized title. */
 function storyTexts(draft: string): Map<string, string> {
@@ -60,15 +60,28 @@ function storyTexts(draft: string): Map<string, string> {
     return texts;
 }
 
+export interface RemovedStories {
+    removed: ChecklistItem[];
+    /** The new titles one of the removed stories may stand under, since its text changed too or was not the only one like it. */
+    lookalikes: string[];
+}
+
 /** The stories of `previous` that `current` no longer holds. One whose text stands under a new title was renamed. */
-export function removedStories(previous: string, current: string): ChecklistItem[] {
+export function removedStories(previous: string, current: string): RemovedStories {
     const before: Map<string, string> = storyTexts(previous);
     const now: Map<string, string> = storyTexts(current);
-    const added: string[] = [...now].filter(([title]: [string, string]) => !before.has(title)).map(([, text]: [string, string]) => text);
-    return storyItems(previous).filter((item: ChecklistItem) => {
-        const title: string = normalize(item.text);
-        return !now.has(title) && !added.includes(before.get(title) as string);
+    const textIn = (texts: Map<string, string>, item: ChecklistItem): string | undefined => texts.get(normalize(item.text));
+    const added: ChecklistItem[] = storyItems(current).filter((item: ChecklistItem) => textIn(before, item) === undefined);
+    const free: ChecklistItem[] = [...added];
+    const removed: ChecklistItem[] = storyItems(previous).filter((item: ChecklistItem) => {
+        if (textIn(now, item) !== undefined) return false;
+        const renamed: number = free.findIndex((one: ChecklistItem) => textIn(now, one) === textIn(before, item));
+        // Each new title answers for one story only.
+        if (renamed !== -1) free.splice(renamed, 1);
+        return renamed === -1;
     });
+    const alike = (one: ChecklistItem): boolean => removed.some((item: ChecklistItem) => textIn(before, item) === textIn(now, one));
+    return { removed, lookalikes: added.filter((one: ChecklistItem) => free.includes(one) || alike(one)).map((one: ChecklistItem) => one.text) };
 }
 
 /** Where the section that opens at `start` ends: the next heading no deeper than `depth`. */

@@ -351,6 +351,54 @@ describe("what an incomplete repeat names", () => {
             for (const step of [/close .*#100/, /create the epic/, /story issue: Alpha/]) expect(result.remaining.join("\n")).toMatch(step);
         });
 
+        it("words what only GitHub can tell as a check, and names no step the folder shows as done (1309:G7, 1309:G37)", () => {
+            const run: Run = undeclared(draftText([{ title: "Alpha" }], { frontmatter: { feature: '"Onboarding"', feature_path: "docs/features/onboarding" } }), { features: "labels", "feature-label": "feature" }, {
+                "epic-file.inputs.json": JSON.stringify({ statement: "New users reach a first result.", decisions: "Chosen." }),
+            });
+            const { gh } = faulty((args: string[]) => args.join(" ").includes("sub_issues"));
+            file(run, gh);
+            expect(gh.issues["100"]).toMatchObject({ labels: ["feature"], state: "closed" });
+            expect(gh.issues["101"].comments).toHaveLength(1);
+            const steps: string[] = file(run, silent()).result.remaining;
+            expect(steps.join("\n")).not.toContain("mark");
+            for (const step of [/#100/, /decisions comment/]) expect(steps.filter((one: string) => step.test(one))).toEqual([expect.stringMatching(/^check /)]);
+        });
+
+        it("names the navigation only until the checkout holds it (1309:G7, 1309:G27, 1309:G37)", () => {
+            const run: Run = undeclared(draftText([{ title: "Alpha" }], { frontmatter: { feature: '"Onboarding"', feature_path: "docs/features/onboarding" } }), {}, {
+                "epic-file.inputs.json": JSON.stringify({ statement: "New users reach a first result." }),
+            });
+            file(run, faulty((args: string[]) => args.join(" ").includes("sub_issues")).gh);
+            expect(file(run, silent()).result.remaining.join("\n")).not.toContain("navigation");
+            const index: string = path.join(run.root, "docs/features/README.md");
+            const readme: string = path.join(run.root, "docs/features/onboarding/README.md");
+            const row: string = fs.readFileSync(index, "utf8");
+            fs.rmSync(index);
+            expect(file(run, silent()).result.remaining.join("\n")).toContain("navigation");
+            fs.writeFileSync(index, row);
+            fs.writeFileSync(readme, "# Onboarding\n");
+            expect(file(run, silent()).result.remaining.join("\n")).toContain("navigation");
+        });
+
+        it.each([
+            ["its ledger", { Alpha: "7" }, ["Alpha"]],
+            ["no ledger", null, []],
+        ])("names the epic and the stories of a run the stage left half filed with %s (1309:G7, 1309:G11, 1309:G37)", (_: string, ledger: Record<string, string> | null, known: string[]) => {
+            const { run } = stageRun(ledger, []);
+            const settings: string = path.join(run.root, ".nexus/config/settings.yml");
+            fs.writeFileSync(settings, fs.readFileSync(settings, "utf8").replace(/^ {2}epic-repo:.*\n/m, ""));
+            fs.writeFileSync(run.draft, fs.readFileSync(run.draft, "utf8").replace("---\n", '---\nfeature_issue: "#3"\ndeferral_link: "#8"\n'));
+            const before: Record<string, string> = held(run.root);
+            const { code, result } = file(run, silent());
+            expect(code).toBe(1);
+            expect(result.epic).toEqual({ issue: "#5", created: "earlier" });
+            expect(result.stories).toEqual(known.map((title: string) => ({ title, issue: "#7", created: "earlier" })));
+            expect(result.featureIssue).toEqual({ issue: "#3", created: "earlier" });
+            expect(result.deferralStub).toEqual({ issue: "#8", created: "earlier" });
+            expect(result.remaining).toEqual([expect.stringMatching(/finish the filing/)]);
+            expect(held(run.root)).toEqual(before);
+        });
+
         it("names the epic a killed run filed but never recorded (1309:G7, 1309:G37)", () => {
             const run: Run = undeclared();
             file(run, faulty(createOf("Alpha")).gh);

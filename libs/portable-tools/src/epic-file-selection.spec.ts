@@ -460,6 +460,51 @@ describe("a selection given again", () => {
             expect(gh.writes()).toEqual([]);
         });
 
+        const retitled = (draft: string, title: string): string =>
+            draft.replace(`: ${title} \``, `: ${title} two \``).replace(`**${title}**`, `**${title} two**`).replace(`; ${title}`, `; ${title} two`);
+
+        it("is not left out when it was only given another title after its text was edited (1309:G30)", () => {
+            const run: Run = prepared([{ title: "Alpha" }, { title: "Delta", notes: "One." }]);
+            stop(run, platform());
+            edited(run, (draft: string) => draft.replace("One.", "Two."));
+            stop(run, platform());
+            edited(run, (draft: string) => retitled(draft, "Delta"));
+            const { result } = file(run, platform());
+            expect(result.filedSet).toEqual(["Alpha", "Delta two"]);
+            expect(result.leftOut).toEqual([]);
+            expect(result.deferralStub).toBeNull();
+            expect(result.warnings.join("\n")).not.toContain("Delta");
+        });
+
+        it("is warned about beside a new title, and changing the title alone undoes the deferral (1309:G22, 1309:G30)", () => {
+            const run: Run = prepared([{ title: "Alpha" }, { title: "Delta" }]);
+            stop(run, platform());
+            edited(run, (draft: string) => retitled(draft, "Delta").replace("Delta works", "Delta runs"));
+            const warned: Outcome = stop(run, platform());
+            expect(warned.result.leftOut).toEqual(["Delta"]);
+            expect(warned.result.warnings.join("\n")).toMatch(/'Delta'.*'Delta two'/);
+            edited(run, (draft: string) => draft.replaceAll("Delta two", "Delta"));
+            expect(stop(run, platform()).result.leftOut).toEqual([]);
+            edited(run, (draft: string) => retitled(draft, "Delta"));
+            const { result } = file(run, platform());
+            expect(result.filedSet).toEqual(["Alpha", "Delta two"]);
+            expect(result.leftOut).toEqual([]);
+            expect(result.deferralStub).toBeNull();
+        });
+
+        it("is left out although a story with the same text was given another title (1309:G29)", () => {
+            const criteria: string[] = ['- [ ] It works `[asked: "do it"]`'];
+            const run: Run = prepared([{ title: "Alpha" }, { title: "Delta", criteria }, { title: "Omega", criteria }]);
+            stop(run, platform());
+            edited(run, (draft: string) => without(retitled(draft, "Delta"), "Omega"));
+            const { result } = file(run, platform());
+            expect(result.filedSet).toEqual(["Alpha", "Delta two"]);
+            expect(result.leftOut).toEqual(["Omega"]);
+            expect(result.deferralStub).not.toBeNull();
+            // Which of the two was retitled cannot be told, so both names are shown.
+            expect(result.warnings.join("\n")).toMatch(/'Omega'.*'Delta two'/);
+        });
+
         it("is not left out when it was only given another title (1309:G30)", () => {
             const run: Run = prepared([{ title: "Alpha" }, { title: "Delta" }]);
             stop(run, platform());
