@@ -1,6 +1,6 @@
 ---
 concept: epic-draft-filing
-source_sha: cd8f49cb55e0f888f01ba221fa33534a6186d764
+source_sha: 19df7c916e4fab551baa79d182c597cda0d12e0e
 generated: 2026-12-28
 ---
 
@@ -12,10 +12,12 @@ generated: 2026-12-28
 - `libs/portable-tools/src/epic-file.ts` — the command: options, the checks before the first write, the filing order, the result and the removal of the run folder
 - `libs/portable-tools/src/epic-file-draft.ts` — prepares and checks every body, walks the ordering block and cuts the stories into groups
 - `libs/portable-tools/src/epic-file-github.ts` — reads the filed issues back and sets missing parent links, kind labels, issue types and the design label
-- `libs/portable-tools/src/epic-file-surround.ts` — the feature issue, the assets, the decisions comment and the docs-tree navigation
+- `libs/portable-tools/src/epic-file-surround.ts` — the feature issue, the assets, the decisions comment and the docs-tree navigation (#1400)
 - `libs/portable-tools/src/epic-file-stub.ts` — checks and files the deferral stub, and reads whether the promoted stub's deferral counted one story
 - `libs/portable-tools/src/epic-file-stop.ts` — names the steps that remain
 - `libs/portable-tools/src/nexus-cli.ts` — registers the command
 - `libs/portable-tools/src/epic-file.spec.ts` — coverage for the create order, the bodies, the labels, the refusals and the result
-- `libs/portable-tools/src/epic-file-surround.spec.ts` — coverage for the feature issue, assets, navigation and decisions comment
+- `libs/portable-tools/src/epic-file-surround.spec.ts` — coverage for the feature issue, assets, navigation and decisions comment (#1400)
 - `libs/portable-tools/src/epic-file-deferral.spec.ts` — coverage for the deferral stub and its floor
+- `libs/portable-tools/src/epic-file-fixtures.ts` — the fake tracker the command's own specs run against (#1400)
+- `libs/eval-harness/src/epic-file-through-fake-gh.spec.ts` — runs the command against the eval harness's stand-in for GitHub (#1400)
