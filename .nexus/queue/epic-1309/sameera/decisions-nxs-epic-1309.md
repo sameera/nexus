@@ -102,3 +102,8 @@
 - **Choice:** Before a repeat creates a missing story, it matches the stage's ledger or the epic's children by title. A ledger entry or, without a ledger, a child that is not the command's own holds back the stories still missing.
 - **Why:** The stage may have filed a story under another title, and a duplicate issue cannot be taken back.
 - **Refuted alternative:** Create every story whose title no child has.
+
+## 2026-12-28 — an unrelated child of the epic stops no create under the command's own record
+- **Choice:** Replaces the entry above for children. Under its own filing record, the command reuses a child with a missing story's title and ignores every other child. An unmatched entry on the stage's ledger, and a failed read of the children, still hold the missing stories back.
+- **Why:** Holding back on any unknown child broke the guarantee that a repeat creates each missing issue once, also when the stage had no part in the run.
+- **Refuted alternative:** Hold back on every child the command did not file.

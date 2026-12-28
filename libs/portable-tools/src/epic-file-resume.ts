@@ -71,10 +71,12 @@ export function stageIssues(target: Target, ledger: Ledger | null, epic: string 
 }
 
 /**
- * Match the stories of `epic` that the stage already filed. `own` is what this command filed itself:
- * it stays as it is, and its issues neither match another story nor stop a create.
+ * Match the stories of `epic` that the stage already filed. `filed` is what this command filed itself
+ * under its own filing record: it stays as it is, and its issues match no other story. With such a
+ * record, a child of the epic that no story matches stops no create.
  */
-export function matchStageRun(target: Target, ledger: Ledger | null, epic: string, stories: RecordedStory[], own: Ledger = {}): StageMatch {
+export function matchStageRun(target: Target, ledger: Ledger | null, epic: string, stories: RecordedStory[], filed?: Ledger): StageMatch {
+    const own: Ledger = filed ?? {};
     const seed: Ledger = { ...own };
     const mine: Set<string | undefined> = new Set(Object.values(own).map((entry: LedgerEntry) => entry.number));
     let mayCreate = true;
@@ -93,7 +95,7 @@ export function matchStageRun(target: Target, ledger: Ledger | null, epic: strin
     } else {
         const children: IssueRead[] | null = childStories(target, epic);
         const others: IssueRead[] = (children ?? []).filter((issue: IssueRead) => !mine.has(issue.number));
-        mayCreate = children !== null && others.length === 0;
+        mayCreate = children !== null && (filed !== undefined || others.length === 0);
         for (const story of stories) {
             const found: IssueRead | undefined = others.find((issue: IssueRead) => issue.title === story.title);
             const entry: LedgerEntry | null = found === undefined ? null : { number: found.number, title: story.title };

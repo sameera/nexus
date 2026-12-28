@@ -413,7 +413,6 @@ describe("a run this command began and the stage filed more of", () => {
     it.each([
         ["its ledger names a story the draft does not", { Renamed: "70" }, true],
         ["its ledger holds an entry that says nothing", { Alpha: "70" }, true, { "5.09": null }],
-        ["its ledger is gone and the epic has a child this command did not file", { Alpha: "70" }, false],
     ])("creates nothing when %s, on every repeat (1309:G11)", (_: string, filed: Record<string, string>, ledger: boolean, more: Record<string, null> = {}) => {
         const { run, gh } = begun(CHAIN, "Alpha", filed, ledger);
         const stage: string = path.join(run.runDir, ".nxs-created.json");
@@ -428,6 +427,22 @@ describe("a run this command began and the stage filed more of", () => {
             expect(result.remaining.join("\n")).toMatch(/deferral stub for: Later/);
         }
         expect(gh.writes()).toHaveLength(before);
+    });
+
+    it("reuses the stage's story and creates the others once when the stage's ledger is gone (1312:AC1, 1309:G8)", () => {
+        const { run, gh } = begun(CHAIN, "Alpha", { Alpha: "70" }, false);
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(result.stories[0]).toEqual({ title: "Alpha", issue: "#70", created: "earlier" });
+        for (const title of ["Beta", "Gamma"]) expect(titles(gh).filter((one: string) => one === title)).toHaveLength(1);
+    });
+
+    it("finishes by itself after a failed create although the epic has an unrelated child (1312:AC1, 1309:G8)", () => {
+        const { run, gh } = begun(CHAIN, "Beta", { "Old chore": "70" }, false);
+        const { code, result } = file(run, gh);
+        expect(code).toBe(0);
+        expect(result.stories.map((s) => [s.title, s.created])).toEqual([["Alpha", "earlier"], ["Beta", "this-call"], ["Gamma", "earlier"]]);
+        expect(titles(gh).filter((title: string) => title === "Beta")).toHaveLength(1);
     });
 
     it("finishes by itself after a failed create the stage had no part in, with one read of the children more (1309:G8)", () => {
