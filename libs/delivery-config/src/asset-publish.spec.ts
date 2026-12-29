@@ -255,6 +255,11 @@ describe("reading a pinned address back (epic #971, D4)", () => {
     it.each([
         ["a broken escape", `https://github.com/acme/design-assets/blob/${commit}/features/%zz.md`],
         ["an encoded path that climbs out", `https://github.com/acme/design-assets/blob/${commit}/%2e%2e/secrets.md`],
+        ["an encoded separator that climbs into another repository", `https://github.com/acme/design-assets/blob/${commit}/..%2F..%2F..%2Fattacker%2Frepo%2Fcontents%2Fevil.md`],
+        ["an encoded separator inside a name", `https://github.com/acme/design-assets/blob/${commit}/features/a%2Fb.md`],
+        ["an encoded backslash", `https://github.com/acme/design-assets/blob/${commit}/features/a%5Cb.md`],
+        ["an owner that is a dot segment", `https://github.com/../design-assets/blob/${commit}/hld.md`],
+        ["a repository that is a dot segment", `https://github.com/acme/../blob/${commit}/hld.md`],
         ["a branch", "https://github.com/acme/design-assets/blob/main/features/epic-7/hld.md"],
         ["a short sha", "https://github.com/acme/design-assets/blob/0123456/features/epic-7/hld.md"],
         ["a raw-content host", `https://raw.githubusercontent.com/acme/design-assets/${commit}/features/epic-7/hld.md`],

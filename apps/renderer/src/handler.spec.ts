@@ -283,3 +283,40 @@ describe("what the renderer caches", () => {
         expect(response.headers.get("cache-control") ?? "").toMatch(/no-store/);
     });
 });
+
+describe("an address that would leave the store it names", () => {
+    it("is refused before anything is fetched, so no reader's token goes to another repository", async () => {
+        const fetch = vi.fn(async () => new Response("<p>evil</p>", { status: 200 }));
+
+        for (const path of ["..%2F..%2F..%2Fattacker%2Frepo%2Fcontents%2Fevil.html", "x%5C..%5C..%5Cevil.html"]) {
+            const response = await handleRequest(mockupRequest(pinned(COMMIT, path)), { config: CONFIG, fetch, auth: AUTH });
+            expect(response.status).toBe(400);
+        }
+
+        expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe("a store that cannot be reached", () => {
+    it("is refused as such when the request to it fails, telling nothing of why", async () => {
+        const fetch = vi.fn(async () => {
+            throw new Error("getaddrinfo ENOTFOUND secret-proxy");
+        });
+
+        const response = await handleRequest(mockupRequest(pinned()), { config: CONFIG, fetch, auth: AUTH });
+
+        expect(response.status).toBe(502);
+        expect(await response.text()).not.toContain("secret-proxy");
+    });
+
+    it("is refused as such when it breaks off halfway through the file", async () => {
+        const broken = new ReadableStream<Uint8Array>({
+            pull: (controller) => controller.error(new Error("reset")),
+        });
+        const fetch = vi.fn(async () => new Response(broken, { status: 200 }));
+
+        const response = await handleRequest(mockupRequest(pinned()), { config: CONFIG, fetch, auth: AUTH });
+
+        expect(response.status).toBe(502);
+    });
+});

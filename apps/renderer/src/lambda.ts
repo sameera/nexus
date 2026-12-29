@@ -5,7 +5,7 @@
  * exactly as a cold one does (invariant 1 of decision record #653).
  */
 import { dependenciesFromEnvironment } from "./environment.js";
-import { handleRequest, type HandlerDependencies } from "./handler.js";
+import { answerAny, type HandlerDependencies } from "./handler.js";
 
 /** The parts of a Function URL event the renderer reads. Nothing else is consulted. */
 export interface FunctionUrlEvent {
@@ -38,7 +38,7 @@ export async function answerEvent(
     event: FunctionUrlEvent,
     dependencies: HandlerDependencies,
 ): Promise<FunctionUrlResult> {
-    const answered = await handleRequest(requestFrom(event), dependencies);
+    const answered = await answerAny(() => requestFrom(event), dependencies);
 
     const headers = Object.fromEntries(answered.headers);
     // Every cookie travels in the field below; leaving one here would set it twice.

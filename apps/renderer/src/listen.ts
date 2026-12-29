@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { DEFAULT_ADDRESS, addressFromEnvironment, type ListenerAddress } from "./config.js";
 import { defaultFetch, dependenciesFromEnvironment } from "./environment.js";
-import { handleRequest, type HandlerDependencies } from "./handler.js";
+import { answerAny, type HandlerDependencies } from "./handler.js";
 
 export interface Listener {
     readonly url: string;
@@ -22,7 +22,8 @@ export interface ListenerOptions extends HandlerDependencies {
 export async function startListener(options: ListenerOptions): Promise<Listener> {
     const { host, port } = options.address ?? DEFAULT_ADDRESS;
     const server = createServer((request, response) => {
-        void answer(request, response, options);
+        // A reader who went away mid-answer must not end the process that serves the others.
+        answer(request, response, options).catch(() => response.destroy());
     });
 
     await new Promise<void>((resolve) => server.listen(port, host, resolve));
@@ -36,8 +37,8 @@ async function answer(
 ): Promise<void> {
     // The listener names the handler's request; the handler reads no hostname of its own
     // out of it, so this placeholder host is never part of an answer.
-    const answered = await handleRequest(
-        new Request(new URL(request.url ?? "/", "http://renderer.invalid"), {
+    const answered = await answerAny(
+        () => new Request(new URL(request.url ?? "/", "http://renderer.invalid"), {
             method: "GET",
             headers: new Headers(request.headers as Record<string, string>),
         }),

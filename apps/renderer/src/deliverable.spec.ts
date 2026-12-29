@@ -1,4 +1,5 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -87,4 +88,42 @@ describe("what the renderer delivers", () => {
             await rm(directory, { recursive: true, force: true });
         }
     });
+});
+
+describe("the server a Node host runs", () => {
+    it("starts from the environment alone once bundled as its target bundles it, and survives a bad request", async () => {
+        const project = JSON.parse(await readFile(path.join(import.meta.dirname, "..", "project.json"), "utf8"));
+        const command: string = project.targets["bundle-server"].options.command;
+        const directory = await mkdtemp(path.join(tmpdir(), "nexus-renderer-"));
+        const artifact = path.join(directory, "server.mjs");
+        await esbuild.build({
+            entryPoints: [path.join(import.meta.dirname, "..", command.split(" ")[1])],
+            bundle: true,
+            platform: "node",
+            format: "esm",
+            target: "node22",
+            outfile: artifact,
+        });
+        const server = spawn(process.execPath, [artifact], {
+            env: {
+                NEXUS_RENDERER_ADDRESS: "127.0.0.1:18799",
+                NEXUS_RENDERER_STORES: "acme/assets",
+                NEXUS_RENDERER_CLIENT_ID: "Iv1.rendererapp",
+                NEXUS_RENDERER_CLIENT_SECRET: "the-secret",
+                NEXUS_RENDERER_SESSION_KEY: Buffer.alloc(32, 6).toString("base64"),
+            },
+        });
+
+        try {
+            const url = await new Promise<string>((resolve, reject) => {
+                server.stdout.on("data", (text) => resolve(/http\S+/.exec(String(text))?.[0] ?? ""));
+                server.once("exit", () => reject(new Error("the server stopped")));
+            });
+            expect((await fetch(`${url}/`)).status).toBe(400);
+            expect((await fetch(url)).status).toBe(400);
+        } finally {
+            server.kill();
+            await rm(directory, { recursive: true, force: true });
+        }
+    }, 60_000);
 });

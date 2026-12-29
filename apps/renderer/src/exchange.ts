@@ -25,8 +25,8 @@ export function tokenExchange(
                 "user-agent": "nexus-renderer",
             },
             body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code }),
-        });
-        if (!response.ok) return null;
+        }).catch(() => null);
+        if (response === null || !response.ok) return null;
 
         const payload = (await response.json().catch(() => null)) as {
             access_token?: unknown;

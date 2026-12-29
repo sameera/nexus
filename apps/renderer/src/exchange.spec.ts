@@ -51,4 +51,12 @@ describe("trading GitHub's returned code for the reader's own token", () => {
 
         expect(await tokenExchange(fetch, "a", "b")("c")).toBeNull();
     });
+
+    it("grants nothing when GitHub cannot be reached", async () => {
+        const fetch = vi.fn(async () => {
+            throw new Error("down");
+        });
+
+        expect(await tokenExchange(fetch, "Iv1.app", "the-secret")("the-code")).toBeNull();
+    });
 });

@@ -60,7 +60,8 @@ export function parsePinnedUrl(url: string): PinnedAddress | null {
     } catch {
         return null;
     }
-    if (segments.some((s) => s === "" || s === "." || s === "..")) return null;
+    // A separator hidden behind an escape would name a file of another repository.
+    if (segments.some((s) => s === "" || /[/\\]/.test(s)) || [m[1], m[2], ...segments].some((s) => s === "." || s === "..")) return null;
     return { repo: `${m[1]}/${m[2]}`, commit: m[3], path: segments.join("/") };
 }
 

@@ -54,6 +54,27 @@ async function turnedAwayBecause(upstream: Response): Promise<RefusalKind> {
     return NOT_INSTALLED.test(said) ? "store-not-set-up" : "unreadable";
 }
 
+/**
+ * What an entry point calls: every request gets an answer. One that cannot be read at all is
+ * refused as naming no address, and a failure nothing foresaw says nothing of itself.
+ */
+export async function answerAny(
+    read: () => Request,
+    dependencies: HandlerDependencies,
+): Promise<Response> {
+    let request: Request;
+    try {
+        request = read();
+    } catch {
+        return refuse("no-address");
+    }
+    try {
+        return await handleRequest(request, dependencies);
+    } catch {
+        return refuse("store-unreachable");
+    }
+}
+
 export async function handleRequest(
     request: Request,
     { config, fetch, auth }: HandlerDependencies,
@@ -83,7 +104,8 @@ export async function handleRequest(
             "user-agent": "nexus-renderer",
             ...(session === null ? {} : { authorization: `Bearer ${session.token}` }),
         },
-    });
+    }).catch(() => null);
+    if (upstream === null) return refuse("store-unreachable");
 
     if (turnedAway(upstream.status)) {
         // The renderer holds no statement of any store's visibility: GitHub's refusal of an
@@ -100,7 +122,8 @@ export async function handleRequest(
         return refuse("too-large");
     }
 
-    const body = await readCapped(upstream, config.sizeCap);
+    const body = await readCapped(upstream, config.sizeCap).catch(() => "broken-off" as const);
+    if (body === "broken-off") return refuse("store-unreachable");
     if (body === null) return refuse("too-large");
 
     return sandboxedHtml(

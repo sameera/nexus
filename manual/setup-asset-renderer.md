@@ -8,7 +8,7 @@ Set it up once per team. After that, every `/nxs.epic` and `/nxs.decision-record
 
 - A filed issue links to `<renderer>/?url=<pinned mockup address>`.
 - The pinned address is `https://github.com/<owner>/<repo>/blob/<full commit sha>/<path>.html`.
-- The renderer fetches that file from GitHub and serves it sandboxed. The sandbox blocks scripts from calling back into the renderer.
+- The renderer fetches that file from GitHub and serves it sandboxed. Its scripts run, but the sandbox gives the page no access to the renderer's own origin, cookies or answers.
 - For a public store, the reader sees the mockup at once.
 - For a private store, GitHub refuses the first fetch. The renderer sends the reader through a GitHub sign-in, then fetches the file as that reader. A reader sees a mockup only if their GitHub account can read the store.
 - The renderer keeps no state between requests and stores no access list.
@@ -67,7 +67,7 @@ The renderer is configured only through environment variables.
 | `NEXUS_RENDERER_CLIENT_SECRET` | yes | Client secret of the GitHub App. |
 | `NEXUS_RENDERER_SESSION_KEY` | yes | The base64 key from Step 3. Must decode to exactly 32 bytes. |
 | `NEXUS_RENDERER_SIZE_CAP` | no | Largest file served, in bytes. Default 5242880 (5 MB). |
-| `NEXUS_RENDERER_ADDRESS` | no | Local listener only. `host:port`. Default `127.0.0.1:8787`. |
+| `NEXUS_RENDERER_ADDRESS` | no | Option B and local runs only. `host:port`. Default `127.0.0.1:8787`. |
 
 Set `NEXUS_RENDERER_STORES` to the same store as `github.asset-store` in `.nexus/config/settings.yml`, without any `@branch`.
 
@@ -96,20 +96,28 @@ Set `NEXUS_RENDERER_STORES` to the same store as `github.asset-store` in `.nexus
 
 4. Enable a **Function URL** with auth type `NONE`. Readers are not AWS users, so the URL must be public. The renderer does its own access checks through GitHub.
 
+   Lambda limits a response to 6 MB. That limit counts the page after it is encoded for transport, which makes it larger. Keep `NEXUS_RENDERER_SIZE_CAP` at its default or lower. A page over the Lambda limit fails with an error from AWS, not with a page of the renderer.
+
 5. Note the Function URL, or attach your own domain. This is `<renderer-host>`.
 
 ### Option B: Any Node 22 host
 
-1. Build the bundle:
+1. Build the server:
 
    ```bash
    pnpm install
-   pnpm nx bundle renderer
+   pnpm nx bundle-server renderer
    ```
 
-   The output is `apps/renderer/dist/handler.mjs`. It exports the request handler. It does not start a server.
+   The output is `apps/renderer/dist/server.mjs`. It is one file and needs nothing else on the host.
 
-2. To run the bundled handler behind your own HTTPS server, call `handleRequest(request, dependencies)`. Build the dependencies with `dependenciesFromEnvironment(process.env)` from `apps/renderer/src/environment.ts`. The source `apps/renderer/src/listen.ts` shows a minimal Node HTTP wrapper.
+2. Set the environment variables from the table on the host, and start it:
+
+   ```bash
+   node server.mjs
+   ```
+
+   It listens at `NEXUS_RENDERER_ADDRESS`. Keep it running with your own process manager.
 
 3. Terminate TLS in front of it. GitHub sign-in and the `Secure` session cookie both require HTTPS.
 
@@ -176,15 +184,19 @@ It prints `renderer listening at http://127.0.0.1:8787/`. The sign-in cookie is 
 - **"That store is not one this renderer serves"** — add `owner/repo` to `NEXUS_RENDERER_STORES`.
 - **"A mockup is served only at a full commit identifier"** — the link names a branch or short SHA. Issues filed by Nexus always pin a full commit. Re-file the issue.
 - **"Only an HTML page is served"** — the renderer serves `.html` and `.htm` files only. Images and other files link to the store directly.
-- **"That file is larger than this renderer serves"** — raise `NEXUS_RENDERER_SIZE_CAP`.
+- **"That file is larger than this renderer serves"** — raise `NEXUS_RENDERER_SIZE_CAP`. On Lambda, a larger page can pass this cap and still fail at the 6 MB response limit.
+- **"The store could not be read"** — GitHub could not be reached or answered with an error. Try again, and check that the host may connect to `api.github.com`.
+- **Filing stops with `unrenderable-name`** — the HTML file's name holds `#`, `?`, `%` or a backslash. Rename the file.
 - **Sign-in ends with "The sign-in could not be completed"** — check the client secret, and that the app's callback URL matches `https://<renderer-host>/auth/callback` exactly.
 - **"No sign-in of yours is waiting to finish"** — the sign-in cookie expired (10 minutes) or the browser blocked it. Open the mockup link again.
 - **"That mockup could not be read as you"** — the reader's GitHub account cannot read the file, or the file does not exist. The renderer gives the same answer for both on purpose.
-- **A mockup script that calls the renderer fails** — by design. Mockups run sandboxed and cannot reach the renderer.
+- **A mockup script that calls the renderer fails** — by design. A mockup runs sandboxed. It cannot read any answer of the renderer.
 - **Changed `asset-renderer` but old issues still point to the old address** — expected. A filed reference is frozen. Only new issues use the new value.
 
 ## Security notes
 
-- The renderer holds no credential of its own. It uses the reader's token and never writes it to a response, redirect, or log.
+- The renderer cannot read a private store by itself. It uses the reader's own token. That token leaves the renderer only toward GitHub and in the reader's own cookie, where it is encrypted with the session key. It is never in a page, an address or a log.
+- A mockup's scripts run in the reader's browser and can contact other sites. Give write access to the store only to people whose pages you would open.
 - Rotate the session key if you suspect it leaked. Rotate the client secret in the GitHub App and update `NEXUS_RENDERER_CLIENT_SECRET`.
-- Keep `NEXUS_RENDERER_STORES` as short as possible. It limits which repositories a reader's token can be used against.
+- Keep `NEXUS_RENDERER_STORES` as short as possible. It limits which repositories a reader's token can be used against. An address that hides a path into another repository is refused before anything is fetched.
+- For a public store, the list does not limit who wrote a page. GitHub serves a commit of a fork under the name of the original repository. So anyone who forks a public store can make a link that this renderer serves under your store's name. The page is still sandboxed. Use a private store if that matters to you.

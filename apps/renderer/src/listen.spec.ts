@@ -61,6 +61,45 @@ describe("the listener a developer runs", () => {
         }
     });
 
+    it("answers a request it cannot read, and the ones after it", async () => {
+        const port = await freePort();
+        const listener = await startListener({ ...DEPENDENCIES, address: { host: "127.0.0.1", port } });
+
+        try {
+            const refused = await fetch(`http://127.0.0.1:${port}//`);
+            expect(refused.status).toBe(400);
+            expect(refused.headers.get("content-security-policy")).toMatch(/\bsandbox\b/);
+
+            const address = `https://github.com/acme/assets/blob/${COMMIT}/a.html`;
+            const next = await fetch(`http://127.0.0.1:${port}/?url=${encodeURIComponent(address)}`);
+            expect(next.status).toBe(200);
+        } finally {
+            await listener.close();
+        }
+    });
+
+    it("answers without details when the handler itself fails, and goes on", async () => {
+        const port = await freePort();
+        const config = {
+            get stores(): readonly string[] {
+                throw new Error("a detail");
+            },
+            sizeCap: 1024,
+        };
+        const listener = await startListener({ ...DEPENDENCIES, config, address: { host: "127.0.0.1", port } });
+
+        try {
+            const address = `https://github.com/acme/assets/blob/${COMMIT}/a.html`;
+            const open = () => fetch(`http://127.0.0.1:${port}/?url=${encodeURIComponent(address)}`);
+            const response = await open();
+            expect(response.status).toBe(502);
+            expect(await response.text()).not.toContain("a detail");
+            expect((await open()).status).toBe(502);
+        } finally {
+            await listener.close();
+        }
+    });
+
     it("starts at the stated default when nothing is designated", async () => {
         const listener = await startListener(DEPENDENCIES);
 

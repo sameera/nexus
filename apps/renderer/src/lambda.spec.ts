@@ -157,4 +157,11 @@ describe("the renderer answering a Function URL event", () => {
         expect(result.statusCode).toBe(200);
         expect(result.body).toBe("<p>x</p>");
     });
+
+    it.each(["//", "//["])("refuses the path %s, which names no address, instead of failing", async (rawPath) => {
+        const result = await answerEvent({ rawPath, headers: { ...NAVIGATION } }, dependencies(publicStore("<p>x</p>")));
+
+        expect(result.statusCode).toBe(400);
+        expect(result.headers["content-security-policy"]).toMatch(/\bsandbox\b/);
+    });
 });
