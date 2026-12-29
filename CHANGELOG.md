@@ -21,6 +21,7 @@ behaviour says so.
   to `finish` it or start `new`. `finish` asks for no second approval and files only what is missing.
   `new` leaves the old run as it was and gives the new run its own folder. You see the question on
   every start until the run is finished or its folder is deleted.
+- The `/nxs.epic` instructions went from 1,293 to 1,182 lines and from 119,235 to 105,123 bytes.
 
 ## 1.59.1
 

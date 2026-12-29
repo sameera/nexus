@@ -12,3 +12,8 @@
 - **Choice:** the eval task's run folder is a copy of what `nexus epic-file` wrote when the second story's create failed, with the epic and one story held as canned issues.
 - **Why:** a hand-written filing record would drift from the command's format, and two missing stories show that each one is created once.
 - **Refuted alternative:** have the task build the folder by running the command during seeding; the harness seeds files only, and #1320 changes no harness code.
+
+## 2026-12-29 — Where the comparison of epic #1310 is kept
+- **Choice:** the full printed comparison is a comment on story #1321; the changelog entry holds the stage file's sizes.
+- **Why:** it repeats the pattern of #1308, and the run folders it is printed from live outside the checkout.
+- **Refuted alternative:** commit the printed comparison as a file in the repository.
