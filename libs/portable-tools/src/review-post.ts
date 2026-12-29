@@ -11,8 +11,10 @@
  *   (G2).
  * - **Every inline comment lands where it says.** Its file is in the pull request, its line is
  *   inside the changed lines, and its expected text is on that line at the head. Every problem is
- *   listed, and any one of them posts nothing (G11). Body-only findings are not checked: they get
- *   no inline comment (D4).
+ *   listed, and any one of them posts nothing (G11).
+ * - **Every body-only finding belongs there.** One on a changed line posts nothing, because GitHub
+ *   accepts an inline comment there. A file that is not in the pull request, or whose diff GitHub
+ *   left out, is not checked. Its problems are listed beside the inline comments' problems.
  * - **No silent second review.** A review by the lead on the same head commit posts nothing unless
  *   the lead confirmed a second one (G12). A dismissed review does not count.
  * - **An open pull request.** A closed pull request gets no review.
@@ -20,13 +22,11 @@
  * When GitHub reports a failed post, the command reads the reviews again. A review by the lead on
  * the head that was not there before means the post landed anyway; the stop names it, so the lead
  * does not post a second copy.
- *
- * "Changed lines" are the head-side lines of the pull request's diff hunks — added lines and the
- * context lines around them — which is where GitHub accepts an inline comment.
  */
 
 import * as fs from "node:fs";
 import { defaultRunner, type Runner } from "@nexus/workspace/run";
+import { type DiffLines, isPositiveInteger, isText, jsonLines, pullDiffLines, reviewRepo } from "./review-github.js";
 
 interface ReviewPostIo {
     cwd: string;
@@ -44,10 +44,13 @@ export const REVIEW_POST_USAGE: string = [
     "      findings carried only in the body ({ finding, path, line }). Posts nothing without a",
     "      verdict (exit 2). Exits 1, posting nothing, when a ranked finding is in neither list, when",
     "      any inline comment names a file not in the pull request, a line outside the changed lines",
-    "      or expected text not on that line (every problem is listed), when the pull request is",
-    "      not open (pr-not-open), or when the lead already reviewed the head commit and",
-    "      --confirm-second was not given (second-review-unconfirmed). When GitHub reports a failed",
-    "      post but a new review by the lead is on the head, stops with post-uncertain and its link.",
+    "      or expected text not on that line (comment-check-failed), when a body-only finding is on a",
+    "      changed line, where it needs an inline comment (body-only-on-changed-line; a file whose",
+    "      diff GitHub left out is not checked), when the pull request is not open (pr-not-open), or",
+    "      when the lead already reviewed the head commit and --confirm-second was not given",
+    "      (second-review-unconfirmed). Both checks list every problem, in the same run. When GitHub",
+    "      reports a failed post but a new review by the lead is on the head, stops with",
+    "      post-uncertain and its link.",
     "      Prints { command, posted, pr, repo, url, verdict, inlineComments, bodyOnly }.",
 ].join("\n");
 
@@ -100,9 +103,6 @@ function parseFlags(argv: string[]): Flags | string {
     return flags;
 }
 
-const isPositiveInteger = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
-const isText = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-
 /** Read the review file, or say what is wrong with it. */
 function readReview(file: string): RankedReview | string {
     let raw: unknown;
@@ -131,42 +131,11 @@ function readReview(file: string): RankedReview | string {
     return r as RankedReview;
 }
 
-/** `gh api` arguments aimed at the repository's host. */
-function api(host: string | null, ...args: string[]): string[] {
-    return host === null ? ["api", ...args] : ["api", "--hostname", host, ...args];
-}
-
-/** The head-side line numbers of a unified-diff patch's hunks: added lines and context lines. */
-export function changedLines(patch: string | null | undefined): Set<number> {
-    const lines = new Set<number>();
-    if (patch === null || patch === undefined) return lines;
-    let next: number = 0;
-    for (const row of patch.split("\n")) {
-        const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(row);
-        if (hunk !== null) {
-            next = Number(hunk[1]);
-            continue;
-        }
-        if (next === 0 || row.startsWith("-") || row.startsWith("\\")) continue;
-        lines.add(next);
-        next++;
-    }
-    return lines;
-}
-
 interface ExistingReview {
     login: string;
     commit: string;
     state?: string;
     url: string;
-}
-
-/** Each line of `gh api --jq` output parsed as one JSON value. */
-function jsonLines<T>(stdout: string): T[] {
-    return stdout
-        .split("\n")
-        .filter((l) => l.trim().length > 0)
-        .map((l) => JSON.parse(l) as T);
 }
 
 export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = defaultRunner): number {
@@ -205,14 +174,9 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
         return 1;
     }
 
-    const parts: string[] = flags.repo.trim().split("/");
-    const host: string | null = parts.length === 3 ? parts[0] : null;
-    const slug: string = parts.slice(-2).join("/");
+    const repo = reviewRepo(flags.repo, io.cwd, run);
+    const { slug, gh } = repo;
     const pull = `repos/${slug}/pulls/${flags.pr}`;
-    const gh = (...args: string[]): { ok: true; stdout: string } | { ok: false; message: string } => {
-        const r = run("gh", api(host, ...args), { cwd: io.cwd });
-        return r.status === 0 ? { ok: true, stdout: r.stdout } : { ok: false, message: (r.stderr || r.stdout).trim() };
-    };
     const readFailed = (what: string, message: string): number => {
         io.stderr(`review-post read-failed: could not read ${what}: ${message}. Nothing was posted.`);
         return 1;
@@ -226,19 +190,14 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
         return 1;
     }
 
-    const filesRead = gh("--paginate", `${pull}/files`, "--jq", ".[] | {filename, patch}");
-    if (!filesRead.ok) return readFailed("the pull request's changed files", filesRead.message);
-    // null: GitHub left the file's diff out (too large, or binary), so its changed lines are unknown.
-    const changed = new Map<string, Set<number> | null>();
-    for (const f of jsonLines<{ filename: string; patch?: string | null }>(filesRead.stdout)) {
-        changed.set(f.filename, f.patch === null || f.patch === undefined ? null : changedLines(f.patch));
-    }
+    const diff = pullDiffLines(repo, flags.pr);
+    if (typeof diff === "string") return readFailed("the pull request's changed files", diff);
 
     const problems: string[] = [];
     const contents = new Map<string, string[] | null>();
     for (const c of review.comments) {
         const where = `finding ${c.finding} at ${c.path}:${c.line}`;
-        const lines: Set<number> | null | undefined = changed.get(c.path);
+        const lines: DiffLines | null | undefined = diff.get(c.path);
         if (lines === undefined) {
             problems.push(`${where}: the file is not in the pull request`);
             continue;
@@ -247,7 +206,7 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
             problems.push(`${where}: GitHub left out the file's diff (too large, or binary), so the line cannot be confirmed as a changed line`);
             continue;
         }
-        if (!lines.has(c.line)) {
+        if (!lines.changed.has(c.line)) {
             problems.push(`${where}: the line is outside the changed lines`);
             continue;
         }
@@ -263,6 +222,8 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
             problems.push(`${where}: the expected text "${c.expectedText}" is not on that line at the head commit`);
         }
     }
+
+    const misplaced: BodyOnlyFinding[] = review.bodyOnly.filter((b) => diff.get(b.path)?.changed.has(b.line) === true);
 
     const login = gh("user", "--jq", ".login");
     if (!login.ok) return readFailed("the signed-in GitHub user", login.message);
@@ -280,8 +241,12 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
     if (problems.length > 0) {
         io.stderr(`review-post comment-check-failed: ${problems.length} inline comment problem(s). Nothing was posted.`);
         for (const p of problems) io.stderr(`  - ${p}`);
-        return 1;
     }
+    if (misplaced.length > 0) {
+        io.stderr(`review-post body-only-on-changed-line: ${misplaced.length} body-only finding(s) on a changed line. Nothing was posted.`);
+        for (const b of misplaced) io.stderr(`  - finding ${b.finding} at ${b.path}:${b.line}: the line is inside the changed lines, so it needs an inline comment`);
+    }
+    if (problems.length > 0 || misplaced.length > 0) return 1;
     if (second && !flags.confirmSecond) {
         io.stderr(
             `review-post second-review-unconfirmed: ${me} already reviewed head commit ${head} of ${slug}#${flags.pr}. ` +

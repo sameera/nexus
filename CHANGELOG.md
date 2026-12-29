@@ -5,6 +5,49 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.63.0
+
+- **`/nxs.code-review`, run ahead of `analyze`, links the review thread that already raised a
+  finding.** After the review, it reads the threads on the pull request and on each open one it
+  contains. When a thread by an owner, member or collaborator is about the same defect, the finding
+  shows "Already raised:" with the link and whether somebody replied. When a reply names a pull
+  request or a fixing commit, you also see whether each named pull request is open, merged or closed,
+  or whether the commit is in this head. The author sees the same link at the start of the comment.
+- **A link changes no rating, group, verdict or placement.** A comment from an outside account gets a
+  link only, and only when no other thread matches.
+- **The ranking names the pull requests whose threads it read.** When a read fails, the ranking and the
+  verdict question say so. A pull request of the stack with newer commits than this one is not read.
+
+## 1.62.0
+
+- **`/nxs.code-review`, run ahead of `analyze`, tells you which findings are already in another open
+  pull request.** When a pull request contains another open one, its diff also shows that one's lines.
+  Findings on those lines now go into a fifth group, "Fix in #N", with the real number of the nearest
+  contained pull request. They no longer make the skill recommend request changes on the pull request
+  under review.
+- **The verdict question says what a merge brings along.** It names the contained pull request, says
+  that merging this one merges those lines, and gives the count and highest severity of the findings
+  in "Fix in #N". You can still choose request changes. The posted review tells the author the same.
+- **The new `nexus review-origin` finds the lines.** It reads GitHub and posts nothing. A finding counts
+  as the pull request's own when the pull request did not add its line, or when GitHub left out the
+  diff that would tell. When the command fails, or a push moved the head during the run, the review
+  goes on with four groups and tells you that the contained pull requests were not checked.
+- **`nexus review-rank` accepts an optional `inherited` value per finding.** Without it, every finding
+  gets the same group, number and recommended verdict as before.
+
+## 1.61.0
+
+- **`/nxs.code-review`, run ahead of `analyze`, no longer posts a finding on a changed line without an
+  inline comment.** When a finding on a changed line is marked body-only, `nexus review-post` stops with
+  `body-only-on-changed-line`, lists every such finding and posts nothing. Before, the review was
+  posted without that comment and without a warning. A review that also has wrong inline comments
+  shows both lists in the same run. A file whose diff GitHub left out is not checked.
+- **The skill marks findings body-only from the same diff that `nexus review-post` checks.** Before, the
+  two could disagree on a line between two changes, and a very large pull request could not be read. A
+  finding in a file whose diff GitHub left out is now body-only, so it no longer blocks the review.
+- **`/nxs.code-review` now works with a pull request given as `owner/repo#N`.** Before, the step that
+  finds the head commit failed on that form.
+
 ## 1.60.0
 
 - **`/nxs.epic` files an approved draft with `nexus epic-file`.** The stage first makes a call that

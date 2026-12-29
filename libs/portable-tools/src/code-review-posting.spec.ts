@@ -45,6 +45,11 @@ describe("/nxs.code-review posts nothing until the lead chooses a verdict (G9)",
         expect(VERDICT).toMatch(/The lead chooses/);
     });
 
+    it("tells the lead that merging also merges the contained pull request, with its count and highest severity", () => {
+        expect(VERDICT).toMatch(/"This pull request contains #<parent>\. Merging it merges those lines\."/);
+        expect(VERDICT).toMatch(/count of findings in "Fix in #<parent>" and their highest severity/);
+    });
+
     it("asks before it posts", () => {
         expect(BODY.indexOf("# Step 6")).toBeLessThan(BODY.indexOf("nexus review-post --pr"));
     });
@@ -76,6 +81,11 @@ describe("/nxs.code-review posts only through nexus review-post (D3)", () => {
         expect(POST).toMatch(/every problem/);
         expect(POST).toMatch(/Do not move a line, drop a comment or retry/);
     });
+
+    it("shows every body-only finding on a changed line unchanged and ends the run", () => {
+        expect(POST).toMatch(/body-only-on-changed-line/);
+        expect(POST).toMatch(/`body-only-on-changed-line`[^`]*Show the lead every problem it listed, unchanged, and end the run/);
+    });
 });
 
 describe("/nxs.code-review writes one review carrying every finding (D4: G2, G10)", () => {
@@ -96,6 +106,20 @@ describe("/nxs.code-review writes the review for the pull request's author", () 
         expect(WRITE).toMatch(/written for the pull request's author/);
         expect(WRITE).toMatch(/the verdict, the finding that drives it, and which findings fit in this pull request/);
         expect(WRITE).toMatch(/if you agree/);
+    });
+
+    it("tells the author which pull request the inherited findings belong to", () => {
+        expect(WRITE).toMatch(/"This pull request contains #<parent>\. Merging it merges those lines\."/);
+        expect(WRITE).toMatch(/A finding in "Fix in #<parent>" says that the line is already in #<parent>/);
+    });
+
+    it("puts the link to an earlier report at the start of the finding's comment, or with a body-only finding", () => {
+        expect(WRITE).toMatch(/`body` starts with the finding's "Already raised:" line, when it has one, .*Next comes `\*\*<short title>\.\*\*`/);
+        expect(WRITE).toMatch(/### Body-only findings`.*"Already raised:".*### Suggested order/);
+    });
+
+    it("tells the lead in the question when earlier threads were not checked", () => {
+        expect(VERDICT).toMatch(/earlier threads were not checked/);
     });
 
     it("carries a ranking table with each finding's four ratings, then the suggested order", () => {
