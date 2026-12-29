@@ -2,7 +2,7 @@
 title: "Eval Suite Run"
 aliases: ["suite command", "suite run", "all-pass rate", "continue a suite run", "three trials"]
 touches: ["stage-eval-trial", "eval-trial-verdict", "epic-regression-suite", "epic-target-suite", "story-quality-grade", "eval-baseline"]
-last_updated_by: "#1292"
+last_updated_by: "#1310"
 status: active
 verification: verified
 ---
@@ -33,7 +33,7 @@ A task is all-pass when all three of its trials passed. One failed trial already
 
 - [stage-eval-trial](stage-eval-trial.md) — each of the run's trials is one of these, in its own new folder.
 - [eval-trial-verdict](eval-trial-verdict.md) — tells the run which trials are errors and which errors must stop it.
-- [epic-regression-suite](epic-regression-suite.md) — one of the two suites, with ten tasks.
+- [epic-regression-suite](epic-regression-suite.md) — one of the two suites, with eleven tasks.
 - [epic-target-suite](epic-target-suite.md) — the other suite, with four tasks.
 - [story-quality-grade](story-quality-grade.md) — is made after each trial that filed stories, and filled in later when missing.
 - [eval-baseline](eval-baseline.md) — is written from one complete run of each suite.
@@ -43,3 +43,7 @@ A task is all-pass when all three of its trials passed. One failed trial already
 ### 2026-12-26 — #1292 — A plain command runs three trials per task and can be continued
 
 One trial of a model-driven stage can pass by chance. A run of both suites is 42 trials, so starting again after a usage limit could mean it never completes. Refuted: repeating each task three times inside the test framework, which loses the state of an interrupted run and shows an error as a failed test. A decided trial is never run again, so nobody can retry until it passes. Refuted: running several trials at once, because one usage limit would then end several trials.
+
+### 2026-12-29 — #1310 — The regression suite now has eleven tasks
+
+The epic regression suite gained a task that finishes a partly filed run, so its count on this page was out of date. Nothing about this page's own behaviour changed.

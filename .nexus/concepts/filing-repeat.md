@@ -1,8 +1,8 @@
 ---
 title: "Filing Repeat"
 aliases: ["filing record", "resume a filing", "half-filed epic", "continue a stage run", "interrupted promotion", "approved text fixed at first write"]
-touches: ["epic-draft-filing", "planning-run-folder", "derived-filing-body", "resumable-batch-filing", "stub-promotion", "applied-selection"]
-last_updated_by: "#1309"
+touches: ["epic-draft-filing", "planning-run-folder", "derived-filing-body", "resumable-batch-filing", "stub-promotion", "applied-selection", "finish-offer"]
+last_updated_by: "#1310"
 status: active
 verification: verified
 ---
@@ -17,7 +17,7 @@ Until the first write, each call prepares the content from the draft again, so t
 
 An interrupted promotion is recognised by reading the stub's issue.
 
-A draft that names its epic without a filing record in force comes from the stage. A record that says nothing was written yet is then set aside. Its stories are matched by exact title, against the stage's ledger or, without one, against the epic's children. A missing story is created only when every ledger entry matches a story or, without a ledger, when a complete read shows no child except the decision record. Otherwise no story is created and the result names the missing titles. The lead links the issue or corrects the title, and repeats.
+A draft that names its epic without a filing record in force comes from the older stage. A record that says nothing was written yet is then set aside. Its stories are matched by exact title, against the stage's ledger or, without one, against the epic's children. A missing story is created only when every ledger entry matches a story or, without a ledger, when a complete read shows no child except the decision record. Otherwise no story is created and the result names the missing titles. The lead links the issue or corrects the title, and repeats.
 
 Under its own filing record, the command reuses a child that carries a missing story's title and ignores other children.
 
@@ -38,6 +38,7 @@ Under its own filing record, the command reuses a child that carries a missing s
 - [resumable-batch-filing](resumable-batch-filing.md) — its ledgers tell a repeat which issues exist; the command seeds one from a run the stage started.
 - [stub-promotion](stub-promotion.md) — recognises a promotion that happened before the epic's number was saved.
 - [applied-selection](applied-selection.md) — the applied selection is part of the filing record, so a repeat does not apply it again.
+- [finish-offer](finish-offer.md) — finds the stopped run in a new session, asks the lead, and then repeats the command.
 
 ## Decision Log
 
@@ -52,3 +53,7 @@ For a run the stage left half filed, a missing ledger beside existing children u
 The rule is narrower under the command's own filing record. Holding back on any unknown child broke the guarantee that a repeat creates each missing issue once. Only an unmatched entry on the stage's ledger or a failed read still holds stories back there. Refuted alternative: hold back on every child the command did not file.
 
 Two small windows stay open. If the process dies after the tracker accepts a create and before the number is saved, a repeat files that issue again. If the stage's ledger is gone and every parent link of its batch failed, the epic shows no children, so its stories are filed again.
+
+### 2026-12-29 — #1310 — The stage offers this repeat to the lead
+
+The epic stage now files through the command, so a draft that names its epic without a filing record in force can only come from the stage as it was before. The page says so. In a new session the stage finds a stopped run and asks the lead whether to finish it. For an older run it first supplies the labels of the missing stories. The command's own rules did not change.
