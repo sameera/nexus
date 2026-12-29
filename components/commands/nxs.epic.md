@@ -47,7 +47,7 @@ Empty input is an error: ask the user for a capability description (or a stub's 
 Two rules hold on every path of this command, `--from` included. Where a phase says "(Planning invariants)", it means this section.
 
 - **Planning commits nothing.** The GitHub issues are the source of truth. The draft lives only in the run folder, under the gitignored `.nexus/tmp/planning/`. An initiative's planning context is kept on the initiative issue, not in the repository. Never create anything under `.nexus/queue/`: the queue entry is created at close (`/nxs.close`), and later stages rebuild the epic from its issue number.
-- **Nothing is written to GitHub before the lead's explicit choice at a gate.** That covers every issue, comment, label, link and issue artifact.
+- **Nothing is written to GitHub before the lead's explicit choice at a gate.** That covers every issue, comment, label, link and published asset.
 
 ## Interaction convention — actionable choice gates
 
@@ -113,7 +113,8 @@ nexus assets check --asset <path> [--asset <path> ...]
 ```
 
 - **Non-zero exit → stop before drafting and report the diagnostic verbatim.**
-- **`{ "state": "available", assets }`** → record `ASSETS` (the declared paths, in the order given) and each one's `kind`.
+- **`{ "state": "unsupported", … }`** → say once on the console that assets are unsupported here because no `asset-store` is declared. Set `ASSETS = none` and draft with no reference to the files.
+- **`{ "state": "declared", repo, branch, visibility, renderer, assets }`** → record `ASSETS` (the declared paths, in the order given), `ASSET_STORE` (`repo`, plus `@branch` when one is set), `ASSET_VISIBILITY` and `ASSET_RENDERER`.
 
 **Plan intake (when `--plan` was passed, before anything is drafted).** Check the plan, naming it exactly as the lead wrote it:
 
@@ -169,7 +170,7 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
     A draft abandoned mid-run needs no cleanup: the filing only ever removes the run folder it files from.
 
    **Recovering asset state on resume.** Look for `assets.json` in the draft's folder, the intake result Phase 4 stores beside `epic.md`:
-   - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `available` sets `ASSETS`.
+   - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `unsupported` sets `ASSETS = none`, `declared` sets the four values.
    - **Absent** → the run that drafted was not passed `--assets`. Set `ASSETS = none`.
    Never derive the declared list from the draft's prose.
 2. If `$ARGUMENTS` is empty (and not resuming) → ERROR. Ask for a capability description or a stub's issue number. Stop.
@@ -771,7 +772,7 @@ DRAFT_DIR="$RUN_DIR"
 
 `DRAFT_DIR` is `RUN_DIR` itself, not a folder nested inside it: the whole run — the draft, its source text, its derived filing body and (on the decomposition path) its stub work items — sits beside itself in one place a reviewer can open.
 
-**Store the assets intake result beside the draft** (when `--assets` was passed): write the JSON the intake step printed (with its `assets` list) verbatim to `${DRAFT_DIR}/assets.json`. A resumed run (Phase 0 step 1) recovers `ASSETS` from it after a `revise`. It stays inside `RUN_DIR` like the draft: it is never copied into `epic.filing.md` and never reaches an issue. **Do not put the declared paths in the draft's frontmatter.**
+**Store the assets intake result beside the draft** (when `--assets` was passed): write the JSON the intake step printed (with its `assets` list) verbatim to `${DRAFT_DIR}/assets.json`. A resumed run (Phase 0 step 1) recovers the asset state from it after a `revise`. It stays inside `RUN_DIR` like the draft: it is never copied into `epic.filing.md` and never reaches an issue. **Do not put the declared paths in the draft's frontmatter.**
 
 **Materialize the run's source text first.** Before labelling anything, write, verbatim, into `${DRAFT_DIR}/source.md` the source text nxs-razor §2 names for this entry mode. When a plan is attached, write that text first, then the attached plan, verbatim, under a heading naming its file.
 
@@ -860,8 +861,16 @@ Then render the digest:
 
 ## <Epic Title>   ·   complexity: <S|M|L|XL>
 
-<when ASSETS is set — the assets line, which nxs-assets requires here:>
-**Assets:** <n> file(s) → issue artifacts on the issue whose body names each, visible to everyone who can read that issue — <file names, comma-separated>
+<when ASSETS is set — the store line, which nxs-assets requires here:>
+**Assets:** <n> file(s) → `<ASSET_STORE>` (<public | private>) — <file names, comma-separated>
+<when one is an HTML page, one of:>
+HTML pages open through `<ASSET_RENDERER>`.
+HTML pages are linked as source, because no `asset-renderer` is configured.
+<when ASSET_VISIBILITY is public and the issues repository is private (`nexus config resolve
+issues-repo`, or the current repository when it resolves to nothing):>
+⚠️ The store is public and the issues repository is private: these files will be world-readable while the issues are not.
+<when ASSET_VISIBILITY is private and the issues repository is public:>
+Note: the store is private, so a reader outside the team sees a broken image where a member sees the diagram.
 
 <everything in epic.md between the H1 title and `## User Stories` — Description, Success Metrics,
 Personas — verbatim (condense only obvious redundancy).>
@@ -941,7 +950,7 @@ label and its effect:
 
 **The feature question (intent mode) is asked in the same `AskUserQuestion` call**, as its second question, built as "Resolve the feature" step 4 describes. One stop carries both answers, so the lead is never stopped earlier just to name the feature. In promotion and discovery mode the feature is already known: ask no second question. On a `revise`, discard the feature answer; the resumed run asks again. On either approve, write `feature` and `feature_path` into `${DRAFT_DIR}/epic.md`'s frontmatter and run the feature issue lookup, before the approved set is applied. If the lookup stops the run, file nothing and report its `line`.
 
-**Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of one of the two approve options, or an "Other" answer that clearly means approve). The assets line is part of what is approved.
+**Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of one of the two approve options, or an "Other" answer that clearly means approve). The assets lines are part of what is approved.
 
 - `approve` → Phase 6, with no numbers.
 - `approve with changes` → keep the numbers exactly as typed (a list, e.g. `2, 4`) for Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
@@ -967,11 +976,11 @@ The **filed set** is the ticked set with the reviewer's numbers flipped. `nexus 
 
 ## Phase 6 — File the epic and story issues (on approve)
 
-`nexus epic-file` files the approved draft: the feature issue when one is owed, the epic (in promotion mode, the stub's own issue), the stories, their assets, the decisions comment, the feature's navigation and the deferral stub. The stage supplies what takes judgment and calls the command twice. It creates, edits, comments on or closes no issue by any other means, and never writes the command's filing record, `${DRAFT_DIR}/epic-filing.json`.
+`nexus epic-file` files the approved draft: the feature issue when one is owed, the epic (in promotion mode, the stub's own issue), the assets, the stories, the decisions comment, the feature's navigation and the deferral stub. The stage supplies what takes judgment and calls the command twice. It creates, edits, comments on or closes no issue by any other means, and never writes the command's filing record, `${DRAFT_DIR}/epic-filing.json`.
 
 The command derives the filing body from the labelled draft (nxs-razor §4). It derives the story sequence from the draft's `## Implementation Order` block. The ordering block dies here (nxs-razor §10). Where the feature listing answered anything but `"off"`, it writes no feature folder, no feature README and no features index row.
 
-**Assets (when `ASSETS` is set).** The draft keeps each declared path. The command files each body with its paths and attaches the assets, as **`nxs-assets`** describes.
+**Assets (when `ASSETS` is set).** The draft keeps each declared path. The filing call publishes each named asset before it creates the first issue and files every body with its pinned references, as **`nxs-assets`** describes.
 
 1. **Write the caller's file**, `${DRAFT_DIR}/epic-file.inputs.json`:
 
@@ -1035,7 +1044,7 @@ Report in the run-discipline skill's layout. Take every issue, the sequence and 
     - **In promotion mode**: that epic issue `#<n>` is the same issue the stub was filed under. No second issue was created, and the unplanned label was removed.
     - **The deferral stub**: the number in `deferralStub` and the left-out stories it carries. If none was filed, say why, from `noStub`, or that every asked-for story was ticked.
     - **An attached plan**, when `--plan` was passed: that it was kept nowhere, because a single epic files no initiative.
-    - **Assets**, when `--assets` was passed: each attached file with its artifact address and the issue it landed on; any declared file that no body mentioned and so was **not** attached. Each comes from the result's `assets`.
+    - **Assets**, when `--assets` was passed: each published file with its pinned reference and the issue it landed in; any declared file that no body mentioned and so was **not** published; or, when the repository declares no store, that assets were unsupported and the issues were filed without them. Each file comes from the result's `assets`.
     - **Nothing committed to `.nexus/queue/`**: the epic lives on GitHub issues, and the queue entry is created at close. On a complete filing the command removed `RUN_DIR`. In discovery mode, a consumed discovery folder is left exactly as it was found.
 - **Found:**
     - Feature name and folder.

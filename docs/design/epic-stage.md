@@ -17,8 +17,8 @@ A reason that the razor or the asset contract already gives is not repeated here
 
 ## Phase 0 — Resolve entry mode
 
-- **A resumed run recovers its asset state.** "`ASSETS` lives in the context of the run that drafted; a resumed run has none of them. Phase 6 attaches the assets only when `ASSETS` is set, so a resume that skipped this step would leave the draft's local paths in the filed issues."
-- **The declared list never comes from the draft's prose.** "The intake file is the record of what the lead declared, and the attach step in Phase 6 must replace exactly those paths."
+- **A resumed run recovers its asset state.** "`ASSETS` lives in the context of the run that drafted; a resumed run has none of them. Phase 6 runs the rewrite and the `--asset-path` assertion only when `ASSETS` is set, so a resume that skipped this step would file the draft's local paths into the issues." The filing command now does the rewrite from `assets.json`, and the resumed digest still needs the store and its visibility.
+- **The declared list never comes from the draft's prose.** "The intake file is the record of what the lead declared, and the rewrite in Phase 6 must match exactly those paths."
 - **An abandoned draft needs no cleanup, and a resume looks only at run folders.** "There is no committed queue entry to resume, because nothing is committed at planning. A draft abandoned mid-run is simply never filed, and needs no cleanup: it is untracked".
 
 ## Resolve the feature
@@ -33,7 +33,7 @@ A reason that the razor or the asset contract already gives is not repeated here
 
 - **An attached plan is part of the source text.** It is written "so an item drawn from the plan can be cited as asked".
 - **The declared asset paths stay out of the draft's frontmatter.** "The frontmatter is embedded onto the epic issue as its meta block, and the Phase 6 assertion scans every line of the filing body, frontmatter included."
-- **Nothing is created while drafting.** "The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing."
+- **Nothing is published while drafting.** "The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing and leaves the store unchanged."
 - **The rule on the queue folder came from a success metric of an earlier epic.** "After this command completes, the working tree shows **zero** new files under `.nexus/queue/` (Success Metric 1)." The planning invariants block holds the rule now.
 
 ## Phase 5 — Approval digest (MANDATORY STOP)

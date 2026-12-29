@@ -82,7 +82,13 @@ const GRAMMARS: ReadonlyArray<{ kind: TokenKind; pattern: RegExp }> = [
 /** A declared path as a whole token: not preceded or followed by another path character. */
 function wholePath(declared: string): RegExp {
     const escaped: string = declared.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?<![A-Za-z0-9_./~-])${escaped}(?![A-Za-z0-9_./-])`);
+    return new RegExp(`(?<![A-Za-z0-9_./~-])${escaped}(?!\\.?[A-Za-z0-9_/-])`);
+}
+
+/** The links on a line to the published file of `declared`, whose text may still read as the path. */
+function publishedLinks(declared: string): RegExp {
+    const filename: string = encodeURIComponent(declared.split("/").pop() ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`\\[[^\\[\\]\\n]*\\]\\(https?://[^\\s)]*/${filename}(?=[?)\\s&#])[^)\\n]*\\)`, "g");
 }
 
 /**
@@ -137,7 +143,7 @@ export function survivingTokens(body: string, assetPaths: readonly string[] = []
         // whole token, because the published address of `assets/flow.png` under a feature named
         // `issue-assets` ends in `issue-assets/flow.png`.
         for (const assetPath of assetPaths) {
-            if (assetPath !== "" && wholePath(assetPath).test(line)) onLine.push({ line: index + 1, kind: "asset-path", token: assetPath });
+            if (assetPath !== "" && wholePath(assetPath).test(line.replace(publishedLinks(assetPath), ""))) onLine.push({ line: index + 1, kind: "asset-path", token: assetPath });
         }
         findings.push(...onLine.sort((a: Finding, b: Finding) => line.indexOf(a.token) - line.indexOf(b.token)));
     });

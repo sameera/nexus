@@ -12,7 +12,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { deriveFiledBody, parseDraft } from "@nexus/delivery-config/epic-filer/document";
+import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { defaultEpicEnvironment, type EpicEnvironment } from "@nexus/delivery-config/epic-filer/environment";
 import { withDeferralLink, withFeatureIssue, withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
 import { runCreateEpic } from "@nexus/delivery-config/epic-filer/run";
@@ -21,38 +21,31 @@ import { layersAt, resolveKeyFromLayers, type RootLayers } from "@nexus/delivery
 import { defaultEnvironment, type FilerEnvironment } from "@nexus/delivery-config/story-filer/environment";
 import { normalizeRef } from "@nexus/delivery-config/story-filer/frontmatter";
 import { ledgerPathFor, loadLedger, saveLedger, type Ledger } from "@nexus/delivery-config/story-filer/ledger";
-import { artifactsAvailable } from "@nexus/delivery-config/issue-artifacts";
-import { rewriteStoryRefs } from "@nexus/delivery-config/story-filer/rewrite";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
 import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { PLANNING_NAMESPACE, removePlanningDir } from "@nexus/epic-resolve/planning-dir";
 import { checkApplied, type RazorFinding } from "@nexus/scope-razor/check";
 import { type ChecklistItem } from "@nexus/scope-razor/offer";
 import { storyTitles } from "@nexus/scope-razor/ordering";
+import { type AssetCheck, type AssetResult, assetSteps, type AssetStep, checkAssets, declaredAssets, filedDraft, filedStoryBody, names, publishAssets, reportAssets, stillPublished } from "./epic-file-assets.js";
 import { prepareDraft, storyGroups, type PreparedDraft, type PreparedStory, type Refusal } from "./epic-file-draft.js";
 import { confirmOnGitHub } from "./epic-file-github.js";
-import { loadRecord, saveRecord, type FilingRecord, type RecordedStory } from "./epic-file-record.js";
+import { loadRecord, saveRecord, type FilingRecord, type RecordedAsset, type RecordedStory } from "./epic-file-record.js";
 import { holdsPreparedBody, matchStageRun, stageIssues, stageLedger, type StageMatch } from "./epic-file-resume.js";
 import { checklistLines, parseSelection, planSelection, removedStories, sameSelection, storyItems, type AppliedSelection, type RemovedStories, type SelectionPlan } from "./epic-file-selection.js";
 import { checkStubInput, deferralFloor, filedStub, fileStub, type StubFiling, type StubInput } from "./epic-file-stub.js";
 import {
-    type AssetResult,
-    assetsToAttach,
-    attachRecordedAssets,
     confirmFeatureLink,
-    declaredAssets,
     fileFeature,
     type FeaturePlan,
     insideCheckout,
     lacksFeaturePath,
     ledgerNumber,
-    names,
     navigationMissing,
     navigationReadme,
     planFeature,
     postDecisions,
     seeFeature,
-    unattachableLinks,
     writeNavigation,
 } from "./epic-file-surround.js";
 import { featureSteps, issueSteps } from "./epic-file-stop.js";
@@ -65,8 +58,8 @@ export const EPIC_FILE_USAGE: string = [
     "      issue as the epic. epic-file.inputs.json in the run folder holds the story labels, the new",
     "      feature's one-line statement, the text of the decisions comment and the deferral stub's line",
     "      and estimate. Asked-for stories left out are filed last as one unplanned stub, unless the",
-    "      promoted stub's own deferral counted one story. It files a feature issue",
-    "      when one is owed, attaches the assets assets.json declares, posts the decisions comment and,",
+    "      promoted stub's own deferral counted one story. It publishes the assets assets.json",
+    "      declares before it creates the first issue, files a feature issue when one is owed, posts the decisions comment and,",
     "      where features are recorded in the docs tree, writes the feature's navigation. Prints one",
     "      JSON result, and removes the run folder when the filing is complete.",
     "      --select takes the numbers the reviewer typed at the razor-offer checklist, separated by",
@@ -317,11 +310,11 @@ function filedNumbers(stories: PreparedStory[], ledger: Ledger): Map<PreparedSto
     return numbers;
 }
 
+const titled = (numbers: Map<PreparedStory, string>): Map<string, string> => new Map([...numbers].map(([story, number]: [PreparedStory, string]) => [story.title, number]));
+
 /** The steps that wait for every story to exist. */
 function surroundingSteps(run: Run, record: FilingRecord, epic: string | null, filed: Map<string, string>): string[] {
     const steps: string[] = [];
-    const assets: string[] = assetsToAttach(record, epic, filed);
-    if (assets.length > 0) steps.push(`attach the declared assets: ${assets.join("; ")}`);
     // The comment is posted only once every story exists, and whether it was is not recorded.
     const mayBePosted: boolean = record.continued || record.stories.every((story: RecordedStory) => filed.has(story.title));
     if (record.decisions !== null) steps.push(mayBePosted ? "check whether to post the decisions comment on the epic" : "post the decisions comment on the epic");
@@ -347,6 +340,13 @@ function outstanding(run: Run, record: FilingRecord, epic: string | null, filed:
     return issueSteps(record, epic, stories, surroundingSteps(run, record, epic, filed), recordedStub(run) === null ? stubSteps(record) : []);
 }
 
+/** Every step that remains, from the assets to the last read, given the numbers of the filed stories by title. */
+const stepsLeft = (run: Run, record: FilingRecord, epic: string | null, filed: Map<string, string>, verb = "create"): string[] => [
+    ...assetSteps(record, epic, filed),
+    ...featureSteps(run, record),
+    ...outstanding(run, record, epic, filed, verb),
+];
+
 /** Put what earlier calls filed on the result. Returns the stories' numbers by title. */
 function reportFiled(run: Run, record: FilingRecord, ledger: Ledger = ownLedger(run)): Map<string, string> {
     const { result } = run;
@@ -362,7 +362,7 @@ function reportFiled(run: Run, record: FilingRecord, ledger: Ledger = ownLedger(
     }
     const stub: string | null = recordedStub(run);
     if (stub !== null) result.deferralStub = { issue: `#${stub}`, created: "earlier" };
-    return new Map([...numbers].map(([story, number]: [PreparedStory, string]) => [story.title, number]));
+    return titled(numbers);
 }
 
 /** Why this run files no stub. */
@@ -398,11 +398,11 @@ function stubStep(run: Run, record: FilingRecord, epic: string): boolean {
     return true;
 }
 
-/** The recorded stories with each blocker as the story it names. */
+/** The recorded stories as they are filed, with each blocker as the story it names. */
 function storiesOf(record: FilingRecord): PreparedStory[] {
     const byTitle: Map<string, PreparedStory> = new Map();
     return record.stories.map((recorded: RecordedStory) => {
-        const story: PreparedStory = { ...recorded, blockedBy: recorded.blockedBy.map((title: string) => byTitle.get(title) as PreparedStory) };
+        const story: PreparedStory = { ...recorded, body: filedStoryBody(record, recorded.body), blockedBy: recorded.blockedBy.map((title: string) => byTitle.get(title) as PreparedStory) };
         byTitle.set(story.title, story);
         return story;
     });
@@ -427,7 +427,7 @@ function linkDraft(run: Run, epic: string): void {
 /** Create the epic or promote the stub. Returns its number, or null when that failed. */
 function fileEpic(run: Run, record: FilingRecord): string | null {
     const filing: string = path.join(run.runDir, FILING_FILE);
-    fs.writeFileSync(filing, record.filing);
+    fs.writeFileSync(filing, filedDraft(record));
     // Before the first write: from here on the recorded content is what gets filed.
     record.written = true;
     saveRecord(run.runDir, record);
@@ -482,10 +482,18 @@ function featureStep(run: Run, record: FilingRecord): boolean {
 /** File what the record holds and does not exist yet. Returns the step that failed, or null. */
 function fileIssues(run: Run, record: FilingRecord): string | null {
     const { result } = run;
-    const stories: PreparedStory[] = storiesOf(record);
     const known: string | null = record.epic;
+    const before: Map<string, string> = titled(filedNumbers(storiesOf(record), ownLedger(run)));
+    const assets: AssetStep = publishAssets(run, record, known, before, result.warnings);
+    result.assets = reportAssets(record, known, before, assets.elsewhere);
+    if (assets.problem !== null) {
+        result.warnings.push(assets.problem);
+        result.remaining.push(...stepsLeft(run, record, known, reportFiled(run, record)));
+        return "assets";
+    }
+    const stories: PreparedStory[] = storiesOf(record);
     if (!featureStep(run, record)) {
-        result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, known, reportFiled(run, record)));
+        result.remaining.push(...stepsLeft(run, record, known, reportFiled(run, record)));
         return "feature issue";
     }
     const epic: string | null = known ?? fileEpic(run, record);
@@ -523,14 +531,14 @@ function fileIssues(run: Run, record: FilingRecord): string | null {
             blockedBy: story.blockedBy.map((blocker: PreparedStory) => `#${numbers.get(blocker)}`),
         });
     }
-    const byTitle: Map<string, string> = new Map([...numbers].map(([story, number]: [PreparedStory, string]) => [story.title, number]));
+    const byTitle: Map<string, string> = titled(numbers);
+    result.assets = reportAssets(record, epic, byTitle, assets.elsewhere);
     if (!complete) {
         result.remaining.push(...outstanding(run, record, epic, byTitle));
         return "stories";
     }
 
     const frontmatter: Record<string, string> = parseDraft(record.filing).frontmatter;
-    attachRecordedAssets(run, record, epic, byTitle, result.assets, result.remaining);
     if (record.decisions !== null) postDecisions(run, record.decisions, epic, result.remaining);
     writeNavigation(run, record, epic, result.remaining);
     const unwired: string[] = wired === 0 ? [] : ["record the blockers and resolve the references between the stories"];
@@ -561,6 +569,8 @@ interface Preparation {
     earlier?: FilingRecord | null;
     selection?: AppliedSelection;
     continued?: boolean;
+    /** What an earlier call published. */
+    published?: Record<string, RecordedAsset>;
 }
 
 /** The recorded complexity must fit a story set the selection changed (G20). */
@@ -605,21 +615,11 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
     const refusals: Refusal[] = [...prepared.refusals, ...labelRefusals(run, inputs.labels, drafted)];
     const assets: string[] | string = declaredAssets(run.root, run.runDir);
     if (typeof assets === "string") refusals.push({ reason: assets });
-    else if (assets.length > 0) {
-        const available = artifactsAvailable(run.gh);
-        if (!available.ok) refusals.push({ reason: available.message });
-        // The story filer would replace the reference inside the path before the asset is attached.
-        for (const asset of assets.filter((one: string) => rewriteStoryRefs(one, prepared.refs)[0] !== one)) {
-            refusals.push({ reason: `the asset path ${asset} holds what reads as a reference to a story of this batch; rename it` });
-        }
-        const bodies: [string, string][] = [["epic", deriveFiledBody(prepared.filing)], ...prepared.stories.map((story: PreparedStory): [string, string] => [story.title, story.body])];
-        for (const [body, text] of bodies) {
-            for (const asset of assets) {
-                for (const { line, link } of unattachableLinks(text, asset)) {
-                    refusals.push({ body, line, reason: `the link ${link} would keep the local path of the asset ${asset}; link the path alone, without a fragment` });
-                }
-            }
-        }
+    else {
+        const check: AssetCheck = checkAssets(run.root, assets, prepared.filing, prepared.stories, prepared.refs);
+        refusals.push(...check.refusals);
+        result.toSupply.push(...check.missing);
+        result.warnings.push(...check.warnings);
     }
     const readme: string | null = navigationReadme(run.root, frontmatter);
     if (lacksFeaturePath(run.root, frontmatter)) result.toSupply.push("the 'feature_path' in the draft's frontmatter, for the feature's navigation");
@@ -650,14 +650,14 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         refusals.push(...check.refusals.map((reason: string) => ({ body: "deferral stub", reason })));
     }
     if (selection?.changed && filedSet.length > 0) result.toSupply.push(...complexityToDerive(content, filedSet));
-    // An asset is attached to the epic and the stories only, so no other body may name one (G23).
+    // Only the epic and the stories are given asset references, so no other body may name one (G23).
     const others: [string, string][] = [
         ...(owed ? [["deferral stub", [inputs.stub.line, ...deferred].join("\n")] as [string, string]] : []),
         ...(feature?.owed ? [["feature issue", `${feature.owed.name}\n${feature.owed.statement}`] as [string, string]] : []),
     ];
     for (const [body, text] of others) {
         for (const asset of typeof assets === "string" ? [] : assets.filter((one: string) => names(text, one))) {
-            refusals.push({ body, reason: `it names the asset ${asset}, which is attached only to the epic and the stories; take the path out` });
+            refusals.push({ body, reason: `it names the asset ${asset}, which is published only for the epic and the stories; take the path out` });
         }
     }
     result.refusals.push(...refusals);
@@ -678,7 +678,7 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
         featureSeen: seeFeature(run.root, frontmatter, earlier?.featureSeen ?? null),
         statement: inputs.statement,
         assets: typeof assets === "string" ? [] : assets,
-        attached: {},
+        published: typeof assets === "string" ? {} : stillPublished(run.root, assets, prepared.filing, from.published ?? {}),
         leftOut,
         askedLeftOut,
         stub: owed ? { ...inputs.stub, title: `${frontmatter["epic"]} — deferred scope`, stories: deferred } : null,
@@ -696,7 +696,7 @@ function offeredPages(draft: string): ReadingList | null {
 }
 
 /** A record that holds only a selection, saved before the draft is edited. */
-function selectionRecord(run: Run, applied: AppliedSelection, promote: string | null, draft: string): FilingRecord {
+function selectionRecord(run: Run, applied: AppliedSelection, promote: string | null, draft: string, published: Record<string, RecordedAsset>): FilingRecord {
     return {
         selection: applied,
         written: false,
@@ -712,7 +712,7 @@ function selectionRecord(run: Run, applied: AppliedSelection, promote: string | 
         featureSeen: seeFeature(run.root, parseDraft(draft).frontmatter, null),
         statement: "",
         assets: [],
-        attached: {},
+        published,
         leftOut: applied.leftOut,
         askedLeftOut: applied.askedLeftOut,
         stub: null,
@@ -733,7 +733,7 @@ const titles = (items: ChecklistItem[]): string[] => items.map((item: ChecklistI
  * with the filed stories only. A story the lead deleted is left out like one they unticked. The
  * reading list stays as the draft now has it.
  */
-function applyByHand(run: Run, content: string, earlier: AppliedSelection, promote: string | null): AppliedSelection | null {
+function applyByHand(run: Run, content: string, earlier: AppliedSelection, promote: string | null, published: Record<string, RecordedAsset>): AppliedSelection | null {
     const plan: SelectionPlan = planSelection(content, null, []);
     if ("refusals" in plan) {
         run.result.refusals.push(...plan.refusals);
@@ -759,7 +759,7 @@ function applyByHand(run: Run, content: string, earlier: AppliedSelection, promo
         leftOut: [...new Set([...stillOut(earlier.leftOut), ...plan.applied.leftOut, ...titles(removed)])],
         askedLeftOut: [...new Set([...stillOut(earlier.askedLeftOut), ...plan.applied.askedLeftOut, ...titles(askedFor)])],
     };
-    saveRecord(run.runDir, selectionRecord(run, applied, promote, content));
+    saveRecord(run.runDir, selectionRecord(run, applied, promote, content, published));
     if (plan.draft !== content) replaceDraft(run, plan.draft);
     return applied;
 }
@@ -774,6 +774,7 @@ function selectionStep(run: Run, loaded: FilingRecord | null, given: number[], p
     const { result } = run;
     const content: string = fs.readFileSync(run.draft, "utf8");
     const earlier: AppliedSelection | undefined = loaded?.selection;
+    const published: Record<string, RecordedAsset> = loaded?.published ?? {};
     const repeated: boolean = earlier !== undefined && (given.length === 0 || sameSelection(given, earlier.numbers));
     const refuse = (reason: string): null => {
         result.refusals.push({ reason, numbers: given });
@@ -788,7 +789,7 @@ function selectionStep(run: Run, loaded: FilingRecord | null, given: number[], p
             return refuse(LINE_EDITED);
         }
         result.selection = { numbers: earlier.numbers, applied: "earlier" };
-        if (checklistLines(content) !== earlier.lines) return applyByHand(run, content, earlier, promote);
+        if (checklistLines(content) !== earlier.lines) return applyByHand(run, content, earlier, promote, published);
         // Kept as it reads now, so a later edit is compared with this text.
         const current: AppliedSelection = { ...earlier, after: content };
         if (content !== earlier.after) saveRecord(run.runDir, { ...(loaded as FilingRecord), selection: current });
@@ -802,7 +803,7 @@ function selectionStep(run: Run, loaded: FilingRecord | null, given: number[], p
         return null;
     }
     // Recorded first, so a stop before the draft is edited applies the same selection.
-    saveRecord(run.runDir, selectionRecord(run, plan.applied, promote, content));
+    saveRecord(run.runDir, selectionRecord(run, plan.applied, promote, content, published));
     if (plan.draft !== content) replaceDraft(run, plan.draft);
     const noop: boolean = plan.draft === content && repeated;
     result.selection = { numbers, applied: noop ? "earlier" : "this-call" };
@@ -814,7 +815,7 @@ function reportState(run: Run, record: FilingRecord): void {
     const filed: Map<string, string> = reportFiled(run, record);
     const named: string = parseDraft(record.filing).frontmatter["feature_issue"] ?? "";
     if (record.feature === null && named !== "") run.result.featureIssue = { issue: named, created: "earlier" };
-    run.result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed));
+    run.result.remaining.push(...stepsLeft(run, record, record.epic, filed));
 }
 
 /** The epic an earlier call filed, wherever its number was saved. */
@@ -838,17 +839,19 @@ interface Recorded {
     loaded: FilingRecord | null | string;
     /** The selection of a record that is set aside. */
     aside: AppliedSelection | undefined;
+    /** What a record that is set aside says was published, which stays in the store. */
+    published?: Record<string, RecordedAsset>;
 }
 
 /**
  * What the run folder records. The command records that it writes before it files the epic, so an
  * epic beside a record that says nothing was written is the stage's: the record is set aside but for
- * its selection, and the run is continued as one the stage started.
+ * its selection and what it published, and the run is continued as one the stage started.
  */
 function readRecord(run: Run): Recorded {
     const loaded: FilingRecord | null | string = loadRecord(run.runDir);
     if (loaded === null || typeof loaded === "string" || loaded.written || knownEpic(run, null) === null) return { loaded, aside: undefined };
-    return { loaded: null, aside: loaded.selection };
+    return { loaded: null, aside: loaded.selection, published: loaded.published };
 }
 
 /** Say what is filed of a run and what remains, the stage's stories in `match` included. */
@@ -860,7 +863,7 @@ function reportMatched(run: Run, record: FilingRecord, match: StageMatch): void 
     for (const { title, number } of ledger === null ? [] : stageIssues(run, ledger, record.epic, [])) {
         if (![...filed.values()].includes(number)) result.stories.push({ title, issue: `#${number}`, created: "earlier" });
     }
-    result.remaining.push(...featureSteps(run, record), ...outstanding(run, record, record.epic, filed, match.held.length > 0 ? "link or create" : "create"));
+    result.remaining.push(...stepsLeft(run, record, record.epic, filed, match.held.length > 0 ? "link or create" : "create"));
 }
 
 /**
@@ -962,7 +965,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
     const { result } = run;
     const given: number[] = typeof selected === "string" ? [] : selected;
     if (typeof selected === "string") result.refusals.push({ reason: selected });
-    const { loaded, aside }: Recorded = readRecord(run);
+    const { loaded, aside, published }: Recorded = readRecord(run);
     if (typeof loaded === "string") {
         reportUnreadRecord(run, loaded);
         return null;
@@ -971,7 +974,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
 
     // A promotion may have happened although the run stopped before it saved the number.
     if (epic === null && loaded !== null && loaded.promote !== null && loaded.filing !== "") {
-        const holds: boolean | null = holdsPreparedBody(run, loaded.promote, loaded.filing);
+        const holds: boolean | null = holdsPreparedBody(run, loaded.promote, filedDraft(loaded));
         if (holds === null) {
             result.ended = "failed";
             result.failedStep = "epic";
@@ -1024,13 +1027,13 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
         if (selection === null) return null;
         // Read again: a feature's answer to "is it new" was recorded with the selection.
         const earlier = loadRecord(run.runDir) as FilingRecord;
-        const fresh: FilingRecord | null = prepareRecord(run, { promote: stubToPromote, epic, earlier, selection });
+        const fresh: FilingRecord | null = prepareRecord(run, { promote: stubToPromote, epic, earlier, selection, published: earlier.published });
         return mayGoOn(result, stop) ? fresh : null;
     }
 
     // An epic is recorded and there is no filing record in force: the stage left this run half filed.
     const ledger: Ledger | null = stageLedger(run.runDir);
-    const record: FilingRecord | null = prepareRecord(run, { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true, ...(aside === undefined ? {} : { selection: { ...aside, changed: false } }) });
+    const record: FilingRecord | null = prepareRecord(run, { promote: null, epic, knownRefs: Object.keys(ledger ?? {}), continued: true, published, ...(aside === undefined ? {} : { selection: { ...aside, changed: false } }) });
     const goesOn: boolean = mayGoOn(result, stop);
     // A draft with a fault as a whole yields no story, so no step can be told from it.
     if (record === null || record.stories.length === 0) {

@@ -144,7 +144,7 @@ describe("what the stage supplies", () => {
     it("is the only way the stage touches an issue while filing (1310:G6)", () => {
         expect(flat(PHASE_6)).toMatch(/creates, edits, comments on or closes no issue by any other means/);
         expect(PHASE_6).not.toMatch(/\bgh issue (?:create|edit|comment|close)\b/);
-        expect(PHASE_6).not.toMatch(/nexus (?:create-epic|create-story|assets attach)\b/);
+        expect(PHASE_6).not.toMatch(/nexus (?:create-epic|create-story|assets (?:publish|rewrite))\b/);
     });
 });
 
@@ -347,7 +347,7 @@ describe("the two sections this epic replaces", () => {
     it.each([
         /nexus create-epic/,
         /nexus create-story/,
-        /nexus assets attach/,
+        /nexus assets (?:publish|rewrite)/,
         /nexus razor-check --draft "[^"]*" --(?:derive|assert)/,
         /nexus planning-dir remove/,
         /nxs-created\.json/,

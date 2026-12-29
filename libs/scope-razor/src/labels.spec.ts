@@ -97,6 +97,16 @@ describe("asserting a derived body carries none of this run's local asset paths 
         // The published address of this very asset, under a feature whose slug ends in "assets".
         expect(survivingTokens("![f](https://github.com/acme/assets/blob/c1/features/issue-assets/flow.png?raw=true)\n", ["assets/flow.png"])).toEqual([]);
     });
+
+    it("reports a path that ends a sentence", () => {
+        expect(survivingTokens("See assets/flow.png.\n", ["assets/flow.png"])).toHaveLength(1);
+    });
+
+    it("lets the text of a link to the published file read as its path, and of no other link", () => {
+        const published: string = "https://github.com/acme/assets/blob/c1/features/f/";
+        expect(survivingTokens(`![flow.png](${published}flow.png?raw=true) and [a b.md](${published}a%20b.md)\n`, ["flow.png", "a b.md"])).toEqual([]);
+        expect(survivingTokens("[assets/flow.png](https://example.test/flow)\n", ["assets/flow.png"])).toHaveLength(1);
+    });
 });
 
 describe("deriving the filing body", () => {

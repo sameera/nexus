@@ -42,6 +42,7 @@ import { renderWorkspaceStatus } from "@nexus/workspace/status";
 import { git, type Runner } from "@nexus/workspace/run";
 import { sameRepo as sameRepoIdentity } from "@nexus/workspace/issue-ref";
 import { fetchRecordIn, issuesRepoPath, onIssuesHost } from "@nexus/epic-verdicts/verdict-repos";
+import { parsePinnedUrl, type PinnedAddress } from "@nexus/delivery-config/asset-publish";
 import { type ArtifactAddress, parseArtifactUrl } from "@nexus/delivery-config/issue-artifacts";
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
@@ -263,8 +264,8 @@ export interface ImplementDeps {
     recordComments(cwd: string, record: number, issuesRepo: string): Outcome<RecordComment[]>;
     /** The record's current digest, from the one record-digest program (G16). */
     recordDigest(cwd: string, record: number, issuesRepo: string): Outcome<string>;
-    /** The text of an issue artifact, under the lead's own GitHub login (D4). */
-    readPage(cwd: string, page: ArtifactAddress): Outcome<string>;
+    /** The raw text of a page, from the asset store at a pinned commit or from an issue artifact, under the lead's own GitHub login (D4). */
+    readPage(cwd: string, page: PinnedAddress | ArtifactAddress): Outcome<string>;
     /** Whether git ignores `file`, relative to `cwd`. */
     ignored(cwd: string, file: string): boolean;
     /** Write `text` to `file`, relative to `cwd`, creating its folders. */
@@ -313,7 +314,7 @@ export const UNATTENDED_CLAUSE =
     "asking which option to take, and never wait for a decision. If the stage cannot proceed, state in " +
     "your final message what blocked it and stop. Otherwise carry the stage through to its documented output.";
 
-/** A current HLD page the command read: the copy it wrote for the agent, and the artifact link it came from. */
+/** A current HLD page the command read: the copy it wrote for the agent, and the link it came from. */
 export interface HldPage {
     copy: string;
     url: string;
@@ -1210,8 +1211,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                     const unreadable = (why: string): never =>
                         fail("preflight", `the HLD page on decision record #${record} could not be read: ${why} Build from the decision record alone instead? Run again with --record-only to do so.`);
                     const link = designLink(newest.body);
-                    const address = link === null ? null : parseArtifactUrl(link);
-                    if (link === null || address === null) return unreadable(`its HLD comment (${newest.url}) has no artifact page link${link === null ? "" : `: ${link}`}.`);
+                    const address = link === null ? null : (parsePinnedUrl(link) ?? parseArtifactUrl(link));
+                    if (link === null || address === null) return unreadable(`its HLD comment (${newest.url}) has no pinned page link${link === null ? "" : `: ${link}`}.`);
                     const text = deps.readPage(cwd, address);
                     if (!text.ok) return unreadable(`${link}: ${text.message}.`);
                     if (!deps.ignored(cwd, pageCopyPath(epic))) {
@@ -2147,6 +2148,11 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
             return r.ok ? ok(r.record.digest) : { ok: false, message: `${r.error.problem}: ${r.error.message}` };
         },
         readPage: (cwd, p) => {
+            if ("commit" in p) {
+                const file = p.path.split("/").map(encodeURIComponent).join("/");
+                const read = run("gh", ["api", "-H", "Accept: application/vnd.github.raw", `repos/${p.repo}/contents/${file}?ref=${p.commit}`], { cwd });
+                return read.status === 0 ? ok(read.stdout) : err(read, "gh api");
+            }
             const r = run("gh", ["issue", "artifact", "view", String(p.issue), String(p.artifact), "--repo", p.repo, "--json", "body", "--jq", ".body"], { cwd });
             return r.status === 0 ? ok(r.stdout) : err(r, "gh issue artifact view");
         },

@@ -6,6 +6,8 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { type PublishedAsset } from "@nexus/delivery-config/asset-publish";
+import { type AssetReference } from "@nexus/delivery-config/asset-reference";
 import { type AppliedSelection } from "./epic-file-selection.js";
 import { type DeferralStub } from "./epic-file-stub.js";
 
@@ -34,6 +36,17 @@ export interface SeenFeature {
     isNew: boolean;
 }
 
+/** An asset in the store, kept so that a repeat publishes no file again. */
+export interface RecordedAsset {
+    /** `owner/repo`, or `owner/repo@branch`. */
+    store: string;
+    /** The digest of the published bytes, which tells a file edited since then. */
+    sha256: string;
+    asset: PublishedAsset;
+    /** What a body holds in the path's place. */
+    reference: AssetReference;
+}
+
 export interface FilingRecord {
     /** The reviewer's selection, once applied. A run the stage started holds none. */
     selection?: AppliedSelection;
@@ -45,7 +58,7 @@ export interface FilingRecord {
     continued: boolean;
     epic: string | null;
     promote: string | null;
-    /** The derived filing draft the epic filer is handed. */
+    /** The derived filing draft as approved, with the local asset paths. */
     filing: string;
     stories: RecordedStory[];
     labels: Record<string, string[]>;
@@ -58,8 +71,10 @@ export interface FilingRecord {
     statement: string;
     /** The declared asset paths. */
     assets: string[];
-    /** `<issue>:<path>` of each finished attachment, to its address when that is known. */
-    attached: Record<string, string | null>;
+    /** Each published asset by its declared path. */
+    published: Record<string, RecordedAsset>;
+    /** The issues that existed before any asset was published, once that is known. Their bodies may name a local path. */
+    filedBefore?: string[];
     leftOut: string[];
     askedLeftOut: string[];
     /** The deferral stub this run owes, or null when it owes none. */
@@ -74,7 +89,7 @@ export function loadRecord(runDir: string): FilingRecord | null | string {
     if (!fs.existsSync(file)) return null;
     try {
         const record = JSON.parse(fs.readFileSync(file, "utf8")) as FilingRecord;
-        if (typeof record.filing === "string" && Array.isArray(record.stories)) return record;
+        if (typeof record.filing === "string" && Array.isArray(record.stories)) return { ...record, published: record.published ?? {} };
     } catch {
         // Reported below, with a record of the wrong shape.
     }
