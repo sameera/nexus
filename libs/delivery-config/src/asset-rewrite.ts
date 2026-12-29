@@ -84,8 +84,10 @@ export function bodyReferences(body: string, asset: Pick<DeclaredAsset, "declare
  *
  * A path that is the target of a Markdown image or link keeps its own alt text or link text, and its
  * title, and gets the type-decided address; only a picture stays an inline image, because no other
- * file is an image source. A path standing bare in prose becomes the whole reference. The body is
- * read in one pass, so the label of a link and the target of another link are left as written.
+ * file is an image source. Inside an HTML tag, and as the target of a reference definition, a path
+ * becomes the plain address, because Markdown does not work there. A path standing bare in prose
+ * becomes the whole reference. The body is read in one pass, so the label of a link and the target
+ * of another link are left as written.
  */
 export function rewriteAssetPath(body: string, asset: Pick<DeclaredAsset, "declared">, reference: AssetReference): string {
     const path: string = escapeRegExp(asset.declared);
@@ -98,6 +100,10 @@ export function rewriteAssetPath(body: string, asset: Pick<DeclaredAsset, "decla
             `!?\\[[^\\[\\]\\n]*\\]\\([^)\\n]*\\)`,
             `(?<outer>(?<=\\])\\(${target.replace("%", "2")}\\))`,
             `(?<=\\])\\([^)\\n]*\\)`,
+            // A link through a reference definition: its label must keep matching the definition.
+            `!?\\[[^\\[\\]\\n]*\\]\\[[^\\[\\]\\n]*\\]`,
+            `(?<definition>(?<=(?:^|\\n)[ \\t>]*)\\[(?!\\^)[^\\[\\]\\n]+\\]:[ \\t]*)(?:<${path}>|${path}(?!\\.?[A-Za-z0-9_/-]))`,
+            `(?<tag><[A-Za-z][A-Za-z0-9-]*\\s[^<>]*>)`,
             `(?<bare>${declaredPathPattern(asset.declared).source})`,
         ].join("|"),
         "g",
@@ -106,6 +112,8 @@ export function rewriteAssetPath(body: string, asset: Pick<DeclaredAsset, "decla
         const found = rest[rest.length - 1] as Record<string, string | undefined>;
         const destination = (title: string | undefined): string => `(${reference.url}${title ?? ""})`;
         if (found["label"] !== undefined) return `${reference.kind === "image" ? found["bang"] : ""}${found["label"]}${destination(found["title1"])}`;
+        if (found["definition"] !== undefined) return `${found["definition"]}${reference.url}`;
+        if (found["tag"] !== undefined) return match.replace(declaredPathPattern(asset.declared), () => reference.url);
         if (found["outer"] !== undefined) return destination(found["title2"]);
         return found["bare"] === undefined ? match : reference.markdown;
     });

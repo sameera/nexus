@@ -49,7 +49,7 @@ github:
   It must be an absolute `http`/`https` address carrying exactly one `{url}` slot; the asset's
   commit-pinned address is substituted into that slot **verbatim**, neither escaped nor
   percent-encoded, so a template a lead verified in a browser is the value they paste here. A
-  declared value that is not an absolute web address, or that carries no slot, **stops the run at
+  declared value that is not an absolute web address, or that carries no slot or more than one, **stops the run at
   intake** (`assets malformed-renderer:`), before any draft exists. A repository that declares none
   files the plain link it files today. The choice between the two forms turns on this key alone and
   never on the store's visibility — a renderer must be able to read the store, so a private store
@@ -114,7 +114,8 @@ nexus razor-check --draft <file> --assert-clean --asset-path <path> [--asset-pat
 A declared path is matched **exactly and as a whole token** in both the rewrite and the assertion,
 so a body's own repository-relative paths are never findings, and the published address of
 `assets/flow.png` under a feature named `issue-assets` is not mistaken for the local path. A dot that
-ends a sentence is not part of the path. A link keeps its label and its title; an inline image of a
+ends a sentence is not part of the path. Inside an HTML tag (`<img src="assets/flow.png">`) and as the
+target of a reference definition (`[f]: assets/flow.png`) the path becomes the plain address. A link keeps its label and its title; an inline image of a
 file that is no picture becomes a link. Link the path alone: a path followed by a fragment or a query
 (`mock.html#login`) is not replaced inside a link, and the assertion then stops the run.
 
@@ -123,7 +124,7 @@ file that is no picture becomes a link. Link the path alone: a path followed by 
 | Code | Meaning |
 | ---- | ------- |
 | 0    | Success. |
-| 1    | A named problem, on stderr: `assets unsupported:` (no store declared — nothing written), `assets malformed-store:` / `assets malformed-size-cap:` / `assets malformed-renderer:` (the key and the value, named), `assets missing-asset:` / `assets duplicate-filename:` (the intake stops, naming the paths), `assets store-unreadable:` (GitHub cannot read the store), `assets oversize:` (the file's size and the cap — nothing sent), `assets missing-file:`, `assets unreadable-body:`, or `assets github:` / `assets publish:` carrying GitHub's own error verbatim. |
+| 1    | A named problem, on stderr: `assets unsupported:` (no store declared — nothing written), `assets malformed-store:` / `assets malformed-size-cap:` / `assets malformed-renderer:` (the key and the value, named), `assets missing-asset:` / `assets duplicate-filename:` (the intake stops, naming the paths), `assets unrenderable-name:` (a renderer is configured and an HTML file's name holds `#`, `?`, `%` or a backslash, which its address cannot carry), `assets store-unreadable:` (GitHub cannot read the store), `assets oversize:` (the file's size and the cap — nothing sent), `assets missing-file:`, `assets unreadable-body:`, or `assets github:` / `assets publish:` carrying GitHub's own error verbatim. |
 | 2    | Usage. |
 
 ## Rules the verb keeps

@@ -114,6 +114,21 @@ describe("publishing before the first issue", () => {
         expect(result.warnings.join("\n")).not.toContain("asset-renderer");
     });
 
+    it("puts the plain address where the body holds HTML or a reference definition", () => {
+        const gh: Platform = platform();
+        const run: Run = naming('<img src="a/flow.png" width="400"> and [the page][m] end.\n\n[m]: a/mock.html', ["a/flow.png", "a/mock.html"], { "asset-renderer": `"${RENDERER}"` });
+        expect(file(run, gh).code).toBe(0);
+        const at = (n: number, name: string): string => `https://github.com/${STORE}/blob/${commit(n)}/features/demo/${name}`;
+        expect(gh.created[1].body).toContain(`<img src="${at(1, "flow.png")}?raw=true" width="400"> and [the page][m] end.`);
+        expect(gh.created[1].body).toContain(`[m]: https://preview.example.com/?url=${at(2, "mock.html")}`);
+    });
+
+    it("files a link whose text is its own path, where the renderer's address goes on after the file", () => {
+        const gh: Platform = platform();
+        expect(file(naming("[mock.html](mock.html)", ["mock.html"], { "asset-renderer": '"https://preview.example.com/{url}/view"' }), gh).code).toBe(0);
+        expect(gh.created[1].body).toContain("/features/demo/mock.html/view)");
+    });
+
     it("says that a page is linked to its source when no renderer is configured", () => {
         const { code, result } = file(naming("[the mockup](a/mock.html)", ["a/mock.html"]), platform());
         expect(code).toBe(0);
@@ -201,6 +216,15 @@ describe("what is refused before anything is written", () => {
     it("a declared file that is missing, and a list that cannot be read", () => {
         refused(withAssets({ files: {} }), /mocks\/flow\.md/);
         refused(withAssets({ run: { "assets.json": "{" } }), /assets\.json/);
+    });
+
+    it("a reference link that uses the path as its label", () => {
+        refused(naming("![x][a/flow.png]\n\n[a/flow.png]: a/flow.png", ["a/flow.png"]), /would keep the local path of the asset a\/flow\.png/);
+    });
+
+    it("a page whose name no rendered address can carry, where a renderer is configured", () => {
+        refused(naming("[m](a/mock#1.html)", ["a/mock#1.html"], { "asset-renderer": `"${RENDERER}"` }), /mock#1\.html/);
+        expect(file(naming("[m](a/mock#1.html)", ["a/mock#1.html"]), platform()).code).toBe(0);
     });
 
     it("a file over the size cap", () => {
@@ -390,6 +414,13 @@ describe("issues that were filed before anything was published", () => {
         expect(file(run, gh).code).toBe(0);
         expect(gh.published).toHaveLength(1);
         expect(gh.bodies["100"]).toContain(FLOW());
+    });
+
+    it("are mended inside HTML without breaking the tag", () => {
+        const { run, gh } = halfFiled();
+        gh.bodies["100"] = gh.bodies["100"].replace("mocks/flow.md", '<a href="mocks/flow.md">the flow</a>');
+        expect(file(run, gh).code).toBe(0);
+        expect(gh.bodies["100"]).toContain(`<a href="${FLOW()}">the flow</a>`);
     });
 
     it("keep any other reference they hold, which is not called published", () => {

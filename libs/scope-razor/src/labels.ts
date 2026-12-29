@@ -85,10 +85,14 @@ function wholePath(declared: string): RegExp {
     return new RegExp(`(?<![A-Za-z0-9_./~-])${escaped}(?!\\.?[A-Za-z0-9_/-])`);
 }
 
-/** The links on a line to the published file of `declared`, whose text may still read as the path. */
+/**
+ * The links and reference definitions on a line that lead to the published file of `declared`, whose
+ * text may still read as the path. A renderer's template may put more text after the address.
+ */
 function publishedLinks(declared: string): RegExp {
     const filename: string = encodeURIComponent(declared.split("/").pop() ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`\\[[^\\[\\]\\n]*\\]\\(https?://[^\\s)]*/${filename}(?=[?)\\s&#])[^)\\n]*\\)`, "g");
+    const address = `https?://[^\\s)]*/blob/[^\\s)]*/${filename}`;
+    return new RegExp(`\\[[^\\[\\]\\n]*\\](?:\\(${address}[^)\\n]*\\)|:[ \\t]*${address}\\S*)`, "g");
 }
 
 /**

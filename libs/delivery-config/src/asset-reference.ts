@@ -41,6 +41,16 @@ export function isHtmlAsset(filename: string): boolean {
     return HTML_EXTENSIONS.has(extension(filename));
 }
 
+/**
+ * Why the renderer cannot be handed this page, or null when it can. The pinned address goes into the
+ * template verbatim, so the renderer decodes it once with its own query, and an escaped `#`, `?`,
+ * `%` or backslash would then no longer be part of the file's name.
+ */
+export function unrenderableName(filename: string, renderer: string | null): string | null {
+    if (renderer === null || !isHtmlAsset(filename) || !/[#?%\\]/.test(filename)) return null;
+    return `${filename} holds '#', '?', '%' or a backslash, which the address the renderer is given cannot carry; rename the file`;
+}
+
 export interface AssetReference {
     kind: AssetKind;
     /** The address a reader opens: the raw-flag blob address, the renderer's address, or the blob address. */

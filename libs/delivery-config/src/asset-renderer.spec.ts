@@ -89,6 +89,7 @@ describe("resolving the declared renderer template", () => {
 
     it.each([
         ["a template with no slot", "https://preview.example.com/render"],
+        ["a template with two slots", `https://preview.example.com/${RENDERER_SLOT}?url=${RENDERER_SLOT}`],
         ["a template that is not an absolute address", `/render?url=${RENDERER_SLOT}`],
         ["a template on another scheme", `file:///render?url=${RENDERER_SLOT}`],
         ["a template on a scheme that executes", `javascript:open(${RENDERER_SLOT})`],
@@ -191,6 +192,20 @@ describe("the template reaches the filing path", () => {
         expect(io.err.join("\n")).toContain("malformed-renderer");
         expect(io.err.join("\n")).toContain(ASSET_RENDERER_KEY);
         expect(io.out).toEqual([]);
+    });
+
+    it.each(["a#b.html", "what?.html", "100%.htm"])("stops on the page name %s, which no rendered address can carry", (name: string) => {
+        const root: string = settingsRepo(`github:\n  asset-store: acme/assets\n  asset-renderer: "https://r.example.com/?url={url}"\n`);
+        fs.writeFileSync(path.join(root, name), "<p>x</p>");
+        fs.writeFileSync(path.join(root, "body.md"), `[m](${name})`);
+        for (const args of [["check", "--asset", name], ["publish", "--file", name, "--feature", "f"], ["rewrite", "--body", "body.md", "--asset", name, "--feature", "f"]]) {
+            const io = recordingIo(root);
+            const calls: string[][] = [];
+            const code: number = runAssets(args, io, (sent) => (calls.push(sent), { status: 1, stdout: "", stderr: "" }));
+            expect(code).toBe(1);
+            expect(io.err.join("\n")).toContain(`assets unrenderable-name: ${name}`);
+            expect(calls).toEqual([]);
+        }
     });
 
     it("stops publish and rewrite on the same malformed template", () => {

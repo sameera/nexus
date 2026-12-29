@@ -170,6 +170,24 @@ describe("the forms a path can take in a body", () => {
         expect(rewritten(body)).toBe(expected);
     });
 
+    const RAW = `https://github.com/acme/assets/blob/${"c".repeat(40)}/features/f/a.png?raw=true`;
+    const picture = assetReference({ path: "features/f/a.png", commit: "c".repeat(40), url: RAW.replace("?raw=true", ""), filename: "a.png" }, null);
+
+    it.each([
+        ["a double-quoted src", '<img src="mocks/a.png" width="400">', `<img src="${RAW}" width="400">`],
+        ["a single-quoted src", "<img alt='x' src='mocks/a.png'/>", `<img alt='x' src='${RAW}'/>`],
+        ["an unquoted src", "<IMG SRC=mocks/a.png>", `<IMG SRC=${RAW}>`],
+        ["a tag over two lines", '<img\n  src="mocks/a.png">', `<img\n  src="${RAW}">`],
+        ["an href around a picture", '<a href="mocks/a.png"><img src="mocks/a.png"></a>', `<a href="${RAW}"><img src="${RAW}"></a>`],
+        ["a list of sources", '<source srcset="mocks/a.png 2x, b.png">', `<source srcset="${RAW} 2x, b.png">`],
+        ["a reference definition", "![x][f]\n\n[f]: mocks/a.png", `![x][f]\n\n[f]: ${RAW}`],
+        ["a definition with a title, in angle brackets", '> [f]: <mocks/a.png> "The flow"', `> [f]: ${RAW} "The flow"`],
+        ["a footnote", "[^1]: mocks/a.png", `[^1]: ![a.png](${RAW})`],
+        ["a reference link whose label is the path", "![x][mocks/a.png]", "![x][mocks/a.png]"],
+    ])("puts the plain address into %s, or leaves the markup whole", (_name, body, filed) => {
+        expect(rewriteAssetPath(body, { declared: "mocks/a.png" }, picture)).toBe(filed);
+    });
+
     it("counts a path that ends a sentence as referenced, so it is published", () => {
         expect(bodyReferences("See a/mock.html.", asset)).toBe(true);
         expect(bodyReferences("See a/mock.html.bak", asset)).toBe(false);

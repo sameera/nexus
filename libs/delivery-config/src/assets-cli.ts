@@ -7,7 +7,7 @@
 
 import * as path from "node:path";
 import { publishAsset, type PublishResult } from "./asset-publish.js";
-import { type AssetReference, assetReference, isHtmlAsset } from "./asset-reference.js";
+import { type AssetReference, assetReference, isHtmlAsset, unrenderableName } from "./asset-reference.js";
 import { type AssetListCheck, checkAssetList, publishAndRewrite, type RewriteOutcome } from "./asset-rewrite.js";
 import {
     ASSET_RENDERER_KEY,
@@ -115,6 +115,13 @@ function requireRenderer(root: string, io: ToolkitIo): { template: string | null
     return { template: resolution.kind === "declared" ? resolution.template : null };
 }
 
+/** Whether the renderer can be handed every one of these files; each that it cannot is reported. */
+function renderable(files: string[], template: string | null, io: ToolkitIo): boolean {
+    const reasons: string[] = files.flatMap((file) => unrenderableName(path.basename(file), template) ?? []);
+    for (const reason of reasons) io.stderr(`assets unrenderable-name: ${reason}`);
+    return reasons.length === 0;
+}
+
 function requireSizeCap(root: string, io: ToolkitIo): number | null {
     const cap: AssetSizeCapResolution = resolveAssetSizeCap(root);
     if (cap.kind === "malformed") {
@@ -142,7 +149,7 @@ export function runAssetsPublish(args: string[], io: ToolkitIo, run: GhRunner = 
     const sizeCap: number | null = requireSizeCap(resolvedRoot, io);
     if (sizeCap === null) return 1;
     const renderer = requireRenderer(resolvedRoot, io);
-    if (renderer === null) return 1;
+    if (renderer === null || !renderable([file], renderer.template, io)) return 1;
 
     const result: PublishResult = publishAsset({ file: path.resolve(io.cwd, file), feature, store, sizeCap, run });
     if (!result.ok) {
@@ -206,7 +213,7 @@ function takeAll(args: string[], flag: string): { values: string[]; rest: string
 /**
  * `assets check --asset <path>... [--root <path>]` — the intake step, before the draft is written.
  *
- * Stops (exit 1) on a missing path, two assets sharing a file name, a malformed store, or a store
+ * Stops (exit 1) on a missing path, two assets sharing a file name, a page name the renderer cannot take, a malformed store, or a store
  * GitHub cannot read. Prints `{ state: "unsupported", assets }` when no store is declared — the
  * stage then drafts without asset references — or `{ state: "declared", repo, branch, visibility,
  * assets }`. Publishes nothing.
@@ -224,7 +231,7 @@ export function runAssetsCheck(args: string[], io: ToolkitIo, run: GhRunner = cl
     const assets = list.assets.map((asset) => ({ path: asset.declared, filename: asset.filename, kind: asset.kind }));
     const resolvedRoot: string = path.resolve(io.cwd, root ?? ".");
     const renderer = requireRenderer(resolvedRoot, io);
-    if (renderer === null) return 1;
+    if (renderer === null || !renderable(declared, renderer.template, io)) return 1;
     const resolution: AssetStoreResolution = resolveAssetStore(resolvedRoot);
     if (resolution.kind === "malformed") {
         io.stderr(`assets malformed-store: ${resolution.message}`);
@@ -285,7 +292,7 @@ export function runAssetsRewrite(args: string[], io: ToolkitIo, run: GhRunner = 
     const sizeCap: number | null = requireSizeCap(resolvedRoot, io);
     if (sizeCap === null) return 1;
     const renderer = requireRenderer(resolvedRoot, io);
-    if (renderer === null) return 1;
+    if (renderer === null || !renderable(declared, renderer.template, io)) return 1;
     const outcome: RewriteOutcome = publishAndRewrite({
         bodies: bodies.map((body) => path.resolve(io.cwd, body)),
         assets: list.assets,

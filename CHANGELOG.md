@@ -14,13 +14,14 @@ behaviour says so.
   once that assets are unsupported and file the issues without the files. There is no fallback to
   artifacts.
 - **An HTML mockup opens through a renderer you host, with its scripts running.** Host the renderer from
-  the "Set up the HTML renderer" manual page, then declare its address as `asset-renderer`. Without it an
+  the "Set up the Nexus asset renderer" manual page, then declare its address as `asset-renderer`. Without it an
   HTML file is a plain link to its source, and the approval digest says so. `asset-size-cap` limits one
-  file, 5 MB by default.
+  file, 5 MB by default. With a renderer configured, an HTML file whose name holds `#`, `?` or `%` stops
+  the run before drafting, because its link could not work.
 - **`epic` publishes every asset before it creates the first issue.** Each body is filed with its final
   reference, pinned to a commit. When a publish fails, no issue is created. Repeat the filing, or
-  answer `finish`: it publishes only what is missing or what you edited. A picture shows inline again, and
-  any file type can be carried.
+  answer `finish`: it publishes only what is missing or what you edited. A picture shows inline again, also
+  in an `<img>` tag, and any file type can be carried.
 - **`epic` finishes a run that an earlier release left half filed.** Where an already filed body still
   holds a local path, the filing publishes the file and puts the reference in. A body that already links
   to an artifact is left as it is.

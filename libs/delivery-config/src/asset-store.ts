@@ -143,5 +143,12 @@ export function resolveAssetRenderer(start: string): AssetRendererResolution {
             message: malformedRendererMessage(declared, `carries no ${RENDERER_SLOT} slot for the asset's pinned address`),
         };
     }
+    if (declared.split(RENDERER_SLOT).length > 2) {
+        return {
+            kind: "malformed",
+            value: declared,
+            message: malformedRendererMessage(declared, `carries more than one ${RENDERER_SLOT} slot`),
+        };
+    }
     return { kind: "declared", template: declared };
 }

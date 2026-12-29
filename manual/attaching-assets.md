@@ -31,7 +31,7 @@ Pass one or more local files with `--assets`. The flag may be repeated or take a
 /nxs.epic Add saved-search sharing --assets assets/sharing-flow.png,assets/sharing-mockup.html
 ```
 
-Nexus checks that each file exists, that no two supplied files have the same filename, and that it can read the asset store. This check does not upload anything. The size cap is checked after you approve, before any issue is filed.
+Nexus checks that each file exists, that no two supplied files have the same filename, that the renderer can open each HTML filename, and that it can read the asset store. This check does not upload anything. The size cap is checked after you approve, before any issue is filed.
 
 In the generated draft, place each asset where it helps the reader. Use the local path exactly as you supplied it:
 
@@ -41,7 +41,7 @@ In the generated draft, place each asset where it helps the reader. Use the loca
 [Interactive sharing mockup](assets/sharing-mockup.html)
 ```
 
-Use image Markdown for an image you want shown inline. Use a normal link for a document, video, HTML mockup, or other file. Link the path alone: a fragment or a query after it, such as `mock.html#login`, is refused. A supplied file that is not referenced in the draft is reported but not uploaded.
+Use image Markdown for an image you want shown inline. Use a normal link for a document, video, HTML mockup, or other file. You can also use the path in an HTML tag, such as `<img src="assets/flow.png" width="400">`, or in a reference definition. Link the path alone: a fragment or a query after it, such as `mock.html#login`, is refused. A supplied file that is not referenced in the draft is reported but not uploaded.
 
 Review the approval digest carefully. It identifies the store and its visibility, and tells you whether HTML mockups will use the configured renderer or remain source links. Choose **revise** if the asset placement or HTML behavior is not right; no files are published until you approve.
 
@@ -87,6 +87,7 @@ Issues that already link to an artifact are left as they are, and `nexus impleme
 
 ## Common problems
 
+- **An HTML filename is refused** — with a renderer configured, the name of an HTML file cannot hold `#`, `?`, `%` or a backslash. Rename the file.
 - **“assets are unsupported”** — add an `asset-store` setting at the repository or workspace level, then start a new run.
 - **Missing asset or duplicate filename** — correct the path, or rename one of the files. Two different directories with the same filename still conflict because they would have the same destination.
 - **File is too large** — reduce the file size or have the team raise `asset-size-cap`; the limit is a team setting, not a per-command override.

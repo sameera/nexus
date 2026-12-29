@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { featureFolder, oversize, pinnedUrl, publishAsset, storePath, type PublishedAsset, type PublishResult } from "@nexus/delivery-config/asset-publish";
-import { assetReference, isHtmlAsset, type AssetReference } from "@nexus/delivery-config/asset-reference";
+import { assetReference, isHtmlAsset, unrenderableName, type AssetReference } from "@nexus/delivery-config/asset-reference";
 import { bodyReferences, checkAssetList, rewriteAssetPath, type AssetListCheck, type DeclaredAsset } from "@nexus/delivery-config/asset-rewrite";
 import { ASSET_RENDERER_KEY, resolveAssetRenderer, resolveAssetSizeCap, resolveAssetStore, type AssetStore } from "@nexus/delivery-config/asset-store";
 import { UNSUPPORTED_MESSAGE } from "@nexus/delivery-config/assets-cli";
@@ -122,6 +122,8 @@ export function checkAssets(root: string, declared: string[], filing: string, st
     const references: References = named.map((asset: string) => {
         const file: string = path.resolve(root, asset);
         const tooLarge: string | null = oversize(asset, fs.statSync(file).size, destination.sizeCap);
+        const unrenderable: string | null = unrenderableName(path.basename(file), destination.renderer);
+        if (unrenderable !== null) check.refusals.push({ reason: unrenderable });
         if (tooLarge !== null) check.refusals.push({ reason: tooLarge });
         // The address as it will read, but for the commit.
         const commit: string = "0".repeat(40);
