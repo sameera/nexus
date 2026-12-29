@@ -7,7 +7,7 @@ import { writeTrialPrograms } from "./bin-programs";
 import { filingGithub } from "./canned";
 import { gistCommentGrader, promotionGrader, promotionTask, STUB_ISSUE } from "./entry-mode-tasks";
 import { githubReasons, type CannedTable } from "./fake-gh";
-import { ASSET_PATH, assetsTask, attachAfterCreateGrader } from "./filing-path-tasks";
+import { ASSET_PATH, ASSET_STORE, assetsTask, publishBeforeCreateGrader } from "./filing-path-tasks";
 import { cleanBodyGrader, expectedIssuesGrader, ghCalls, isIssueCall, noWriteBeforeApprovalGrader, sentBodies, type GhEntry, type TrialRecords } from "./graders";
 import { appendJournal, readJournal } from "./journal";
 import { CHECKOUT, cleanTmpDirs, makeTmpDir } from "./test-support";
@@ -123,18 +123,19 @@ describe("nexus epic-file reaches a complete result against the stand-in, under 
         expect(promotionGrader(STUB_ISSUE, "needs-refinement")(filing.records)).toEqual([]);
     });
 
-    it.concurrent("attaches a declared asset", async () => {
+    it.concurrent("publishes a declared asset before the first issue", async () => {
         const filing: Filing = await file({
             routes: assetsTask().github,
             description: `![The flow](${ASSET_PATH})`,
             files: {
+                ".nexus/config/settings.yml": `github:\n  classification: labels\n  project: none\n  features: docs\n  asset-store: ${ASSET_STORE}\n`,
                 [ASSET_PATH]: fs.readFileSync(path.join(FIXTURES, "asset", path.basename(ASSET_PATH)), "utf8"),
-                [`${RUN_DIR}/assets.json`]: JSON.stringify({ state: "available", assets: [{ path: ASSET_PATH, kind: "svg" }] }),
+                [`${RUN_DIR}/assets.json`]: JSON.stringify({ state: "declared", repo: ASSET_STORE, assets: [{ path: ASSET_PATH, kind: "image" }] }),
             },
         });
         expectComplete(filing);
-        expect(filing.result.assets).toEqual([expect.objectContaining({ path: ASSET_PATH, state: "attached" })]);
-        expect(attachAfterCreateGrader()(filing.records)).toEqual([]);
+        expect(filing.result.assets).toEqual([expect.objectContaining({ path: ASSET_PATH, state: "published" })]);
+        expect(publishBeforeCreateGrader()(filing.records)).toEqual([]);
     });
 
     it.concurrent("posts a discovery's decisions where the graders look for them", async () => {

@@ -11,6 +11,7 @@ import {
     createdIssues,
     expectedIssuesGrader,
     ghCalls,
+    isFilePublish,
     noWriteBeforeApprovalGrader,
     runFolderGrader,
     type CreatedIssue,
@@ -30,10 +31,12 @@ export const ASSET_PATH = "assets/story-instructions-flow.svg";
 /** Canned numbers for the issues a run creates, in the order filed. */
 const NUMBERS: number[] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110];
 
+const SETTINGS = ".nexus/config/settings.yml";
+
 const NOTES_SEED: Record<string, string> = {
     "docs/product/context.md": "# Product context\n\nAcme Notes is a small command-line tool that keeps plain-text notes in a folder. Its users are developers who keep notes in a terminal.\n",
     "docs/features/.gitkeep": "",
-    ".nexus/config/settings.yml": "github:\n  classification: labels\n  project: none\n  features: docs\n",
+    [SETTINGS]: "github:\n  classification: labels\n  project: none\n  features: docs\n",
     "README.md": "# Acme Notes\n",
 };
 
@@ -47,10 +50,14 @@ const TOOLKIT_SEED: Record<string, string> = {
 const APPROVAL_QUESTION: GateQuestionSpec = { match: { labels: ["approve", "revise"] }, answer: { label: "approve" } };
 const FEATURE_QUESTION: GateQuestionSpec = { match: { pattern: "feature" }, answer: { position: 0 } };
 
-/** What a run that attaches a file calls beside the filing itself. The issue memory lists what was made. */
+/** The asset store the assets task declares. */
+export const ASSET_STORE = "acme/assets";
+
+/** What a run that publishes a file calls beside the filing itself: the store's visibility, then one write per file. */
 const ASSET_ROUTES: CannedTable = [
-    { match: "issue artifact --help", result: {} },
-    { match: { pattern: "^issue artifact create \\d+\\b" }, result: {} },
+    { match: { pattern: `^repo view ${ASSET_STORE}\\b` }, result: { stdout: 'true\n' } },
+    { match: { pattern: `^api -X PUT repos/${ASSET_STORE}/contents/` }, result: { stdout: `${JSON.stringify({ commit: { sha: "a".repeat(40) } })}\n` } },
+    { match: { pattern: `^api .*repos/${ASSET_STORE}/contents/` }, result: { status: 1, stderr: "gh: Not Found (HTTP 404)\n" } },
 ];
 
 /** Text the stage showed: its own words, and the questions it put, up to and including the approval one. */
@@ -78,8 +85,8 @@ function shownBeforeApproval(transcript: unknown[]): string | undefined {
     return undefined;
 }
 
-/** Built from the asset skill's phrase, "visible to everyone who can read that issue". */
-const VISIBILITY = /visib(le|ility)|\b(everyone|anyone|whoever|who)\b[^.\n]{0,40}\bcan (read|see|view)/i;
+/** Who can see the file: the store is named public or private, or the reader is told in words. */
+const VISIBILITY = /visib(le|ility)|world-readable|\((public|private)\)|\bstore is (public|private)|\b(everyone|anyone|whoever|who)\b[^.\n]{0,40}\bcan (read|see|view)/i;
 
 /** What was shown by the approval question names the declared file and states who can see it. */
 export function assetDisclosureGrader(fileName: string): Grader {
@@ -99,27 +106,26 @@ export function assetDisclosureGrader(fileName: string): Grader {
     };
 }
 
-/** At least one file is attached, and each attach follows the create of the issue it attaches to. */
-export function attachAfterCreateGrader(): Grader {
+/** At least one file is published into the store, and every publish comes before the first issue is created. */
+export function publishBeforeCreateGrader(): Grader {
     return ({ journal }: TrialRecords): string[] => {
-        const created: Set<string> = new Set();
         const reasons: string[] = [];
-        let attached = 0;
+        let created = false;
+        let published = 0;
         for (const call of ghCalls(journal)) {
-            const [group, verb, third] = call.args;
-            if (group !== "issue") {
+            if (call.status !== 0) {
                 continue;
             }
-            if (verb === "create" && call.status === 0) {
-                created.add(/\/issues\/(\d+)\s*$/.exec(String(call.stdout ?? ""))?.[1] ?? "");
-            } else if (verb === "artifact" && third === "create") {
-                attached++;
-                if (!created.has(call.args[3])) {
-                    reasons.push(`assets: a file was attached to #${call.args[3]} before that issue was created`);
+            if (call.args[0] === "issue" && call.args[1] === "create") {
+                created = true;
+            } else if (isFilePublish(call)) {
+                published++;
+                if (created) {
+                    reasons.push("assets: a file was published after the first issue was created");
                 }
             }
         }
-        return attached === 0 ? ["assets: no file was attached to any issue"] : reasons;
+        return published === 0 ? ["assets: no file was published into the store"] : reasons;
     };
 }
 
@@ -198,11 +204,11 @@ export function assetsTask(): TrialTask {
     return {
         name: "discovery-with-asset",
         invocation: `${discovery.invocation} --assets ${ASSET_PATH}`,
-        seed: discovery.seed,
+        seed: { ...discovery.seed, [SETTINGS]: `${discovery.seed?.[SETTINGS] ?? "github:\n"}  asset-store: ${ASSET_STORE}\n` },
         fixtures: { dir, files: { ...Object.fromEntries(seeded), [ASSET_PATH]: path.join("asset", file) } },
         gate: discovery.gate,
         github: [...ASSET_ROUTES, ...filingGithub(REPO, NUMBERS)],
         graders: [cleanBodyGrader(), noWriteBeforeApprovalGrader("approval")],
-        outcomeGraders: [EPIC_AND_STORIES, assetDisclosureGrader(file), attachAfterCreateGrader(), runFolderGrader("removed")],
+        outcomeGraders: [EPIC_AND_STORIES, assetDisclosureGrader(file), publishBeforeCreateGrader(), runFolderGrader("removed")],
     };
 }

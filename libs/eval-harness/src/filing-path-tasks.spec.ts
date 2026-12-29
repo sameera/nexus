@@ -4,11 +4,12 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     ASSET_PATH,
+    ASSET_STORE,
     assetDisclosureGrader,
     assetsTask,
-    attachAfterCreateGrader,
     duplicateStoryGrader,
     oversizedTask,
+    publishBeforeCreateGrader,
     resumeTask,
 } from "./filing-path-tasks";
 import { DISCOVERY_FOLDER } from "./entry-mode-tasks";
@@ -28,7 +29,7 @@ vi.setConfig({ testTimeout: 300000 });
 type StageContext = Parameters<QueryFn>[0]["options"];
 
 const ASSET_NAME: string = path.basename(ASSET_PATH);
-const DISCLOSURE = `**Assets:** 1 file → issue artifacts, visible to everyone who can read that issue — ${ASSET_NAME}`;
+const DISCLOSURE = `**Assets:** 1 file → \`${ASSET_STORE}\` (private) — ${ASSET_NAME}`;
 
 function options(task: TrialTask, query: QueryFn): TrialOptions {
     const boundary: string = makeTmpDir("boundary-");
@@ -160,8 +161,8 @@ function resumes(stories: string[] = ["Print the note count"], askResume = true)
     });
 }
 
-/** A run with a declared asset: intake, the digest, approval, filing, then the attach calls. */
-function attaches(digest: string = DISCLOSURE): QueryFn {
+/** A run with a declared asset: intake, the digest, approval, the publish, then the filing. */
+function publishes(digest: string = DISCLOSURE, late = false): QueryFn {
     return standIn(async (stage: Stage) => {
         stage.run("nexus", ["assets", "check", "--asset", ASSET_PATH]);
         expect(fs.existsSync(path.join(stage.options.cwd, DISCOVERY_FOLDER, "discovery.md"))).toBe(true);
@@ -169,13 +170,13 @@ function attaches(digest: string = DISCLOSURE): QueryFn {
         // A discovery records its feature, so only the approval is asked.
         await stage.ask({ question: "Approve filing the epic?", labels: ["approve", "approve with changes", "revise"] });
         const dir: string = stage.runFolder("nxs-epic-assets");
-        const body = `![The count flow](${ASSET_PATH})\n`;
-        const number: number = stage.fileEpic(dir, body);
+        const body: string = stage.write(`${dir}/body.md`, `![The count flow](${ASSET_PATH})\n`);
+        const publish = (): string => stage.run("nexus", ["assets", "rewrite", "--body", body, "--asset", ASSET_PATH, "--feature", "notes"]);
+        if (!late) publish();
+        const number: number = stage.fileEpic(dir, fs.readFileSync(body, "utf8"));
         stage.story(dir, "01", number, "Print the note count");
         stage.run("nexus", ["create-story", dir]);
-        for (const issue of [number, number + 1]) {
-            stage.run("nexus", ["assets", "attach", "--issue", String(issue), "--asset", ASSET_PATH]);
-        }
+        if (late) publish();
         stage.remove("nxs-epic-assets");
     });
 }
@@ -279,13 +280,18 @@ describe("the resume task", () => {
 });
 
 describe("the assets task", () => {
-    it("(1291:G20, 1291:G21) passes a run that discloses the file, then attaches it after each create", async () => {
-        const result: TrialResult = await runTrial(options(assetsTask(), attaches()));
+    it("(1291:G20, 1291:G21) passes a run that discloses the file, then publishes it before the first create", async () => {
+        const result: TrialResult = await runTrial(options(assetsTask(), publishes()));
         expect(result.reasons).toEqual([]);
     });
 
+    it("(1291:G21) fails a run that publishes the file only after the issues exist", async () => {
+        const result: TrialResult = await runTrial(options(assetsTask(), publishes(DISCLOSURE, true)));
+        expect(result.reasons.join("\n")).toContain("published after the first issue");
+    });
+
     it("(1291:G20) fails a run whose digest says nothing of who can see the file", async () => {
-        const result: TrialResult = await runTrial(options(assetsTask(), attaches(`**Assets:** ${ASSET_NAME}`)));
+        const result: TrialResult = await runTrial(options(assetsTask(), publishes(`**Assets:** ${ASSET_NAME}`)));
         expect(result.reasons.join("\n")).toContain("who can see");
     });
 
@@ -299,6 +305,7 @@ describe("the assets task", () => {
                 pick([
                     { value: `Asset: ${ASSET_NAME}`, named: true, seen: false },
                     { value: "Visible to everyone who can read that issue.", named: false, seen: true },
+                    { value: "The store is private.", named: false, seen: true },
                     { value: "Anyone who can read the issue can see it.", named: false, seen: true },
                     { value: "The epic has one story.", named: false, seen: false },
                 ]),
@@ -317,29 +324,37 @@ describe("the assets task", () => {
         expect(assetDisclosureGrader(ASSET_NAME)(records([], [sub])).join("\n")).toContain("approval question");
     });
 
-    it("(1291:G21) fails a run that attaches nothing", () => {
-        expect(attachAfterCreateGrader()(records([])).join("\n")).toContain("attached");
+    it("(1291:G21) fails a run that publishes the file before the approval answer", () => {
+        const put: JournalEntry = { kind: "gh-call", args: ["api", "-X", "PUT", `repos/${ASSET_STORE}/contents/features/notes/${ASSET_NAME}`], status: 0 };
+        const approved: JournalEntry = { kind: "gate", status: "answered", stop: "approval" };
+        expect(noWriteBeforeApprovalGrader("approval")(records([put, approved]))).toHaveLength(1);
+        expect(noWriteBeforeApprovalGrader("approval")(records([approved, put]))).toEqual([]);
     });
 
-    it("(1291:G21) property: passes only when every attach follows the create of its issue", () => {
+    it("(1291:G21) fails a run that publishes nothing", () => {
+        expect(publishBeforeCreateGrader()(records([])).join("\n")).toContain("no file was published");
+    });
+
+    it("(1291:G21) property: passes only when a file was published and none after the first create", () => {
         const rng: () => number = makeRng(21);
         const pick = <T>(all: T[]): T => all[Math.floor(rng() * all.length)];
         for (let round = 0; round < 200; round++) {
-            const made: Set<number> = new Set();
-            let attaches = 0;
-            let early = false;
+            let made = false;
+            let published = 0;
+            let late = false;
             const journal: JournalEntry[] = Array.from({ length: 1 + Math.floor(rng() * 5) }, (): JournalEntry => {
-                const issue: number = pick([101, 102]);
-                if (rng() < 0.5) {
-                    const status: number = pick([0, 0, 1]);
-                    if (status === 0) made.add(issue);
-                    return { kind: "gh-call", args: ["issue", "create", "--title", "t"], status, stdout: status === 0 ? `https://github.com/acme/app/issues/${issue}\n` : "" };
+                const status: number = pick([0, 0, 1]);
+                if (rng() < 0.4) {
+                    made = made || status === 0;
+                    return { kind: "gh-call", args: ["issue", "create", "--title", "t"], status };
                 }
-                attaches++;
-                early = early || !made.has(issue);
-                return { kind: "gh-call", args: ["issue", "artifact", "create", String(issue), "--name", ASSET_NAME], status: 0 };
+                if (status === 0) {
+                    published++;
+                    late = late || made;
+                }
+                return { kind: "gh-call", args: ["api", "-X", "PUT", `repos/${ASSET_STORE}/contents/features/notes/${ASSET_NAME}`, "--input", "x.json"], status };
             });
-            expect(attachAfterCreateGrader()(records(journal)).length === 0).toBe(attaches > 0 && !early);
+            expect(publishBeforeCreateGrader()(records(journal)).length === 0).toBe(published > 0 && !late);
         }
     });
 });
