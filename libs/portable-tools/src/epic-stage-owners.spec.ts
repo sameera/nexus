@@ -136,26 +136,24 @@ const ASSET_STEPS: Record<"check" | "draft" | "disclose" | "file" | "rewrite", {
 
 /** The six points of the asset lifecycle: which of the two files states each, and the words that state it. */
 const ASSET_LIFECYCLE: { point: string; owner: "stage" | "contract"; states: RegExp; restates: RegExp }[] = [
-    { point: "check", owner: "contract", states: /every path exists, no two share a file name, each is a kind an # artifact can carry/, restates: /missing-asset|duplicate-filename|unsupported-kind|artifacts-unavailable|sharing a file name/ },
+    { point: "check", owner: "contract", states: /every path exists, no two share a file name, the store # resolves and its visibility is read once/, restates: /missing-asset|duplicate-filename|malformed-store|store-unreadable|sharing a file name/ },
     { point: "persist resume state", owner: "stage", states: /write the JSON the intake step printed[^.]*to `\$\{DRAFT_DIR\}\/assets\.json`/, restates: /assets\.json|resumed run/ },
-    { point: "disclose at approval", owner: "contract", states: /lists the files that will become artifacts and on which issue, so the lead approves knowing/, restates: /informed consent/ },
-    { point: "rewrite", owner: "contract", states: /replacing every whole-token occurrence of each path/, restates: /edits the body once|replaces each path with|never duplicated|body was left as filed/ },
-    { point: "assert", owner: "contract", states: /does \*\*not\*\* pass `--asset-path`/, restates: /--asset-path/ },
-    { point: "report", owner: "stage", states: /\*\*Assets\*\*, when `--assets` was passed: each attached file with its artifact address and the issue it landed on; any declared file that no body mentioned/, restates: /completion report/ },
+    { point: "disclose at approval", owner: "contract", states: /names the store, its visibility and the `renderer` the intake answer carried, so the lead reads \*\*before approving\*\*/, restates: /informed consent/ },
+    { point: "rewrite", owner: "contract", states: /publish every asset a body references, in declared # order, and replace each local path with the reference its reader renders/, restates: /one commit per file|no clone|replaces each path with|never duplicated/ },
+    { point: "assert", owner: "contract", states: /razor-check --assert-clean --asset-path/, restates: /--asset-path/ },
+    { point: "report", owner: "stage", states: /\*\*Assets\*\*, when `--assets` was passed: each published file with its pinned reference and the issue it landed in; any declared file that no body mentioned/, restates: /completion report/ },
 ];
 
 /** Each asset rule the stage no longer states: the step that needs it, and the rule in the asset contract. */
 const REMOVED_ASSET_RULES: { rule: string; step: keyof typeof ASSET_STEPS; owner: RegExp }[] = [
-    { rule: "what a failed check names", step: "check", owner: /`assets missing-asset:`, `assets duplicate-filename:`, `assets unsupported-kind:`.*`assets artifacts-unavailable:`/ },
-    { rule: "the check creates nothing", step: "check", owner: /Creates nothing/ },
+    { rule: "what a failed check names", step: "check", owner: /`assets malformed-store:`.*`assets missing-asset:` \/ `assets duplicate-filename:`.*`assets store-unreadable:`/ },
+    { rule: "the check publishes nothing", step: "check", owner: /Publishes nothing/ },
     { rule: "a declared path is matched exactly", step: "draft", owner: /matched \*\*exactly and as a whole token\*\*/ },
-    { rule: "an asset the body never mentions is not attached", step: "draft", owner: /the body never mentions is reported as `unreferenced` and not created/ },
-    { rule: "an artifact needs an issue that exists", step: "file", owner: /can only be created on an issue that already exists/ },
-    { rule: "the issue is filed with the local paths", step: "file", owner: /file the issue as usual, with the local paths in its body/ },
-    { rule: "the clean-body check expects the local paths", step: "file", owner: /the paths are expected there until step 5/ },
-    { rule: "each asset becomes one artifact and the body is edited once", step: "rewrite", owner: /one artifact per asset the issue's live body references, then one body edit/ },
-    { rule: "a failed attach leaves the body as filed", step: "rewrite", owner: /A failure leaves the body exactly as filed/ },
-    { rule: "a repeated attach duplicates nothing", step: "rewrite", owner: /reuses the artifacts already made and finishes the edit — it never duplicates one/ },
+    { rule: "a link to a part of an asset is not replaced", step: "draft", owner: /Link the path alone: a path followed by a fragment or a query/ },
+    { rule: "every asset is published before the first issue", step: "file", owner: /Every asset is published before the first issue is created or edited/ },
+    { rule: "the filing command publishes, rewrites and asserts for this stage", step: "file", owner: /For `\/nxs\.epic`, `nexus epic-file` does the same work itself, so that stage calls neither/ },
+    { rule: "a filed reference names a commit", step: "rewrite", owner: /The reference names the \*\*commit\*\* the publish created, never a branch/ },
+    { rule: "a repeated filing publishes only what is missing or edited", step: "rewrite", owner: /a repeated call publishes only what is missing or edited/ },
 ];
 
 /** The block that states the two planning invariants, and the words a phase refers to it by. */
@@ -317,9 +315,9 @@ describe("the asset lifecycle", () => {
     it.each([
         { step: "check", action: /nexus assets check --asset <path> \[--asset <path> \.\.\.\].*stop before drafting and report the diagnostic verbatim.*record `ASSETS`/ },
         { step: "draft", action: /Put the reference in the section it illustrates/ },
-        { step: "disclose", action: /\*\*Assets:\*\* <n> file\(s\) → issue artifacts/ },
+        { step: "disclose", action: /\*\*Assets:\*\* <n> file\(s\) → `<ASSET_STORE>`/ },
         { step: "file", action: /keep(?:s)? each declared path/i },
-        { step: "rewrite", action: /The command files each body with its paths and attaches the assets/ },
+        { step: "rewrite", action: /publishes each named asset before it creates the first issue and files every body with its pinned references/ },
     ] as { step: keyof typeof ASSET_STEPS; action: RegExp }[])("$step: the stage gives the action and names the asset contract (1283:G8)", ({ step, action }) => {
         const part: string = stagePart(ASSET_STEPS[step].from, ASSET_STEPS[step].to);
         expect(part).toMatch(action);
@@ -327,12 +325,11 @@ describe("the asset lifecycle", () => {
     });
 
     it.each([
-        /can only be created on a filed issue/,
-        /No artifact exists before/,
-        /no artifact exists/,
-        /creates one artifact per asset/,
-        /artifacts already created are reused/,
-        /a file an issue artifact cannot carry/,
+        /issue artifact/,
+        /Nothing is published while drafting/,
+        /never pruned|never deleted from/,
+        /file-contents endpoint/,
+        /it never selects how an asset is referenced/,
         /tokens the draft carries and the filing step matches/,
     ])("is not explained in the stage: %s (1283:G8)", (explanation: RegExp) => {
         expect(flat(STAGE)).not.toMatch(explanation);
@@ -347,14 +344,20 @@ describe("the asset lifecycle", () => {
         const resume: string = stagePart("**Recovering asset state on resume.**", "\n2. ");
         expect(resume).toMatch(/Look for `assets\.json` in the draft's folder/);
         expect(resume).toMatch(/\*\*Present\*\* → load \*\*`nxs-assets`\*\*, then re-run the intake step with the `path` of every entry in its `assets` list, in order/);
-        expect(resume).toMatch(/non-zero exit stops the run.*`available` sets `ASSETS`/);
+        expect(resume).toMatch(/non-zero exit stops the run.*`unsupported` sets `ASSETS = none`, `declared` sets the four values/);
         expect(resume).toMatch(/\*\*Absent\*\* →.*Set `ASSETS = none`/);
         expect(resume).toMatch(/Never derive the declared list from the draft's prose/);
         expect(stagePart("- `revise` → stop.", "\n\n")).toMatch(/Leave `\$\{DRAFT_DIR\}\/assets\.json` beside the draft/);
     });
 
-    it("names each file and who can see it at approval, before the first create call (1283:G34)", () => {
-        const line: number = STAGE.indexOf("**Assets:** <n> file(s) → issue artifacts on the issue whose body names each, visible to everyone who can read that issue — <file names, comma-separated>");
+    it("files without the assets, and says so once, where no store is declared", () => {
+        expect(stagePart(ASSET_STEPS.check.from, ASSET_STEPS.check.to)).toMatch(/"state": "unsupported".*say once on the console.*Set `ASSETS = none` and draft with no reference to the files/);
+    });
+
+    it("names each file, the store and who can see it at approval, before the first create call (1283:G34)", () => {
+        const line: number = STAGE.indexOf("**Assets:** <n> file(s) → `<ASSET_STORE>` (<public | private>) — <file names, comma-separated>");
+        expect(STAGE).toContain("The store is public and the issues repository is private: these files will be world-readable while the issues are not.");
+        expect(STAGE).toContain("HTML pages are linked as source, because no `asset-renderer` is configured.");
         expect(line).toBeGreaterThan(STAGE.indexOf("## Phase 5"));
         expect(line).toBeLessThan(STAGE.indexOf("## Phase 6"));
         expect(STAGE.indexOf("nexus epic-file --draft")).toBeGreaterThan(STAGE.indexOf("## Phase 6"));
@@ -596,7 +599,7 @@ describe("the design document", () => {
 
 describe("a reason no owner gives", () => {
     it("is kept in the design document, under the phase it came from (1283:G14)", () => {
-        expect(keptUnder("Phase 0 ")).toMatch(/would leave the draft's local paths in the filed issues/);
+        expect(keptUnder("Phase 0 ")).toMatch(/would file the draft's local paths into the issues/);
         expect(keptUnder("Phase 0 ")).toMatch(/The intake file is the record of what the lead declared/);
         expect(keptUnder("Phase 0 ")).toMatch(/There is no committed queue entry to resume/);
         expect(keptUnder("Phase 4 ")).toMatch(/Success Metric 1/);

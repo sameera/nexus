@@ -20,7 +20,6 @@ export interface RememberedIssue {
     blockedBy?: number[];
     /** The comments, oldest first. */
     comments?: Array<{ at: string; body: string }>;
-    artifacts: Array<{ name: string; body: string }>;
     /** The issue may carry an issue type, which one is not held. Without this it has none. */
     mayHaveType?: boolean;
     createdAt?: string;
@@ -101,7 +100,6 @@ function find(memory: IssueMemory, number: number | undefined, canned: CannedIss
         children: numbersIn(read.subIssues),
         blockedBy: numbersIn(read.blockedBy),
         comments: Array.isArray(read.comments) ? [] : undefined,
-        artifacts: [],
         mayHaveType: (read.issueType ?? null) !== null || undefined,
         revisions: [],
     };
@@ -144,7 +142,7 @@ export function rememberWrite(memory: IssueMemory, write: IssueWrite, canned: Ca
         const url: string = write.stdout.trim();
         const number: number | undefined = issueNumber(url);
         if (number !== undefined) {
-            const issue: RememberedIssue = { number, url, title: valuesOf(args, ["--title", "-t"])[0] ?? "", body: "", labels: names(args, ["--label", "-l"]), state: "OPEN", children: [], blockedBy: [], comments: [], artifacts: [], createdAt: at, updatedAt: at, revisions: [] };
+            const issue: RememberedIssue = { number, url, title: valuesOf(args, ["--title", "-t"])[0] ?? "", body: "", labels: names(args, ["--label", "-l"]), state: "OPEN", children: [], blockedBy: [], comments: [], createdAt: at, updatedAt: at, revisions: [] };
             setBody(issue);
             issue.mayHaveType = namesType || undefined;
             memory[number] = issue;
@@ -170,10 +168,6 @@ export function rememberWrite(memory: IssueMemory, write: IssueWrite, canned: Ca
     }
     if (noun === "issue" && verb === "comment") {
         touch(issueNumber(args[2]))?.comments?.push({ at, body: sentBody() ?? "" });
-        return;
-    }
-    if (noun === "issue" && verb === "artifact" && args[2] === "create") {
-        touch(issueNumber(args[3]))?.artifacts.push({ name: valuesOf(args, ["--name"])[0] ?? "", body: sentBody() ?? "" });
         return;
     }
     const link: RegExpExecArray | null = /addSubIssue[\s\S]*\bissueId:\s*"I_(\d+)"[\s\S]*\bsubIssueId:\s*"I_(\d+)"/.exec(args.join(" "));
@@ -424,15 +418,6 @@ function readList(reader: Reader, args: string[]): RememberedAnswer | undefined 
     return rows.includes(undefined) ? "unknown" : printed(rows, args);
 }
 
-function readArtifacts(issue: RememberedIssue, args: string[]): RememberedAnswer {
-    const rows: Array<Record<string, unknown>> = issue.artifacts.map((a, i: number) => ({ number: i + 1, name: a.name, url: `${issue.url}/artifacts/${i + 1}`, body: a.body }));
-    const fields: string[] = names(args, ["--json"]);
-    if (fields.length === 0 || fields.some((f: string) => !["number", "name", "url", "body"].includes(f))) {
-        return "unknown";
-    }
-    return printed(rows.map((row) => Object.fromEntries(fields.map((f: string) => [f, row[f]]))), args);
-}
-
 /**
  * The answer to a read of the trial's issues, or undefined when the canned table must answer.
  * "unknown" is a read of what is not held: it has no answer, so that no stale one is given for it.
@@ -444,10 +429,6 @@ export function rememberedRead(memory: IssueMemory, args: string[], canned: Cann
     const settle = (issue: RememberedIssue, answer: RememberedAnswer): RememberedAnswer | undefined => (answer === "unknown" && memory[issue.number] === undefined ? undefined : answer);
     if (noun === "issue" && verb === "list") {
         return readList(reader, args);
-    }
-    if (noun === "issue" && verb === "artifact" && args[2] === "list") {
-        const issue: RememberedIssue | undefined = find(memory, issueNumber(args[3]), canned);
-        return issue === undefined ? undefined : settle(issue, readArtifacts(issue, args));
     }
     if (noun === "issue" && verb === "view") {
         const issue: RememberedIssue | undefined = find(memory, issueNumber(args[2]), canned);

@@ -97,6 +97,27 @@ describe("asserting a derived body carries none of this run's local asset paths 
         // The published address of this very asset, under a feature whose slug ends in "assets".
         expect(survivingTokens("![f](https://github.com/acme/assets/blob/c1/features/issue-assets/flow.png?raw=true)\n", ["assets/flow.png"])).toEqual([]);
     });
+
+    it("reports a path that ends a sentence", () => {
+        expect(survivingTokens("See assets/flow.png.\n", ["assets/flow.png"])).toHaveLength(1);
+    });
+
+    it("lets the text of a link read as the path wherever a renderer's template puts the published address", () => {
+        const at = "https://github.com/acme/assets/blob/c1/features/f/mock.html";
+        for (const address of [`https://r.example.com/${at}/view`, `https://r.example.com/${at}.view`, `https://r.example.com/?url=${at}&theme=dark`]) {
+            expect(survivingTokens(`[mock.html](${address})\n`, ["mock.html"]), address).toEqual([]);
+            expect(survivingTokens(`[mock.html]: ${address}\n`, ["mock.html"]), address).toEqual([]);
+        }
+        expect(survivingTokens("[mock.html](https://example.test/mock.html)\n", ["mock.html"])).toHaveLength(1);
+        expect(survivingTokens(`[f]: ${at} see mock.html\n`, ["mock.html"])).toHaveLength(1);
+        expect(survivingTokens('<img src="mock.html">\n[f]: mock.html\n', ["mock.html"])).toHaveLength(2);
+    });
+
+    it("lets the text of a link to the published file read as its path, and of no other link", () => {
+        const published: string = "https://github.com/acme/assets/blob/c1/features/f/";
+        expect(survivingTokens(`![flow.png](${published}flow.png?raw=true) and [a b.md](${published}a%20b.md)\n`, ["flow.png", "a b.md"])).toEqual([]);
+        expect(survivingTokens("[assets/flow.png](https://example.test/flow)\n", ["assets/flow.png"])).toHaveLength(1);
+    });
 });
 
 describe("deriving the filing body", () => {

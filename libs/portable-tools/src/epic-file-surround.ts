@@ -1,6 +1,6 @@
 /**
  * The filing work that surrounds the issues `nexus epic-file` files (decision record #1395, D9 and
- * D10): the feature issue, the assets, the decisions comment and, where features are recorded in the
+ * D10): the feature issue, the decisions comment and, where features are recorded in the
  * docs tree, the feature's README and the features index. Each step has its own test for done, so a
  * repeat does only what is missing.
  */
@@ -8,12 +8,10 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { deriveFiledBody, parseDraft } from "@nexus/delivery-config/epic-filer/document";
+import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
 import { type IssueAt, linkToFeature, missingFromFeature, parseIssueAt } from "@nexus/delivery-config/feature-link";
 import { ensureLabel, setIssueType, type GhRunner, type RunResult } from "@nexus/delivery-config/gh";
 import { isDeclaredFeature } from "@nexus/delivery-config/issue-kind";
-import { attachAssets, type AttachOutcome, bodyReferences, checkAssetList, rewriteAssetPath, type AssetListCheck, type DeclaredAsset } from "@nexus/delivery-config/issue-artifacts";
-import { escapeRegExp } from "@nexus/workspace/regexp";
 import { Platform } from "@nexus/delivery-config/story-filer/platform";
 import { throwingRunner } from "@nexus/delivery-config/epic-filer/platform";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
@@ -21,7 +19,7 @@ import { type ToolkitIo } from "@nexus/delivery-config/io";
 import { type Runner } from "@nexus/workspace/run";
 import { type EpicFileEnvironment } from "./epic-file.js";
 import { readIssue, readTypes, type IssueRead, type Target } from "./epic-file-github.js";
-import { saveRecord, type FilingRecord, type NewFeature, type RecordedStory, type SeenFeature } from "./epic-file-record.js";
+import { type FilingRecord, type NewFeature, type SeenFeature } from "./epic-file-record.js";
 import { isOneLineOfProse } from "./epic-file-stub.js";
 import { GhReader } from "./feature-issue-cli.js";
 import {
@@ -37,13 +35,6 @@ import {
 
 /** The marker the decisions comment on an epic carries. */
 export const DECISIONS_MARKER = "<!-- nexus:discovery-gists -->";
-
-export interface AssetResult {
-    path: string;
-    issue: string | null;
-    url: string | null;
-    state: "attached" | "attached-earlier" | "not-named" | "pending";
-}
 
 export interface SurroundTarget extends Target {
     runDir: string;
@@ -196,121 +187,6 @@ export function confirmFeatureLink(target: Target, reference: string, epic: stri
     }
     if (missing === null) remaining.push(`confirm the feature issue ${reference} lists #${epic}: GitHub did not answer`);
     else if (missing.length > 0) remaining.push(`link #${epic} to the feature issue ${reference}, which does not list it`);
-}
-
-/** The assets `assets.json` in the run folder declares, or why they cannot be attached. */
-export function declaredAssets(root: string, runDir: string): string[] | string {
-    const file: string = path.join(runDir, "assets.json");
-    if (!fs.existsSync(file)) return [];
-    let declared: string[];
-    try {
-        declared = (JSON.parse(fs.readFileSync(file, "utf8")) as { assets: { path: string }[] }).assets.map((asset) => asset.path);
-    } catch {
-        return "assets.json cannot be read";
-    }
-    const list: AssetListCheck = checkAssetList(declared, root);
-    return list.ok ? declared : list.message;
-}
-
-export const names = (body: string, declared: string): boolean => bodyReferences(body, { declared } as DeclaredAsset);
-
-/** Matches every link to `url`. */
-const linksTo = (url: string): RegExp => new RegExp(`\\[[^\\]\\n]*\\]\\(${escapeRegExp(url)}(?!\\d)[^)\\n]*\\)`, "g");
-
-/** The links of a body that would still hold the asset's path after the attach, which replaces only a link to the path itself. */
-export function unattachableLinks(body: string, declared: string): { line: number; link: string }[] {
-    const url = "https://example.invalid/asset";
-    const asset = { declared, filename: path.basename(declared) } as DeclaredAsset;
-    return body.split("\n").flatMap((text: string, index: number) => {
-        const attached: string = rewriteAssetPath(text, asset, url).replace(linksTo(url), " ");
-        const kept: string[] = (attached.match(/!?\[[^\]\n]*\]\([^)\n]*\)/g) ?? []).filter((link: string) => names(link, declared));
-        return kept.map((link: string) => ({ line: index + 1, link }));
-    });
-}
-
-/** Each filed body as prepared, with its issue number once it has one. */
-function preparedBodies(record: FilingRecord, epic: string | null, stories: Map<string, string>): [string | null, string][] {
-    return [
-        [epic, deriveFiledBody(record.filing)],
-        ...record.stories.map((story: RecordedStory): [string | null, string] => [stories.get(story.title) ?? null, story.body]),
-    ];
-}
-
-/** The assets a filed body names that are not recorded as attached to its issue. */
-export function assetsToAttach(record: FilingRecord, epic: string | null, stories: Map<string, string>): string[] {
-    const bodies: [string | null, string][] = preparedBodies(record, epic, stories);
-    return record.assets.filter((asset: string) => bodies.some(([issue, body]) => names(body, asset) && (issue === null || !(`${issue}:${asset}` in record.attached))));
-}
-
-/** Whether the issue's body links to an artifact of the asset's name, which only an earlier attach leaves there. */
-function attachedBefore(target: Target, issue: string, declared: string): boolean {
-    const listed: RunResult = target.gh(["issue", "artifact", "list", issue, "--json", "name,url", "--repo", slugOf(target)]);
-    const viewed: RunResult = target.gh(["issue", "view", issue, "--json", "body", "--repo", slugOf(target)]);
-    if (listed.status !== 0 || viewed.status !== 0) return false;
-    const { body } = JSON.parse(viewed.stdout) as { body: string };
-    const artifacts = JSON.parse(listed.stdout) as { name: string; url: string }[];
-    return artifacts.some((one) => one.name === path.basename(declared) && body.split(one.url).slice(1).some((rest: string) => !/^\d/.test(rest)));
-}
-
-/** Whether the issue's body no longer holds the asset's path, but for the label of a link to the attached file. */
-function pathReplaced(target: Target, issue: string, declared: string, url: string): boolean {
-    const viewed: RunResult = target.gh(["issue", "view", issue, "--json", "body", "--repo", slugOf(target)]);
-    if (viewed.status !== 0) return false;
-    const { body } = JSON.parse(viewed.stdout) as { body: string };
-    return !names(body.replace(linksTo(url), ""), declared);
-}
-
-/** Attach each asset to the existing issues whose filed body names it. */
-export function attachRecordedAssets(
-    target: SurroundTarget,
-    record: FilingRecord,
-    epic: string,
-    stories: Map<string, string>,
-    results: AssetResult[],
-    remaining: string[],
-): void {
-    // Every story exists by now, so every body has its issue.
-    const bodies = preparedBodies(record, epic, stories) as [string, string][];
-    for (const [issue, body] of bodies) {
-        const at: string = `#${issue}`;
-        const pending: string[] = [];
-        for (const declared of record.assets.filter((one: string) => names(body, one))) {
-            const key: string = `${issue}:${declared}`;
-            if (!(key in record.attached)) pending.push(declared);
-            else results.push({ path: declared, issue: at, url: record.attached[key], state: record.attached[key] === null ? "attached-earlier" : "attached" });
-        }
-        if (pending.length === 0) continue;
-        const list: AssetListCheck = checkAssetList(pending, target.root);
-        const outcome: AttachOutcome | null = list.ok ? attachAssets({ issue, repo: slugOf(target), assets: list.assets, run: target.gh }) : null;
-        if (outcome === null || !outcome.ok) {
-            const reason: string = outcome === null ? (list as { message: string }).message : outcome.message;
-            for (const declared of pending) {
-                results.push({ path: declared, issue: at, url: null, state: "pending" });
-                remaining.push(`attach ${declared} to ${at}: ${reason}`);
-            }
-            continue;
-        }
-        for (const declared of pending) {
-            const url: string | null = outcome.summary.attached.find((one) => one.declared === declared)?.url ?? null;
-            // The live body no longer names the path: an attach that was not recorded, or an edit.
-            if (url === null && !attachedBefore(target, issue, declared)) {
-                results.push({ path: declared, issue: at, url: null, state: "pending" });
-                remaining.push(`attach ${declared} to ${at}, whose body no longer names it and links to no such file`);
-                continue;
-            }
-            if (url !== null && !pathReplaced(target, issue, declared, url)) {
-                results.push({ path: declared, issue: at, url: null, state: "pending" });
-                remaining.push(`replace the path ${declared} in the body of ${at} with ${url}, where the file is attached`);
-                continue;
-            }
-            record.attached[`${issue}:${declared}`] = url;
-            results.push({ path: declared, issue: at, url, state: url === null ? "attached-earlier" : "attached" });
-        }
-        saveRecord(target.runDir, record);
-    }
-    for (const declared of record.assets) {
-        if (!bodies.some(([, body]) => names(body, declared))) results.push({ path: declared, issue: null, url: null, state: "not-named" });
-    }
 }
 
 /** Post one comment, its text sent through a file so that no length or quoting can spoil it. */

@@ -5,6 +5,36 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.0.0
+
+- **Breaking: `epic` and `decision-record` publish `--assets` files into your team's asset store again,
+  not as GitHub issue artifacts.** GitHub removes the scripts from an HTML artifact, so an interactive
+  mockup did not work. What a lead must do: declare `asset-store` under `github:` in `settings.yml`, or
+  in the hub's `workspace.yml`, naming a repository every member can write to. Until then both stages say
+  once that assets are unsupported and file the issues without the files. There is no fallback to
+  artifacts.
+- **An HTML mockup opens through a renderer you host, with its scripts running.** Host the renderer from
+  the "Set up the Nexus asset renderer" manual page, then declare its address as `asset-renderer`. Without it an
+  HTML file is a plain link to its source, and the approval digest says so. `asset-size-cap` limits one
+  file, 5 MB by default. With a renderer configured, an HTML file whose name holds `#`, `?` or `%` stops
+  the run before drafting, because its link could not work.
+- **`epic` publishes every asset before it creates the first issue.** Each body is filed with its final
+  reference, pinned to a commit. When a publish fails, no issue is created. Repeat the filing, or
+  answer `finish`: it publishes only what is missing or what you edited. A picture shows inline again, also
+  in an `<img>` tag, and any file type can be carried.
+- **`epic` finishes a run that an earlier release left half filed.** Where an already filed body still
+  holds a local path, the filing publishes the file and puts the reference in. A body that already links
+  to an artifact is left as it is.
+- **The approval digest of `epic` and `decision-record` names the store and whether it is public.** It
+  warns when the store is public and the issues are private.
+- **Breaking: `/nxs.hld` publishes its page into the asset store.** Without a declared store it shows the
+  page and does not offer to publish it. `nexus implement` reads pages from the store, and still reads a
+  page that releases 1.29 to 1.63 posted as an artifact.
+- **Breaking: `nexus assets attach` and `nexus assets add` are removed, and `nexus assets check` prints
+  the store.** The filing stages use `nexus assets resolve`, `publish`, `visibility`, `check` and
+  `rewrite`. Change any script of yours that calls the removed two. Issues that already link to an
+  artifact keep working; no stage rewrites them.
+
 ## 1.63.0
 
 - **`/nxs.code-review`, run ahead of `analyze`, links the review thread that already raised a

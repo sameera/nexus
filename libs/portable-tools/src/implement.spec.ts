@@ -56,8 +56,12 @@ const judged = (...items: Array<Departure | Finding>): Judgments => ({
 const DIGEST = "a".repeat(64);
 const EPIC_PATH = ".nexus/tmp/epic-7/epic.md";
 const REF = { epicPath: EPIC_PATH, record: 9, issuesRepo: "o/r" };
-const PAGE_KEY = "o/r#9/artifacts/2";
-const PAGE_URL = "https://github.com/o/r/issues/9/artifacts/2";
+const STORE_SHA = "c".repeat(40);
+const PAGE_KEY = `o/store@${STORE_SHA}:features/epic-7/hld.md`;
+const PAGE_URL = `https://github.com/o/store/blob/${STORE_SHA}/features/epic-7/hld.md`;
+/** A page posted while /nxs.hld put its pages on the record as issue artifacts (releases 1.29 to 1.63). */
+const ARTIFACT_KEY = "o/r#9/artifacts/2";
+const ARTIFACT_URL = "https://github.com/o/r/issues/9/artifacts/2";
 const PAGE_TEXT = "# HLD: Epic\n\n```mermaid\nflowchart LR\n  a --> b\n```\n";
 const CLEAN_VERDICT = "All acceptance criteria achievable, no decision violated";
 
@@ -486,7 +490,7 @@ function harness(w: World) {
             return w.digest === null ? { ok: false, message: "gh-failed: HTTP 502" } : { ok: true, value: w.digest };
         },
         readPage: (_c, p) => {
-            const key = `${p.repo}#${p.issue}/artifacts/${p.artifact}`;
+            const key = "commit" in p ? `${p.repo}@${p.commit}:${p.path}` : `${p.repo}#${p.issue}/artifacts/${p.artifact}`;
             log.push(`page ${key}`);
             const text = w.pages[key];
             return text === undefined ? { ok: false, message: "HTTP 404: Not Found" } : { ok: true, value: text };
@@ -918,10 +922,18 @@ describe("reading the HLD page, including from a private store (story #983: G10-
         expect(r.log.findIndex((l) => l.startsWith("write"))).toBeLessThan(branchAt);
     });
 
+    it("still reads a page an earlier release posted as an issue artifact", async () => {
+        const r = await run(world({ comments: [comment(hldBody({ link: ARTIFACT_URL }), "2026-12-15T00:00:00Z")], pages: { [ARTIFACT_KEY]: PAGE_TEXT } }));
+        expect(r.code).toBe(0);
+        expect(r.log).toContain(`page ${ARTIFACT_KEY}`);
+        expect(r.writes[".nexus/tmp/epic-7/hld-page.md"]).toBe(PAGE_TEXT);
+        expect(r.err).toContain(ARTIFACT_URL);
+    });
+
     it.each<[string, Partial<World>, RegExp]>([
         ["the page cannot be read", { comments: current, pages: {} }, /HLD page .* could not be read: .*HTTP 404/],
-        ["the link is not an issue artifact", { comments: [comment(hldBody({ link: "https://github.com/o/store/blob/main/features/epic-7/hld.md" }), "2026-11-03T00:00:00Z")] }, /HLD page .* could not be read: .*no artifact page link/],
-        ["the comment has no page link", { comments: [comment(hldBody({ link: "see the wiki" }), "2026-11-03T00:00:00Z")] }, /HLD page .* could not be read: .*no artifact page link/],
+        ["the link names a branch, not a commit", { comments: [comment(hldBody({ link: PAGE_URL.replace(STORE_SHA, "main") }), "2026-11-03T00:00:00Z")] }, /HLD page .* could not be read: .*no pinned page link/],
+        ["the comment has no page link", { comments: [comment(hldBody({ link: "see the wiki" }), "2026-11-03T00:00:00Z")] }, /HLD page .* could not be read: .*no pinned page link/],
     ])("stops before the branch exists when %s, and asks whether to build from the record alone", async (_name, w, reason) => {
         const r = await run(world(w));
         expect(r.code).toBe(1);

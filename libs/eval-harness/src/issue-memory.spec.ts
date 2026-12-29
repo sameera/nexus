@@ -5,7 +5,6 @@ import { filingGithub } from "./canned";
 import { promotionGrader, promotionTask } from "./entry-mode-tasks";
 import { CANNED_NUMBERS, FIRST_TASK_GITHUB } from "./first-task";
 import { answerCall, githubReasons, type CannedTable, type FakeGhConfig, type GhAnswer } from "./fake-gh";
-import { assetsTask } from "./filing-path-tasks";
 import { readJournal, type JournalEntry } from "./journal";
 import { cleanTmpDirs, makeTmpDir } from "./test-support";
 
@@ -292,16 +291,6 @@ describe("a read the stage's commands make in another form", () => {
         expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner").stdout)).toEqual({ nameWithOwner: REPO });
         expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner,url").stdout)).toEqual({ nameWithOwner: REPO, url: `https://github.com/${REPO}` });
         expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").stdout).toBe(`${REPO}\n`);
-    });
-
-    it("lists an artifact only once the run has made it", () => {
-        const r: Rig = rig(assetsTask().github);
-        r.gh("issue", "create", "--title", "Epic", "--body", "b");
-        const list = (): Array<{ name: string }> => JSON.parse(r.gh("issue", "artifact", "list", "101", "--json", "number,name,url,body").stdout);
-        expect([list(), list()]).toEqual([[], []]);
-        r.gh("issue", "artifact", "create", "101", "--name", "flow.svg", "--body", "Flow", "--attach", "/x/flow.svg#flow.svg");
-        expect(list()).toEqual([expect.objectContaining({ name: "flow.svg", body: "Flow", url: `https://github.com/${REPO}/issues/101/artifacts/1` })]);
-        expect(r.reasons()).toEqual([]);
     });
 });
 

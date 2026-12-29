@@ -14,6 +14,12 @@ export const FAIL = (stderr = "boom"): RunResult => ({ status: 1, stdout: "", st
 
 export const REPO = "acme/tracker";
 
+/** The asset store the specs declare. */
+export const STORE = "acme/assets";
+
+/** The commit of the `n`th write to the store. */
+export const commit = (n: number): string => String(n).padStart(40, "0");
+
 export interface Created {
     number: string;
     title: string;
@@ -29,7 +35,6 @@ export interface Issue {
     state?: "open" | "closed";
     comments?: string[];
     related?: string[];
-    artifacts?: { number: number; name: string; url: string; body: string }[];
 }
 
 export interface Platform {
@@ -39,6 +44,8 @@ export interface Platform {
     bodies: Record<string, string>;
     /** The labels, issue type and parent the platform holds for each issue. */
     issues: Record<string, Issue>;
+    /** Each write to the asset store, in order: the file's path there and its content. */
+    published: { path: string; content: string }[];
     /** Every call that changes something on the platform. */
     writes: () => string[][];
 }
@@ -46,7 +53,7 @@ export interface Platform {
 function isWrite(args: string[]): boolean {
     if (args[0] === "issue") return args[1] === "create" || args[1] === "edit" || args[1] === "comment" || args[1] === "close";
     if (args[0] === "label") return args[1] === "create";
-    if (args[0] !== "api") return args[0] === "issue" && args[1] === "artifact" && args[2] === "create";
+    if (args[0] !== "api") return false;
     return args.includes("--method") || args.includes("-X") || args.some((arg: string) => arg.startsWith("query=") && arg.includes("mutation"));
 }
 
@@ -55,6 +62,7 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
     const created: Created[] = [];
     const bodies: Record<string, string> = {};
     const issues: Record<string, Issue> = {};
+    const published: { path: string; content: string }[] = [];
     let next = 100;
     const issue = (number: string): Issue => (issues[number] ??= { title: "", labels: [], type: null, parent: null });
     const shown = (number: string): string => {
@@ -76,18 +84,16 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
             type: type === null ? null : { name: type },
         };
     };
-    /** The calls the work around the issues makes: features, relations, comments and artifacts. */
+    /** The calls the work around the issues makes: features, relations, comments and the asset store. */
     const surrounding = (args: string[]): RunResult | undefined => {
         const line: string = args.join(" ");
-        if (args[0] === "issue" && args[1] === "artifact") {
-            const held = (): NonNullable<Issue["artifacts"]> => (issue(args[3]).artifacts ??= []);
-            if (args[2] === "list") return OK(JSON.stringify(held()));
-            if (args[2] !== "create") return OK("");
-            const name: string = flagged(args, "--name")[0];
-            const number: number = held().length + 1;
-            const body: string = args.includes("--body") ? flagged(args, "--body")[0] : fs.readFileSync(args[4], "utf8");
-            held().push({ number, name, body, url: `https://github.com/${REPO}/issues/${args[3]}/artifacts/${number}` });
-            return OK("");
+        const inStore: string | undefined = args.find((arg: string) => arg.startsWith(`repos/${STORE}/contents/`));
+        if (inStore !== undefined) {
+            const at: string = inStore.slice(`repos/${STORE}/contents/`.length).replace(/\?.*$/, "");
+            if (!args.includes("PUT")) return published.some((one) => one.path === at) ? OK("blob\n") : FAIL("HTTP 404");
+            const sent = JSON.parse(fs.readFileSync(args[args.indexOf("--input") + 1], "utf8")) as { content: string };
+            published.push({ path: at, content: Buffer.from(sent.content, "base64").toString() });
+            return OK(JSON.stringify({ commit: { sha: commit(published.length) } }));
         }
         if (args[0] === "issue" && args[1] === "comment") {
             (issue(args[2]).comments ??= []).push(bodyFrom(args));
@@ -173,6 +179,7 @@ export function platform(answers: (args: string[], made: Created[]) => RunResult
         created,
         bodies,
         issues,
+        published,
         writes: () => calls.filter(isWrite),
         env: {
             filer: { runnerFor: () => run, sleep: () => undefined, random: () => 0 },
