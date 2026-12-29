@@ -76,6 +76,11 @@ describe("/nxs.code-review posts only through nexus review-post (D3)", () => {
         expect(POST).toMatch(/every problem/);
         expect(POST).toMatch(/Do not move a line, drop a comment or retry/);
     });
+
+    it("shows every body-only finding on a changed line unchanged and ends the run", () => {
+        expect(POST).toMatch(/body-only-on-changed-line/);
+        expect(POST).toMatch(/`body-only-on-changed-line`[^`]*Show the lead every problem it listed, unchanged, and end the run/);
+    });
 });
 
 describe("/nxs.code-review writes one review carrying every finding (D4: G2, G10)", () => {

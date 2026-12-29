@@ -5,6 +5,19 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.61.0
+
+- **`/nxs.code-review`, run ahead of `analyze`, no longer posts a finding on a changed line without an
+  inline comment.** When a finding on a changed line is marked body-only, `nexus review-post` stops with
+  `body-only-on-changed-line`, lists every such finding and posts nothing. Before, the review was
+  posted without that comment and without a warning. A review that also has wrong inline comments
+  shows both lists in the same run. A file whose diff GitHub left out is not checked.
+- **The skill marks findings body-only from the same diff that `nexus review-post` checks.** Before, the
+  two could disagree on a line between two changes, and a very large pull request could not be read. A
+  finding in a file whose diff GitHub left out is now body-only, so it no longer blocks the review.
+- **`/nxs.code-review` now works with a pull request given as `owner/repo#N`.** Before, the step that
+  finds the head commit failed on that form.
+
 ## 1.60.0
 
 - **`/nxs.epic` files an approved draft with `nexus epic-file`.** The stage first makes a call that

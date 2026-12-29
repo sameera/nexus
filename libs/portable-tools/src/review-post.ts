@@ -11,8 +11,10 @@
  *   (G2).
  * - **Every inline comment lands where it says.** Its file is in the pull request, its line is
  *   inside the changed lines, and its expected text is on that line at the head. Every problem is
- *   listed, and any one of them posts nothing (G11). Body-only findings are not checked: they get
- *   no inline comment (D4).
+ *   listed, and any one of them posts nothing (G11).
+ * - **Every body-only finding belongs there.** One on a changed line posts nothing, because GitHub
+ *   accepts an inline comment there. A file that is not in the pull request, or whose diff GitHub
+ *   left out, is not checked. Its problems are listed beside the inline comments' problems.
  * - **No silent second review.** A review by the lead on the same head commit posts nothing unless
  *   the lead confirmed a second one (G12). A dismissed review does not count.
  * - **An open pull request.** A closed pull request gets no review.
@@ -44,10 +46,13 @@ export const REVIEW_POST_USAGE: string = [
     "      findings carried only in the body ({ finding, path, line }). Posts nothing without a",
     "      verdict (exit 2). Exits 1, posting nothing, when a ranked finding is in neither list, when",
     "      any inline comment names a file not in the pull request, a line outside the changed lines",
-    "      or expected text not on that line (every problem is listed), when the pull request is",
-    "      not open (pr-not-open), or when the lead already reviewed the head commit and",
-    "      --confirm-second was not given (second-review-unconfirmed). When GitHub reports a failed",
-    "      post but a new review by the lead is on the head, stops with post-uncertain and its link.",
+    "      or expected text not on that line (comment-check-failed), when a body-only finding is on a",
+    "      changed line, where it needs an inline comment (body-only-on-changed-line; a file whose",
+    "      diff GitHub left out is not checked), when the pull request is not open (pr-not-open), or",
+    "      when the lead already reviewed the head commit and --confirm-second was not given",
+    "      (second-review-unconfirmed). Both checks list every problem, in the same run. When GitHub",
+    "      reports a failed post but a new review by the lead is on the head, stops with",
+    "      post-uncertain and its link.",
     "      Prints { command, posted, pr, repo, url, verdict, inlineComments, bodyOnly }.",
 ].join("\n");
 
@@ -264,6 +269,8 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
         }
     }
 
+    const misplaced: BodyOnlyFinding[] = review.bodyOnly.filter((b) => changed.get(b.path)?.has(b.line) === true);
+
     const login = gh("user", "--jq", ".login");
     if (!login.ok) return readFailed("the signed-in GitHub user", login.message);
     const me: string = login.stdout.trim();
@@ -280,8 +287,12 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
     if (problems.length > 0) {
         io.stderr(`review-post comment-check-failed: ${problems.length} inline comment problem(s). Nothing was posted.`);
         for (const p of problems) io.stderr(`  - ${p}`);
-        return 1;
     }
+    if (misplaced.length > 0) {
+        io.stderr(`review-post body-only-on-changed-line: ${misplaced.length} body-only finding(s) on a changed line. Nothing was posted.`);
+        for (const b of misplaced) io.stderr(`  - finding ${b.finding} at ${b.path}:${b.line}: the line is inside the changed lines, so it needs an inline comment`);
+    }
+    if (problems.length > 0 || misplaced.length > 0) return 1;
     if (second && !flags.confirmSecond) {
         io.stderr(
             `review-post second-review-unconfirmed: ${me} already reviewed head commit ${head} of ${slug}#${flags.pr}. ` +

@@ -38,6 +38,22 @@ describe("/nxs.code-review ships as a Nexus skill under its own name (G15)", () 
         expect(FRONTMATTER).toMatch(/^name: nxs\.code-review$/m);
         expect(FRONTMATTER).toMatch(/^description: .+$/m);
     });
+
+    it("says what it groups, when it posts and when it refuses, within the skill description limit", () => {
+        const description: string = (FRONTMATTER.match(/^description: (.+)$/m) ?? ["", ""])[1];
+        expect(description.length).toBeLessThanOrEqual(1024);
+        for (const said of ["fix in this pull request", "fix if the author agrees", "optional", "follow-up issues", "posts nothing without a verdict", "Refuses"]) {
+            expect(description).toContain(said);
+        }
+    });
+
+    it("names the pull request to gh by its number and repository, the only form gh takes", () => {
+        const calls: string[] = BODY.match(/gh pr [^`\n]+/g) ?? [];
+        expect(calls.length).toBeGreaterThan(0);
+        for (const call of calls) expect(call).toMatch(/^gh pr \w+ <pr-number> --repo <owner\/repo>/);
+        expect(section("# User Input")).toMatch(/checkout when the reference is only a number/);
+        expect(section("# User Input")).toMatch(/--hostname <host>/);
+    });
 });
 
 describe("/nxs.code-review takes its findings only from Claude Code's /code-review (D1)", () => {
@@ -106,6 +122,12 @@ describe("/nxs.code-review shows each finding at its line at the pull request's 
     it("marks every finding outside the changed lines before the lead sees the ranking (G18)", () => {
         expect(move).toMatch(/body-only/);
         expect(move).toMatch(/changed lines/);
+    });
+
+    it("reads the changed lines where nexus review-post reads them, so the two cannot disagree", () => {
+        expect(move).toMatch(/pulls\/<pr-number>\/files\?per_page=100" --paginate/);
+        expect(BODY).not.toMatch(/gh pr diff/);
+        expect(move).toMatch(/file with no `patch`, or in a file that is not listed, is body-only/);
     });
 });
 

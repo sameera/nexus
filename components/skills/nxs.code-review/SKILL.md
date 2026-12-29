@@ -1,6 +1,6 @@
 ---
 name: nxs.code-review
-description: Rank a pull request's review findings so its author knows what to fix now and what can wait. Runs Claude Code's own `/code-review` on the pull request (passing an optional effort level through, never its posting or fixing options), moves each finding to its line at the pull request's head, rates every finding on probability, severity, fix effort and regression risk, and numbers them into four groups by fixed rules — fix in this pull request, fix if the author agrees, optional, follow-up issues. After the lead chooses request changes, comment or approve, posts the ranking as one pull request review through `nexus review-post`, with one inline comment per finding location inside the changed lines and every other finding in the review body; posts nothing without a verdict or when any inline comment would land on the wrong line. Refuses, reviewing nothing itself, when Claude Code's review cannot be run. Changes no file and opens no issue.
+description: Rank a pull request's review findings so its author knows what to fix now and what can wait. Runs Claude Code's own `/code-review`, moves each finding to its line at the head, rates it on probability, severity, fix effort and regression risk, and numbers it into one of four groups by fixed rules: fix in this pull request, fix if the author agrees, optional, follow-up issues. Once the lead chooses request changes, comment or approve, posts the ranking as one review through `nexus review-post`, with inline comments on changed lines and every other finding in the body; posts nothing without a verdict, when an inline comment would land on the wrong line, or when a body-only finding is on a changed line. Refuses, reviewing nothing itself, when Claude Code's review cannot be run. Changes no file and opens no issue.
 ---
 
 # nxs.code-review
@@ -22,6 +22,11 @@ $ARGUMENTS
 `$ARGUMENTS` is a pull request reference — a number, `owner/repo#N` or a pull-request URL —
 optionally followed by an effort level: `low`, `medium`, `high`, `xhigh` or `max`. With no pull
 request reference, stop and ask the lead for one.
+
+Below, `<pr-number>` is its number and `<owner/repo>` its repository: from the reference, or from
+the checkout when the reference is only a number (`gh repo view --json url --jq .url`). On a host
+other than `github.com`, write `<owner/repo>` as `host/owner/repo`, and add `--hostname <host>` to
+every `gh api` call.
 
 # Scope
 
@@ -61,7 +66,7 @@ A finding's line can move between the commit the review read and the pull reques
 the head commit once:
 
 ```bash
-gh pr view <pr-ref> --json headRefOid,url --jq '{head: .headRefOid, url: .url}'
+gh pr view <pr-number> --repo <owner/repo> --json headRefOid --jq .headRefOid
 ```
 
 For each finding:
@@ -75,11 +80,17 @@ For each finding:
    flagged line and say so beside the finding; the posting checks refuse a comment whose text is
    not on its line.
 
-Then read the pull request's changed lines from its diff (`gh pr diff <pr-ref>`): the lines each
-hunk adds or keeps as context on the head side. Mark every finding whose line at the head is
-outside the changed lines as **body-only** — including a finding the move put outside them. A
-body-only finding is carried in the review body, with no inline comment, because GitHub accepts an
-inline comment only on a changed line.
+Then read the pull request's changed lines, from the same place `nexus review-post` reads them:
+
+```bash
+gh api "repos/<owner>/<repo>/pulls/<pr-number>/files?per_page=100" --paginate --jq '.[] | {filename, patch}'
+```
+
+They are the lines each hunk of a file's `patch` adds or keeps as context on the head side. Mark
+every finding whose line at the head is outside them as **body-only** — including a finding the
+move put outside them. A finding in a file with no `patch`, or in a file that is not listed, is
+body-only too. A body-only finding is carried in the review body, with no inline comment, because
+GitHub accepts an inline comment only on a changed line.
 
 # Step 4 — Rate, group and number
 
@@ -208,8 +219,7 @@ and posts with no model judgment:
 nexus review-post --pr <pr-number> --repo <owner/repo> --review .nexus/tmp/code-review-<pr-number>/review.json --verdict <request-changes|comment|approve>
 ```
 
-Take `<owner/repo>` from the pull request's URL (`host/owner/repo` on a host other than
-`github.com`). On exit 0 it has posted; go to Step 9. Otherwise nothing was posted:
+On exit 0 it has posted; go to Step 9. Otherwise nothing was posted:
 
 - **`second-review-unconfirmed`** — the lead already has a review on this head commit. Ask the lead
   with `AskUserQuestion` whether to post a second review. Only when the lead confirms, run the same
@@ -218,6 +228,9 @@ Take `<owner/repo>` from the pull request's URL (`host/owner/repo` on a host oth
   outside the changed lines, a file whose diff GitHub left out, or expected text that is not on its
   line. Show the lead every problem it listed, unchanged, and end the run. Do not move a line, drop
   a comment or retry.
+- **`body-only-on-changed-line`** — a body-only finding is on a changed line, where it needs an
+  inline comment. Show the lead every problem it listed, unchanged, and end the run. Do not add a
+  comment or retry. It can be reported together with `comment-check-failed`: show both lists.
 - **`post-uncertain`** — GitHub reported a failure, but a new review by the lead is on the head
   commit. Show the message and the review link it names, unchanged, and end the run. Do not run the
   command again: the review may already be posted.

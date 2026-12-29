@@ -6,10 +6,10 @@
  * inline comment per finding location inside the changed lines, each tagged with its finding
  * number; body-only findings are carried in the body (G10, G2). Any inline comment naming a file
  * not in the pull request, a line outside the changed lines or expected text not on its line stops
- * the post and every problem is listed; body-only findings are not checked (G11). A second review
- * by the lead on the same head needs confirmation (G12). The same pull request state and comments
- * give the same result (G22). The lead sees the link, the inline count and the body-only count
- * (G13, G19).
+ * the post and every problem is listed (G11). A body-only finding on a changed line stops it too,
+ * because GitHub accepts an inline comment there. A second review by the lead on the same head
+ * needs confirmation (G12). The same pull request state and comments give the same result (G22).
+ * The lead sees the link, the inline count and the body-only count (G13, G19).
  */
 
 import * as fs from "node:fs";
@@ -272,10 +272,72 @@ describe("nexus review-post checks every inline comment before posting (G11)", (
         expect(listed).not.toMatch(/outside the changed lines/);
     });
 
-    it("does not check a body-only finding's location", () => {
+    it("accepts a body-only finding on a file that is not in the pull request", () => {
         const review: Review = { ...baseReview(), bodyOnly: [{ finding: 3, path: "not/in/the/pr.ts", line: 999 }] };
         const run = post(review, basePr());
         expect(run.status, err.join("\n")).toBe(0);
+    });
+});
+
+describe("nexus review-post refuses a body-only finding that belongs in an inline comment", () => {
+    it("lists every body-only finding on a changed line, added or context, and posts nothing", () => {
+        const review: Review = {
+            ...baseReview(),
+            findings: 4,
+            comments: [baseReview().comments[0]],
+            bodyOnly: [
+                { finding: 2, path: "src/app.ts", line: 12 },
+                { finding: 3, path: "src/app.ts", line: 10 },
+                { finding: 4, path: "src/app.ts", line: 30 },
+            ],
+        };
+        const run = post(review, basePr());
+        expect(run.status).toBe(1);
+        expect(run.posted).toHaveLength(0);
+        expect(out).toHaveLength(0);
+        const listed: string = err.join("\n");
+        expect(listed).toMatch(/body-only-on-changed-line/);
+        expect(listed).toMatch(/finding 2 at src\/app\.ts:12/);
+        expect(listed).toMatch(/finding 3 at src\/app\.ts:10/);
+        expect(listed).not.toMatch(/finding 4/);
+        expect(listed).not.toMatch(/comment-check-failed/);
+    });
+
+    it("accepts a body-only finding on an unchanged line of a changed file", () => {
+        const review: Review = { ...baseReview(), bodyOnly: [{ finding: 3, path: "src/app.ts", line: 30 }] };
+        const run = post(review, basePr());
+        expect(run.status, err.join("\n")).toBe(0);
+        expect(run.posted).toHaveLength(1);
+    });
+
+    it("accepts a body-only finding on a file whose diff GitHub left out", () => {
+        const review: Review = { ...baseReview(), bodyOnly: [{ finding: 3, path: "docs/readme.md", line: 1 }] };
+        const run = post(review, basePr());
+        expect(run.status, err.join("\n")).toBe(0);
+        expect(run.posted).toHaveLength(1);
+    });
+
+    it("accepts a finding with one location inside the changed lines and one outside them", () => {
+        const review: Review = { ...baseReview(), findings: 2, bodyOnly: [{ finding: 1, path: "src/app.ts", line: 30 }] };
+        const run = post(review, basePr());
+        expect(run.status, err.join("\n")).toBe(0);
+        expect(JSON.parse(out[0])).toMatchObject({ inlineComments: 2, bodyOnly: 1 });
+    });
+
+    it("reports the inline-comment problems and the body-only problems of one review together", () => {
+        const review: Review = {
+            ...baseReview(),
+            comments: [baseReview().comments[0], { ...baseReview().comments[1], line: 4 }],
+            bodyOnly: [{ finding: 3, path: "src/app.ts", line: 11 }],
+        };
+        const run = post(review, basePr());
+        expect(run.status).toBe(1);
+        expect(run.posted).toHaveLength(0);
+        const listed: string = err.join("\n");
+        expect(listed).toMatch(/comment-check-failed/);
+        expect(listed).toMatch(/finding 2 at src\/app\.ts:4/);
+        expect(listed).toMatch(/body-only-on-changed-line/);
+        expect(listed).toMatch(/finding 3 at src\/app\.ts:11/);
     });
 });
 
