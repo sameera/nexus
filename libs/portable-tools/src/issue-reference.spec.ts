@@ -10,7 +10,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkout, draftText, FAIL, file, platform, REPO, type Run } from "./epic-file-fixtures.js";
+import { checkout, draftText, FAIL, file, OK, platform, type Platform, REPO, type Run } from "./epic-file-fixtures.js";
 import { authoredComponentRoot } from "./vendor-components.js";
 
 const SRC_DIR: string = __dirname;
@@ -123,6 +123,19 @@ describe("/nxs.epic keeps the materialized epic.md's own references bare and fix
     it("never builds the feature-nav issue URL from a bare gh repo view (the current-repo fallback bug)", () => {
         expect(EPIC).not.toMatch(/gh repo view --json url -q \.url`\) \+ `\/issues\/<EPIC>/);
         expect(EPIC).toContain("nexus epic-file");
+
+        // The command writes the link now. When the epic's own address cannot be read, it asks for the
+        // address of the epic's repository by name, which is not the checkout's repository here.
+        const other = "acme/planning";
+        const run: Run = checkout(draftText([{ title: "Only" }]), { github: { "epic-repo": other, "story-repo": other } });
+        const gh: Platform = platform((args) => {
+            if (args[0] === "issue" && args[1] === "view" && args.includes("url")) return FAIL();
+            if (args[0] === "repo" && args[1] === "view" && args.includes("url")) return OK(`https://github.com/${args.includes(other) ? other : REPO}\n`);
+            return undefined;
+        });
+        file(run, gh);
+        expect(gh.calls.filter((args) => args[0] === "repo" && args[1] === "view" && args.includes("url"))).toEqual([["repo", "view", other, "--json", "url", "-q", ".url"]]);
+        expect(fs.readFileSync(path.join(run.root, "docs/features/demo/README.md"), "utf8")).toContain(`(https://github.com/${other}/issues/${gh.created[0].number})`);
     });
 });
 
