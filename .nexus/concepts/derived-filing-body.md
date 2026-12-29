@@ -1,8 +1,8 @@
 ---
 title: "Derived Filing Body"
 aliases: ["label stripping", "derive and assert", "labelled draft", "derived copy"]
-touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "issue-artifact-assets", "criterion-id", "epic-draft-filing", "filing-repeat", "clean-body-assertion"]
-last_updated_by: "#1309"
+touches: ["scope-razor", "scope-provenance", "epic-approval-gate", "decision-record", "draft-ordering-block", "asset-reference", "criterion-id", "epic-draft-filing", "filing-repeat", "clean-body-assertion"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ A stage never files the draft it wrote. It derives a clean body from the labelle
 
 ## How It Works
 
-Deriving the body and asserting that nothing survived are one command rather than a habit, because remembering to strip a label out of a dozen headings is exactly the clerical pass a model drops one line of. The provenance label and the whole ordering block are derived away. Removing a label leaves a correct sentence behind, and the ordering block has no reader after filing, when the tracker's own dependency edges own the graph. A declared local asset path is not removed: it is filed as written, and the attach step replaces it with the artifact's address once the issue exists.
+Deriving the body and asserting that nothing survived are one command rather than a habit, because remembering to strip a label out of a dozen headings is exactly the clerical pass a model drops one line of. The provenance label and the whole ordering block are derived away. Removing a label leaves a correct sentence behind, and the ordering block has no reader after filing, when the tracker's own dependency edges own the graph. Each declared local asset path is replaced by its published reference before anything is filed. The approved text with its local paths is kept beside what was published, so the filed text can be made again.
 
 ## Key Invariants
 
@@ -28,7 +28,7 @@ Deriving the body and asserting that nothing survived are one command rather tha
 - [draft-ordering-block](draft-ordering-block.md) — the other drafting-time vocabulary removed here, whole section and all.
 - [epic-approval-gate](epic-approval-gate.md) — files the epic and every story body from the derived copy, each asserted before creation.
 - [decision-record](decision-record.md) — derives its body after the checkpoint, so what is filed and hashed is what the reviewer approved.
-- [issue-artifact-assets](issue-artifact-assets.md) — the body is filed with each declared local path still in it, and the attach step replaces those paths afterwards.
+- [asset-reference](asset-reference.md) — what replaces each declared local path in the derived text before it is filed.
 - [criterion-id](criterion-id.md) — numbers each story's criteria in the derive step, and the filing check refuses a missing or duplicate ID.
 - [epic-draft-filing](epic-draft-filing.md) — derives and checks every body before its first write to the tracker.
 - [filing-repeat](filing-repeat.md) — files the recorded bodies after the first write and derives nothing again.
@@ -63,3 +63,7 @@ Editing an epic or story issue's text at the record checkpoint now runs this pag
 ### 2026-12-28 — #1309 — The filing command fixes the derived body at its first write
 
 The page said the derived body is rebuilt on every run. The filing command rebuilds it only until its first write to the tracker, and files the recorded body after that. Rebuilding it from a draft edited between two runs could file text nobody approved. The issue number still belongs on the labelled draft. When a run stopped with the number only on the derived copy, the command first copies it to the draft. The approved wording pushed this page past the word cap, so the page was split. The assertion moved to clean-body-assertion, with the invariants on surviving tokens, the named observation marker and asserting every body. The edge to owner-applied-amendment moved with it, because that command asserts a text and never derives one. This entry also records the links from epic-draft-filing and filing-repeat. Refuted alternative: derive everything from the draft on each repeat, as the stage does. It lost because an edit between two runs could also skip the wrong story.
+
+### 2026-12-29 — #1409 — A local asset path is replaced before filing again
+
+Assets are published before the first issue exists, so a body can be filed with its final references. The filing record keeps the approved text with the local paths, and beside it what each path was published as. The filed text is made from the two. Refuted alternative: record the rewritten bodies. It lost because a corrected draft could then not reuse a published file. The sentence saying that a path is filed as written is superseded.

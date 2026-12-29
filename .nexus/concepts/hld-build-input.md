@@ -1,8 +1,8 @@
 ---
 title: "HLD Page as Build Input"
 aliases: ["build from the HLD page", "HLD comment", "HLD page input", "stale HLD page", "record-only option", "high-level design page"]
-touches: ["unattended-epic-implementation", "decision-record", "record-digest", "issue-artifact-assets"]
-last_updated_by: "#1149"
+touches: ["unattended-epic-implementation", "decision-record", "record-digest", "issue-asset-store"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -13,13 +13,13 @@ When an approved epic's decision record carries a current high-level design page
 
 ## How It Works
 
-Before the run's branch exists, the command reads every comment on the decision record. It keeps the comments whose first line is the HLD marker and whose author can speak for the issues repository. It then takes the newest one by the platform's creation time. The command judges that comment alone before it fetches anything. The page is ignored when the comment's record digest differs from the record's current digest, or when its verdict is not the clean verdict. The run then prints one line with the reason and builds from the record. A page that passes is read once, as the text of the issue artifact its link names on the record, under the lead's own GitHub login. The command saves the text in the epic's gitignored scratch folder and adds one paragraph to the agent's instructions. The paragraph says to follow the page, that the record binds where they disagree, that the page's open choices bind nothing, and that one commit per story still holds. A record-only option skips the lookup and prints one line saying so.
+Before the run's branch exists, the command reads every comment on the decision record. It keeps the comments whose first line is the HLD marker and whose author can speak for the issues repository. It then takes the newest one by the platform's creation time. The command judges that comment alone before it fetches anything. The page is ignored when the comment's record digest differs from the record's current digest, or when its verdict is not the clean verdict. The run then prints one line with the reason and builds from the record. A page that passes is read once, under the lead's own GitHub login. Its link names a file in the asset store at a commit, or, on an older comment, an issue artifact on the record. The command saves the text in the epic's gitignored scratch folder and adds one paragraph to the agent's instructions. The paragraph says to follow the page, that the record binds where they disagree, that the page's open choices bind nothing, and that one commit per story still holds. A record-only option skips the lookup and prints one line saying so.
 
 ## Key Invariants
 
 1. Only the newest HLD comment from an author who can speak for the issues repository counts. An untrusted comment never hides an older trusted one.
 2. A failure to read the record's comments or its current digest stops the run. It is never treated as no HLD comment.
-3. A stale or flagged page is never fetched, so an unreadable artifact never stops such a run.
+3. A stale or flagged page is never fetched, so an unreadable page never stops such a run.
 4. Any verdict other than the clean verdict ignores the page. Only wrapping emphasis and one trailing full stop are forgiven.
 5. A current page that cannot be read stops the run and names the record-only option as the way to build without it.
 6. Every stop this behaviour adds comes before the run's branch exists, so a re-run is never refused for an existing branch.
@@ -29,7 +29,7 @@ Before the run's branch exists, the command reads every comment on the decision 
 - [unattended-epic-implementation](unattended-epic-implementation.md) — the command whose preflight runs this lookup and whose implementation agent receives the page.
 - [decision-record](decision-record.md) — carries the HLD comment, and stays binding wherever the page disagrees with it.
 - [record-digest](record-digest.md) — supplies the current digest the comment's stamped digest must match.
-- [issue-artifact-assets](issue-artifact-assets.md) — the page is an artifact on the record, read from there by the address its comment links.
+- [issue-asset-store](issue-asset-store.md) — the page is read at the commit its link names; an older link to an issue artifact still works.
 
 ## Decision Log
 
@@ -40,3 +40,7 @@ Before this epic the command read only the epic and the record, so an unattended
 ### 2026-12-11 — #1149 — The page is read from an issue artifact on the record
 
 The design-page stage now adds its page as an issue artifact on the decision record, so the record body, whose hash is stamped, never changes. The implement command reads that artifact's text instead of a file at a pinned commit in the asset store. A comment whose link is not an artifact address counts as a current page that cannot be read, which stops the run as before. The edge to the retired asset store is replaced by one to issue-artifact-assets.
+
+### 2026-12-29 — #1409 — The page is read from the store again, and old artifact links still work
+
+The design-page stage publishes its page into the asset store again, so the comment links a file at a commit. Releases 1.29 to 1.63 posted the page as an issue artifact on the record, and the command still reads those links. Refuted alternative: ask leads to publish those pages again, which is work that reading the old links avoids. A store link is accepted only when each part of its path is one plain name.

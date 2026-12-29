@@ -1,8 +1,8 @@
 ---
 title: "Settings Key Catalogue"
 aliases: ["key catalogue", "github-block key catalogue", "the key map", "one declaration per key", "derived inverse", "catalogue membership"]
-touches: ["publishing-config-resolution", "config-write-back", "hub-settings-layer", "harness-model-selection"]
-last_updated_by: "#1149"
+touches: ["publishing-config-resolution", "config-write-back", "hub-settings-layer", "harness-model-selection", "issue-asset-store"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -36,6 +36,7 @@ Keys carrying a built-in the general precedence path does not know about are row
 - [config-write-back](config-write-back.md) — its two producers write through this catalogue's derived inverse, so a key they can resolve is a key they can seed.
 - [hub-settings-layer](hub-settings-layer.md) — drops every row marked repository-specific, so the test command never crosses from the hub.
 - [harness-model-selection](harness-model-selection.md) — the four model keys, the first rows that live in a section other than the publishing block.
+- [issue-asset-store](issue-asset-store.md) — three rows: the store and the renderer address, declared with no built-in, and the size cap, which has one.
 
 ## Decision Log
 
@@ -58,3 +59,7 @@ The four harness model keys live in a section named for each harness, not in the
 ### 2026-12-11 — #1149 — Reciprocal link removed: issue-asset-store retired
 
 Mechanical reciprocity fan-out: the asset store is retired and its settings keys are removed, so the edge is removed here. A leftover key now fails as an unknown key. Nothing else about this concept changed.
+
+### 2026-12-29 — #1409 — Reciprocal link from issue-asset-store
+
+Mechanical reciprocity fan-out: three rows are declared again, so a settings file that names them is valid. The store and the renderer address have no built-in, and the size cap has one. Nothing else about this concept changed.

@@ -1,8 +1,8 @@
 ---
 title: "Approvable Decision Record"
 aliases: ["decision record", "record sub-issue", "record approval", "needs-design gate"]
-touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-artifact-assets", "criterion-id", "criterion-evidence", "owner-applied-amendment", "decision-review", "named-test-tag"]
-last_updated_by: "#1272"
+touches: ["issue-sourced-planning", "epic-approval-gate", "publishing-config-resolution", "nexus-pipeline", "committed-queue", "distiller", "record-digest", "conformance-gate", "discovery-graduation", "scope-razor", "cut-gate", "derived-filing-body", "intake-lane", "issue-kind-classification", "design-warrant", "razor-enforcement", "pinned-sources", "reading-list", "approval-brief", "removal-gate", "hld-build-input", "initiative-context", "release-template-lookup", "retroactive-implementation", "record-revision", "issue-asset-store", "criterion-id", "criterion-evidence", "owner-applied-amendment", "decision-review", "named-test-tag"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -52,7 +52,7 @@ The design-warrant is read from the issue graph, never remembered: a medium-or-l
 - [release-template-lookup](release-template-lookup.md) — supplies the template every record is drafted from; the stage stops when the lookup fails.
 - [record-revision](record-revision.md) — how an approved record changes afterwards: reopen and revise before implementation, or one advisory comment from close.
 - [retroactive-implementation](retroactive-implementation.md) — the only caller of the as-built mode, which files and approves a record with no gate stops.
-- [issue-artifact-assets](issue-artifact-assets.md) — assets are attached while the record is open, before approval, so the approved and hashed body already holds artifact addresses.
+- [issue-asset-store](issue-asset-store.md) — assets are published after the checkpoint and before filing, so the filed and hashed body already holds the references.
 - [criterion-id](criterion-id.md) — the ID rules an amendment's wording must keep, which the record stage's amendment check enforces.
 - [criterion-evidence](criterion-evidence.md) — each guarantee states the criteria it serves in a visible sentence, checked against the live stories before filing.
 - [owner-applied-amendment](owner-applied-amendment.md) — the pre-filing checkpoint offers the epic's owner to apply the record's promised changes to the epic and its stories.
@@ -158,3 +158,7 @@ The decision-review skill now reviews this page's subject, so the link is mirror
 ### 2026-12-20 — #1272 — Reciprocal link from named-test-tag
 
 A guarantee may now state inside its own sentence that it needs no named test because it is about UI, I/O or timing behaviour. The lead sees that statement before approval, and the stage refuses any other value or position. Implement and analyze read it through the same record reader.
+
+### 2026-12-29 — #1409 — Reciprocal link from issue-asset-store
+
+Mechanical reciprocity fan-out: issue artifacts are retired and their edge is removed, and the restored asset store declares the interaction that replaces it. The stage publishes after its two text checks, so a failed check leaves nothing in the store. Nothing else about this concept changed.

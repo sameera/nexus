@@ -1,8 +1,8 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-artifact-assets", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite"]
-last_updated_by: "#1292"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-asset-store", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -50,7 +50,7 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [initiative](initiative.md) — the parent this gate offers to file a decomposition's stubs under, with the objective the lead accepts or declines.
 - [stub-promotion](stub-promotion.md) — how a planned stub re-enters this gate, and why its successors are offered only the flat filing.
 - [initiative-context](initiative-context.md) — the consent choice also shows the split reasoning, the deferred scope and the context summary, so every kept sentence was seen.
-- [issue-artifact-assets](issue-artifact-assets.md) — the digest names the files that become issue artifacts; they are attached only after approval, once the issues are filed.
+- [issue-asset-store](issue-asset-store.md) — the digest names the files to publish, the store and who can see it; nothing is published before approval.
 - [criterion-id](criterion-id.md) — files every story with criterion IDs already in its text, so the approved story body never changes to add one.
 - [stage-eval-trial](stage-eval-trial.md) — the first eval task runs this stage in intent mode and approves the digest as drafted, with no person present.
 - [eval-gate-script](eval-gate-script.md) — a gate script answers this gate's approval stop by its fixed option labels; with no approval answer, a trial creates no issue.
@@ -150,3 +150,7 @@ Mechanical reciprocity fan-out. The regression suite runs the epic stage through
 ### 2026-12-26 — #1292 — Reciprocal link from epic-target-suite
 
 Mechanical reciprocity fan-out. Two target tasks answer at this gate, and one gives an approval with changes as a single typed answer. Nothing about this gate's own behaviour changed.
+
+### 2026-12-29 — #1409 — Reciprocal link from issue-asset-store
+
+Mechanical reciprocity fan-out: issue artifacts are retired and their edge is removed, and the restored asset store declares the interaction that replaces it. The digest names the store, its visibility and how HTML pages will be linked. Nothing else about this concept changed.

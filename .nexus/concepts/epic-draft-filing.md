@@ -1,8 +1,8 @@
 ---
 title: "Epic Draft Filing"
 aliases: ["filing command", "epic-file", "file an approved draft", "stop before filing", "filing result", "filing read-back", "story creation groups"]
-touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-artifact-assets", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion"]
-last_updated_by: "#1400"
+touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-asset-store", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -17,7 +17,7 @@ The caller names the draft in its run folder and the numbers the reviewer typed.
 
 Whatever reading can check is checked before the first write to the tracker. The caller can ask for a stop at that point. It then applies the selection, says what is missing and what remains, and files nothing.
 
-Stories go to the batch filer in groups. A new group starts when the next story waits on one in the current group. A last pass over all stories links them to the epic, records their blockers and resolves references. Assets, the decisions comment and the docs-tree navigation come between the stories and the stub.
+Stories go to the batch filer in groups. A new group starts when the next story waits on one in the current group. A last pass over all stories links them to the epic, records their blockers and resolves references. The decisions comment and the docs-tree navigation come between the stories and the stub.
 
 The command then reads the tracker back and sets missing links and kind markers. It returns one result, which names every filed issue, each step that remains and every refusal.
 
@@ -38,7 +38,7 @@ The command then reads the tracker back and sets missing links and kind markers.
 - [derived-filing-body](derived-filing-body.md) — prepares and checks the epic body and every story body before the first write.
 - [draft-ordering-block](draft-ordering-block.md) — the order in which stories are grouped and created, and the source of their blockers.
 - [backlog-stub](backlog-stub.md) — files the reviewer's declined asked-for stories as one deferral stub, after every story exists.
-- [issue-artifact-assets](issue-artifact-assets.md) — attaches each declared asset once its issue exists, and refuses beforehand a link the attach step could not replace.
+- [issue-asset-store](issue-asset-store.md) — publishes each asset a body names before the first create, and creates no issue when a publish fails.
 - [approved-set-filing](approved-set-filing.md) — the same filing done by the stage's own steps, whose order of creates this command keeps.
 - [planning-run-folder](planning-run-folder.md) — accepts only a draft directly inside such a folder, and removes the folder after a complete filing.
 - [publishing-config-resolution](publishing-config-resolution.md) — resolves the epic and story repositories here and refuses to file when they differ.
@@ -68,3 +68,7 @@ Two repositories are refused, because the batch filer looks up the epic's number
 ### 2026-12-28 — #1400 — The decisions comment is posted with the call the graders read
 
 The command posted the decisions comment through a different call from the one the epic stage uses. The eval graders look only at the stage's call, so a discovery filed by the command could not pass. That blocked the stories of #1310. The command now makes the same call as the stage and sends the text as a file, so a long set of decisions no longer has to fit on a command line. The comment, its marker and its place are unchanged.
+
+### 2026-12-29 — #1409 — Assets are published before the first issue
+
+The command used to attach assets after the issues existed. It now publishes every named asset first, so each issue is created with its final references and is not edited for them. All asset checks run before the publish, with the same replacement the filing uses. A draft that would keep a local path is therefore refused while the store is still untouched. Refuted alternative: publish first and check afterwards, which would leave files in a store that is never cleaned.

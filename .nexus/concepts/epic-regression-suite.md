@@ -1,8 +1,8 @@
 ---
 title: "Epic Regression Suite"
 aliases: ["regression suite", "regression eval", "regression task", "reference task", "closure refusal task", "epic stage evals"]
-touches: ["stage-eval-trial", "eval-outcome-grader", "eval-gate-script", "epic-approval-gate", "stub-promotion", "discovery-graduation", "fog-referral-gate", "set-closure-check", "planning-run-folder", "issue-artifact-assets", "eval-suite-run", "epic-target-suite", "eval-baseline"]
-last_updated_by: "#1292"
+touches: ["stage-eval-trial", "eval-outcome-grader", "eval-gate-script", "epic-approval-gate", "stub-promotion", "discovery-graduation", "fog-referral-gate", "set-closure-check", "planning-run-folder", "issue-asset-store", "eval-suite-run", "epic-target-suite", "eval-baseline"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -45,7 +45,7 @@ Some inputs depend on the model's judgement of sharpness or size, so they sit fa
 - [fog-referral-gate](fog-referral-gate.md) — one task gives an underspecified intent and passes only if nothing is drafted or filed.
 - [set-closure-check](set-closure-check.md) — one task adds a story without its blocker and passes only if the stage returns to approval.
 - [planning-run-folder](planning-run-folder.md) — tasks check that it is removed after filing or kept otherwise; two tasks resume a draft seeded in it.
-- [issue-artifact-assets](issue-artifact-assets.md) — one task checks the disclosure before approval and that each attach follows its issue's create.
+- [issue-asset-store](issue-asset-store.md) — one task checks the disclosure before approval, and that every publish comes before the first issue.
 - [eval-suite-run](eval-suite-run.md) — runs three trials of every task here and gives the all-pass rate.
 - [epic-target-suite](epic-target-suite.md) — the other suite; it checks behaviours due to change, and this one checks behaviours that must stay.
 - [eval-baseline](eval-baseline.md) — names each task here that did not pass all three trials.
@@ -59,3 +59,7 @@ Initiative #746 rewrites the stage and lists seven behaviours to preserve, and n
 ### 2026-12-26 — #1292 — The suite runs whole, with three trials per task
 
 One trial of a model-driven stage can pass by chance, so one command now runs every task three times. The reference task carried no graders, so a suite run would have passed runs that its separate check fails. Its own check now also judges it in a suite run. Its input, script and expectations did not change. Its canned read-backs were replaced by the stand-in's memory of the run's own issues.
+
+### 2026-12-29 — #1409 — Reciprocal link from issue-asset-store
+
+Mechanical reciprocity fan-out: issue artifacts are retired and their edge is removed, and the restored asset store declares the interaction that replaces it. The assets task now declares a store. It checks that every publish comes after the approval and before the first create, where it used to check that each attach followed its issue's create.
