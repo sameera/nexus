@@ -173,8 +173,9 @@ describe("the start of a session", () => {
 });
 
 describe("the answer new", () => {
-    it("gives the new run a folder that no partly filed run holds (1310:G21)", () => {
-        expect(FOLDER).toMatch(/partly filed run holds `nxs-epic-\$\{RUN_NAME\}`.*add `-2`.*not in use/);
+    it("gives the new run a folder that no listed run holds, partly filed or unfiled (1310:G21, 1310:G22)", () => {
+        expect(FOLDER).toMatch(/a run listed in Phase 0, partly filed or an unfiled draft, holds `nxs-epic-\$\{RUN_NAME\}`.*add `-2`.*not in use/);
+        expect(FOLDER).toMatch(/A new run never uses the folder of a listed run/);
     });
 
     it("property: however far the first session got, looking changes no draft, approved text or issue number (1310:G22)", { timeout: 60000 }, () => {

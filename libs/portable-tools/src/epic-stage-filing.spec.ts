@@ -361,6 +361,7 @@ describe("the two sections this epic replaces", () => {
         /regenerating it later is cheaper/,
         /the tail of an initiative recedes indefinitely/,
         /builds a URL into the wrong repository/,
+        /held now exists on GitHub instead/,
     ])("keep the reason %s in the design document under the Phase 6 heading only (1310:G26)", (reason: RegExp) => {
         const document: string = read("docs/design/epic-stage.md");
         const start: number = document.indexOf("\n## Phase 6 ");

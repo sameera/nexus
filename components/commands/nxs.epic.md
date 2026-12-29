@@ -245,7 +245,7 @@ This phase asks nothing. The feature is resolved later, under "Resolve the featu
 - **Discovery mode** → `RUN_NAME = <the discovery folder's slug>` (the last path segment of `DISCOVERY`).
 - **Intent mode** → `RUN_NAME = <intent-slug>`: a short kebab-case slug of the capability description. It names the folder only. The epic's own `slug:` is decided in Phase 3 and may differ.
 
-**A partly filed run keeps its folder.** When a partly filed run holds `nxs-epic-${RUN_NAME}`, add `-2`, then `-3`, to `RUN_NAME` until the name is not in use. A new run never uses that folder.
+**A listed run keeps its folder.** When a run listed in Phase 0, partly filed or an unfiled draft, holds `nxs-epic-${RUN_NAME}`, add `-2`, then `-3`, to `RUN_NAME` until the name is not in use. A new run never uses the folder of a listed run.
 
 ```bash
 nexus planning-dir ensure --name "nxs-epic-${RUN_NAME}"

@@ -83,6 +83,7 @@ The filing steps below left the stage when `nexus epic-file` took them over. The
 - **The deferral stub carries titles only.** "A deferred title is drafted again when it is planned, so criteria copied across would be criteria nobody approved for the epic that ships them." It takes no part of `source.md`, "which may hold anything the lead pasted."
 - **The count of deferred stories is exact.** "A stub that says `1 stories` is a floor the next run does not recognise."
 - **A one-story deferral defers nothing further.** "The request makes deferral recursive, and without a floor the tail of an initiative recedes indefinitely, each round deferring a remainder that is never built. The floor is checkable at the moment it matters and needs no history."
+- **A complete run deletes its folder.** "Everything `${DRAFT_DIR}/epic.md` and `${DRAFT_DIR}/epic.filing.md` held now exists on GitHub instead".
 - **An incomplete run keeps its folder.** A re-run "finishes the filing instead of starting over", and its checks "depend on the files a re-run needs still being there".
 
 ## Epic document structure

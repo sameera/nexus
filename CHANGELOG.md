@@ -19,9 +19,10 @@ behaviour says so.
 - **`/nxs.epic` now offers to finish a run that filed part of its epic and then stopped.** At the
   start of a new session it names the run, its epic issue and the steps that remain, and asks whether
   to `finish` it or start `new`. `finish` asks for no second approval and files only what is missing.
-  `new` leaves the old run as it was and gives the new run its own folder. You see the question on
+  `new` leaves the old run as it was and gives the new run its own folder. An unfiled draft is left
+  as it was too, even when the new run would have had the same folder name. You see the question on
   every start until the run is finished or its folder is deleted.
-- The `/nxs.epic` instructions went from 1,293 to 1,182 lines and from 119,235 to 105,123 bytes.
+- The `/nxs.epic` instructions went from 1,293 to 1,182 lines and from 119,235 to 105,172 bytes.
 
 ## 1.59.1
 
