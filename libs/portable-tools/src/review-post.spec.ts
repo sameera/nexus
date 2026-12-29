@@ -50,7 +50,7 @@ const fail = (stderr: string): RunResult => ({ status: 1, stdout: "", stderr });
 function fakeGitHub(pr: FakePr, posted: Posted[]): Runner {
     return (cmd: string, args: string[]): RunResult => {
         if (cmd !== "gh" || args[0] !== "api") return fail(`unexpected command ${cmd} ${args.join(" ")}`);
-        const target: string | undefined = args.find((a) => a.startsWith("repos/") || a === "user");
+        const target: string | undefined = args.find((a) => a.startsWith("repos/") || a === "user")?.replace("/files?per_page=100", "/files");
         if (target === "user") return ok(`${pr.login}\n`);
         if (args.includes("POST")) {
             const input: string = args[args.indexOf("--input") + 1];

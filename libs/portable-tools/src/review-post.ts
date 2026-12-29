@@ -22,13 +22,11 @@
  * When GitHub reports a failed post, the command reads the reviews again. A review by the lead on
  * the head that was not there before means the post landed anyway; the stop names it, so the lead
  * does not post a second copy.
- *
- * "Changed lines" are the head-side lines of the pull request's diff hunks — added lines and the
- * context lines around them — which is where GitHub accepts an inline comment.
  */
 
 import * as fs from "node:fs";
 import { defaultRunner, type Runner } from "@nexus/workspace/run";
+import { type DiffLines, isPositiveInteger, isText, jsonLines, pullDiffLines, reviewRepo } from "./review-github.js";
 
 interface ReviewPostIo {
     cwd: string;
@@ -105,9 +103,6 @@ function parseFlags(argv: string[]): Flags | string {
     return flags;
 }
 
-const isPositiveInteger = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
-const isText = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-
 /** Read the review file, or say what is wrong with it. */
 function readReview(file: string): RankedReview | string {
     let raw: unknown;
@@ -136,42 +131,11 @@ function readReview(file: string): RankedReview | string {
     return r as RankedReview;
 }
 
-/** `gh api` arguments aimed at the repository's host. */
-function api(host: string | null, ...args: string[]): string[] {
-    return host === null ? ["api", ...args] : ["api", "--hostname", host, ...args];
-}
-
-/** The head-side line numbers of a unified-diff patch's hunks: added lines and context lines. */
-export function changedLines(patch: string | null | undefined): Set<number> {
-    const lines = new Set<number>();
-    if (patch === null || patch === undefined) return lines;
-    let next: number = 0;
-    for (const row of patch.split("\n")) {
-        const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(row);
-        if (hunk !== null) {
-            next = Number(hunk[1]);
-            continue;
-        }
-        if (next === 0 || row.startsWith("-") || row.startsWith("\\")) continue;
-        lines.add(next);
-        next++;
-    }
-    return lines;
-}
-
 interface ExistingReview {
     login: string;
     commit: string;
     state?: string;
     url: string;
-}
-
-/** Each line of `gh api --jq` output parsed as one JSON value. */
-function jsonLines<T>(stdout: string): T[] {
-    return stdout
-        .split("\n")
-        .filter((l) => l.trim().length > 0)
-        .map((l) => JSON.parse(l) as T);
 }
 
 export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = defaultRunner): number {
@@ -210,14 +174,9 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
         return 1;
     }
 
-    const parts: string[] = flags.repo.trim().split("/");
-    const host: string | null = parts.length === 3 ? parts[0] : null;
-    const slug: string = parts.slice(-2).join("/");
+    const repo = reviewRepo(flags.repo, io.cwd, run);
+    const { slug, gh } = repo;
     const pull = `repos/${slug}/pulls/${flags.pr}`;
-    const gh = (...args: string[]): { ok: true; stdout: string } | { ok: false; message: string } => {
-        const r = run("gh", api(host, ...args), { cwd: io.cwd });
-        return r.status === 0 ? { ok: true, stdout: r.stdout } : { ok: false, message: (r.stderr || r.stdout).trim() };
-    };
     const readFailed = (what: string, message: string): number => {
         io.stderr(`review-post read-failed: could not read ${what}: ${message}. Nothing was posted.`);
         return 1;
@@ -231,19 +190,14 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
         return 1;
     }
 
-    const filesRead = gh("--paginate", `${pull}/files`, "--jq", ".[] | {filename, patch}");
-    if (!filesRead.ok) return readFailed("the pull request's changed files", filesRead.message);
-    // null: GitHub left the file's diff out (too large, or binary), so its changed lines are unknown.
-    const changed = new Map<string, Set<number> | null>();
-    for (const f of jsonLines<{ filename: string; patch?: string | null }>(filesRead.stdout)) {
-        changed.set(f.filename, f.patch === null || f.patch === undefined ? null : changedLines(f.patch));
-    }
+    const diff = pullDiffLines(repo, flags.pr);
+    if (typeof diff === "string") return readFailed("the pull request's changed files", diff);
 
     const problems: string[] = [];
     const contents = new Map<string, string[] | null>();
     for (const c of review.comments) {
         const where = `finding ${c.finding} at ${c.path}:${c.line}`;
-        const lines: Set<number> | null | undefined = changed.get(c.path);
+        const lines: DiffLines | null | undefined = diff.get(c.path);
         if (lines === undefined) {
             problems.push(`${where}: the file is not in the pull request`);
             continue;
@@ -252,7 +206,7 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
             problems.push(`${where}: GitHub left out the file's diff (too large, or binary), so the line cannot be confirmed as a changed line`);
             continue;
         }
-        if (!lines.has(c.line)) {
+        if (!lines.changed.has(c.line)) {
             problems.push(`${where}: the line is outside the changed lines`);
             continue;
         }
@@ -269,7 +223,7 @@ export function runReviewPost(argv: string[], io: ReviewPostIo, run: Runner = de
         }
     }
 
-    const misplaced: BodyOnlyFinding[] = review.bodyOnly.filter((b) => changed.get(b.path)?.has(b.line) === true);
+    const misplaced: BodyOnlyFinding[] = review.bodyOnly.filter((b) => diff.get(b.path)?.changed.has(b.line) === true);
 
     const login = gh("user", "--jq", ".login");
     if (!login.ok) return readFailed("the signed-in GitHub user", login.message);

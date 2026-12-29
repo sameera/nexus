@@ -15,6 +15,7 @@
  *   nexus migrate-components           remove a repository's committed component set
  *   nexus deploy                       install the Nexus components into the invoking repo
  *   nexus close                        close an epic over its merged pull requests (epic #830, #906)
+ *   nexus review-origin                say which review findings are already in a contained pull request
  *   nexus review-post                  check and post /nxs.code-review's ranked review (epic #918)
  *   nexus decision-review prepare      resolve and gather the sources /nxs.decision-review reads
  *   nexus workspace init               declare a multi-repo workspace (STORY-60.02)
@@ -137,6 +138,7 @@ import { runRecordApply } from "./record-apply.js";
 import { runRecordNoTest } from "./record-no-test.js";
 import { runRecordServes } from "./record-serves.js";
 import { MERMAID_CHECK_USAGE, runMermaidCheck } from "./mermaid-check.js";
+import { REVIEW_ORIGIN_USAGE, runReviewOrigin } from "./review-origin.js";
 import { REVIEW_POST_USAGE, runReviewPost } from "./review-post.js";
 import { REVIEW_RANK_USAGE, runReviewRank } from "./review-rank.js";
 import { DECISION_REVIEW_SUBVERBS, DECISION_REVIEW_USAGE, runDecisionReview } from "./decision-review.js";
@@ -1084,6 +1086,11 @@ const REGISTRY: Record<string, VerbEntry> = {
             "      File one GitHub issue per STORY-*.md work item in the folder, resumably.",
         ].join("\n"),
         run: (argv, io) => Promise.resolve(runCreateStory(argv, io)),
+    },
+    "review-origin": {
+        summary: "Say which of /nxs.code-review's findings are on lines already in a contained open pull request.",
+        usage: REVIEW_ORIGIN_USAGE,
+        run: (argv, io) => Promise.resolve(runReviewOrigin(argv, io)),
     },
     "review-post": {
         summary: "Check a ranked review from /nxs.code-review and post it as one pull request review.",

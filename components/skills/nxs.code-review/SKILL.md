@@ -1,14 +1,15 @@
 ---
 name: nxs.code-review
-description: Rank a pull request's review findings so its author knows what to fix now and what can wait. Runs Claude Code's own `/code-review`, moves each finding to its line at the head, rates it on probability, severity, fix effort and regression risk, and numbers it into one of four groups by fixed rules: fix in this pull request, fix if the author agrees, optional, follow-up issues. Once the lead chooses request changes, comment or approve, posts the ranking as one review through `nexus review-post`, with inline comments on changed lines and every other finding in the body; posts nothing without a verdict, when an inline comment would land on the wrong line, or when a body-only finding is on a changed line. Refuses, reviewing nothing itself, when Claude Code's review cannot be run. Changes no file and opens no issue.
+description: Rank a pull request's review findings so its author knows what to fix now and what can wait. Runs Claude Code's own `/code-review`, moves each finding to its line at the head, rates it on probability, severity, fix effort and regression risk, and numbers it into one of five groups by fixed rules: fix in this pull request, fix if the author agrees, optional, fix in the contained pull request that already has the line, follow-up issues. Once the lead chooses request changes, comment or approve, posts the ranking as one review through `nexus review-post`, with inline comments on changed lines and every other finding in the body; posts nothing without a verdict, when an inline comment would land on the wrong line, or when a body-only finding is on a changed line. Refuses, reviewing nothing itself, when Claude Code's review cannot be run. Changes no file and opens no issue.
 ---
 
 # nxs.code-review
 
 Rank the findings of one pull request's review, and post the ranking once the lead approves it.
 The review itself is Claude Code's own `/code-review`. This skill adds the ranking and the posting:
-it rates each finding, sorts it into one of four groups and numbers it, so the author can tell
-which findings to fix in this pull request and which can wait.
+it rates each finding, sorts it into one of five groups and numbers it, so the author can tell
+which findings to fix in this pull request, which belong to a pull request it contains, and which
+can wait.
 
 **Finish line:** the posted review's link and counts; or the ranking, unposted, when the lead
 chose not to post; or a refusal that names what is missing.
@@ -92,6 +93,29 @@ move put outside them. A finding in a file with no `patch`, or in a file that is
 body-only too. A body-only finding is carried in the review body, with no inline comment, because
 GitHub accepts an inline comment only on a changed line.
 
+## Find the lines already in another open pull request
+
+In a stack, a pull request can contain another open one, and its diff then shows that one's lines
+too. Write one entry per finding location, at its head line, to
+`.nexus/tmp/code-review-<pr-number>/findings.json` as `{ "findings": [ { "path", "line" } ] }`, and
+note which finding each entry belongs to. Then run:
+
+```bash
+nexus review-origin --pr <pr-number> --repo <owner/repo> --head <head> --findings .nexus/tmp/code-review-<pr-number>/findings.json
+```
+
+It prints the `contained` pull requests, the nearest one as `parent`, and for each entry, in the
+same order, whether it is `inherited`: its line is already in the parent. Below, `#<parent>` is the
+parent's number (`parent.pr`).
+
+- A finding is inherited only when every one of its entries is. Copy that value into the ratings.
+  You may change true to false when the failure needs a change this pull request makes, so it would
+  not happen on the parent alone. Say why beside the finding. Never change false to true.
+- When `parent` is null, say "no contained open pull request found", never "not stacked": the
+  parent can have new commits this pull request does not have.
+- When the command fails, for any reason, tell the lead that the contained pull requests were not
+  checked, leave `inherited` out of the ratings, and go on.
+
 # Step 4 — Rate, group and number
 
 Rate each finding on the four scales below. Then let `nexus review-rank` put each finding in its
@@ -138,7 +162,7 @@ Beside the four ratings, record for each finding:
 ## Group and number
 
 Write the ratings to `.nexus/tmp/code-review-<pr-number>/ratings.json` as
-`{ "findings": [ { "probability", "severity", "fixEffort", "regressionRisk", "needsDecision", "judgmentCall" } ] }`,
+`{ "findings": [ { "probability", "severity", "fixEffort", "regressionRisk", "needsDecision", "judgmentCall", "inherited" } ] }`,
 one entry per finding, in the order Claude Code's review returned them, with each value as the scale
 names it (`very low`, not `very-low`). Then run:
 
@@ -146,12 +170,13 @@ names it (`very low`, not `very-low`). Then run:
 nexus review-rank --ratings .nexus/tmp/code-review-<pr-number>/ratings.json
 ```
 
-It prints each finding's `number` and `group` (`fix-now`, `if-agreed`, `optional`, `follow-up`),
-the count per group, and `recommendedVerdict`. Use its numbers and groups as printed. On exit 1 it
+It prints each finding's `number` and `group` (`fix-now`, `if-agreed`, `optional`, `in-parent`,
+`follow-up`), the count per group, and `recommendedVerdict`. Use its numbers and groups as printed. On exit 1 it
 names the finding and the value off the scale: fix that rating and run it again.
 
 The groups are shown as **Fix in this pull request** (`fix-now`), **Fix if the author agrees**
-(`if-agreed`), **Optional** (`optional`) and **Follow-up issues** (`follow-up`), in that order.
+(`if-agreed`), **Optional** (`optional`), **Fix in #<parent>** (`in-parent`) and **Follow-up
+issues** (`follow-up`), in that order.
 
 # Step 5 — Show the ranking
 
@@ -161,16 +186,25 @@ findings by number. Leave out a group with no findings. For each finding show:
 - its number and summary,
 - its file and head line, with the **body-only** mark when it is outside the changed lines,
 - its four ratings — probability, severity, fix effort, regression risk,
-- one line on why it is in its group.
+- one line on why it is in its group,
+- your reason, when you changed its `inherited` from true to false.
 
 Below the groups, give the count of findings in each group and the count of body-only findings.
+Then say which pull requests this one contains, that no contained open pull request was found, or
+that they were not checked.
 
 # Step 6 — The lead chooses the verdict
 
 Recommend the verdict `nexus review-rank` printed as `recommendedVerdict`: **request changes**
-when any finding in "Fix in this pull request" has high severity, and **comment** otherwise. Then ask the lead with `AskUserQuestion`. The question itself carries
-the group counts, the body-only count and the recommendation, because text shown before the
-question may not be displayed. The options are:
+when any finding in "Fix in this pull request" has high severity, and **comment** otherwise. A
+finding in "Fix in #<parent>" does not change the recommendation.
+
+Then ask the lead with `AskUserQuestion`. The question itself carries the group counts, the
+body-only count and the recommendation, because text shown before the question may not be
+displayed. When there is a parent, the question also says "This pull request contains #<parent>.
+Merging it merges those lines.", then the count of findings in "Fix in #<parent>" and their highest
+severity: the recommendation leaves them out, and the lead can still request changes for them. When
+the contained pull requests were not checked, the question says so. The options are:
 
 - **Request changes**
 - **Comment**
@@ -188,7 +222,8 @@ Write one review file at `.nexus/tmp/code-review-<pr-number>/review.json`, a JSO
 - `body` — the ranking, written for the pull request's author, in markdown, in this order:
   1. One or two sentences: the verdict, the finding that drives it, and which findings fit in this
      pull request. Say that each inline comment is tagged with its finding number, and that
-     body-only findings are written out below.
+     body-only findings are written out below. When there is a parent, also say "This pull request
+     contains #<parent>. Merging it merges those lines.", and which findings to fix in #<parent>.
   2. A table with one row per finding, by number: the finding, its file and head line with the
      **body-only** mark where it applies, and its probability, severity, fix effort and regression
      risk.
@@ -207,8 +242,9 @@ Every finding appears in `comments` or `bodyOnly`, or both when it has locations
 Each comment's `body` starts with `**<short title>.**`, then what goes wrong in a concrete case,
 then the fix in a sentence or two, then the finding's group. Leave the finding number out:
 `nexus review-post` puts the tag in front. A finding in "Follow-up issues" says so and suggests
-opening an issue for it, instead of a fix. No `suggestion` block: the comment says what to change,
-and the author changes it.
+opening an issue for it, instead of a fix. A finding in "Fix in #<parent>" says that the line is
+already in #<parent> and that the fix belongs there. No `suggestion` block: the comment says what to
+change, and the author changes it.
 
 # Step 8 — Post through `nexus review-post`
 

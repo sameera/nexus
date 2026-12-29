@@ -17,6 +17,7 @@ interface Rated {
     regressionRisk: string;
     needsDecision?: boolean;
     judgmentCall?: boolean;
+    inherited?: boolean;
 }
 
 interface Ranked {
@@ -83,6 +84,42 @@ describe("nexus review-rank puts each finding in the first group it matches (G7,
     });
 });
 
+describe("nexus review-rank keeps findings from a contained pull request apart", () => {
+    const urgent: Rated = { probability: "high", severity: "high", fixEffort: "low", regressionRisk: "low" };
+
+    it("sends an inherited high-severity finding to the parent, and it does not ask for changes here", () => {
+        const r = ranked([{ ...urgent, inherited: true }]);
+        expect(r.findings[0].group).toBe("in-parent");
+        expect(r.groups["in-parent"]).toBe(1);
+        expect(r.recommendedVerdict).toBe("comment");
+    });
+
+    it("asks for changes for the same finding when it is this pull request's own, or not marked", () => {
+        for (const finding of [{ ...urgent, inherited: false }, urgent]) {
+            const r = ranked([finding]);
+            expect(r.findings[0].group).toBe("fix-now");
+            expect(r.recommendedVerdict).toBe("request-changes");
+        }
+    });
+
+    it("keeps an inherited finding that needs a decision in follow-up issues", () => {
+        expect(ranked([{ ...urgent, inherited: true, needsDecision: true }]).findings[0].group).toBe("follow-up");
+    });
+
+    it("numbers inherited findings after optional and before follow-up, by severity", () => {
+        const r = ranked([
+            { ...base, needsDecision: true },
+            { ...base, inherited: true },
+            { ...urgent, inherited: true },
+            base,
+            { ...base, severity: "medium" },
+            urgent,
+        ]);
+        const order = [...r.findings].sort((a, b) => a.number - b.number).map((f) => f.finding);
+        expect(order).toEqual([6, 5, 4, 3, 2, 1]);
+    });
+});
+
 describe("nexus review-rank numbers findings in priority order (G7, G17)", () => {
     it("lists fix-now, if-agreed, optional, then follow-up, and numbers from 1 down the list", () => {
         const r = ranked([
@@ -118,7 +155,7 @@ describe("nexus review-rank counts the groups and recommends a verdict", () => {
     it("recommends request changes when a fix-now finding has high severity", () => {
         const r = ranked([{ probability: "high", severity: "high", fixEffort: "low", regressionRisk: "low" }, base]);
         expect(r.recommendedVerdict).toBe("request-changes");
-        expect(r.groups).toEqual({ "fix-now": 1, "if-agreed": 0, optional: 1, "follow-up": 0 });
+        expect(r.groups).toEqual({ "fix-now": 1, "if-agreed": 0, optional: 1, "in-parent": 0, "follow-up": 0 });
     });
 
     it("recommends comment otherwise", () => {
@@ -134,8 +171,8 @@ describe("nexus review-rank refuses input it cannot rank", () => {
         expect(r.err.join("\n")).toMatch(/finding 2.*severity.*critical/);
     });
 
-    it("refuses a needsDecision or judgmentCall that is not true or false, instead of reading it as false", () => {
-        for (const flag of ["needsDecision", "judgmentCall"]) {
+    it("refuses a needsDecision, judgmentCall or inherited that is not true or false, instead of reading it as false", () => {
+        for (const flag of ["needsDecision", "judgmentCall", "inherited"]) {
             const r = rank({ findings: [base, { ...base, [flag]: "true" }] });
             expect(r.code).toBe(1);
             expect(r.out).toEqual([]);

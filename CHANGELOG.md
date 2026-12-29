@@ -5,6 +5,23 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.62.0
+
+- **`/nxs.code-review`, run ahead of `analyze`, tells you which findings are already in another open
+  pull request.** When a pull request contains another open one, its diff also shows that one's lines.
+  Findings on those lines now go into a fifth group, "Fix in #N", with the real number of the nearest
+  contained pull request. They no longer make the skill recommend request changes on the pull request
+  under review.
+- **The verdict question says what a merge brings along.** It names the contained pull request, says
+  that merging this one merges those lines, and gives the count and highest severity of the findings
+  in "Fix in #N". You can still choose request changes. The posted review tells the author the same.
+- **The new `nexus review-origin` finds the lines.** It reads GitHub and posts nothing. A finding counts
+  as the pull request's own when the pull request did not add its line, or when GitHub left out the
+  diff that would tell. When the command fails, or a push moved the head during the run, the review
+  goes on with four groups and tells you that the contained pull requests were not checked.
+- **`nexus review-rank` accepts an optional `inherited` value per finding.** Without it, every finding
+  gets the same group, number and recommended verdict as before.
+
 ## 1.61.0
 
 - **`/nxs.code-review`, run ahead of `analyze`, no longer posts a finding on a changed line without an

@@ -42,7 +42,7 @@ describe("/nxs.code-review ships as a Nexus skill under its own name (G15)", () 
     it("says what it groups, when it posts and when it refuses, within the skill description limit", () => {
         const description: string = (FRONTMATTER.match(/^description: (.+)$/m) ?? ["", ""])[1];
         expect(description.length).toBeLessThanOrEqual(1024);
-        for (const said of ["fix in this pull request", "fix if the author agrees", "optional", "follow-up issues", "posts nothing without a verdict", "Refuses"]) {
+        for (const said of ["fix in this pull request", "fix if the author agrees", "optional", "fix in the contained pull request", "follow-up issues", "posts nothing without a verdict", "Refuses"]) {
             expect(description).toContain(said);
         }
     });
@@ -128,6 +128,49 @@ describe("/nxs.code-review shows each finding at its line at the pull request's 
         expect(move).toMatch(/pulls\/<pr-number>\/files\?per_page=100" --paginate/);
         expect(BODY).not.toMatch(/gh pr diff/);
         expect(move).toMatch(/file with no `patch`, or in a file that is not listed, is body-only/);
+    });
+});
+
+describe("/nxs.code-review keeps findings from a contained pull request apart", () => {
+    const source: string = section("## Find the lines already in another open pull request");
+    const rank: string = section("## Group and number");
+    const show: string = section("# Step 5 — Show the ranking");
+
+    it("asks nexus review-origin, a name the executable answers to, before it rates anything", () => {
+        expect(source).toMatch(/nexus review-origin --pr <pr-number> --repo <owner\/repo> --head <head> --findings \S+/);
+        expect(DISPATCH_NAMES).toContain("review-origin");
+        expect(BODY.indexOf("nexus review-origin --pr")).toBeLessThan(BODY.indexOf("# Step 4"));
+    });
+
+    it("copies the command's answer, and lets a true become false only with a reason, never the reverse", () => {
+        expect(source).toMatch(/Copy that value into the ratings/);
+        expect(source).toMatch(/change true to false when the failure needs a change this pull request makes/);
+        expect(source).toMatch(/Never change false to true/);
+        expect(show).toMatch(/reason.*`inherited` from true to false/);
+    });
+
+    it("asks about every location of a finding, and calls it inherited only when all of them are", () => {
+        expect(source).toMatch(/one entry per finding location/);
+        expect(source).toMatch(/inherited only when every one of its entries is/);
+    });
+
+    it("says that a line is already in the parent, because an older pull request may have brought it", () => {
+        expect(source).toMatch(/already in the parent/);
+        expect(SKILL).not.toMatch(/line came from|lines came from/);
+    });
+
+    it("says only what was checked when there is no parent", () => {
+        expect(source).toMatch(/"no contained open pull request found"/);
+        expect(source).toMatch(/never "not stacked"/);
+    });
+
+    it("goes on without the answer when the command fails, and tells the lead", () => {
+        expect(source).toMatch(/fails, .*contained pull requests were not checked.*leave `inherited` out.*go on/);
+    });
+
+    it("shows the group under the parent's number, between optional and follow-up", () => {
+        expect(rank).toMatch(/\*\*Optional\*\* \(`optional`\), \*\*Fix in #<parent>\*\* \(`in-parent`\).*\*\*Follow-up issues\*\*/);
+        expect(SKILL).not.toMatch(/four groups/);
     });
 });
 

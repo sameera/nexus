@@ -45,6 +45,11 @@ describe("/nxs.code-review posts nothing until the lead chooses a verdict (G9)",
         expect(VERDICT).toMatch(/The lead chooses/);
     });
 
+    it("tells the lead that merging also merges the contained pull request, with its count and highest severity", () => {
+        expect(VERDICT).toMatch(/"This pull request contains #<parent>\. Merging it merges those lines\."/);
+        expect(VERDICT).toMatch(/count of findings in "Fix in #<parent>" and their highest severity/);
+    });
+
     it("asks before it posts", () => {
         expect(BODY.indexOf("# Step 6")).toBeLessThan(BODY.indexOf("nexus review-post --pr"));
     });
@@ -101,6 +106,11 @@ describe("/nxs.code-review writes the review for the pull request's author", () 
         expect(WRITE).toMatch(/written for the pull request's author/);
         expect(WRITE).toMatch(/the verdict, the finding that drives it, and which findings fit in this pull request/);
         expect(WRITE).toMatch(/if you agree/);
+    });
+
+    it("tells the author which pull request the inherited findings belong to", () => {
+        expect(WRITE).toMatch(/"This pull request contains #<parent>\. Merging it merges those lines\."/);
+        expect(WRITE).toMatch(/A finding in "Fix in #<parent>" says that the line is already in #<parent>/);
     });
 
     it("carries a ranking table with each finding's four ratings, then the suggested order", () => {
