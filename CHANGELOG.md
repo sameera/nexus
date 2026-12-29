@@ -22,7 +22,7 @@ behaviour says so.
   `new` leaves the old run as it was and gives the new run its own folder. An unfiled draft is left
   as it was too, even when the new run would have had the same folder name. You see the question on
   every start until the run is finished or its folder is deleted.
-- The `/nxs.epic` instructions went from 1,293 to 1,182 lines and from 119,235 to 105,172 bytes.
+- The `/nxs.epic` instructions went from 1,293 to 1,182 lines and from 119,235 to 105,257 bytes.
 
 ## 1.59.1
 

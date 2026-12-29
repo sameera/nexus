@@ -989,7 +989,7 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
     - `decisions`: discovery mode only. The resolved decisions in the full gist form and shape of Phase 2b step 5, heading first and the `<!-- nexus:discovery-gists -->` marker last. Name the discovery folder nowhere in it.
     - `stub`: leave the key out until the result asks for it. The line is one line, and the estimate is S or M.
 
-    No value takes any part of `source.md` that the approved draft does not say.
+    No value except `decisions` takes any part of `source.md` that the approved draft does not say.
 
 2. **Make the checking call**, always. It applies the selection, checks everything and writes nothing to GitHub:
 
@@ -1002,7 +1002,7 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 
 3. **Act on its JSON result**, and repeat the checking call after each change until it holds no refusal and nothing to supply.
 
-    - A refusal that names `numbers`, on a result whose `selection` is null, is a refused selection instead: handle it as "Applying the approved set" says.
+    - A refusal that names `numbers`, or that says the typed text "is no line number of the checklist", on a result whose `selection` is null, is a refused selection instead: handle it as "Applying the approved set" says.
     - `refusals`: mend what changes no approved text, such as a label. Otherwise **file nothing** and report each reason.
     - A refusal because epics and stories go to different repositories (#1394): report both repositories and #1394, **file nothing** and keep the run folder.
     - `toSupply`: supply each value in the caller's file or the draft's frontmatter. A complexity to derive again is step 1 of "Applying the approved set".

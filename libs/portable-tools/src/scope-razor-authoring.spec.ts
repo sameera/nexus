@@ -731,7 +731,7 @@ describe("asked-for scope the smallest usable version excludes", () => {
         const { body } = filedStub();
         expect(body).toMatch(/deferred from #100 /);
         expect(body).not.toContain(".nexus/tmp");
-        expect(flat).toMatch(/No value takes any part of `source\.md`/);
+        expect(flat).toMatch(/No value except `decisions` takes any part of `source\.md`/);
     });
 
     it("creates nothing when the smallest usable version needs every asked-for story", () => {

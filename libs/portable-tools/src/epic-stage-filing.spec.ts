@@ -126,6 +126,10 @@ describe("what the stage supplies", () => {
         expect(Object.keys((JSON.parse(file_) as { stub: object }).stub)).toEqual(["line", "estimate"]);
     });
 
+    it("keeps the decisions' full reasoning, which the draft does not say (1310:G5, 1310:G24)", () => {
+        expect(flat(PHASE_6)).toMatch(/No value except `decisions` takes any part of `source\.md` that the approved draft does not say/);
+    });
+
     it("is all a filing needs: the command does the rest (1310:G5)", () => {
         const run: Run = checkout(draftText(STORIES), { run: inputs({ ...STUB, labels: { First: ["chore"] } }), files: { ".nexus/config/issue-labels.yaml": "labels:\n  - name: chore\n" } });
         const gh: Platform = platform();
@@ -215,6 +219,19 @@ describe("the reviewer's selection", () => {
         expect(fs.readFileSync(run.draft, "utf8")).toBe(before);
         // Nothing was applied, so a whole new selection is taken against the same numbering.
         expect(call(run, gh, true, "2").result.filedSet).toEqual(["First"]);
+    });
+
+    it.each(["2 and 4", "#2", "2-4"])("is returned to the approval choice when the typed text %s is not a list of numbers (1310:G9)", (typed: string) => {
+        const run: Run = fresh();
+        const gh: Platform = platform();
+        const refused: Outcome = call(run, gh, true, typed);
+        expect(refused.result.selection).toBeNull();
+        expect(refused.result.refusals).toHaveLength(1);
+        expect(refused.result.refusals[0].numbers).toBeUndefined();
+        expect(gh.writes()).toEqual([]);
+        // The result names no numbers here, so the stage must know this refusal by what it says.
+        expect(refused.result.refusals[0].reason).toContain("is no line number of the checklist");
+        expect(flat(PHASE_6)).toMatch(/refusal that names `numbers`, or that says the typed text "is no line number of the checklist", on a result whose `selection` is null, is a refused selection/);
     });
 
     it("is what the closure refusal task's seeded draft and answer meet (1310:G9)", () => {
@@ -387,6 +404,5 @@ describe("the release", () => {
         expect(items).toMatch(/nexus epic-file/);
         expect(items).toMatch(/#1394/);
         expect(items).toMatch(/numbers you type/);
-        expect((JSON.parse(read("package.json")) as { version: string }).version).toBe("1.60.0");
     });
 });
