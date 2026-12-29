@@ -13,6 +13,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { AC_CEILING, SECTION_LIMIT } from "@nexus/scope-razor/check";
+import { prepareDraft } from "./epic-file-draft.js";
+import { checkout, draftText, FAIL, file, platform, type Platform, type Run } from "./epic-file-fixtures.js";
+import { EPIC_FILE_USAGE } from "./epic-file.js";
 
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..");
 const AUTHORED: string = path.join(REPO_ROOT, "components");
@@ -89,32 +92,22 @@ describe("the epic drafting stage", () => {
     it("files from a derived body whose cleanliness is asserted, not remembered", () => {
         const body: string = read("commands/nxs.epic.md");
         expect(body).toContain("razor-check");
-        expect(body).toMatch(/--assert-clean/);
+        expect(body).toContain("nexus epic-file");
+        expect(prepareDraft(draftText([{ title: "Only", notes: "See `[inferred]` here." }])).filing).not.toContain("[inferred]");
     });
 
-    it("asserts the story work-items too, so no filed body is clean only by transcription", () => {
-        // The epic body is asserted and each story body is copied out of it — but a copy made by
-        // hand is exactly the remembered-not-checked mode the derived body exists to end, and for a
-        // six-story epic six of the seven bodies that reach GitHub are copies.
-        expect(workItemStep()).toMatch(/razor-check[^\n]*--assert-clean/);
+    it("asserts the story bodies too, so no filed body is clean only by transcription", () => {
+        // The command cuts each story body out of the derived epic body, so nothing is copied by hand.
+        const [story] = prepareDraft(draftText([{ title: "Only" }])).stories;
+        expect(story?.body).not.toContain("[asked:");
     });
 
-    it("asserts them over the work-item files themselves, before create-story files any of them", () => {
-        const step: string = workItemStep();
-        expect(step).toContain("STORY-*.md");
-        expect(step).toMatch(/file nothing/i);
+    it("asserts them before any of them is filed", () => {
+        const refused = prepareDraft(draftText([{ title: "Only", notes: "See STORY-1310.09." }]));
+        expect(refused.refusals.length).toBeGreaterThan(0);
+        expect(read("commands/nxs.epic.md")).toMatch(/file nothing/i);
     });
 });
-
-/** Phase 6's story-work-item step — from where the work-items are written to where they are filed. */
-function workItemStep(): string {
-    const phase: string = read("commands/nxs.epic.md");
-    const start: number = phase.indexOf("3. **Write transient story work-items**");
-    const end: number = phase.indexOf("4. **Create the story issues:**", start);
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    return phase.slice(start, end);
-}
 
 /** The numerals §5 writes its limits as words in; a limit cell ends with the number it bounds. */
 const NUMERALS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -360,7 +353,7 @@ describe("the approval digest", () => {
     });
 
     it("re-derives the necessity line from the filed set, since it reaches the issue", () => {
-        expect(epic).toMatch(/Re-derive the `## Smallest Usable Version` line from the filed story set/);
+        expect(epic).toMatch(/`nexus epic-file` applies them: Phase 6 hands it the numbers as typed/);
     });
 
     it("treats an empty selection as a plain approval", () => {
@@ -368,17 +361,18 @@ describe("the approval digest", () => {
     });
 
     it("applies the approved set before any issue is created", () => {
-        expect(epic).toMatch(/before\*\* Phase 6 derives the filing body/);
+        expect(epic).toContain("### Applying the approved set (before any issue is created)");
     });
 
     it("re-checks closure over the approved set before it edits the draft's graph", () => {
-        expect(epic).toMatch(/Re-check closure over the filed set — before any edit, over the graph as drafted/);
-        expect(epic).toMatch(/nexus razor-check --draft "\$\{DRAFT_DIR\}\/epic\.md" --filed/);
+        // The command checks closure over the graph as drafted, and edits nothing it refuses.
+        expect(epic).toMatch(/nexus epic-file --draft "\$\{DRAFT_DIR\}\/epic\.md" --stop-before-filing \\ \[--select/);
+        expect(epic).toMatch(/both stories of a set that is not closed\. Nothing was applied/);
     });
 
     it("re-parents nothing on the reviewer's behalf, so the apply-time arm can still fire", () => {
         expect(epic).toMatch(/nothing is re-parented on their behalf/i);
-        expect(epic).toMatch(/no cascade follows and no edge is re-parented/i);
+        expect(epic).toMatch(/add no story/i);
     });
 
     it("re-derives what the story set determined over the filed set", () => {
@@ -391,12 +385,11 @@ describe("the approval digest", () => {
     });
 
     it("derives the filing body with the checker, which asserts what it wrote", () => {
-        expect(epic).toMatch(/nexus razor-check --draft "\$\{DRAFT_DIR\}\/epic\.md" --derive/);
+        expect(epic).toMatch(/command derives the filing body from the labelled draft \(nxs-razor §4\)/);
     });
 
     it("writes the deferral count in the form the floor reads back", () => {
-        expect(epic).toMatch(/\*\*deferred:\*\* <n> story\|stories/);
-        expect(epic).toMatch(/`deferred:` line counts one story/);
+        expect(filedStub().body).toMatch(/\*\*deferred:\*\* 1 story$/m);
     });
 });
 
@@ -605,7 +598,7 @@ describe("the draft-time ordering block", () => {
     });
 
     it("is what filing derives its refs from, so the filed ordering is the one shown at approval", () => {
-        expect(epic.replace(/\s+/g, " ")).toMatch(/derive .{0,40}from the draft's `## Implementation Order` block/i);
+        expect(epic.replace(/\s+/g, " ")).toMatch(/derives .{0,60}from the draft's `## Implementation Order` block/i);
     });
 
     it("dies at filing, because the native dependency edges own the graph once the issues exist", () => {
@@ -692,50 +685,72 @@ describe("re-deriving what the story set determined", () => {
     });
 
     it("re-checks closure and re-runs the gate in the same step", () => {
-        expect(epic).toMatch(/Re-check closure over the filed set/i);
+        // Each checking call of Phase 6 checks closure again, on the draft the gate reads.
+        expect(epic).toMatch(/repeat the checking call after each change/);
         expect(epic).toMatch(/re-run the gate/i);
     });
 });
+
+/** A filing of a draft that leaves one asked-for and one model-added story out, run as the stage runs it. */
+function filedStub(): { body: string; titles: string[]; draft: string } {
+    const run: Run = checkout(draftText([{ title: "Kept" }, { title: "Asked", unticked: true }, { title: "Added", unticked: true, inferred: true }]), {
+        run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "Asked is unbuilt.", estimate: "S" } }) },
+    });
+    const gh: Platform = platform();
+    file(run, gh);
+    const stub = gh.created[gh.created.length - 1]!;
+    return { body: stub.body, titles: gh.created.map((made) => made.title), draft: run.draft };
+}
 
 describe("asked-for scope the smallest usable version excludes", () => {
     const epic: string = read("commands/nxs.epic.md");
     const flat: string = epic.replace(/\s+/g, " ");
 
     it("leaves as one epic stub issue, through the producer the oversized path already uses", () => {
-        expect(epic).toContain("8. **File the deferral stub");
-        expect(flat).toMatch(/the same stub producer Phase 2b uses/i);
+        expect(flat).toMatch(/`nexus epic-file` files .*the deferral stub/);
+        expect(filedStub().titles).toEqual(["Demo epic", "Kept", "Demo epic — deferred scope"]);
     });
 
     it("is filed only after the epic's own issues exist, and only on an explicit approval", () => {
-        expect(flat).toMatch(/after the epic issue and every story issue exist/i);
-        expect(flat).toMatch(/only on the approval that filed them \(Planning invariants\)/);
+        expect(filedStub().titles.at(-1)).toBe("Demo epic — deferred scope");
+        expect(flat).toMatch(/only on the approval the lead gave \(Planning invariants\)/);
         expect(flat).toMatch(/Nothing is written to GitHub before the lead's explicit choice at a gate/);
     });
 
     it("never carries scope the reviewer declined, and never carries model-added scope", () => {
-        expect(flat).toMatch(/never carries a story the drafting model added/i);
+        expect(filedStub().body).not.toContain("Added");
     });
 
     it("carries story titles only — no acceptance criteria and no provenance label", () => {
-        expect(flat).toMatch(/story titles only/i);
-        expect(flat).toMatch(/no acceptance criteria/i);
+        const { body } = filedStub();
+        expect(body).toMatch(/\*\*candidate stories:\*\* Asked$/m);
+        expect(body).not.toMatch(/\[asked|\[inferred|- \[ \]/);
     });
 
     it("names its originating epic by issue number, and never a path into session scratch", () => {
-        expect(flat).toMatch(/deferred from #\$\{EPIC\}/);
-        expect(flat).toMatch(/never any part of `source\.md`/i);
+        const { body } = filedStub();
+        expect(body).toMatch(/deferred from #100 /);
+        expect(body).not.toContain(".nexus/tmp");
+        expect(flat).toMatch(/No value except `decisions` takes any part of `source\.md`/);
     });
 
     it("creates nothing when the smallest usable version needs every asked-for story", () => {
-        expect(flat).toMatch(/file no stub/i);
+        const run: Run = checkout(draftText([{ title: "Kept" }]));
+        const gh: Platform = platform();
+        file(run, gh);
+        expect(gh.created.map((made) => made.title)).toEqual(["Demo epic", "Kept"]);
     });
 
     it("records the stub's number back on the draft, so a re-run does not file a second one", () => {
-        expect(flat).toMatch(/deferral_link/);
+        const run: Run = checkout(draftText([{ title: "Kept" }, { title: "Asked", unticked: true }]), {
+            run: { "epic-file.inputs.json": JSON.stringify({ stub: { line: "Asked is unbuilt.", estimate: "S" } }) },
+        });
+        // The read-back fails, so the run folder and its draft are kept.
+        file(run, platform((args) => (args.join(" ").includes("sub_issues") ? FAIL() : undefined)));
+        expect(fs.readFileSync(run.draft, "utf8")).toMatch(/^deferral_link: "#102"$/m);
     });
 
     it("terminates: a planning run that consumes a single-story deferral defers nothing further", () => {
-        expect(flat).toMatch(/defers nothing further/i);
-        expect(flat).toMatch(/\*\*deferred:\*\* <n> story\|stories/i);
+        expect(EPIC_FILE_USAGE).toMatch(/unless the\s+promoted stub's own deferral counted one story/);
     });
 });

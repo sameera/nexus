@@ -10,7 +10,7 @@ model: inherit
 
 Act as a product manager and delivery lead. Turn one capability description into a bounded epic: user stories with testable acceptance criteria. When the scope is oversized, turn it into decomposition stubs for later promotion instead. You do not design or implement; that work is downstream (`/nxs.decision-record`, the engineer).
 
-**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
+**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice, which also offers to finish a partly filed run (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
 
 Load the **`nxs-run-discipline`** skill before anything else. It governs how this stage runs between the gates named here.
 
@@ -51,12 +51,12 @@ Two rules hold on every path of this command, `--from` included. Where a phase s
 
 ## Interaction convention — actionable choice gates
 
-Every explicit-choice point in this command is presented through the **`AskUserQuestion`** tool, **not** as a free-text prompt the user has to read and type a reply to. That covers the resume/feature-name confirmations, the right-size gates, clarifications, and the approval digest. The tool renders one selectable option per line, each with a short description, in both the VS Code extension and the terminal.
+Every explicit-choice point in this command is presented through the **`AskUserQuestion`** tool, **not** as a free-text prompt the user has to read and type a reply to. That covers the finish, resume and feature-name confirmations, the right-size gates, clarifications, and the approval digest. The tool renders one selectable option per line, each with a short description, in both the VS Code extension and the terminal.
 
 At each gate:
 
 1. Render any context first as ordinary markdown (the digest, the assessment table, the clarification context, the proposed split).
-2. Then call `AskUserQuestion` with **one option per choice**. Use the canonical verb named at that gate as the option label (`approve`/`revise`, `proceed`/`split`, `stubs`/`full`, `split-initiative`/`split-flat`, `stubs-initiative`/`stubs-flat`, clarification `A`/`B`, `resume`/`new`) and put the action's effect in the option description.
+2. Then call `AskUserQuestion` with **one option per choice**. Use the canonical verb named at that gate as the option label (`approve`/`revise`, `proceed`/`split`, `stubs`/`full`, `split-initiative`/`split-flat`, `stubs-initiative`/`stubs-flat`, clarification `A`/`B`, `finish`/`resume`/`new`) and put the action's effect in the option description.
 3. Act on the selected option. The user can always pick "Other" to give a custom answer (e.g. a different feature name, or a clarification answer not in the list).
 
 The option tables shown at the gates below describe each choice's impact. That detail is the context you render in step 1; the `AskUserQuestion` call in step 2 is what the user actually clicks.
@@ -126,13 +126,47 @@ nexus initiative-context check-plan --plan <path>
 
 Read the plan in full. It is part of the intent this run sizes and decomposes: the split, the objective and the reach statements may draw on it as they draw on the typed description.
 
-1. **Resume check.** List every run folder this checkout is currently holding:
+1. **Resume check.** Run it before anything is created. List every run folder this checkout is currently holding:
 
     ```bash
     nexus planning-dir list
     ```
 
-    For each name it returns, read `<repo-relative path>/epic.md` if present. A folder whose `epic.md` frontmatter has **no `link`** is an epic drafted but not yet filed as issues. If one exists, report its path and ask whether to **resume** its approval gate or start a new epic. Resume → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5. If `$ARGUMENTS` is `--resume` and exactly one such folder exists, resume it without asking. Otherwise continue. (A draft abandoned mid-run needs no cleanup: Phase 6 only ever deletes the run folder it itself created.)
+    For each name it returns, read `<repo-relative path>/epic.md` if present. A run is **partly filed** when any of these is true:
+
+    - the draft's frontmatter has a `link`;
+    - `epic.filing.md` records a `link` the draft does not have yet;
+    - `epic-filing.json` says `"written": true`, so writing to GitHub began.
+
+    Every other draft is an **unfiled draft**. For each partly filed run, make a checking call with no numbers:
+
+    ```bash
+    nexus epic-file --stop-before-filing --draft "<path>/epic.md"
+    ```
+
+    Never make it on an unfiled draft here, because it would apply the ticked set before anyone approved it. Change nothing else in any run folder before the lead answers.
+
+    Report each run's path. For a partly filed run, name its epic issue from `epic` (or say that none exists yet), what is filed (`featureIssue`, `stories`, `deferralStub`) and each `remaining` step. When the result holds `refusals`, give each reason and say that the run cannot be finished until it is mended.
+
+    Then ask **one question** (per the interaction convention), partly filed runs first:
+
+    | What the folders hold | Choices |
+    |---|---|
+    | only partly filed runs | `finish`, `new` |
+    | only unfiled drafts | `resume`, `new` |
+    | both | `finish`, `resume`, `new` |
+
+    When there are more runs than the question can show, list every run above the question and have the lead name one. With no run of either kind, ask nothing and continue.
+
+    - `finish` → "Finishing a partly filed run" below.
+    - `resume` → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5.
+    - `new` → continue. Leave each listed folder as it is. Phase 1 gives this run its own.
+
+    `--resume` skips the question only when exactly one run can be continued and it is an unfiled draft.
+
+    **A typed issue number.** When `$ARGUMENTS` is a single bare integer, look for its run before step 3 judges the unplanned label. A run matches when its epic is that issue, or the `promote` of its `epic-filing.json` is. Name the matching run first. On `new` for a stub that a partly filed run already promoted, step 3 reports the issue as already planned.
+
+    A draft abandoned mid-run needs no cleanup: the filing only ever removes the run folder it files from.
 
    **Recovering asset state on resume.** Look for `assets.json` in the draft's folder, the intake result Phase 4 stores beside `epic.md`:
    - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `available` sets `ASSETS`.
@@ -193,6 +227,14 @@ gh issue close <n> $REPO_ARG --reason "not planned"
 
 `$REPO_ARG` is `-R <repo>` for the resolved `epic-repo` (empty when that resolves to nothing). The stub and every successor it names live in the same repository, so one resolution covers both calls.
 
+### Finishing a partly filed run
+
+The answer `finish` is the lead's consent to the remaining writes, because the earlier session's approval chose the filed set. Ask no approval question, and skip Phases 1 to 5. Set `RUN_DIR` to that run's folder and `DRAFT_DIR="$RUN_DIR"`. When its checking call held `refusals`, handle them as Phase 6 step 3 says first.
+
+1. **A run whose `epic-filing.json` says `"written": true`** holds its approved content. Supply nothing.
+2. **Any other partly filed run** was left half filed by the stage before `nexus epic-file` took over filing. Write the caller's file (Phase 6 step 1) from what the folder holds: `labels` for each story without an issue, and in discovery mode `decisions`, taken from `gist-epic.md` when the folder holds it and from the resolved decisions in `source.md` otherwise. Then repeat the checking call and act on its `refusals` and `toSupply` as Phase 6 step 3 says. Its `filedSet` needs no comparison and no second gate run.
+3. Do Phase 6 steps 4 and 5, then Phase 7.
+
 ## Phase 1 — Establish the run folder
 
 This phase asks nothing. The feature is resolved later, under "Resolve the feature", because nothing before filing reads it.
@@ -202,6 +244,8 @@ This phase asks nothing. The feature is resolved later, under "Resolve the featu
 - **Promotion mode** → `RUN_NAME = <PROMOTE>` (the stub's own issue number).
 - **Discovery mode** → `RUN_NAME = <the discovery folder's slug>` (the last path segment of `DISCOVERY`).
 - **Intent mode** → `RUN_NAME = <intent-slug>`: a short kebab-case slug of the capability description. It names the folder only. The epic's own `slug:` is decided in Phase 3 and may differ.
+
+**A listed run keeps its folder.** When a run listed in Phase 0, partly filed or an unfiled draft, holds `nxs-epic-${RUN_NAME}`, add `-2`, then `-3`, to `RUN_NAME` until the name is not in use. A new run never uses the folder of a listed run.
 
 ```bash
 nexus planning-dir ensure --name "nxs-epic-${RUN_NAME}"
@@ -261,7 +305,7 @@ Keep the `line` it prints for the digest and the stubs consent text, and act on 
 
 Any other non-zero exit stops the run: report the stderr line and **file nothing**. Never file a feature issue by hand to get past it.
 
-**The feature batch.** On `file-new`, only after the lead approved the epic (Phase 6) or consented to the stubs (Phase 2b), and before the epic, any initiative and any stub, write the work item and file it as its own one-item batch with a kept ledger:
+**The feature batch.** It is filed on the stubs path only. On the epic path, write no work item: the filing command files the feature issue from the draft (Phase 6). On `file-new`, only after the lead consented to the stubs (Phase 2b), and before the epic, any initiative and any stub, write the work item and file it as its own one-item batch with a kept ledger:
 
 ```bash
 nexus feature-issue work-item --name "<Feature Name>" --statement "<one-line capability statement>" \
@@ -285,13 +329,13 @@ If it exits non-zero, still file the epic and stubs, then report the run incompl
 
 **Naming the feature issue.** Once a feature issue is known, from `reuse` or from the feature batch, call its number `FEATURE_ISSUE`. Every epic and stub this run files under that feature path names it beside the feature path, and is linked to it by the filer:
 
-- The epic draft's frontmatter carries `feature_issue: "#<FEATURE_ISSUE>"` beside `feature_path`. Write it before the filing body is derived, so it reaches the issue's meta block, where every later rebuild of the epic finds it.
+- The epic draft's frontmatter carries `feature_issue: "#<FEATURE_ISSUE>"` beside `feature_path`. Write it before Phase 6 calls the filing command, so it reaches the issue's meta block, where every later rebuild of the epic finds it.
 - Each stub work item, including the deferral stub and the successors of a split stub, carries `feature_issue: "#<FEATURE_ISSUE>"` in its frontmatter and a `- **feature issue:** #<FEATURE_ISSUE>` line under `- **feature:**` in its Meta.
 - A promoted stub's epic names the feature issue its stub named.
 
 On `off` there is no `FEATURE_ISSUE`: write neither the key nor the line. Never make the feature issue a `parent:`. The link is a relates-to link, and the filer adds it itself, after the issue is recorded, once it has checked that `FEATURE_ISSUE` reads as a feature; a batch naming any other issue is refused with nothing created. A link that fails only warns, so the run checks the links after filing.
 
-**Read-back.** After the filing that names `FEATURE_ISSUE` reports `✅ Complete` (Phase 2b step 4, or Phase 6 steps 1, 4 and 8 together), confirm the feature issue lists every epic and stub of this run:
+**Read-back.** On the epic path the filing command reads the links back itself. After the stub filing that names `FEATURE_ISSUE` reports `✅ Complete` (Phase 2b step 4), confirm the feature issue lists every stub of this run:
 
 ```bash
 nexus feature-issue check-related --feature "#<FEATURE_ISSUE>" --issues "<n>,<n>,..." [--filed]
@@ -468,7 +512,7 @@ Repeat the proposal inside the `AskUserQuestion` call itself: the objective and 
 
 Declining needs no reason and is not an error. Do not ask why, and do not argue for the objective.
 
-**No other path proposes an objective.** The deferral stub (Phase 6 step 8), the stubs `nexus close` files for deferred scope (however many), the intake lane's follow-ups, a one-goal decomposition and the successors of a stub that already sits under an initiative ("When a promoted stub proves oversized") each file their stubs flat, with no proposal and no initiative.
+**No other path proposes an objective.** The deferral stub (Phase 6), the stubs `nexus close` files for deferred scope (however many), the intake lane's follow-ups, a one-goal decomposition and the successors of a stub that already sits under an initiative ("When a promoted stub proves oversized") each file their stubs flat, with no proposal and no initiative.
 
 **An attached plan with no initiative.** A plan is kept only when an initiative is filed. When a plan is attached and no initiative is filed, the plan was kept nowhere, and the run says so in its completion report: "the attached plan <PLAN_NAME> was kept nowhere, because no initiative was filed". That holds when the lead declines the initiative with a flat choice, when this repository cannot mark an initiative, on a one-goal split, and when the scope fits a single epic (`proceed`, `full`, or a scope sized M or smaller that never reached a split).
 
@@ -737,13 +781,13 @@ DRAFT_DIR="$RUN_DIR"
 nexus initiative-context lookup --issue <n> --out "${DRAFT_DIR}/initiative-context.md"
 ```
 
-Append that file to `source.md` after the stub body. The only things that ever leave `RUN_DIR` are the derived `epic.filing.md` (Phase 6) and the transient story/stub work-items filed from it, and every one of those is asserted clean of drafting-time content before it is used (Phase 6, `--assert-clean`).
+Append that file to `source.md` after the stub body. The only things that ever leave `RUN_DIR` are what Phase 6's filing command and the stubs path file, and the command refuses a body that still holds drafting-time content.
 
 **Then label every story heading, every acceptance criterion, every assumption and every out-of-scope item** inline (nxs-razor §1): `[asked: "…"]` with a fragment quoted from `source.md`, or `[inferred]`.
 
 **Refer to each asset by its local path, exactly as declared** (when `ASSETS` is set), as **`nxs-assets`** describes. Put the reference in the section it illustrates: a story's `### Story` section for that story's diagram, an epic-level section for an epic-level one. Write it as a Markdown image or link whose target is the declared path: `![the filing flow](assets/flow.png)`, `[the mockup](assets/mock.html)`.
 
-`EPIC_SLUG` is the epic's kebab-case slug decided in Phase 3 (the same value written to the draft's `slug:` frontmatter). Write the epic to `${DRAFT_DIR}/epic.md`. This is the working draft the epic gate (Phase 4b) and the approval digest (Phase 5) read, and the source the filing skill (Phase 6) files from. It is transient: after filing it can be discarded.
+`EPIC_SLUG` is the epic's kebab-case slug decided in Phase 3 (the same value written to the draft's `slug:` frontmatter). Write the epic to `${DRAFT_DIR}/epic.md`. This is the working draft the epic gate (Phase 4b) and the approval digest (Phase 5) read, and the source the filing command (Phase 6) files from. It is transient: after filing it can be discarded.
 
 **In intent mode, leave `feature`, `feature_path` and `feature_issue` out of the draft's frontmatter.** The feature is not known yet. They are written after the feature question is answered at Phase 5, before the filing body is derived.
 
@@ -873,6 +917,8 @@ Type the numbers you want to flip, or nothing to take it as ticked.
 
 **The reading list is the last group of the same checklist.** `nexus razor-offer` appends it, numbered on from the boundaries: each proposed page ticked with the reason it was proposed (the phrase it matched, or the page it neighbours) and each page that qualified beyond the cap unticked. Transcribe it with the rest. The cap of seven holds for the reviewer: a selection that leaves more than seven pages ticked is refused, and the reviewer returns to the choice. Adding a page that was not offered takes a revise, by editing `concepts:` in the draft.
 
+**On a resumed draft**, match the offered reading list to the draft before rendering, so the checklist shows its `concepts:`, hand edits included: run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --input "${DRAFT_DIR}/source.md"` (`stub-source.md` where Phase 4 used it). When `concepts:` is empty, remove `${DRAFT_DIR}/reading-list.json` instead.
+
 **Keep the ticks in the text.** Do **not** render this as `AskUserQuestion` checkboxes. The question
 below carries only the three actions.
 
@@ -897,257 +943,100 @@ label and its effect:
 
 **Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of one of the two approve options, or an "Other" answer that clearly means approve). The assets line is part of what is approved.
 
-- `approve` → apply the step below with the filed set equal to the ticked set.
-- `approve with changes` → take the numbers (typed as a list, e.g. `2, 4`), flip those lines, apply the step below, then Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
+- `approve` → Phase 6, with no numbers.
+- `approve with changes` → keep the numbers exactly as typed (a list, e.g. `2, 4`) for Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
 - `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
-**Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. Phase 6 step 8 files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
+**Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. The filing command files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
 ### Applying the approved set (before any issue is created)
 
-The **filed set** is the ticked set after the reviewer's flips are applied: the smallest usable version, minus any story they unticked, plus any story they ticked. Everything here is an edit to `${DRAFT_DIR}/epic.md`, made **before** Phase 6 derives the filing body. Nothing is added or removed after something is filed.
+The **filed set** is the ticked set with the reviewer's numbers flipped. `nexus epic-file` applies them: Phase 6 hands it the numbers as typed. The stage edits no draft to apply a selection. It deletes no story, criterion or boundary, and it rewrites no line of the draft that the command derives. Nothing is added or removed after something is filed.
 
-0. **Write the approved reading list.** Take the ticked pages of the reading-list group after the reviewer's flips and run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --apply <page,page,…>` (an empty set is `--apply ""`). On a non-zero exit, report the refusal and return to the choice, filing nothing. The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged. A plain approval applies the list exactly as ticked.
-1. **Refuse a selection naming already-filed content.** If a prior partial run filed the epic or a story (the draft's frontmatter carries `link`, or a story carries an issue number), a number naming it is **refused with the reason stated**, never silently applied. Report which numbers were refused and what remains.
-2. **Refuse an empty filed set.** At least one story is always filed; a selection that would file none is a revise, not an approval. Say so and return to the choice.
-3. **Re-check closure over the filed set — before any edit, over the graph as drafted** (nxs-razor §11):
+**A refused selection** returns to the approval choice. Name the refused numbers and the reason, as the result gives them, and both stories of a set that is not closed. Nothing was applied, so show the same checklist again and take a whole new selection. Create no issue and add no story: **nothing is re-parented on their behalf** (nxs-razor §11).
 
-    ```bash
-    nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<Story Title>; <Story Title>; …"
-    ```
+**An applied selection** is never followed by new numbers, because the lines are numbered afresh. From then on, and on a resumed draft whose `${DRAFT_DIR}/epic-filing.json` holds a `selection`, offer only `approve` and `revise`.
 
-    A non-zero exit **returns to the choice** with the pair it named. The reviewer either takes the blocker too or drops the addition; **nothing is re-parented on their behalf**.
+1. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**.
 
-4. **Apply the selection.** Delete the `### Story` section of every story outside the filed set, and delete the lines of every criterion and every boundary the reviewer unticked. Delete each dropped story's row from the `## Implementation Order` block too, so the block describes the filed set. **Re-derive the `## Smallest Usable Version` line from the filed story set.** Step 3 refused any set with a surviving story that waits on a deleted one, so **no cascade follows and no edge is re-parented**.
-5. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**. Skip it only when the two sets are identical.
-
-    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. **Step 6's `--filed` run checks this one mechanically**: the rollup may not sit below the largest size in the filed set, and it may not sit above it with `complexity_drivers` stating nothing that raises it. How far cross-story integration raises it is still your judgment;
-    - the **needs-design** label that follows from that new value in Phase 6. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**. The label is not re-derived by hand: it follows from the checked rollup by the one threshold Phase 6 step 1 states, and the `--filed` report names the warrant it implies;
+    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. How far cross-story integration raises it is your judgment, stated in `complexity_drivers`;
+    - the **needs-design** label that the filing command sets from that new value: M or larger carries it, S does not. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**;
     - any utilization-risk or scope banner in the epic body quoting the pre-change assessment, **re-derived, or removed**, so any warning the epic still carries **describes the story set that was actually filed**.
 
-6. **Re-run the checker and the gate on the edited draft**, then continue to Phase 6:
-
-    ```bash
-    nexus razor-check --draft "${DRAFT_DIR}/epic.md" --filed "<the same filed titles>"
-    ```
-
-    The same command, now over the edited draft. A non-zero exit blocks the filing: correct what step 4 or step 5 left behind and run it again. Then **re-run the gate** (Phase 4b).
+2. **Re-run the gate** (Phase 4b) on the edited draft, then continue in Phase 6.
 
 ## Phase 6 — File the epic and story issues (on approve)
 
-**File the feature batch before anything else, when the lookup answered `file-new`** (see "Feature issue lookup" under "Resolve the feature"), and write `feature_issue` into `${DRAFT_DIR}/epic.md`'s frontmatter, so the derived body below carries it. A repeat reuses the issue the batch's ledger records.
+`nexus epic-file` files the approved draft: the feature issue when one is owed, the epic (in promotion mode, the stub's own issue), the stories, their assets, the decisions comment, the feature's navigation and the deferral stub. The stage supplies what takes judgment and calls the command twice. It creates, edits, comments on or closes no issue by any other means, and never writes the command's filing record, `${DRAFT_DIR}/epic-filing.json`.
 
-**Derive the filing body first (before step 1).** The checker derives the clean body and asserts it in one step (nxs-razor §4):
+The command derives the filing body from the labelled draft (nxs-razor §4). It derives the story sequence from the draft's `## Implementation Order` block. The ordering block dies here (nxs-razor §10). Where the feature listing answered anything but `"off"`, it writes no feature folder, no feature README and no features index row.
 
-```bash
-nexus razor-check --draft "${DRAFT_DIR}/epic.md" --derive "${DRAFT_DIR}/epic.filing.md"
-```
+**Assets (when `ASSETS` is set).** The draft keeps each declared path. The command files each body with its paths and attaches the assets, as **`nxs-assets`** describes.
 
-It writes `epic.filing.md` without the labels. **The ordering block dies here** too (nxs-razor §10). **It also numbers each story's acceptance criteria** `AC1`, `AC2`, … in list order, writing the ID at the start of the criterion's text after the checkbox as `AC<k>:`. The digest and the labelled draft `epic.md` carry no criterion ID. The ID carries no story number: outside its story a criterion is cited with the story's issue number in front, such as `1169:AC2`.
+1. **Write the caller's file**, `${DRAFT_DIR}/epic-file.inputs.json`:
 
-A non-zero exit stops the run: **file nothing**, fix the draft, and re-derive.
+    ```json
+    {
+        "labels": { "<Story Title>": ["<label>"] },
+        "statement": "<the feature's one line>",
+        "decisions": "<the decisions comment>",
+        "stub": { "line": "<what the deferred stories leave unbuilt>", "estimate": "S" }
+    }
+    ```
 
-**Assets (when `ASSETS` is set).** Keep each declared path in the derived body, and file and check that body as **`nxs-assets`** says for a body that still names local paths. Step 4b attaches the assets.
+    - `labels`: for each filed story, only the applicable labels from `.nexus/config/issue-labels.yaml`.
+    - `statement`: the one-line capability statement, when the feature is new.
+    - `decisions`: discovery mode only. The resolved decisions in the full gist form and shape of Phase 2b step 5, heading first and the `<!-- nexus:discovery-gists -->` marker last. Name the discovery folder nowhere in it.
+    - `stub`: leave the key out until the result asks for it. The line is one line, and the estimate is S or M.
 
-**Every command below names `epic.filing.md` explicitly:**
+    No value except `decisions` takes any part of `source.md` that the approved draft does not say.
 
-| File | Role |
-|---|---|
-| `${DRAFT_DIR}/epic.md` | the labelled draft: the reviewer's drill-down, and the run's **record of what was filed** (its frontmatter carries `link`) |
-| `${DRAFT_DIR}/epic.filing.md` | the derived clean body: **everything filed is filed from here**, and it is re-derived from `epic.md` on every run |
-
-Because the derived file is rebuilt each run, the epic issue number is recorded on the labelled `epic.md`, not on the derived file. Step 1 says how.
-
-Issue creation is **coupled**: the epic issue and its story sub-issues are created together in this one step. There is no separate task command. The story is the implementation unit, so each story becomes one GitHub issue, child of the epic issue.
-
-1. **Create (or reuse) the epic issue (idempotent).** If `${DRAFT_DIR}/epic.md`'s frontmatter already carries `link`, the epic issue was filed in a prior run of this command: **reuse that number; do not create a second epic issue**. Otherwise:
+2. **Make the checking call**, always. It applies the selection, checks everything and writes nothing to GitHub:
 
     ```bash
-    # intent mode — create a new epic issue
-    nexus create-epic "${DRAFT_DIR}/epic.filing.md"
-
-    # promotion mode — populate the stub's OWN issue in place
-    nexus create-epic "${DRAFT_DIR}/epic.filing.md" \
-        --promote <PROMOTE>
+    nexus epic-file --draft "${DRAFT_DIR}/epic.md" --stop-before-filing \
+        [--select "<numbers as typed>"] [--promote <PROMOTE>]
     ```
 
-    **In promotion mode nothing is created and nothing is closed.** The epic body, the `nexus:epic-meta` block and the epic classification land on the issue the stub was filed under, and the unplanned label comes off. So the number the scope was deferred under is the number it ships and closes under, and every dependency edge and body mention written back then stays valid. The filer re-checks legality itself: a target that no longer carries the unplanned label is refused with nothing written.
+    Pass `--select` with the numbers exactly as the lead typed them, until a result holds a `selection`, and never after. Leave it out when the lead typed none.
 
-    The skill reads `epic` (title) and `type` from frontmatter, **embeds the raw planning frontmatter onto the issue as a hidden `nexus:epic-meta` block** (so the resolver can rebuild the full `epic.md` field shape from the issue number alone), creates the issue, and writes `link: "#<n>"` back into the file it was given, here `epic.filing.md`. **When the epic was filed into a repository other than this checkout, it also writes `issues_repo: "<owner>/<repo>"` beside it**, so the draft's otherwise-bare issue references (`link`, and every `#N` a later run copies from it) have a declared home the moment they leave this file (`nxs-issue-reference` skill). Set `EPIC` = that number.
+3. **Act on its JSON result**, and repeat the checking call after each change until it holds no refusal and nothing to supply.
 
-    **Then copy that `link: "#<n>"` line, and the `issues_repo:` line when present, into `${DRAFT_DIR}/epic.md`'s frontmatter.** The derived file is rebuilt from `epic.md` on every run, so a number recorded only on it is lost the moment the run is repeated, and the next run files a second epic issue. Recording it on the labelled draft is what makes the idempotency check at the top of this step true.
+    - A refusal that names `numbers`, or that says the typed text "is no line number of the checklist", on a result whose `selection` is null, is a refused selection instead: handle it as "Applying the approved set" says.
+    - `refusals`: mend what changes no approved text, such as a label. Otherwise **file nothing** and report each reason.
+    - A refusal because epics and stories go to different repositories (#1394): report both repositories and #1394, **file nothing** and keep the run folder.
+    - `toSupply`: supply each value in the caller's file or the draft's frontmatter. A complexity to derive again is step 1 of "Applying the approved set".
+    - `filedSet`: when it is not exactly the stories the lead approved, their numbers flipped, **file nothing** and say so, naming both sets.
+    - When the result names left-out stories in `leftOut`, or the lead typed numbers, run steps 1 and 2 of "Applying the approved set". A gate finding that needs a change to a line the lead approved returns to the approval choice.
 
-    It also applies the **needs-design** label from the epic's `complexity` rollup: **M or larger** carries it, **S** does not, and an absent rollup errs toward carrying it. That label is the declarative gate. `/nxs.decision-record` files the decision record as a sub-issue for a labelled epic, and the downstream gates decide "should this epic have a record?" from the issue graph alone, so an epic filed by hand outside Nexus (no label, no record) is treated as an epic without a record rather than an error. The threshold is a stated default: **edit the label on the issue** to override it either way; nothing here is remembered off the issue.
+4. **Read the epic title, the complexity and each story's `story_type` from the draft.** A complete filing removes the run folder.
 
-2. **Sequence the stories: derive the sequence from the draft's `## Implementation Order` block.** The ordering was settled in Phase 3 and shown to the reviewer at the digest; deriving it again here from scratch would file an ordering nobody approved. Walk the block so a story follows everything it waits on, assign each a ref `STORY-<EPIC>.<SEQ>` (`SEQ` zero-padded, in that order), and translate each row's blocker titles into that story's `blocked_by` refs, `none` where the row says `none`. Do **not** split or merge; sizing happened in Phase 3.
-
-   The ref is an **authoring key with the lifetime of this batch**, not a name for the story. It exists only so a story can name a sibling before `gh issue create` has created any issue numbers. It never survives filing on an issue, is never reported after filing, and is never re-derived downstream.
-
-   Use it wherever a story must name a sibling, in `blocked_by` **and in body prose** (`extends STORY-<EPIC>.<SEQ>`). Step 4's pass 3 rewrites every prose ref to `#<issue>` once the numbers exist, so the ref never reaches a reader. Never hand-write a `#<n>` for a story in this batch: the number is not knowable at authoring time, and a guess points at an unrelated issue.
-
-3. **Write transient story work-items** into `RUN_DIR`, one `STORY-<EPIC>.<SEQ>.md` per story, with the frontmatter the creation skill consumes and the story body as the issue body.
-
-   Each body is a **verbatim transcription** of that story's section in the derived `${DRAFT_DIR}/epic.filing.md`. Copy the prose across; do not re-draft it. Transcribing from the labelled `epic.md` would carry a provenance label onto a story issue, which is the one leak the derived body exists to prevent. The epic was approved at the Phase 5 digest on that wording, so a sentence rewritten here would reach the issue unapproved. Only the attach step 4b and the ref rewrite in step 4's pass 3 (`STORY-<EPIC>.<SEQ>` → `#<issue>`) may change a body after approval:
-
-    ```markdown
-    ---
-    ref: "STORY-<EPIC>.<SEQ>"          # internal authoring key — NOT shown on the issue
-    title: "<Story Title>"             # clean title; no STORY-<EPIC>.<SEQ> prefix
-    blocked_by: [STORY-<EPIC>.<SEQ>, ...] | none   # blocker refs (this batch)
-    labels: [<label>, ...]      # from .nexus/config/issue-labels.yaml — applicable only
-    parent: "#<EPIC>"
-    project: "<org/repo from .nexus/config/config.* if present>"
-    ---
-
-    **As a** … **I want** … **so that** …
-
-    ## Acceptance Criteria
-    - [ ] …
-
-    ## Notes
-    …
-    ```
-
-    The body is the issue body verbatim. Write it **unwrapped** (one line per paragraph, per AC bullet, per note), per "Line breaks" under the epic document structure.
-
-    The `ref` is the stable planning-time key (the GitHub issue numbers don't exist yet, so the `blocked_by` graph is authored against refs). It stays internal: the issue **title is clean**, and the skill resolves refs → issue numbers itself. Read valid labels from `.nexus/config/issue-labels.yaml`; select only applicable ones per story.
-
-    **Then assert every work-item, before step 4 files any of them:**
+5. **Make the filing call**, only on the approval the lead gave (Planning invariants). In a finished run, the answer `finish` stands for it:
 
     ```bash
-    nexus razor-check --draft "${DRAFT_DIR}/epic.filing.md" --assert-criterion-ids || exit 1
-    for item in "${RUN_DIR}"/STORY-*.md; do
-        nexus razor-check --draft "$item" --assert-clean || exit 1
-        nexus razor-check --draft "$item" --assert-criterion-ids || exit 1
-    done
+    nexus epic-file --draft "${DRAFT_DIR}/epic.md"
     ```
 
-    `--assert-criterion-ids` refuses a body whose story has a criterion without an `AC<k>` ID or two criteria sharing one, naming each line. Run it before any issue is created: the story issues are filed with their IDs already in place, and no stage changes a filed story's text afterwards to add one.
-
-    A non-zero exit stops the run: **file nothing**, fix the work-item, and re-assert. The epic body was asserted at the top of this phase and each story body is transcribed out of it. But a transcription is a copy made by hand, and for a six-story epic six of the seven bodies that reach GitHub are copies. Clean-by-copying is the remembered-not-checked mode the derived body exists to end, so the copies are checked on the same terms as the original.
-
-4. **Create the story issues:**
-
-    ```bash
-    nexus create-story "${RUN_DIR}"
-    ```
-
-    The skill runs three passes. Pass 1 creates each issue (clean title), links it as a sub-issue of `#<EPIC>`, and adds it to the project, recording each `ref → issue` mapping. Pass 2 wires the **native GitHub `blocked_by` dependencies** from each story's `blocked_by` refs. Pass 3 rewrites every `STORY-<EPIC>.<SEQ>` left in a story **body**, and in the epic issue's own body, to the `#<issue>` it now resolves to, so no ref survives filing as dead text. An initiative's collapsed planning context is left as filed: refs inside it are neither rewritten nor checked, because its text is digest-checked. A prose ref outside it naming a story outside this batch fails the run closed; fix it in the source `STORY-*.md` and re-run.
-
-    The skill is **resumable and idempotent**: it retries transient GitHub failures, records progress to a `.nxs-created.json` ledger in the folder, and ends with a SUMMARY. **If it prints `⚠️ INCOMPLETE`** (non-zero exit), do **not** hand-create the missing issues; re-run the exact same command. Already-created issues are skipped via the ledger (no duplicates) and only the remainder is filed. Discard the transient files only **after** a `✅ Complete` run. The stories live in `epic.md`; the issues are then the working surface.
-
-4b. **Attach the assets (when `ASSETS` is set)**, as **`nxs-assets`** describes. Run once for the epic issue and once for each story issue `nexus create-story` filed, passing every declared path each time; `<repo>` is the repository that issue was filed into (`nexus config resolve epic-repo` or `story-repo`; omit `--repo` when it resolves to nothing):
-
-    ```bash
-    nexus assets attach --issue <n> --asset <path> [--asset <path> ...] [--repo <repo>]
-    ```
-
-    An asset that comes back `unreferenced` from every call is reported in Phase 7. **A non-zero exit stops the run before step 6** and names the issue. Re-run the same command once the cause is fixed. Keep `RUN_DIR` until every call has succeeded.
-
-5. **Do not persist the sequence to a committed file.** The authoritative dependency graph lives on the GitHub issues themselves (the native `blocked_by` edges wired in step 4). The resolver rebuilds the `## Implementation Sequence` table from those live edges on demand, so there is no separate index file. Keep the ordered sequence you computed in step 2 in memory only, and surface it in the Phase 7 completion report:
-
-    ```markdown
-    | Issue | blocked_by |
-    |---|---|
-    | #<n> | none |
-    | #<m> | #<n> |
-    ```
-
-    Report the sequence by **issue number**; the `STORY-<EPIC>.<SEQ>` refs died at step 4. They exist only to wire `blocked_by` inside a batch that has no issue numbers yet. Once the issues are filed a story has exactly one name, and the ref is positional, so keeping it would hand every story a second name that silently shifts whenever the epic is re-scoped.
-
-**When the listing answered anything but `"off"`, skip steps 6 and 7: an opted-in repository writes no feature folder, no feature README and no features index row, in intent, promotion, discovery and stub runs alike, and leaves an existing README and the index unchanged.** Filing then leaves the working tree unchanged.
-
-6. **Write the feature nav index.** Now that the issue exists, write `<feature-path>/README.md` with an `## Epics` entry that links **directly to the epic issue `#<EPIC>`**: no draft, no later update. The entry must be a clickable **markdown link** to the issue, not a bare `#<EPIC>` ref (a bare ref does not resolve in a repo `.md` file). Resolve the issue URL from the `gh` CLI: `gh issue view <EPIC> $REPO_ARG --json url -q .url`, where `$REPO_ARG` is `-R <repo>` for the `nexus config resolve epic-repo` value this epic was filed into (empty when that resolves to nothing). Only if that call itself fails, fall back to `gh repo view $REPO_ARG --json url -q .url` + `/issues/<EPIC>` with the same `$REPO_ARG`. Never use a bare `gh repo view`: it answers for the current repo and builds a URL into the wrong repository whenever the epic was filed elsewhere.
-   If the README does not exist (new feature), create it from the skeleton below using the name + one-line statement recorded when the feature was resolved. If it exists (a multi-epic feature), append the new entry to `## Epics`. The capability statement is a durable read surface and carries the same style as the epic body (see *Prose convention*).
-
-    ```markdown
-    ---
-    feature: "<Feature Name>"
-    ---
-
-    # <Feature Name>
-
-    <one-line capability statement>
-
-    ## Epics
-
-    - **<Epic Title>** — [#<EPIC>](<epic-issue-url>)
-    ```
-
-    Give it **no backlog section**. The feature a stub belongs to lives in the stub's issue body, so a per-feature backlog view would be a text search over issue bodies: brittle, and several links all meaning the same thing. The backlog is linked once, from `<docs-root>/features/README.md`.
-
-6b. **Post the marked gist comment on the epic issue (discovery mode only).** A discovery that right-sized to M or smaller is planned here as one epic and files **no stub**, so there is no stub body to carry its reasoning. Write the resolved decisions onto the epic issue in the same full gist form and under the same marker Phase 2b step 5 uses, so the reasoning still outlives the folder and still reaches `/nxs.decision-record`:
-
-    ```bash
-    gh issue comment <EPIC> --body-file "${RUN_DIR}/gist-epic.md"
-    ```
-
-    Anything that must outlive a discovery is copied in full into a durable artifact. A reference is never sufficient, because the folder is removed once the discovery ends.
-
-7. **Add the new feature to the features index** when this run created the container while resolving the feature (only when the listing answered `"off"`). Append a row to the table in `<docs-root>/features/README.md` linking `<feature-path>/README.md` and its one-line capability statement. An existing feature needs nothing here.
-
-8. **File the deferral stub: asked-for scope the reviewer left unticked.** This runs **after the epic issue and every story issue exist**, and only on the approval that filed them (Planning invariants).
-
-    The deferred set is every **asked-for** story left unticked on the Phase 5 checklist — the ones that arrived unticked because the smallest usable version excludes them, and the ones the reviewer unticked out of it, which are the same thing once the selection is applied. It **never carries a story the drafting model added**. Model-added scope the reviewer declined is discarded and leaves no trace anywhere, because regenerating it later is cheaper than carrying it as an open item somebody has to triage.
-
-    If that set is empty (the smallest usable version needed every asked-for story, or the reviewer took the rest), **file no stub**. An empty deferral is not an artifact.
-
-    Otherwise file **one** stub, through **the same stub producer Phase 2b uses** (same resolved classification, same unplanned label, same work-item shape), so the thing deferred is an epic nobody has planned yet and meets this same command and this same gate when it is planned:
-
-    ```markdown
-    ---
-    ref: "STUB-DEFERRED"
-    title: "<Originating epic title> — deferred scope"
-    labels: [<unplanned-label>]
-    feature_issue: "#<FEATURE_ISSUE>"        # only when the epic names one; omit otherwise
-    ---
-
-    <one line: the capability the deferred stories together still leave unbuilt>
-
-    ## Meta
-
-    - **feature:** <feature-path>
-    - **feature issue:** #<FEATURE_ISSUE>    <!-- only when the epic names one; omit the line otherwise -->
-    - **estimate:** S | M
-    - **candidate stories:** <Story Title>; <Story Title>; …
-    - **source:** deferred from #${EPIC} (<YYYY-MM-DD>)
-    - **deferred:** <n> story|stories
-    ```
-
-    The `deferred` line **counts the titles**: `1 story`, `2 stories`. The singular form is written when the count is one, because step 9's floor reads that line and a stub that says `1 stories` is a floor the next run does not recognise.
-
-    It carries **story titles only**: **no acceptance criteria**, no provenance label and no ordering block. A deferred title is drafted again when it is planned, so criteria copied across would be criteria nobody approved for the epic that ships them. The `source` line names the originating epic **by issue number** (`deferred from #${EPIC}`) and **never any part of `source.md`**, which may hold anything the lead pasted.
-
-    **Record the stub's number back onto `${DRAFT_DIR}/epic.md`'s frontmatter** as `deferral_link: "#<n>"`, the way step 1 records `link`. A re-run of a partially completed filing reads it and files no second stub.
-
-9. **The deferral floor: a deferral that carries one story defers nothing further.** When this run is planning a stub whose `## Meta` **`deferred:` line counts one story** (`deferred: 1 story`, the singular form step 8's template writes for a count of one), file its remainder into the epic and **skip step 8 entirely**. It **defers nothing further**, whatever the necessity answer says. The request makes deferral recursive, and without a floor the tail of an initiative recedes indefinitely, each round deferring a remainder that is never built. The floor is checkable at the moment it matters and needs no history.
-
-10. **Delete the run folder, now that filing is complete.** The epic issue exists (step 1), every story issue exists (step 4 ended `✅ Complete`), the deferral stub, if this run was going to file one, exists too (step 8, or step 9's floor said none was owed), every `nexus assets attach` call in step 4b succeeded, and, when the run has a `FEATURE_ISSUE`, the feature read-back passed for the epic and the deferral stub. Short of that, keep the folder. Everything `${DRAFT_DIR}/epic.md` and `${DRAFT_DIR}/epic.filing.md` held now exists on GitHub instead:
-
-    ```bash
-    nexus planning-dir remove --name "nxs-epic-${RUN_NAME}"
-    ```
-
-    **Skip this step** on anything short of a complete filing: step 4 printed `⚠️ INCOMPLETE`, or step 8's stub creation failed partway. Leave `RUN_DIR` exactly as it is, so a re-run of this same command finishes the filing instead of starting over — the idempotency checks in steps 1, 4 and 8 all depend on the files a re-run needs still being there.
-
-A **promotion** needs no follow-up here beyond step 10: the stub issue *is* the epic issue now. Phase 6 populated it in place and removed the unplanned label. Nothing was created and nothing was closed, so every reference written when the scope was deferred still points at the right issue.
+    It prints one JSON result, which Phase 7 reports. On an incomplete one, create no issue by hand. Once the cause is fixed, repeat the same call: it files only what is missing.
 
 ## Phase 7 — Report completion
 
-Report in the run-discipline skill's layout:
+Report in the run-discipline skill's layout. Take every issue, the sequence and each asset from the command's result, exactly as it gives them. Take the feature, title, complexity and story types from the draft, as read before the filing call.
 
 - **Blocked on me:**
-    - **If the creation scripts printed "Seeded github config … — review and commit"**: a repo with no `github:` block had its resolved publishing decisions (classification mode, discovered project or `none`) persisted into `.nexus/config/settings.yml`. This is a **tracked config file**, which the no-commit rule (Planning invariants) does not cover. Tell the user to review that diff and commit it, so the fragile probe never runs again.
+    - **When `completion` is `incomplete`:** that the filing is incomplete, each `remaining` step, each reason the result gives, and that the run folder is kept, and that repeating the Phase 6 filing call, or `finish` in a new session, finishes it.
+    - Each of the result's `warnings` that states a problem or something for the lead to do, such as saved github config to review and commit. Leave out the progress lines.
     - **In discovery mode**: that the discovery folder has been **consumed** and can be removed, and that removing it is a plain commit the user makes. This command does not delete it. Name it in the report only, never in an issue body or comment.
     - If the user chose `revise`: that no issues were created, and how to resume (`/nxs.epic --resume`).
-    - Last, on a filing: `/nxs.decision-record <epic-issue-#>` as the next step, to produce the decision record for this epic (it resolves the epic from its issue number). When nothing above applies, this is the one line, opening with "Nothing.".
+    - Last, on a complete filing: `/nxs.decision-record <epic-issue-#>` as the next step, to produce the decision record for this epic (it resolves the epic from its issue number). When nothing above applies, this is the one line, opening with "Nothing.".
 - **Changed:**
-    - Epic issue link and the created story issue numbers, plus the implementation sequence (the table from Phase 6 step 5).
+    - The `epic` issue, the `stories` issue numbers, and the implementation sequence as a table of issue numbers from the result's `sequence`.
+    - **When finishing a run**: for each issue, whether this session filed it (`created` is `this-call`) or an earlier one filed it (`earlier`).
     - **In promotion mode**: that epic issue `#<n>` is the same issue the stub was filed under. No second issue was created, and the unplanned label was removed.
-    - **The deferral stub, when one was filed** (Phase 6 step 8): its issue number, and the story titles it carries. If none was filed, say so: either every asked-for story was ticked, or this run was planning a single-story deferral and the floor suppressed it.
+    - **The deferral stub**: the number in `deferralStub` and the left-out stories it carries. If none was filed, say why, from `noStub`, or that every asked-for story was ticked.
     - **An attached plan**, when `--plan` was passed: that it was kept nowhere, because a single epic files no initiative.
-    - **Assets**, when `--assets` was passed: each attached file with its artifact address and the issue it landed on; any declared file that no body mentioned and so was **not** attached.
-    - **Nothing committed to `.nexus/queue/`**: the epic lives on GitHub issues, and the queue entry is created at close. The `epic.md` draft stayed in `RUN_DIR`, gitignored under `.nexus/tmp/planning/`, and (on a complete filing) `RUN_DIR` is now gone (Phase 6 step 10). This holds in discovery mode too: a consumed discovery folder is left exactly as it was found.
+    - **Assets**, when `--assets` was passed: each attached file with its artifact address and the issue it landed on; any declared file that no body mentioned and so was **not** attached. Each comes from the result's `assets`.
+    - **Nothing committed to `.nexus/queue/`**: the epic lives on GitHub issues, and the queue entry is created at close. On a complete filing the command removed `RUN_DIR`. In discovery mode, a consumed discovery folder is left exactly as it was found.
 - **Found:**
     - Feature name and folder.
     - Epic title, complexity rating, and story count (with `story_type` breakdown).
@@ -1160,7 +1049,7 @@ Report in the run-discipline skill's layout:
 
 **One line per paragraph, per bullet, per table row.** Put a newline only where a blank line or a new list item is intended; never hard-wrap prose at a fixed column. A GitHub issue body reflows to the reader's pane, so a newline mid-sentence is a break the reader actually sees. It renders as a ragged column in a wide pane and throws away the width the pane offered.
 
-This rule applies to **every** body this command writes: the epic (below), the story bodies (Phase 6 step 3) and the stub bodies (Phase 2b step 2). It is independent of how *this* file is wrapped. That wrapping is an authoring convention for a repo `.md`, not the shape of the artifact being produced. The wrapping of the `<…>` guidance in the templates below is likewise not a model for the prose that replaces it.
+This rule applies to **every** body this command writes: the epic (below), with the story bodies the filing command copies out of it, and the stub bodies (Phase 2b step 2). It is independent of how *this* file is wrapped. That wrapping is an authoring convention for a repo `.md`, not the shape of the artifact being produced. The wrapping of the `<…>` guidance in the templates below is likewise not a model for the prose that replaces it.
 
 ```markdown
 ---
@@ -1174,7 +1063,7 @@ type: enhancement
 complexity: <S|M|L|XL>   # rollup of story sizes + count + cross-story integration
 complexity_drivers: [<driver>, <driver>]
 concepts: []          # reading list: concept page names later stages read; filled by `nexus reading-list`, at most 7
-link:                 # GitHub epic issue, set by nxs-gh-create-epic
+link:                 # GitHub epic issue, set by the filing command
 ---
 
 # Epic: <Epic Title>

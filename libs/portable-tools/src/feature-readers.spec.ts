@@ -75,7 +75,7 @@ describe("/nxs.epic writes nothing to the tree when github.features is types or 
     });
 
     it("skips the feature README and the features index row unless the listing answered off", () => {
-        expect(body).toMatch(/anything but `"off"`, skip steps 6 and 7/);
+        expect(body).toContain("nexus epic-file");
         expect(body).toMatch(/no feature folder, no feature README and no features index row/);
     });
 });

@@ -6,6 +6,7 @@
         "config resolve initiative-type",
         "config resolve unplanned-label",
         "create-story",
+        "epic-file --draft --stop-before-filing",
         "epic-resolve --epic --require-epic",
         "initiative-context check-plan --plan",
         "initiative-context lookup --issue",
@@ -54,21 +55,12 @@
         "razor-check"
     ],
     "Phase 5": [
-        "razor-check --draft --filed",
         "razor-offer",
         "razor-offer --draft",
-        "reading-list --apply --draft"
+        "reading-list --draft --input"
     ],
     "Phase 6": [
-        "assets attach",
-        "assets attach --asset --issue --repo",
-        "config resolve epic-repo",
-        "create-epic",
-        "create-epic --promote",
-        "create-story",
-        "planning-dir remove --name",
-        "razor-check --assert-clean --draft",
-        "razor-check --assert-criterion-ids --draft",
-        "razor-check --derive --draft"
+        "epic-file --draft",
+        "epic-file --draft --promote --select --stop-before-filing"
     ]
 }

@@ -5,6 +5,25 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.60.0
+
+- **`/nxs.epic` files an approved draft with `nexus epic-file`.** The stage first makes a call that
+  checks everything and writes nothing to GitHub, then one call that files. The completion report
+  repeats what the command says it filed. An incomplete filing is reported as incomplete, with each
+  step that remains, and the stage creates no issue by hand.
+- **The numbers you type at approval go to the command as typed.** `/nxs.epic` no longer edits the
+  draft to apply them. A selection the command refuses brings back the same checklist with the
+  reason. After a selection was applied, the stage offers only `approve` and `revise`.
+- **`/nxs.epic` now files nothing where epics and stories go to different repositories**, until #1394
+  is fixed. The stage names both repositories after the approval and keeps the run folder.
+- **`/nxs.epic` now offers to finish a run that filed part of its epic and then stopped.** At the
+  start of a new session it names the run, its epic issue and the steps that remain, and asks whether
+  to `finish` it or start `new`. `finish` asks for no second approval and files only what is missing.
+  `new` leaves the old run as it was and gives the new run its own folder. An unfiled draft is left
+  as it was too, even when the new run would have had the same folder name. You see the question on
+  every start until the run is finished or its folder is deleted.
+- The `/nxs.epic` instructions went from 1,293 to 1,182 lines and from 119,235 to 105,257 bytes.
+
 ## 1.59.1
 
 - No change to how any pipeline stage behaves.

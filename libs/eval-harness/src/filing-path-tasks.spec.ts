@@ -347,7 +347,7 @@ describe("the assets task", () => {
 describe("the regression suite", () => {
     it("(1291:G18, 1291:G19, 1291:G20, 1291:G21) names all ten tasks, the three other filing paths among them", () => {
         const names: string[] = REGRESSION_SUITE.map((make: () => TrialTask) => make().name);
-        expect(names).toHaveLength(10);
+        expect(names).toHaveLength(11);
         expect(names).toEqual(expect.arrayContaining([oversizedTask().name, resumeTask().name, assetsTask().name]));
     });
 });

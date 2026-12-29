@@ -43,6 +43,9 @@ A reason that the razor or the asset contract already gives is not repeated here
 
 Applying the approved set:
 
+The stage applied a selection by hand until `nexus epic-file` took it over. The step numbers below are those of the stage before that change.
+
+- **The reading list is written before the filing body is derived (step 0).** "The list is written into the draft's frontmatter before the filing body is derived, and the existing metadata block carries it onto the issue unchanged."
 - **Closure is re-checked before any edit (step 3).** "Nothing has been edited at this point, so there is nothing to undo."
 - **The necessity line is re-derived from the filed story set (step 4).** "It reaches the filed issue, so a line still naming a story nobody filed asserts a necessity the epic does not have."
 - **The re-derivation runs on a difference in either direction (step 5).** "An addition and a removal both change the set, and all three of these are properties of the set rather than of one direction of travel."
@@ -56,8 +59,32 @@ Applying the approved set:
 - **Criterion IDs are written when the filing body is derived.** "The numbering happens here, after the lead's cuts, so the digest and the labelled draft `epic.md` carry no criterion ID and a cut leaves no gap; deriving again from the same approved draft gives the same IDs."
 - **The derive step asserts its own output.** "`--assert-clean` runs the same assertion over a body derived some other way, and every other stage's filing body still goes through it."
 - **Every command names `epic.filing.md`.** "The two files have different jobs, and a blanket sentence cannot carry the distinction through a dozen concrete commands."
-- **A repeated run files no second epic issue (step 1).** The rule came from a success metric of an earlier epic: "Success Metric / AC: a re-run reuses the recorded number".
-- **The implementation sequence has no file of its own (step 5).** The resolver rebuilds the table on demand, "so there is **no** queue `epic.md` to append it to".
+- **A repeated run files no second epic issue (former step 1).** The rule came from a success metric of an earlier epic: "Success Metric / AC: a re-run reuses the recorded number".
+- **The implementation sequence has no file of its own (former step 5).** The resolver rebuilds the table on demand, "so there is **no** queue `epic.md` to append it to".
+
+The filing steps below left the stage when `nexus epic-file` took them over. Their step numbers are those of the stage before that change.
+
+- **Filing is one step for the epic and its stories.** "There is no separate task command. The story is the implementation unit, so each story becomes one GitHub issue, child of the epic issue."
+- **A promotion keeps the stub's number.** "So the number the scope was deferred under is the number it ships and closes under, and every dependency edge and body mention written back then stays valid."
+- **The epic number is recorded on the labelled draft.** "The derived file is rebuilt from `epic.md` on every run, so a number recorded only on it is lost the moment the run is repeated, and the next run files a second epic issue."
+- **The needs-design label is a declarative gate.** "The downstream gates decide "should this epic have a record?" from the issue graph alone, so an epic filed by hand outside Nexus (no label, no record) is treated as an epic without a record rather than an error."
+- **The sequence follows the approved ordering block.** "The ordering was settled in Phase 3 and shown to the reviewer at the digest; deriving it again here from scratch would file an ordering nobody approved."
+- **A story has a temporary ref while the batch is filed.** "It exists only so a story can name a sibling before `gh issue create` has created any issue numbers."
+- **Story bodies are copied from the derived body.** "Transcribing from the labelled `epic.md` would carry a provenance label onto a story issue, which is the one leak the derived body exists to prevent." "The epic was approved at the Phase 5 digest on that wording, so a sentence rewritten here would reach the issue unapproved."
+- **Criterion IDs are checked before any issue exists.** "The story issues are filed with their IDs already in place, and no stage changes a filed story's text afterwards to add one."
+- **Each copy is checked like the original.** "A transcription is a copy made by hand, and for a six-story epic six of the seven bodies that reach GitHub are copies. Clean-by-copying is the remembered-not-checked mode the derived body exists to end."
+- **The sequence has no committed file.** "The authoritative dependency graph lives on the GitHub issues themselves."
+- **The sequence is reported by issue number.** "The ref is positional, so keeping it would hand every story a second name that silently shifts whenever the epic is re-scoped."
+- **The feature index links the issue.** "The entry must be a clickable **markdown link** to the issue, not a bare `#<EPIC>` ref (a bare ref does not resolve in a repo `.md` file)." A bare `gh repo view` "answers for the current repo and builds a URL into the wrong repository whenever the epic was filed elsewhere."
+- **The feature index has no backlog section.** "A per-feature backlog view would be a text search over issue bodies: brittle, and several links all meaning the same thing."
+- **A discovery planned as one epic keeps its reasoning on the epic.** "It files **no stub**, so there is no stub body to carry its reasoning." "A reference is never sufficient, because the folder is removed once the discovery ends."
+- **The deferral stub is an ordinary stub.** "The thing deferred is an epic nobody has planned yet and meets this same command and this same gate when it is planned."
+- **Declined model-added scope leaves no trace.** It is discarded "because regenerating it later is cheaper than carrying it as an open item somebody has to triage." "An empty deferral is not an artifact."
+- **The deferral stub carries titles only.** "A deferred title is drafted again when it is planned, so criteria copied across would be criteria nobody approved for the epic that ships them." It takes no part of `source.md`, "which may hold anything the lead pasted."
+- **The count of deferred stories is exact.** "A stub that says `1 stories` is a floor the next run does not recognise."
+- **A one-story deferral defers nothing further.** "The request makes deferral recursive, and without a floor the tail of an initiative recedes indefinitely, each round deferring a remainder that is never built. The floor is checkable at the moment it matters and needs no history."
+- **A complete run deletes its folder.** "Everything `${DRAFT_DIR}/epic.md` and `${DRAFT_DIR}/epic.filing.md` held now exists on GitHub instead".
+- **An incomplete run keeps its folder.** A re-run "finishes the filing instead of starting over", and its checks "depend on the files a re-run needs still being there".
 
 ## Epic document structure
 

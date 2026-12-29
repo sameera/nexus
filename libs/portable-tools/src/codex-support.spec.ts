@@ -111,9 +111,7 @@ describe('Codex component lifecycle', () => {
     expect(epic).toMatch(/What a tick governs.+nxs-razor §8/is);
     expect(epic).toMatch(/read §8 rather than re-deriving it\s+here/i);
     expect(epic).not.toMatch(/scoring its own additions/);
-    expect(epic).toMatch(
-      /Re-derive the `## Smallest Usable Version` line from the filed story set/,
-    );
+    expect(epic).toMatch(/`nexus epic-file` applies them/);
     expect(epic).toMatch(/empty selection is identical to a plain approval/i);
     expect(epic).not.toContain('### Additions — taken only if you name them');
     expect(epic).not.toContain('approve with all');

@@ -198,7 +198,7 @@ describe("the target suite", () => {
         expect(names()).toHaveLength(4);
         expect(new Set(names()).size).toBe(4);
         expect(names()).toEqual(expect.arrayContaining([approvalInputTask().name, clarificationTask().name]));
-        expect(REGRESSION_SUITE).toHaveLength(10);
+        expect(REGRESSION_SUITE).toHaveLength(11);
         expect(REGRESSION_SUITE.map((make) => make().name).filter((n) => names().includes(n))).toEqual([]);
     });
 

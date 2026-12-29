@@ -75,18 +75,18 @@ const STEPS: { step: string; from: string; to: string; action: RegExp; command: 
     },
     {
         step: "validate the selected set",
-        from: "3. **Re-check closure over the filed set",
-        to: "4. **Apply the selection.**",
-        action: /returns to the choice/,
-        command: /nexus razor-check --draft "\$\{DRAFT_DIR\}\/epic\.md" --filed/,
+        from: "### Applying the approved set",
+        to: "## Phase 7",
+        action: /returns to the approval choice/,
+        command: /nexus epic-file --draft "\$\{DRAFT_DIR\}\/epic\.md" --stop-before-filing \\\s*\[--select/,
         section: 11,
     },
     {
         step: "derive the clean body",
-        from: "**Derive the filing body first",
-        to: "1. **Create (or reuse) the epic issue",
-        action: /file nothing/,
-        command: /nexus razor-check --draft "\$\{DRAFT_DIR\}\/epic\.md" --derive/,
+        from: "## Phase 6 — File the epic",
+        to: "4. **Read the epic title",
+        action: /\*\*file nothing\*\*/,
+        command: /nexus epic-file --draft "\$\{DRAFT_DIR\}\/epic\.md" --stop-before-filing/,
         section: 4,
     },
 ];
@@ -131,7 +131,7 @@ const ASSET_STEPS: Record<"check" | "draft" | "disclose" | "file" | "rewrite", {
     draft: { from: "**Refer to each asset", to: "\n\n" },
     disclose: { from: "<when ASSETS is set", to: "\n\n" },
     file: { from: "**Assets (when `ASSETS` is set).**", to: "\n\n" },
-    rewrite: { from: "4b. **Attach the assets", to: "\n5. " },
+    rewrite: { from: "**Assets (when `ASSETS` is set).**", to: "\n\n" },
 };
 
 /** The six points of the asset lifecycle: which of the two files states each, and the words that state it. */
@@ -180,7 +180,6 @@ const KEPT_STATEMENTS: { why: string; text: RegExp }[] = [
     { why: "what the story filer does when a label is missing", text: /the filer reports the gap and creates nothing/ },
     { why: "a feature that needs no folder", text: /Otherwise create nothing: `<feature-path>` is only the feature's recorded name/ },
     { why: "a batch the filer refuses", text: /is refused with nothing (?:created|written)/ },
-    { why: "how a promotion populates the stub in place", text: /\*\*In promotion mode nothing is created and nothing is closed\.\*\*|^Nothing was created and nothing was closed/ },
     { why: "the rule against linking to a queue file", text: /`\.nexus\/queue\/…`, a close-time buffer/ },
 ];
 
@@ -320,7 +319,7 @@ describe("the asset lifecycle", () => {
         { step: "draft", action: /Put the reference in the section it illustrates/ },
         { step: "disclose", action: /\*\*Assets:\*\* <n> file\(s\) → issue artifacts/ },
         { step: "file", action: /keep(?:s)? each declared path/i },
-        { step: "rewrite", action: /Run once for the epic issue and once for each story issue.*nexus assets attach --issue <n>.*non-zero exit stops the run before step 6.*Re-run the same command.*Keep `RUN_DIR`/ },
+        { step: "rewrite", action: /The command files each body with its paths and attaches the assets/ },
     ] as { step: keyof typeof ASSET_STEPS; action: RegExp }[])("$step: the stage gives the action and names the asset contract (1283:G8)", ({ step, action }) => {
         const part: string = stagePart(ASSET_STEPS[step].from, ASSET_STEPS[step].to);
         expect(part).toMatch(action);
@@ -358,7 +357,7 @@ describe("the asset lifecycle", () => {
         const line: number = STAGE.indexOf("**Assets:** <n> file(s) → issue artifacts on the issue whose body names each, visible to everyone who can read that issue — <file names, comma-separated>");
         expect(line).toBeGreaterThan(STAGE.indexOf("## Phase 5"));
         expect(line).toBeLessThan(STAGE.indexOf("## Phase 6"));
-        expect(STAGE.indexOf("nexus assets attach --issue")).toBeGreaterThan(STAGE.indexOf("## Phase 6"));
+        expect(STAGE.indexOf("nexus epic-file --draft")).toBeGreaterThan(STAGE.indexOf("## Phase 6"));
     });
 });
 
@@ -395,7 +394,7 @@ describe("the planning invariants", () => {
         { step: "the sharpness gate", from: "- **override** → continue", to: "### Sizing rubric" },
         { step: "the stubs filing", from: "## Phase 2b", to: "**In intent mode, ask the feature question first.**" },
         { step: "the draft", from: "## Phase 4 —", to: "## Phase 4b" },
-        { step: "the deferral stub", from: "8. **File the deferral stub", to: "The deferred set is" },
+        { step: "the filing call that files the deferral stub", from: "5. **Make the filing call", to: "```bash" },
     ])("are referred to by name at $step (1283:G11)", ({ from, to }) => {
         expect(stagePart(from, to)).toContain(INVARIANTS_REFERENCE);
     });
@@ -429,8 +428,8 @@ describe("the stage's commands", () => {
 describe("a razor command whose output the stage used to describe", () => {
     it.each([
         { result: "the checker's list", step: STEPS[2], handled: /Transcribe it; derive nothing/, described: /each band in the order the/ },
-        { result: "a set that is not closed", step: STEPS[3], handled: /non-zero exit \*\*returns to the choice\*\* with the pair it named/, described: /the arm could never fire/ },
-        { result: "a body that does not derive clean", step: STEPS[4], handled: /non-zero exit stops the run: \*\*file nothing\*\*, fix the draft, and re-derive/, described: /The assertion covers a surviving template placeholder/ },
+        { result: "a set that is not closed", step: STEPS[3], handled: /refused selection\*\* returns to the approval choice.*both stories of a set that is not closed/, described: /the arm could never fire/ },
+        { result: "a body that does not derive clean", step: STEPS[4], handled: /`refusals`: mend what changes no approved text[^.]*\. Otherwise \*\*file nothing\*\* and report each reason/, described: /The assertion covers a surviving template placeholder/ },
     ])("keeps what the stage does with $result and drops the description (1283:G30)", ({ step, handled, described }) => {
         const part: string = stagePart(step.from, step.to);
         expect(part).toMatch(handled);
@@ -521,17 +520,17 @@ const USAGE_RESTATED: { passage: string; from: string; to: string; handled: RegE
     },
     {
         passage: "applying the reading list",
-        from: "0. **Write the approved reading list.**",
-        to: "1. **Refuse a selection",
-        handled: [/On a non-zero exit, report the refusal and return to the choice, filing nothing/],
+        from: "### Applying the approved set",
+        to: "## Phase 6",
+        handled: [/refused selection\*\* returns to the approval choice/, /Create no issue/],
         described: /It refuses a page that was not offered/,
         usage: /refuses a page that was not offered and any set larger than seven/,
     },
     {
         passage: "the checker's second run",
-        from: "6. **Re-run the checker and the gate",
+        from: "2. **Re-run the gate**",
         to: "## Phase 6",
-        handled: [/A non-zero exit blocks the filing/, /re-run the gate/],
+        handled: [/Re-run the gate/],
         described: /It checks closure again/,
         usage: /the set is closed under its blockers.*the complexity rollup and the design warrant describe the stories actually filed/,
     },
@@ -570,7 +569,7 @@ describe("an instruction that stood inside a historical passage", () => {
     });
 
     it.each([
-        { instruction: "a filed epic's number is reused", from: "1. **Create (or reuse) the epic issue", to: "Otherwise:", text: /\*\*reuse that number; do not create a second epic issue\*\*/ },
+        { instruction: "a filed epic's number is reused", from: "5. **Make the filing call", to: "## Phase 7", text: /repeat the same call: it files only what is missing/ },
         { instruction: "the same gist is posted under its marker", from: "5. **Post the marked gist comment", to: "\n6. ", text: /the same text already in the body, unedited.*under the marker, and post it.*nexus:discovery-gists/ },
         { instruction: "a query for planned work excludes the stubs", from: "- **A stub is an epic issue", to: "\n\n", text: /carries that negation; ask for it \(`nexus config backlog-query --form exclude`\)/ },
         { instruction: "a foggy intent stops and is sent to discovery", from: "# What this command does", to: "## Planning invariants", text: /stops there and recommends `\/nxs\.discover`, with an explicit override/ },
