@@ -29,6 +29,9 @@ for release.
 
 ## Applications and libraries
 
+- `apps/renderer/` — the issue-asset renderer. A small Node service that serves the mockups the
+  filing stages publish, bundled with `esbuild` for either a long-running listener
+  (`src/listen.ts`) or a Lambda Function URL (`src/lambda.ts`).
 - `libs/portable-tools/` — the CLI itself: concept-store validation, the atlas generator, the release
   packer and the component installer.
 - `libs/delivery-config/`, `libs/epic-resolve/`, `libs/epic-verdicts/`, `libs/pr-acceptance/`,
@@ -44,7 +47,8 @@ import the TypeScript source and their own bundler compiles it. There is no per-
 ## Infrastructure
 
 - **Monorepo**: Nx 23. `lint` and `typecheck` targets are inferred by the `@nx/eslint` and
-  `@nx/js/typescript` plugins; `test` by `@nx/vitest`.
+  `@nx/js/typescript` plugins; `test` by `@nx/vitest`. `apps/renderer` also declares
+  `nx:run-commands` targets for its two bundles.
 - **CI/CD**: none configured yet.
 
 ## Development
