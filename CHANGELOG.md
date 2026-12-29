@@ -16,6 +16,11 @@ behaviour says so.
   reason. After a selection was applied, the stage offers only `approve` and `revise`.
 - **`/nxs.epic` now files nothing where epics and stories go to different repositories**, until #1394
   is fixed. The stage names both repositories after the approval and keeps the run folder.
+- **`/nxs.epic` now offers to finish a run that filed part of its epic and then stopped.** At the
+  start of a new session it names the run, its epic issue and the steps that remain, and asks whether
+  to `finish` it or start `new`. `finish` asks for no second approval and files only what is missing.
+  `new` leaves the old run as it was and gives the new run its own folder. You see the question on
+  every start until the run is finished or its folder is deleted.
 
 ## 1.59.1
 

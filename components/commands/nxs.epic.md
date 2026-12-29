@@ -10,7 +10,7 @@ model: inherit
 
 Act as a product manager and delivery lead. Turn one capability description into a bounded epic: user stories with testable acceptance criteria. When the scope is oversized, turn it into decomposition stubs for later promotion instead. You do not design or implement; that work is downstream (`/nxs.decision-record`, the engineer).
 
-**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
+**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice, which also offers to finish a partly filed run (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
 
 Load the **`nxs-run-discipline`** skill before anything else. It governs how this stage runs between the gates named here.
 
@@ -51,12 +51,12 @@ Two rules hold on every path of this command, `--from` included. Where a phase s
 
 ## Interaction convention — actionable choice gates
 
-Every explicit-choice point in this command is presented through the **`AskUserQuestion`** tool, **not** as a free-text prompt the user has to read and type a reply to. That covers the resume/feature-name confirmations, the right-size gates, clarifications, and the approval digest. The tool renders one selectable option per line, each with a short description, in both the VS Code extension and the terminal.
+Every explicit-choice point in this command is presented through the **`AskUserQuestion`** tool, **not** as a free-text prompt the user has to read and type a reply to. That covers the finish, resume and feature-name confirmations, the right-size gates, clarifications, and the approval digest. The tool renders one selectable option per line, each with a short description, in both the VS Code extension and the terminal.
 
 At each gate:
 
 1. Render any context first as ordinary markdown (the digest, the assessment table, the clarification context, the proposed split).
-2. Then call `AskUserQuestion` with **one option per choice**. Use the canonical verb named at that gate as the option label (`approve`/`revise`, `proceed`/`split`, `stubs`/`full`, `split-initiative`/`split-flat`, `stubs-initiative`/`stubs-flat`, clarification `A`/`B`, `resume`/`new`) and put the action's effect in the option description.
+2. Then call `AskUserQuestion` with **one option per choice**. Use the canonical verb named at that gate as the option label (`approve`/`revise`, `proceed`/`split`, `stubs`/`full`, `split-initiative`/`split-flat`, `stubs-initiative`/`stubs-flat`, clarification `A`/`B`, `finish`/`resume`/`new`) and put the action's effect in the option description.
 3. Act on the selected option. The user can always pick "Other" to give a custom answer (e.g. a different feature name, or a clarification answer not in the list).
 
 The option tables shown at the gates below describe each choice's impact. That detail is the context you render in step 1; the `AskUserQuestion` call in step 2 is what the user actually clicks.
@@ -126,13 +126,47 @@ nexus initiative-context check-plan --plan <path>
 
 Read the plan in full. It is part of the intent this run sizes and decomposes: the split, the objective and the reach statements may draw on it as they draw on the typed description.
 
-1. **Resume check.** List every run folder this checkout is currently holding:
+1. **Resume check.** Run it before anything is created. List every run folder this checkout is currently holding:
 
     ```bash
     nexus planning-dir list
     ```
 
-    For each name it returns, read `<repo-relative path>/epic.md` if present. A folder whose `epic.md` frontmatter has **no `link`** is an epic drafted but not yet filed as issues. If one exists, report its path and ask whether to **resume** its approval gate or start a new epic. Resume → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5. If `$ARGUMENTS` is `--resume` and exactly one such folder exists, resume it without asking. Otherwise continue. (A draft abandoned mid-run needs no cleanup: the filing only ever removes the run folder it files from.)
+    For each name it returns, read `<repo-relative path>/epic.md` if present. A run is **partly filed** when any of these is true:
+
+    - the draft's frontmatter has a `link`;
+    - `epic.filing.md` records a `link` the draft does not have yet;
+    - `epic-filing.json` says `"written": true`, so writing to GitHub began.
+
+    Every other draft is an **unfiled draft**. For each partly filed run, make a checking call with no numbers:
+
+    ```bash
+    nexus epic-file --stop-before-filing --draft "<path>/epic.md"
+    ```
+
+    Never make it on an unfiled draft here, because it would apply the ticked set before anyone approved it. Change nothing else in any run folder before the lead answers.
+
+    Report each run's path. For a partly filed run, name its epic issue from `epic` (or say that none exists yet), what is filed (`featureIssue`, `stories`, `deferralStub`) and each `remaining` step. When the result holds `refusals`, give each reason and say that the run cannot be finished until it is mended.
+
+    Then ask **one question** (per the interaction convention), partly filed runs first:
+
+    | What the folders hold | Choices |
+    |---|---|
+    | only partly filed runs | `finish`, `new` |
+    | only unfiled drafts | `resume`, `new` |
+    | both | `finish`, `resume`, `new` |
+
+    When there are more runs than the question can show, list every run above the question and have the lead name one. With no run of either kind, ask nothing and continue.
+
+    - `finish` → "Finishing a partly filed run" below.
+    - `resume` → set `RUN_DIR` to that folder's path, load its draft, **recover its asset state** (below), and skip to Phase 5.
+    - `new` → continue. Leave each listed folder as it is. Phase 1 gives this run its own.
+
+    `--resume` skips the question only when exactly one run can be continued and it is an unfiled draft.
+
+    **A typed issue number.** When `$ARGUMENTS` is a single bare integer, look for its run before step 3 judges the unplanned label. A run matches when its epic is that issue, or the `promote` of its `epic-filing.json` is. Name the matching run first. On `new` for a stub that a partly filed run already promoted, step 3 reports the issue as already planned.
+
+    A draft abandoned mid-run needs no cleanup: the filing only ever removes the run folder it files from.
 
    **Recovering asset state on resume.** Look for `assets.json` in the draft's folder, the intake result Phase 4 stores beside `epic.md`:
    - **Present** → load **`nxs-assets`**, then re-run the intake step with the `path` of every entry in its `assets` list, in order (`nexus assets check --asset <path> [--asset <path> ...]`), and handle its result exactly as the assets intake above does: a non-zero exit stops the run and reports the diagnostic, `available` sets `ASSETS`.
@@ -193,6 +227,14 @@ gh issue close <n> $REPO_ARG --reason "not planned"
 
 `$REPO_ARG` is `-R <repo>` for the resolved `epic-repo` (empty when that resolves to nothing). The stub and every successor it names live in the same repository, so one resolution covers both calls.
 
+### Finishing a partly filed run
+
+The answer `finish` is the lead's consent to the remaining writes, because the earlier session's approval chose the filed set. Ask no approval question, and skip Phases 1 to 5. Set `RUN_DIR` to that run's folder and `DRAFT_DIR="$RUN_DIR"`. When its checking call held `refusals`, handle them as Phase 6 step 3 says first.
+
+1. **A run whose `epic-filing.json` says `"written": true`** holds its approved content. Supply nothing.
+2. **Any other partly filed run** was left half filed by the stage before `nexus epic-file` took over filing. Write the caller's file (Phase 6 step 1) from what the folder holds: `labels` for each story without an issue, and in discovery mode `decisions`, taken from `gist-epic.md` when the folder holds it and from the resolved decisions in `source.md` otherwise. Then repeat the checking call and act on its `refusals` and `toSupply` as Phase 6 step 3 says. Its `filedSet` needs no comparison and no second gate run.
+3. Do Phase 6 steps 4 and 5, then Phase 7.
+
 ## Phase 1 — Establish the run folder
 
 This phase asks nothing. The feature is resolved later, under "Resolve the feature", because nothing before filing reads it.
@@ -202,6 +244,8 @@ This phase asks nothing. The feature is resolved later, under "Resolve the featu
 - **Promotion mode** → `RUN_NAME = <PROMOTE>` (the stub's own issue number).
 - **Discovery mode** → `RUN_NAME = <the discovery folder's slug>` (the last path segment of `DISCOVERY`).
 - **Intent mode** → `RUN_NAME = <intent-slug>`: a short kebab-case slug of the capability description. It names the folder only. The epic's own `slug:` is decided in Phase 3 and may differ.
+
+**A partly filed run keeps its folder.** When a partly filed run holds `nxs-epic-${RUN_NAME}`, add `-2`, then `-3`, to `RUN_NAME` until the name is not in use. A new run never uses that folder.
 
 ```bash
 nexus planning-dir ensure --name "nxs-epic-${RUN_NAME}"
@@ -967,7 +1011,7 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 
 4. **Read the epic title, the complexity and each story's `story_type` from the draft.** A complete filing removes the run folder.
 
-5. **Make the filing call**, only on the approval the lead gave (Planning invariants):
+5. **Make the filing call**, only on the approval the lead gave (Planning invariants). In a finished run, the answer `finish` stands for it:
 
     ```bash
     nexus epic-file --draft "${DRAFT_DIR}/epic.md"
@@ -980,13 +1024,14 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 Report in the run-discipline skill's layout. Take every issue, the sequence and each asset from the command's result, exactly as it gives them. Take the feature, title, complexity and story types from the draft, as read before the filing call.
 
 - **Blocked on me:**
-    - **When `completion` is `incomplete`:** that the filing is incomplete, each `remaining` step, each reason the result gives, and that the run folder is kept and repeating the Phase 6 filing call finishes it.
+    - **When `completion` is `incomplete`:** that the filing is incomplete, each `remaining` step, each reason the result gives, and that the run folder is kept, and that repeating the Phase 6 filing call, or `finish` in a new session, finishes it.
     - Each of the result's `warnings` that states a problem or something for the lead to do, such as saved github config to review and commit. Leave out the progress lines.
     - **In discovery mode**: that the discovery folder has been **consumed** and can be removed, and that removing it is a plain commit the user makes. This command does not delete it. Name it in the report only, never in an issue body or comment.
     - If the user chose `revise`: that no issues were created, and how to resume (`/nxs.epic --resume`).
     - Last, on a complete filing: `/nxs.decision-record <epic-issue-#>` as the next step, to produce the decision record for this epic (it resolves the epic from its issue number). When nothing above applies, this is the one line, opening with "Nothing.".
 - **Changed:**
     - The `epic` issue, the `stories` issue numbers, and the implementation sequence as a table of issue numbers from the result's `sequence`.
+    - **When finishing a run**: for each issue, whether this session filed it (`created` is `this-call`) or an earlier one filed it (`earlier`).
     - **In promotion mode**: that epic issue `#<n>` is the same issue the stub was filed under. No second issue was created, and the unplanned label was removed.
     - **The deferral stub**: the number in `deferralStub` and the left-out stories it carries. If none was filed, say why, from `noStub`, or that every asked-for story was ticked.
     - **An attached plan**, when `--plan` was passed: that it was kept nowhere, because a single epic files no initiative.

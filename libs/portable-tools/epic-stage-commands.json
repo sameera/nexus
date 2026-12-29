@@ -6,6 +6,7 @@
         "config resolve initiative-type",
         "config resolve unplanned-label",
         "create-story",
+        "epic-file --draft --stop-before-filing",
         "epic-resolve --epic --require-epic",
         "initiative-context check-plan --plan",
         "initiative-context lookup --issue",
