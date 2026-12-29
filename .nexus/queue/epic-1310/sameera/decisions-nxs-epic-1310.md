@@ -7,3 +7,8 @@
 - **Choice:** A partly filed run without `"written": true` is treated as left by the stage before `nexus epic-file`, so the stage writes its labels and decisions text first.
 - **Why:** The command sets the flag before its first write, so a run without it has no approved content held by the command.
 - **Refuted alternative:** Test for a missing `epic-filing.json`, which misses a run whose record holds only a selection.
+
+## 2026-12-29 — Seed the finish task from a real stopped run
+- **Choice:** the eval task's run folder is a copy of what `nexus epic-file` wrote when the second story's create failed, with the epic and one story held as canned issues.
+- **Why:** a hand-written filing record would drift from the command's format, and two missing stories show that each one is created once.
+- **Refuted alternative:** have the task build the folder by running the command during seeding; the harness seeds files only, and #1320 changes no harness code.

@@ -120,7 +120,7 @@ describe("the target suite's planning tasks", () => {
         const target: string[] = TARGET_SUITE.map((make) => make().name);
         const regression: string[] = REGRESSION_SUITE.map((make) => make().name);
         expect(target).toEqual(expect.arrayContaining(made().map((t) => t.name)));
-        expect(regression).toHaveLength(10);
+        expect(regression).toHaveLength(11);
         expect(regression.filter((name: string) => target.includes(name))).toEqual([]);
     });
 
