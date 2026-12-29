@@ -5,6 +5,19 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 1.63.0
+
+- **`/nxs.code-review`, run ahead of `analyze`, links the review thread that already raised a
+  finding.** After the review, it reads the threads on the pull request and on each open one it
+  contains. When a thread by an owner, member or collaborator is about the same defect, the finding
+  shows "Already raised:" with the link and whether somebody replied. When a reply names a pull
+  request or a fixing commit, you also see whether each named pull request is open, merged or closed,
+  or whether the commit is in this head. The author sees the same link at the start of the comment.
+- **A link changes no rating, group, verdict or placement.** A comment from an outside account gets a
+  link only, and only when no other thread matches.
+- **The ranking names the pull requests whose threads it read.** When a read fails, the ranking and the
+  verdict question say so. A pull request of the stack with newer commits than this one is not read.
+
 ## 1.62.0
 
 - **`/nxs.code-review`, run ahead of `analyze`, tells you which findings are already in another open

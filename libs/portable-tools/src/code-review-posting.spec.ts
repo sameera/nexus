@@ -113,6 +113,15 @@ describe("/nxs.code-review writes the review for the pull request's author", () 
         expect(WRITE).toMatch(/A finding in "Fix in #<parent>" says that the line is already in #<parent>/);
     });
 
+    it("puts the link to an earlier report at the start of the finding's comment, or with a body-only finding", () => {
+        expect(WRITE).toMatch(/`body` starts with the finding's "Already raised:" line, when it has one, .*Next comes `\*\*<short title>\.\*\*`/);
+        expect(WRITE).toMatch(/### Body-only findings`.*"Already raised:".*### Suggested order/);
+    });
+
+    it("tells the lead in the question when earlier threads were not checked", () => {
+        expect(VERDICT).toMatch(/earlier threads were not checked/);
+    });
+
     it("carries a ranking table with each finding's four ratings, then the suggested order", () => {
         expect(WRITE).toMatch(/table/);
         for (const column of ["probability", "severity", "fix effort", "regression risk"]) expect(WRITE).toContain(column);

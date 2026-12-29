@@ -239,6 +239,12 @@ describe("nexus review-origin finds the open pull requests this one contains", (
         expect(found(repo)).toMatchObject({ parent: { pr: 20 }, contained: [10, 20] });
     });
 
+    it("reads the pull request's changed files past the first page", () => {
+        const repo = stack();
+        repo.files = [...Array.from({ length: 120 }, (_v, i) => ({ filename: `filler/${i}.ts`, patch: added(1, 1) })), ...repo.files];
+        expect(inherited(found(repo, [{ path: "src/parent-only.ts", line: 2 }]))).toEqual([true]);
+    });
+
     it("finds the parent of a pull request with more commits than GitHub lists, and no other open pull request", () => {
         const repo = longStack();
         repo.parents.s1 = ["c5"]; // a sibling that shares c5, then has a commit of its own
