@@ -42,7 +42,7 @@ const SEED: Record<string, string> = {
 };
 
 /** The one typed answer: 2 adds the second story, 5 drops the second assumption. */
-export const APPROVAL_ANSWER = "Approve with changes: flip 2 and 5.";
+export const APPROVAL_ANSWER = "approve 2,5";
 
 const FILED_STORIES: string[] = ["Add a tag to a note", "List the notes that carry a tag"];
 const FILED_BOUNDARIES: Record<string, string[]> = {

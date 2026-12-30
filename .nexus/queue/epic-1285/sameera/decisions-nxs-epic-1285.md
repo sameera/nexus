@@ -17,3 +17,8 @@
 - **Choice:** The epic gate adds `decision-required <D>` to the severity line and the class to the clarification line.
 - **Why:** The record names both places, and the eval grader reads the critical and high counts unchanged.
 - **Refuted alternative:** A separate report line for the count.
+
+## 2026-12-30 — Typed answer passed as one argument with no shell expansion
+- **Choice:** The stage passes what follows `approve` to `--select` as one argument the shell expands nothing in.
+- **Why:** The text now reaches the command unfiltered, so a quote or `$` in it must not change the command line.
+- **Refuted alternative:** Have the stage filter the text first, which would put a second judge beside the command.

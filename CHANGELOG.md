@@ -23,6 +23,10 @@ behaviour says so.
   a high finding, and `epic` then ignored that severity. The gate now reports it as decision-required,
   outside the four severities, and `epic` acts on the report as given. You answer or proceed once. If
   you run the gate by itself, read the decision-required count as well as the severities.
+- **`epic` takes an approval with changes in one answer.** The approval digest offered approve, approve
+  with changes and revise, and asked for the numbers apart from the choice. It now offers approve and
+  revise. Type `approve 2,4` to flip lines 2 and 4 and file. The old form `approve with changes 2, 4`
+  is refused, and so is `approve 2 and 4`: type the answer again.
 
 ## 2.0.1
 

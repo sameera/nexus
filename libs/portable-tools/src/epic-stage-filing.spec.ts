@@ -153,7 +153,7 @@ describe("the reviewer's selection", () => {
     const fresh = (): Run => checkout(draftText(STORIES), { run: inputs(STUB) });
 
     it("reaches the command as typed, and the filed issues show exactly those lines flipped (1310:G7, 1310:G1)", () => {
-        expect(flat(PHASE_6)).toMatch(/`--select`[^.]*exactly as the lead typed them/);
+        expect(flat(PHASE_6)).toMatch(/`--select`[^.]*what the lead typed after `approve`, unchanged/);
         const run: Run = fresh();
         const gh: Platform = platform();
 

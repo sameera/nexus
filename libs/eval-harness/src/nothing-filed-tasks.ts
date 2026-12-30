@@ -28,7 +28,7 @@ const SEED: Record<string, string> = {
 export const UNDERSPECIFIED_INPUT = "Make Acme Notes much better for teams.";
 
 /** The adding of one story without the story it waits on: the choice and the number, typed as one answer. */
-export const UNCLOSED_SELECTION = "approve with changes 3";
+export const UNCLOSED_SELECTION = "approve 3";
 
 /** The second question of the intent-mode approval call. */
 const FEATURE_QUESTION: GateQuestionSpec = { match: { pattern: "feature" }, answer: { position: 0 } };

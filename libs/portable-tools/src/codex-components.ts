@@ -32,8 +32,8 @@ wording differs; these bindings take precedence over tool names and interaction 
 - Keep an approval gate's complete decision surface and choices in the same final response when
   asking in normal conversation; do not rely on an earlier progress update remaining visible. If a
   choice tool cannot collect an action and typed detail such as numbered flips in one answer, use
-  normal conversation and accept both together, for example \`approve with changes 2, 4\`, without a
-  second confirmation.
+  normal conversation and accept both together, for example \`approve 2,4\` at the approval digest
+  of the epic stage, without a second confirmation.
 - \`Task\` and named agents mean specialist reviews using the sibling skill of that name. When
   subagents are available, give each the full role instructions, brief and resolved docs root.
   Otherwise perform the reviews sequentially with the same inputs, keep their findings distinct,

@@ -285,7 +285,7 @@ describe("the approval digest", () => {
         expect(epic).toContain("### The filed set — untick to drop, tick to add");
         expect(epic).toMatch(/\*\*Then render the checklist\*\* \(nxs-razor §8\)/);
         expect(razor).toMatch(/A ticked line is what a plain approval files/);
-        expect(epic).toMatch(/Type the numbers you want to flip, or nothing to take it as ticked/);
+        expect(epic).toMatch(/To flip lines, type `approve` and their numbers/);
     });
 
     it("gives every number one meaning, so no group reads differently from another", () => {
@@ -316,8 +316,8 @@ describe("the approval digest", () => {
         expect(epic).toMatch(/carry the ticked set into the question itself/i);
     });
 
-    it("offers three actions, so adding scope is one choice rather than a re-run", () => {
-        expect(epic).toContain("**approve with changes**");
+    it("takes added scope in one typed answer rather than a re-run", () => {
+        expect(epic).toContain("`approve 2,4`");
         expect(epic).toContain("**approve** —");
     });
 

@@ -240,7 +240,7 @@ const MANDATORY_STOPS: { stop: string; phase: string; mark: string; from: string
     { stop: "the sharpness gate", phase: "Phase 2", mark: "**Sharpness gate (MANDATORY STOP).**", from: "**Sharpness gate", to: "### Sizing rubric", options: ["discover", "override"] },
     { stop: "the L row of the sizing table", phase: "Phase 2", mark: "then **MANDATORY STOP**: proceed only on explicit confirmation", from: "**L (soft gate", to: "**XL / XXL (exceeds", options: ["proceed", "split-initiative", "split-flat"] },
     { stop: "the XL and XXL row of the sizing table", phase: "Phase 2", mark: "then **MANDATORY STOP** for a choice", from: "**XL / XXL (exceeds", to: "### The proposed objective", options: ["stubs-initiative", "stubs-flat", "full"] },
-    { stop: "the approval digest", phase: "Phase 5", mark: "## Phase 5 — Approval digest (MANDATORY STOP)", from: "Three options, each shown as its", to: "**The feature question", options: ["approve", "approve with changes", "revise"] },
+    { stop: "the approval digest", phase: "Phase 5", mark: "## Phase 5 — Approval digest (MANDATORY STOP)", from: "Two options, each shown as its", to: "**The feature question", options: ["approve", "revise"] },
     { stop: "the open-questions gate", phase: "Phase 5", mark: "**Open questions gate (MANDATORY STOP).**", from: "**Open questions gate", to: "Only one of these two selections", options: ["answer", "proceed"] },
 ];
 

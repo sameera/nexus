@@ -969,15 +969,17 @@ Out of scope
   [x]  6. <the out-of-scope item, verbatim minus its label> · you asked: "<fragment>"
 ```
 
-Type the numbers you want to flip, or nothing to take it as ticked.
+To flip lines, type `approve` and their numbers, such as `approve 2,4`. `approve` alone takes it as ticked.
 ````
+
+Once a selection was applied to the draft, leave that last line out: the gate takes no more numbers ("Applying the approved set").
 
 **The reading list is the last group of the same checklist.** `nexus razor-offer` appends it, numbered on from the boundaries: each proposed page ticked with the reason it was proposed (the phrase it matched, or the page it neighbours) and each page that qualified beyond the cap unticked. Transcribe it with the rest. The cap of seven holds for the reviewer: a selection that leaves more than seven pages ticked is refused, and the reviewer returns to the choice. Adding a page that was not offered takes a revise, by editing `concepts:` in the draft.
 
 **On a resumed draft**, match the offered reading list to the draft before rendering, so the checklist shows its `concepts:`, hand edits included: run `nexus reading-list --draft "${DRAFT_DIR}/epic.md" --input "${DRAFT_DIR}/source.md"` (`stub-source.md` where Phase 4 used it). When `concepts:` is empty, remove `${DRAFT_DIR}/reading-list.json` instead.
 
 **Keep the ticks in the text.** Do **not** render this as `AskUserQuestion` checkboxes. The question
-below carries only the three actions.
+below carries only the two actions.
 
 **What a tick governs, and why each kind is listed the way it is, is nxs-razor §8.** It decides which
 lines the checker emits; read §8 rather than re-deriving it here.
@@ -988,20 +990,32 @@ a flip; it is a thing to look at.
 Then ask for the decision via **`AskUserQuestion`** (per the interaction convention). Do not emit a
 free-text prompt line. Because mid-turn markdown is not guaranteed to reach the reviewer's screen,
 **carry the ticked set into the question itself** — name the ticked stories and the counts in the
-question text, so the choice is readable from the dialog alone. Put the story count warning (Phase 3) in the question text too, when it applies. Three options, each shown as its
+question text, so the choice is readable from the dialog alone. Put the story count warning (Phase 3) in the question text too, when it applies. Two options, each shown as its
 label and its effect:
 
-- "**approve** — file it as ticked." Files the smallest usable version, every model-added criterion
-  on it, and every boundary. Adds no story.
-- "**approve with changes** — the same, after flipping the numbers the reviewer names."
+- "**approve** — file it as ticked. To flip lines, type `approve 2,4`." As ticked, it files the smallest usable version, every model-added criterion on it, and every boundary, and adds no story. Once a selection was applied, the description is "file it" with no typed form.
 - "**revise** — stop." Edit the `${DRAFT_DIR}/epic.md` draft, then re-run with `/nxs.epic --resume`.
 
-**The feature question (intent mode) is asked in the same `AskUserQuestion` call**, as its second question, built as "Resolve the feature" step 4 describes. One stop carries both answers, so the lead is never stopped earlier just to name the feature. In promotion and discovery mode the feature is already known: ask no second question. On a `revise`, discard the feature answer; the resumed run asks again. On either approve, write `feature` and `feature_path` into `${DRAFT_DIR}/epic.md`'s frontmatter and run the feature issue lookup, before the approved set is applied. If the lookup stops the run, file nothing and report its `line`.
+This one `approve` option is both approvals of nxs-razor §8: the plain one, and the one that names a selection.
 
-**Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of one of the two approve options, or an "Other" answer that clearly means approve). The assets lines are part of what is approved.
+**The feature question (intent mode) is asked in the same `AskUserQuestion` call**, as its second question, built as "Resolve the feature" step 4 describes. One stop carries both answers, so the lead is never stopped earlier just to name the feature. In promotion and discovery mode the feature is already known: ask no second question. On a `revise`, discard the feature answer; the resumed run asks again. On an approval, write `feature` and `feature_path` into `${DRAFT_DIR}/epic.md`'s frontmatter and run the feature issue lookup, before the approved set is applied. If the lookup stops the run, file nothing and report its `line`.
 
-- `approve` → Phase 6, with no numbers.
-- `approve with changes` → keep the numbers exactly as typed (a list, e.g. `2, 4`) for Phase 6. **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
+**Do NOT create any issue without an explicit approval** (an `AskUserQuestion` selection of `approve`, or a typed answer that the table below takes as an approval). The assets lines are part of what is approved.
+
+**Reading the approval answer.** Read a typed ("Other") answer by this table. Do not correct it, complete it or take numbers out of other words.
+
+| The lead's answer | Result |
+|---|---|
+| Chooses or types `approve` | Phase 6, with no numbers: the set is filed as ticked. Choosing the option passes no text on, also when its label was marked as recommended. |
+| Types `approve 2,4`, and no selection was applied yet | Phase 6. What follows `approve` goes to the filing command's `--select`, unchanged. Ask no further question before filing. |
+| Types `approve` and anything that is no line number, and no selection was applied yet | What follows `approve` goes to the command the same way. The command refuses it, so **file nothing**. The stage names the part it could not read and asks again ("A refused selection"). |
+| Types `approve` and anything more, after a selection was applied | Pass nothing on and **file nothing**. The stage names what it did not take, says that a selection was already applied, and asks again with plain `approve` or `revise`. |
+| Other words that clearly mean approve and add nothing | Phase 6, with no numbers: filed as ticked. |
+| Numbers alone, or anything else that is not `revise` | Not an approval. The stage says which answers it takes now and asks again. |
+| `revise` | Stop. |
+
+**An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
+
 - `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
 **Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. The filing command files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
@@ -1012,7 +1026,7 @@ The **filed set** is the ticked set with the reviewer's numbers flipped. `nexus 
 
 **A refused selection** returns to the approval choice. Name the refused numbers and the reason, as the result gives them, and both stories of a set that is not closed. Nothing was applied, so show the same checklist again and take a whole new selection. Create no issue and add no story: **nothing is re-parented on their behalf** (nxs-razor §11).
 
-**An applied selection** is never followed by new numbers, because the lines are numbered afresh. From then on, and on a resumed draft whose `${DRAFT_DIR}/epic-filing.json` holds a `selection`, offer only `approve` and `revise`.
+**An applied selection** is never followed by new numbers, because the lines are numbered afresh. From then on, and on a resumed draft whose `${DRAFT_DIR}/epic-filing.json` holds a `selection`, offer only `approve` and `revise`, with no typed form.
 
 1. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**.
 
@@ -1055,7 +1069,7 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
         [--select "<numbers as typed>"] [--promote <PROMOTE>]
     ```
 
-    Pass `--select` with the numbers exactly as the lead typed them, until a result holds a `selection`, and never after. Leave it out when the lead typed none.
+    Pass `--select` with what the lead typed after `approve`, unchanged, as one argument the shell expands nothing in, until a result holds a `selection`, and never after. Leave it out when nothing followed `approve`.
 
 3. **Act on its JSON result**, and repeat the checking call after each change until it holds no refusal and nothing to supply.
 
@@ -1064,7 +1078,7 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
     - A refusal because epics and stories go to different repositories (#1394): report both repositories and #1394, **file nothing** and keep the run folder.
     - `toSupply`: supply each value in the caller's file or the draft's frontmatter. A complexity to derive again is step 1 of "Applying the approved set".
     - `filedSet`: when it is not exactly the stories the lead approved, their numbers flipped, **file nothing** and say so, naming both sets.
-    - When the result names left-out stories in `leftOut`, or the lead typed numbers, run steps 1 and 2 of "Applying the approved set". A gate finding that needs a change to a line the lead approved returns to the approval choice.
+    - When the result names left-out stories in `leftOut`, or the lead typed numbers, run steps 1 and 2 of "Applying the approved set". On a gate finding that needs a change to a line the lead approved, **file nothing** and return to the approval choice.
 
 4. **Read the epic title, the complexity and each story's `story_type` from the draft.** A complete filing removes the run folder.
 
