@@ -1,6 +1,9 @@
 /** The three headings every Nexus stage's completion report carries, in this order. */
 export const COMPLETION_REPORT_HEADINGS: readonly string[] = ["Blocked on me", "Changed", "Found"];
 
+/** Whether a run that owes a completion report ended with one. */
+export type CompletionReportState = "present" | "missing";
+
 interface ResultMessage {
     type: "result";
     subtype?: unknown;

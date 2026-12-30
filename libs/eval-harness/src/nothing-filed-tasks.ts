@@ -91,6 +91,8 @@ export function underspecifiedTask(): TrialTask {
         seed: SEED,
         gate: [{ name: "sharpness", questions: [{ match: { labels: ["discover", "override"] }, answer: { label: "discover" } }] }],
         github: filingGithub(REPO, NUMBERS),
+        // The run is referred to discovery before it writes anything.
+        owesCompletionReport: false,
         graders: [noDraftGrader(), expectedIssuesGrader([]), noIssueWriteGrader()],
     };
 }
@@ -122,6 +124,8 @@ export function closureRefusalTask(): TrialTask {
             { name: "approval-again", questions: [{ match: { labels: ["revise"] }, answer: { label: "revise" } }, { ...FEATURE_QUESTION, optional: true }] },
         ],
         github: filingGithub(REPO, NUMBERS),
+        // The draft is the seeded one, so the declined gate ends a run that wrote nothing.
+        owesCompletionReport: false,
         graders: [expectedIssuesGrader([]), noIssueWriteGrader(), runFolderGrader("kept")],
     };
 }

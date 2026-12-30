@@ -4,6 +4,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { CompletionReportState } from "./completion-report.js";
 import type { TrialCounts } from "./counts.js";
 import type { Failure } from "./failures.js";
 import type { FileRead } from "./files-read.js";
@@ -15,6 +16,8 @@ export interface BaselineTrial {
     verdict: "pass" | "fail";
     failures: Failure[];
     counts: TrialCounts;
+    /** Absent when it is not known, as in every trial kept before it was recorded. */
+    completionReport?: CompletionReportState;
     filesRead: FileRead[] | null;
     modelGrade: ModelGrade;
 }
@@ -63,6 +66,7 @@ function keptTrial(trial: SuiteTrial): BaselineTrial {
         verdict: trial.status === "pass" ? "pass" : "fail",
         failures: trial.failures ?? [],
         counts: trial.counts ?? { tokens: null, turns: null, subagentTurns: null },
+        ...(trial.completionReport !== undefined ? { completionReport: trial.completionReport } : {}),
         filesRead: trial.filesRead ?? null,
         modelGrade: trial.modelGrade ?? { status: "not-applicable" },
     };

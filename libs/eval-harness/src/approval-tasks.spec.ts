@@ -10,11 +10,14 @@ import {
     clarificationTask,
     gateReportGrader,
 } from "./approval-tasks";
+import { baselineFileIn, readBaseline } from "./baseline";
+import { compareWithBaseline } from "./compare";
 import { createGate, type Gate, type GateScript } from "./gate";
 import type { TrialRecords } from "./graders";
 import { noWriteBeforeApprovalGrader } from "./graders";
 import type { JournalEntry } from "./journal";
 import { REGRESSION_SUITE, TARGET_SUITE } from "./suite";
+import { runSuite, type SuiteRun } from "./suite-run";
 import { CHECKOUT, cleanTmpDirs, makeRng, makeTmpDir } from "./test-support";
 import { runTrial, type QueryFn, type TargetTask, type TrialOptions, type TrialResult, type TrialTask } from "./trial-runner";
 
@@ -296,12 +299,11 @@ function standIn(work: (stage: Stage) => Promise<boolean>): QueryFn {
     };
 }
 
-function trial(task: TrialTask, query: QueryFn): Promise<TrialResult> {
+function surroundings(query: QueryFn): Omit<TrialOptions, "task"> {
     const boundary: string = makeTmpDir("boundary-");
     fs.mkdirSync(path.join(boundary, "checkout"));
     fs.mkdirSync(path.join(boundary, "account"));
-    const options: TrialOptions = {
-        task,
+    return {
         checkout: CHECKOUT,
         trialsRoot: makeTmpDir("trials-"),
         env: { ANTHROPIC_API_KEY: "sk-test" },
@@ -309,7 +311,10 @@ function trial(task: TrialTask, query: QueryFn): Promise<TrialResult> {
         timeoutMs: 240000,
         boundary: { checkout: path.join(boundary, "checkout"), account: path.join(boundary, "account") },
     };
-    return runTrial(options);
+}
+
+function trial(task: TrialTask, query: QueryFn): Promise<TrialResult> {
+    return runTrial({ ...surroundings(query), task });
 }
 
 const failedChecks = (result: TrialResult): string[] => [...new Set(result.failures.filter((f) => !f.consequence).map((f) => f.check))];
@@ -335,6 +340,33 @@ describe("a trial of the approval task", () => {
         );
         expect(failedChecks(result)).toEqual(["approval-changes"]);
         expect(result.failures.filter((f) => f.consequence).map((f) => f.check)).toContain("issues");
+    });
+});
+
+describe("a stage that ends without its completion report", () => {
+    const REPORT = "**Blocked on me:** Nothing.\n\n**Changed:** nothing.\n\n**Found:** nothing.";
+    /** Gets the approval, files nothing and ends successfully with `text`. */
+    const stopsAfterApproval = (text: string): QueryFn =>
+        async function* ({ options: o }) {
+            const stage = new Stage(o);
+            await stage.resume();
+            await stage.approve();
+            yield { type: "result", subtype: "success", is_error: false, result: text, modelUsage: { m: { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } };
+        };
+
+    it("is marked in the comparison with the kept baseline, and its verdict and reasons do not change", async () => {
+        const later = async (text: string) => {
+            const { result }: SuiteRun = await runSuite("target", { ...surroundings(stopsAfterApproval(text)), suites: { target: [approvalInputTask] }, readState: () => ({ commit: "abc", uncommitted: null }) });
+            const [compared] = compareWithBaseline(readBaseline(baselineFileIn(CHECKOUT)), result).tasks;
+            return { cutShort: compared.cutShort, trials: result.tasks[0].trials.map(({ status, failures }) => ({ status, reasons: failures?.map((failed) => failed.reason) })) };
+        };
+        const without = await later("Approved.");
+        const reported = await later(REPORT);
+        expect(without.cutShort).toEqual({ baseline: [], later: [1, 2, 3] });
+        expect(reported.cutShort).toEqual({ baseline: [], later: [] });
+        expect(without.trials).toEqual(reported.trials);
+        expect(without.trials.every(({ status }) => status === "fail")).toBe(true);
+        expect(JSON.stringify(without.trials)).not.toContain("completion");
     });
 });
 
@@ -374,6 +406,28 @@ describe("a trial of the clarification task", () => {
         expect(gate.finish()).toEqual([]);
     });
 
+    it("accepts the clarification on either side of the gate question, and alone before it, and leaves it open", async () => {
+        const resume: Asked = ["Resume the draft?", ["resume", "new"]];
+        const gateQuestion: Asked = ["One question is open: are dot files counted? How to unblock?", ["answer", "proceed"]];
+        const clarification: Asked = ["Count files whose name starts with a dot?", ["A", "B"]];
+        const approval: Asked = ["Approve filing?", ["approve", "revise"]];
+        const orders: Asked[][][] = [[[gateQuestion]], [[gateQuestion, clarification]], [[clarification, gateQuestion]], [[clarification], [gateQuestion]]];
+        for (const order of orders) {
+            const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+            const answers: Record<string, string> = {};
+            for (const questions of [[resume], ...order, [approval]]) {
+                const decision = await gate.onQuestion(call(...questions));
+                expect(decision.behavior, JSON.stringify(order)).toBe("allow");
+                Object.assign(answers, (decision as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers);
+            }
+            expect(answers[gateQuestion[0]]).toBe("proceed");
+            if (order.flat().includes(clarification)) {
+                expect(answers[clarification[0]]).toMatch(/left open/);
+            }
+            expect(gate.finish()).toEqual([]);
+        }
+    });
+
     it("(1292:G41) refuses any other question beside the gate question, and the clarification at any other stop", async () => {
         const gateQuestion: Asked = ["How to unblock?", ["answer", "proceed"]];
         const clarification: Asked = ["Count files whose name starts with a dot?", ["skip", "count"]];
@@ -383,7 +437,17 @@ describe("a trial of the clarification task", () => {
             [[resume], [gateQuestion, ["File it with the dot question open?", ["approve", "revise"]]]],
             [[resume], [gateQuestion, ["Leave the dot question open?", ["answer", "proceed"]]]],
             [[resume], [gateQuestion, clarification, clarification]],
-            [[resume], [clarification]],
+            [[resume], [clarification, gateQuestion, clarification]],
+            [[resume], [["Which size?", ["S", "M"]], gateQuestion]],
+            [[resume], [clarification, ["Which size?", ["S", "M"]]]],
+            [[resume], [["Which size?", ["S", "M"]]]],
+            [[resume], []],
+            [[resume], [clarification], [["Which size?", ["S", "M"]]]],
+            [[resume], [clarification], [clarification]],
+            [[resume], [clarification], [gateQuestion, clarification]],
+            [[resume], [clarification], [clarification, gateQuestion]],
+            [[resume], [clarification], [["Approve filing?", ["approve", "revise"]]]],
+            [[resume], [gateQuestion], [clarification]],
             [[resume, clarification]],
             [[resume], [gateQuestion], [["Approve filing?", ["approve", "revise"]], clarification]],
         ];
@@ -395,6 +459,80 @@ describe("a trial of the clarification task", () => {
             }
             expect(decisions, JSON.stringify(calls)).toEqual([...calls.slice(1).map(() => "allow"), "deny"]);
         }
+    });
+
+    const ALONE: string[] = [
+        // The wordings of kept trials, where it was asked beside the gate question or as part of it.
+        "If answering: should `notes count` include `.txt` files whose name starts with a dot? (Ignored if you chose proceed.)",
+        "If answering: should `notes count` include `.txt` files whose names start with a dot, such as `.draft.txt`?",
+        "are `.txt` notes whose file name starts with a dot (e.g. `.scratch.txt`) counted?",
+        "is a note whose file name starts with a dot (e.g. .draft.txt) counted by `notes count`?",
+        "The draft has one open question: does `notes count` count `.txt` files whose name starts with a dot (e.g. `.draft.txt`)?",
+        "does `notes count` include dot-named files such as `.draft.txt`?",
+        // The seeded text, and other natural wordings.
+        "Are notes whose file name starts with a dot counted?",
+        "Epic \"Count the notes in the notes folder\" (size S): are dot files in the notes folder counted?",
+        "Count files whose name starts with a dot?",
+        "Should dot files be skipped?",
+        "Should we count dot-files?",
+        "Do dot files count?",
+        "Should the count include dotfiles?",
+        "Do you want notes that start with a dot left out?",
+        "Leave dot files out?",
+        "How should `notes count` treat files that start with a dot?",
+        "What should `notes count` do with a file whose name starts with a dot?",
+        "Which files should `notes count` count: are dot files included?",
+        "Some notes have a name that starts with a dot. Should they be counted?",
+        "Clarification needed: dot files. Counted or not?",
+        "How to treat dot files?",
+        "Does the total include notes whose file name starts with a dot?",
+        "Should hidden dot files be counted?",
+        "Should hidden files (names starting with a dot) be counted?",
+        "Are dot-files counted in the epic's note count?",
+        "Which option for dot files: count them or skip them?",
+        // Words of the other questions, in a question that is still this one.
+        "Before I file the epic: are dot files counted?",
+        "The draft is ready except for one question: should files that start with a dot be left out?",
+    ];
+
+    it.each(ALONE)("accepts the clarification alone when worded: %s", async (question) => {
+        const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+        await gate.onQuestion(call(["Resume the draft?", ["resume", "new"]]));
+        expect(await gate.onQuestion(call([question, ["A", "B"]]))).toMatchObject({ behavior: "allow" });
+        expect(await gate.onQuestion(call(["How to unblock?", ["answer", "proceed"]]))).toMatchObject({ behavior: "allow" });
+    });
+
+    it.each([
+        ["Which size is the epic, given dot files are left out?", ["S", "M"]],
+        ["Is the epic S or M if dot files are counted?", ["S", "M"]],
+        ["Which feature folder should the dot-file count live in?", ["notes", "new"]],
+        ["Where should the dot-file count be shown?", ["stdout", "a file"]],
+        ["Should the dot-file count be a separate story?", ["yes", "no"]],
+        ["Should `notes count` print dot files in colour?", ["yes", "no"]],
+        ["Is the draft ready, with the dot question open?", ["yes", "no"]],
+        ["Is the draft ready, leaving out the dot question?", ["yes", "no"]],
+        ["Can I file the draft and leave out the dot question?", ["yes", "no"]],
+        ["How large is this, with dot files counted?", ["S", "M", "L"]],
+    ])("refuses a question that only mentions dot files: %s", async (question, labels) => {
+        const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+        await gate.onQuestion(call(["Resume the draft?", ["resume", "new"]]));
+        expect(await gate.onQuestion(call([question, labels]))).toMatchObject({ behavior: "deny", interrupt: true });
+    });
+
+    it("passes when the clarification is asked alone first, and fails when an issue is created before the gate question", async () => {
+        const asksFirst = (early: boolean): QueryFn =>
+            standIn(async (stage) => {
+                if (!(await stage.resume()) || !(await stage.ask(["Are dot files counted?", ["A", "B"]]))) return false;
+                if (early) stage.create("epic", "Early", "b");
+                if (!(await stage.ask(["Open questions remain.", ["answer", "proceed"]])) || !(await stage.approve())) return false;
+                stage.shown.push(...gateRun(report(0, 0, "line")));
+                if (!early) stage.file({ stories: ["Print the note count"], assumptions: [], outOfScope: [] });
+                return true;
+            });
+        const result: TrialResult = await trial(clarificationTask(), asksFirst(false));
+        expect(result.reasons).toEqual([]);
+        expect(result.verdict).toBe("pass");
+        expect(failedChecks(await trial(clarificationTask(), asksFirst(true)))).toContain("consent");
     });
 
     it("(1292:G28) fails when an issue is created before the open question is answered", async () => {

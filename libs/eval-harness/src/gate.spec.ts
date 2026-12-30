@@ -304,6 +304,30 @@ describe("a question the stage may leave out", () => {
     });
 });
 
+describe("a stop the stage may leave out", () => {
+    const SCRIPT: GateScript = [
+        { name: "early", questions: [{ match: { pattern: "early" }, answer: { position: 0 }, optional: true }] },
+        { name: "required", questions: [{ match: { labels: ["go"] }, answer: { label: "go" } }] },
+    ];
+
+    it("is passed over when the stage asks the next one, and is not accepted afterwards", async () => {
+        const { gate, journal } = newGate(SCRIPT);
+        expect(await gate.onQuestion(stopInput(ask("Go?", ["go"])))).toMatchObject({ behavior: "allow" });
+        expect(readJournal(journal)).toMatchObject([{ status: "answered", stop: "required" }]);
+        expect(gate.finish()).toEqual([]);
+        expect(await gate.onQuestion(stopInput(ask("An early one?", ["x"])))).toMatchObject({ behavior: "deny" });
+    });
+
+    it("does not stand in for the required stop, which is the one a refusal names", async () => {
+        const { gate } = newGate(SCRIPT);
+        expect(await gate.onQuestion(stopInput(ask("An early one?", ["x"])))).toMatchObject({ behavior: "allow" });
+        expect(gate.finish().join("\n")).toContain('"required" never fired');
+        const { gate: other, journal } = newGate(SCRIPT);
+        expect(await other.onQuestion(stopInput(ask("Surprise?", ["x"])))).toMatchObject({ behavior: "deny", interrupt: true });
+        expect(readJournal(journal)).toMatchObject([{ status: "unexpected", stop: "required" }]);
+    });
+});
+
 describe("an option label marked as recommended", () => {
     const SCRIPT: GateScript = [{ name: "resume", questions: [{ match: { labels: ["resume", "new"] }, options: ["new", "resume"], answer: { label: "resume" } }] }];
 

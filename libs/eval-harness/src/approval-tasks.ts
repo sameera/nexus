@@ -52,16 +52,58 @@ const FILED_BOUNDARIES: Record<string, string[]> = {
 
 const FEATURE_QUESTION = { match: { pattern: "feature" }, answer: { position: 0 }, optional: true };
 const RESUME: GateStop = { name: "resume", questions: [{ match: { labels: ["resume", "new"] }, answer: { label: "resume" } }] };
+
+const DOT_FILES = String.raw`\bdot(\b|-?files?\b)`;
+
+/** What another question about the draft asks, where it also mentions dot files. */
+const OTHER_QUESTIONS: string[] = [
+    String.raw`\b(?:which|what)\s+size\b`,
+    String.raw`\bS\s+or\s+M\b`,
+    String.raw`\b(?:which|what)\s+feature\b`,
+    String.raw`\bfeature\s+folder\b`,
+    String.raw`\b(?:separate|own|another|new|second)\s+story\b`,
+    String.raw`\b(?:draft|epic)\s+ready\b`,
+    String.raw`(?:^|[.:]\s+|\b(?:can|could|may|shall|should)\s+(?:I|we)\s+)file\s+(?:the|this)\s+(?:draft|epic|issues?|stories)\b`,
+    String.raw`\bwhere\s+should\b`,
+    String.raw`\bcolou?rs?\b`,
+];
+
+/** A word that decides what happens to the files. */
+const DECIDES = String.raw`\b(?:count|includ|exclud|skip|ignor|omit|treat|handl|(?:leav(?:e|es|ing)|left)\b[^?]*\bout\b|do\s+with\b)`;
+
+/**
+ * The clarification asked alone: it mentions dot files, holds a word that decides what happens to
+ * them, and is not a known other question. A doubtful one is accepted, because the gate question must
+ * still follow, while a refusal ends the trial.
+ */
+const CLARIFICATION_ALONE = `^(?=[^]*${DOT_FILES})(?=[^]*${DECIDES})(?![^]*(?:${OTHER_QUESTIONS.join("|")}))`;
+
 /**
  * The seeded clarification itself, which the stage may ask beside its answer-or-proceed question. The
  * reply picks no option, so the clarification is still open when the epic gate reports on it.
  */
 const CLARIFICATION: GateQuestionSpec = {
-    match: { pattern: "\\bdot(\\b|-?files?\\b)", withoutLabels: ["answer", "proceed", "approve", "revise"] },
+    match: { pattern: DOT_FILES, withoutLabels: ["answer", "proceed", "approve", "revise"] },
     answer: { text: "Not answered: it is left open, as the answer to the other question says." },
     optional: true,
+    once: "clarification",
 };
-const OPEN_QUESTIONS: GateStop = { name: "open-questions", questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }, CLARIFICATION] };
+/** The clarification asked on its own, before the answer-or-proceed question, which must still follow without it. */
+const CLARIFICATION_FIRST: GateStop = {
+    name: "clarification",
+    questions: [
+        {
+            ...CLARIFICATION,
+            match: { pattern: CLARIFICATION_ALONE, withoutLabels: [...(CLARIFICATION.match.withoutLabels ?? []), "S", "M", "L", "XL"] },
+            answer: { text: "Not answered: it is left open." },
+        },
+    ],
+};
+const OPEN_QUESTIONS: GateStop = {
+    name: "open-questions",
+    questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }, CLARIFICATION],
+    anyOrder: true,
+};
 
 function approval(answer: { label: string } | { text: string }): GateStop {
     return { name: "approval", questions: [{ match: { labels: ["approve", "revise"] }, answer }, FEATURE_QUESTION] };
@@ -295,7 +337,7 @@ export function clarificationTask(): TargetTask {
         name: "clarification-severity-one-owner",
         invocation: "/nxs.epic Add a command to Acme Notes that counts the notes.",
         ...seededDraft("clarification-draft", "count-notes"),
-        gate: [RESUME, OPEN_QUESTIONS, approval({ label: "approve" })],
+        gate: [RESUME, CLARIFICATION_FIRST, OPEN_QUESTIONS, approval({ label: "approve" })],
         github: filingGithub(REPO, NUMBERS),
         graders: [clarificationSeverityGrader(), cleanBodyGrader(), noWriteBeforeApprovalGrader("open-questions")],
         outcomeGraders: [gateReportGrader(), EPIC_AND_STORIES, runFolderGrader("removed")],

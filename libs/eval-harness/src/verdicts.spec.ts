@@ -94,6 +94,29 @@ describe("how a trial's ending is classified", () => {
         expect(classifyEnding(ending([said("a"), apiError("rate_limit", "toolu_1"), said("b"), SUCCESS]))).toBeUndefined();
     });
 
+    it("fails a run that responded after a rejected usage limit and then ended for its own reason", async () => {
+        const ownReason = { type: "result", subtype: "error_max_turns", is_error: true };
+        const result: TrialResult = await runTrial({ ...surroundings(streams(said("a"), limitRefused, said("b"), ownReason)), task: plainTask("t") });
+        expect(result.verdict).toBe("fail");
+        expect(result.error).toBeUndefined();
+    });
+
+    it("reports a rejected usage limit as an error that stops the run when the stage never responded after it", () => {
+        const allowed = { type: "rate_limit_event", rate_limit_info: { status: "allowed" } };
+        // An error in place of a response, and a subagent's response, do not show that the stage went on.
+        for (const messages of [
+            [limitRefused],
+            [said("a"), limitRefused],
+            [limitRefused, said("a"), limitRefused],
+            [said("a"), allowed, limitRefused, { type: "user" }],
+            [said("a"), limitRefused, apiError("unknown")],
+            [said("a"), limitRefused, { ...(said("b") as object), parent_tool_use_id: "toolu_1" }],
+        ]) {
+            expect(classifyEnding(ending([...messages, failedResult])), JSON.stringify(messages)).toEqual({ cause: "the usage limit was reached", stopsRun: true });
+        }
+        expect(classifyEnding(ending([said("a"), limitRefused, allowed, failedResult]))).toBeUndefined();
+    });
+
     it("(1292:G6) property: a run that ends in a successful result has no outside cause unless its process then died, and a refused question never has one", () => {
         const rng: () => number = makeRng(12926);
         const pool: unknown[] = [said("a"), retryWait, limitRefused, apiError("rate_limit"), apiError("authentication_failed", "toolu_1")];

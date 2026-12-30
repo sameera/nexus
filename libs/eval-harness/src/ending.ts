@@ -58,6 +58,11 @@ function refusedByLimit(m: Message): boolean {
     return m.type === "rate_limit_event" && m.rate_limit_info?.status === "rejected";
 }
 
+/** A message of the stage itself, not of a subagent. */
+function isOwnMessage(m: Message): boolean {
+    return m.type === "assistant" && typeof m.parent_tool_use_id !== "string";
+}
+
 function apiCause(error: string): OutsideCause {
     return { cause: `the model service or credential failed: ${error}`, stopsRun: API_ERRORS[error] };
 }
@@ -77,7 +82,7 @@ function streamCause(messages: Message[], streamError: string | undefined): Outs
         return streamError === undefined ? undefined : { cause: `the harness lost the run after a successful result: ${streamError}`, stopsRun: false };
     }
     // Only the stage's own last response counts: an earlier error it recovered from does not.
-    const error: string | undefined = findLast(messages, (m) => m.type === "assistant" && typeof m.parent_tool_use_id !== "string")?.error;
+    const error: string | undefined = findLast(messages, isOwnMessage)?.error;
     if (error !== undefined && Object.hasOwn(API_ERRORS, error)) {
         return apiCause(error);
     }
@@ -92,7 +97,9 @@ function streamCause(messages: Message[], streamError: string | undefined): Outs
     if (result.startup_failure_reason !== undefined) {
         return { cause: `the stage never started: ${result.startup_failure_reason}`, stopsRun: true };
     }
-    const limit: Message | undefined = findLast(messages, (m) => m.type === "rate_limit_event");
+    // A limit the stage responded after did not end the run; an error in place of a response is no response.
+    const responded: number = messages.map((m) => isOwnMessage(m) && m.error === undefined).lastIndexOf(true);
+    const limit: Message | undefined = findLast(messages.slice(responded + 1), (m) => m.type === "rate_limit_event");
     return limit !== undefined && refusedByLimit(limit) ? { cause: "the usage limit was reached", stopsRun: true } : undefined;
 }
 
