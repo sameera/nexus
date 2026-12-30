@@ -1,13 +1,17 @@
 import { issueCreates, type CannedRoute, type CannedTable } from "./fake-gh.js";
+import { REPOSITORY_STATED_BY, type StatedRepository } from "./repository-read.js";
 
-/** The repository's name and address, in the forms `gh repo view` prints them. */
+/**
+ * The issues repository, stated once; `repositoryRead` answers every form of the question from it.
+ * It is private because that is neutral: `/nxs.epic` warns of a public asset store under a private
+ * repository, and notes a private store under a public one. The assets task's store is private.
+ */
 export function repoReads(repo: string): CannedRoute[] {
-    const url = `https://github.com/${repo}`;
+    const stated: StatedRepository = { nameWithOwner: repo, url: `https://github.com/${repo}`, isPrivate: true };
     return [
-        { match: { pattern: "^repo view( -R \\S+)? --json nameWithOwner$" }, result: { stdout: `${JSON.stringify({ nameWithOwner: repo })}\n` } },
-        { match: { pattern: "^repo view( -R \\S+)? --json (nameWithOwner,url|url,nameWithOwner)$" }, result: { stdout: `${JSON.stringify({ nameWithOwner: repo, url })}\n` } },
-        { match: { pattern: "^repo view( -R \\S+)? --json url\\b" }, result: { stdout: `${url}\n` } },
-        { match: "repo view", result: { stdout: `${repo}\n` } },
+        { match: { pattern: `^${REPOSITORY_STATED_BY}$` }, result: { stdout: `${JSON.stringify(stated)}\n` } },
+        // Any other view of this repository prints its name; a view that names another has no answer.
+        { match: { pattern: `^repo view(?! (-R |--repo[ =])?(?!(https://)?(github\\.com/)?${repo}( |$))[^-\\s])` }, result: { stdout: `${repo}\n` } },
     ];
 }
 

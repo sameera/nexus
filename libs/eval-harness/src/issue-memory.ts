@@ -50,7 +50,7 @@ function issueNumber(ref: string | undefined): number | undefined {
 }
 
 /** Every value given to any of the flags, as `--flag value` or `--flag=value`. */
-function valuesOf(args: string[], flags: string[]): string[] {
+export function valuesOf(args: string[], flags: string[]): string[] {
     return args.flatMap((arg: string, i: number): string[] => {
         if (flags.includes(arg)) {
             return args[i + 1] === undefined ? [] : [args[i + 1]];
@@ -60,11 +60,11 @@ function valuesOf(args: string[], flags: string[]): string[] {
     });
 }
 
-function names(args: string[], flags: string[]): string[] {
+export function names(args: string[], flags: string[]): string[] {
     return valuesOf(args, flags).flatMap((v: string) => v.split(",")).filter((v: string) => v !== "");
 }
 
-function parsed(text: string | undefined): unknown {
+export function parsed(text: string | undefined): unknown {
     try {
         return JSON.parse(text ?? "") as unknown;
     } catch {
@@ -208,7 +208,7 @@ function restPath(args: string[]): RegExpExecArray | undefined {
 export type RememberedAnswer = { stdout: string } | { refusal: string } | "unknown";
 
 /** The value as `gh` prints it. */
-function printed(value: unknown, args: string[]): RememberedAnswer {
+export function printed(value: unknown, args: string[]): RememberedAnswer {
     const expression: string | undefined = valuesOf(args, ["--jq", "-q"])[0];
     try {
         const found: unknown[] = expression === undefined ? [value] : evaluateJq(expression, value);

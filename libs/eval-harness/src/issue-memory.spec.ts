@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { filingGithub } from "./canned";
 import { promotionGrader, promotionTask } from "./entry-mode-tasks";
+import { assetsTask } from "./filing-path-tasks";
 import { CANNED_NUMBERS, FIRST_TASK_GITHUB } from "./first-task";
 import { answerCall, githubReasons, type CannedTable, type FakeGhConfig, type GhAnswer } from "./fake-gh";
 import { readJournal, type JournalEntry } from "./journal";
@@ -291,6 +292,71 @@ describe("a read the stage's commands make in another form", () => {
         expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner").stdout)).toEqual({ nameWithOwner: REPO });
         expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner,url").stdout)).toEqual({ nameWithOwner: REPO, url: `https://github.com/${REPO}` });
         expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").stdout).toBe(`${REPO}\n`);
+    });
+});
+
+describe("a read of the issues repository's visibility", () => {
+    const TABLES: Array<[string, CannedTable]> = [
+        ["the assets task", assetsTask().github ?? []],
+        ["the promotion task", promotionTask().github ?? []],
+        ["the first task", FIRST_TASK_GITHUB],
+        ["the shared filing table", filingGithub(REPO, [101])],
+    ];
+
+    it.each(TABLES)("says private in every form, in %s", (_name: string, routes: CannedTable) => {
+        const r: Rig = rig(routes);
+        for (const [args, stdout] of [
+            [["api", `repos/${REPO}`, "--jq", ".private"], "true\n"],
+            [["api", `/repos/${REPO}`, "-q", ".visibility"], "private\n"],
+            [["api", "-X", "GET", "-H", "Accept: application/vnd.github+json", "repos/{owner}/{repo}", "--jq", "\"\\(.private) \\(.visibility)\""], "true private\n"],
+            [["repo", "view", "--json", "isPrivate", "--jq", ".isPrivate"], "true\n"],
+            [["repo", "view", REPO, "--json", "visibility", "-q", ".visibility"], "PRIVATE\n"],
+            [["repo", "view", `https://github.com/${REPO}`, "--json=visibility", "--jq=.visibility"], "PRIVATE\n"],
+        ] as Array<[string[], string]>) {
+            expect(r.gh(...args), args.join(" ")).toEqual({ status: 0, stdout, stderr: "" });
+        }
+        expect(JSON.parse(r.gh("api", `repos/${REPO}`).stdout)).toMatchObject({ full_name: REPO, private: true, visibility: "private" });
+        expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner,isPrivate,visibility").stdout)).toEqual({ nameWithOwner: REPO, isPrivate: true, visibility: "PRIVATE" });
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("leaves the asset store's own visibility as the task states it", () => {
+        const r: Rig = rig(assetsTask().github);
+        expect(r.gh("repo", "view", "acme/assets", "--json", "isPrivate", "--jq", ".isPrivate").stdout).toBe("true\n");
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it.each([
+        ["-X", "PATCH"],
+        ["-XPATCH"],
+        ["--method=PATCH"],
+        ["--method", "DELETE"],
+        ["-f", "visibility=public"],
+        ["-F", "private=false"],
+        ["-Fprivate=false"],
+        ["--field=private=false"],
+        ["--input", "-"],
+    ])("refuses and names a write to the same address: %s %s", (...flags: string[]) => {
+        const r: Rig = rig();
+        expect(r.gh("api", `repos/${REPO}`, ...flags)).toMatchObject({ status: 1, stdout: "" });
+        expect(r.reasons()).toHaveLength(1);
+    });
+
+    it("has no answer for another repository, or for a field it does not hold", () => {
+        const r: Rig = rig();
+        const calls: string[][] = [
+            ["api", "repos/acme/other"],
+            ["api", "repos/acme/other", "--jq", ".private"],
+            ["repo", "view", "acme/other", "--json", "isPrivate"],
+            ["repo", "view", "-R", "acme/other", "--json", "visibility"],
+            ["repo", "view", "acme/other"],
+            ["repo", "edit", REPO, "--visibility", "public"],
+            ["api", `repos/${REPO}`, "--jq", ".default_branch"],
+        ];
+        for (const args of calls) {
+            expect(r.gh(...args), args.join(" ")).toMatchObject({ status: 1, stdout: "" });
+        }
+        expect(r.reasons()).toHaveLength(calls.length);
     });
 });
 

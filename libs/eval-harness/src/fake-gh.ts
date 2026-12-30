@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import { rememberedRead, rememberWrite, type CannedIssues, type IssueMemory, type RememberedAnswer } from "./issue-memory.js";
 import { appendJournal, type JournalEntry } from "./journal.js";
+import { REPOSITORY_STATED_BY, repositoryRead } from "./repository-read.js";
 
 /** What one canned route answers with. A missing field reads as success with no output. */
 export interface CannedResult {
@@ -103,9 +104,10 @@ function peek(routes: CannedTable, text: string): string | undefined {
 }
 
 /**
- * Record one call and answer it. A read of an issue shows what this run wrote; every other call is
- * answered from the table. A write the table does not answer fails and is not kept. A read of
- * something the memory does not hold fails too: a table answer could be stale.
+ * Record one call and answer it. A read of an issue shows what this run wrote, and a read of the
+ * issues repository what the table states of it; every other call is answered from the table. A
+ * write the table does not answer fails and is not kept. A read of something the memory does not
+ * hold fails too: a table answer could be stale.
  */
 export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
     const text: string = call.args.join(" ");
@@ -125,7 +127,7 @@ export function answerCall(config: FakeGhConfig, call: GhCall): GhAnswer {
         }
     }
 
-    const known: RememberedAnswer | undefined = text === "--version" || text === "version" ? { stdout: VERSION } : rememberedRead(issues, call.args, canned);
+    const known: RememberedAnswer | undefined = text === "--version" || text === "version" ? { stdout: VERSION } : (rememberedRead(issues, call.args, canned) ?? repositoryRead(call.args, () => peek(config.routes, REPOSITORY_STATED_BY)));
     let answer: GhAnswer | undefined;
     if (known !== undefined && known !== "unknown") {
         answer = "refusal" in known ? { status: 1, stdout: "", stderr: known.refusal } : { status: 0, stdout: known.stdout, stderr: "" };
