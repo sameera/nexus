@@ -423,7 +423,7 @@ When **L/XL/XXL**, decompose the capability into right-sized functional goals us
 - Give each goal: a kebab-case **slug**, a one-line **goal**, an **S/M estimate**, **blocked_by** ordering (foundational goals first, referenced by slug), and **candidate user-story group titles** (titles only, no acceptance criteria).
 - Prefer the fewest viable goals. A clean L often splits into 2–3 goals, not 6. Do not pad.
 
-Then offer. Use the variant matching the assessed size.
+Then offer. Use the variant matching the assessed size. When the run already has a story set (a rollup sent it back here), apply **the story count warning** (Phase 3): show it above the options and in the question text.
 
 **L (soft gate, fills the sprint):**
 
@@ -751,7 +751,7 @@ machine blocks, hashes, label names, shell commands and Given / When / Then line
 1. Read `<docs-root>/product/context.md` if present; personas and strategy are canonical there. **Reference** them; do not re-tabulate.
 2. Parse the capability description. In promotion mode that is the stub's goal + candidate story titles, and, under an initiative, the initiative's body and kept context, bounded by the stub's own goal (Phase 0): build on the decisions they already made rather than re-deriving them, and put work they assign to a sibling stub under Out of Scope, naming that stub. In discovery mode it is the discovery doc's destination plus the resolved decisions in full; the epic is built **on top of** those decisions, not by re-deriving them.
     - Extract actors, goals, actions, data, constraints, business value.
-    - Decompose into **3–8 user stories**, each independently deliverable (INVEST).
+    - Decompose into the **smallest set of independently deliverable user stories** (INVEST). There is no smallest number of stories: an intent that needs one story gets one story.
     - **Size each story `S` or `M`** (story-scale rubric) and **split any story that would exceed M** into ≤ M stories before finalizing. The story is the implementation unit, so an oversized story is split here, not filed. Record each story's `size`.
     - **Order the stories while you draft them** (nxs-razor §10). Write the epic's `## Implementation Order` block: one row per story, naming the stories it waits on by title, or `none`. Ordering is not assigned after approval: the gate shows the reviewer what each story waits on, and the closure check needs the graph before anything is filed. Generate both the rows and the necessity line below from the story headings; never re-type a title.
     - **Answer the necessity question** (nxs-razor §7): which of these stories does the smallest usable version of this capability need? Write the answer as the epic's `## Smallest Usable Version` line. It is scope reasoning a later reader consumes, so it is one of the few razor outputs that reaches the filed body. It is also **checked, not asserted** (nxs-razor §11): the set you name must be closed under the ordering block's blockers, so name a story's blockers alongside it or leave that story out.
@@ -761,6 +761,19 @@ machine blocks, hashes, label names, shell commands and Given / When / Then line
     - `system`: acceptance criteria are a measurable technical assertion (metric, threshold, or pass/fail contract). Prose-only ACs ("implement caching") are not acceptable for a `system` story.
 4. **Roll up the epic complexity.** Derive `complexity` from the sized stories (dominant story size + story count + cross-story integration) and set `complexity_drivers` to match. **If the rollup exceeds M**, stop and return to the Phase 2 gate (present the L/XL/XXL options; stubs are the expected path) before writing anything.
 5. Write the epic document (structure below). Resolve any remaining clarifications with the user before finalizing (use the clarification format in the guidelines).
+
+### The story count warning
+
+When a story set holds more than eight stories, show this line wherever the lead next decides on that set, with `<N>` replaced by the count:
+
+`⚠️ <N> stories: more than eight.`
+
+- **The two places:** the right-size question (Phase 2), when the run has a story set at that moment, and the approval question (Phase 5). Show it at both.
+- **What is counted:** every drafted story, ticked or not.
+- **Where it stands:** above the options or the checklist, and also in the question text, because text shown before a question is not always on screen when the lead answers.
+- **Eight stories or fewer:** show no warning about the count.
+
+The warning only informs. The count alone asks no question, and never merge or remove a story to reach eight.
 
 ## Phase 4 — Write the draft to the run folder (commit nothing)
 
@@ -861,6 +874,8 @@ Then render the digest:
 
 ## <Epic Title>   ·   complexity: <S|M|L|XL>
 
+<the story count warning (Phase 3), when the draft holds more than eight stories>
+
 <when ASSETS is set — the store line, which nxs-assets requires here:>
 **Assets:** <n> file(s) → `<ASSET_STORE>` (<public | private>) — <file names, comma-separated>
 <when one is an HTML page, one of:>
@@ -940,7 +955,7 @@ a flip; it is a thing to look at.
 Then ask for the decision via **`AskUserQuestion`** (per the interaction convention). Do not emit a
 free-text prompt line. Because mid-turn markdown is not guaranteed to reach the reviewer's screen,
 **carry the ticked set into the question itself** — name the ticked stories and the counts in the
-question text, so the choice is readable from the dialog alone. Three options, each shown as its
+question text, so the choice is readable from the dialog alone. Put the story count warning (Phase 3) in the question text too, when it applies. Three options, each shown as its
 label and its effect:
 
 - "**approve** — file it as ticked." Files the smallest usable version, every model-added criterion

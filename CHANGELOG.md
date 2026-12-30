@@ -5,6 +5,15 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.1.0
+
+- **`epic` writes only the stories an intent needs.** It was told to write three to eight, so a small
+  intent got a padded draft. It now writes the smallest set of stories that can each be delivered
+  alone, with no smallest number of stories.
+- **`epic` warns when a set holds more than eight stories.** The warning names the count at the
+  approval question, and at the right-size question when stories exist by then. The count alone asks
+  no question, and no story is merged or removed because of it.
+
 ## 2.0.1
 
 - **`nexus feature-issue migrate` finds the features of a workspace hub.** In a hub it looked only in
