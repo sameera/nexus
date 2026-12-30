@@ -141,6 +141,19 @@ describe("numbers without approve", () => {
     });
 });
 
+describe("revise", () => {
+    it("files nothing and ends with the completion report, wherever the stage says what revise does (1285:G31)", () => {
+        const bullet: string = flat(between("- `revise` → stop.", "**Scope the reviewer does not take**"));
+        for (const result of [resultFor(/^`revise`/), bullet]) {
+            expect(result).toMatch(/file nothing/i);
+            expect(result).toMatch(/Phase 7[^.]*completion report/);
+            expect(result).not.toMatch(/Phase 6/);
+        }
+        const report: string = STAGE.slice(STAGE.indexOf("## Phase 7 — Report completion"));
+        expect(report).toMatch(/- \*\*Blocked on me:\*\*[\s\S]*?If the user chose `revise`[\s\S]*?- \*\*Changed:\*\*[\s\S]*?- \*\*Found:\*\*/);
+    });
+});
+
 describe("after a selection was applied", () => {
     it("offers plain approve or revise and passes no numbers on, also on a resumed draft (1285:G36)", () => {
         const result: string = resultFor(/after a selection was applied/);

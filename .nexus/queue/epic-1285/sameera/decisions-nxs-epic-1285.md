@@ -22,3 +22,8 @@
 - **Choice:** The stage passes what follows `approve` to `--select` as one argument the shell expands nothing in.
 - **Why:** The text now reaches the command unfiltered, so a quote or `$` in it must not change the command line.
 - **Refuted alternative:** Have the stage filter the text first, which would put a second judge beside the command.
+
+## 2026-12-30 — Revise names the Phase 7 report in the answer table and in its own bullet
+- **Choice:** Both places in the stage that say what `revise` does send it to the Phase 7 completion report.
+- **Why:** The table row said only "Stop." beside rows that name a phase, and most runs then ended without the report.
+- **Refuted alternative:** Change the table row alone, which leaves the bullet below it saying stop with no report named.

@@ -1012,11 +1012,11 @@ This one `approve` option is both approvals of nxs-razor §8: the plain one, and
 | Types `approve` and anything more, after a selection was applied | Pass nothing on and **file nothing**. The stage names what it did not take, says that a selection was already applied, and asks again with plain `approve` or `revise`. |
 | Other words that clearly mean approve and add nothing | Phase 6, with no numbers: filed as ticked. |
 | Numbers alone, or anything else that is not `revise` | Not an approval. The stage says which answers it takes now and asks again. |
-| `revise` | Stop. |
+| `revise` | Phase 7: **file nothing** and end with its completion report. |
 
 **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
 
-- `revise` → stop. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
+- `revise` → stop. **File nothing.** Go to Phase 7 for the completion report. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
 **Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. The filing command files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
