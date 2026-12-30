@@ -9,7 +9,7 @@ generated: 2026-12-29
 
 # Code Anchors: Epic Regression Suite
 
-- `libs/eval-harness/src/suite.ts` — the named list of the ten tasks (#1377)
+- `libs/eval-harness/src/suite.ts` — the named list of the eleven tasks (#1402)
 - `libs/eval-harness/src/regression.eval.ts` — runs every task but the reference task, one trial each, under the eval target (#1347)
 - `libs/eval-harness/src/first-task.ts` — the reference task's input, script and canned answers (#1377)
 - `libs/eval-harness/src/first-task.eval.ts` — runs the reference task with its own checks, and its negative control
@@ -18,9 +18,13 @@ generated: 2026-12-29
 - `libs/eval-harness/src/nothing-filed-tasks.ts` — the underspecified, declined approval and closure refusal tasks (#1377)
 - `libs/eval-harness/src/nothing-filed-tasks.spec.ts` — coverage of those tasks and their graders, with no model (#1347)
 - `libs/eval-harness/src/filing-path-tasks.ts` — the oversized, resumed draft and asset tasks (#1377)
-- `libs/eval-harness/src/filing-path-tasks.spec.ts` — coverage of those tasks and their graders, with no model (#1347)
+- `libs/eval-harness/src/filing-path-tasks.spec.ts` — coverage of those tasks and their graders, with no model (#1402)
 - `libs/eval-harness/fixtures/closure-draft/epic.md` — the seeded draft that the closure refusal and resume tasks start from (#1347)
 - `libs/eval-harness/fixtures/discover-implement-without-record-4b1d9c2e/discovery.md` — the finished discovery that the discovery and asset tasks seed (#1347)
 - `libs/eval-harness/fixtures/epic-1199/stub.md` — the stub body that the promotion task plans (#1347)
 - `libs/eval-harness/fixtures/epic-746/intent.md` — the oversized intent (#1347)
 - `libs/eval-harness/fixtures/asset/story-instructions-flow.svg` — the declared asset (#1347)
+- `libs/eval-harness/src/finish-run-tasks.ts` — the task that finishes a partly filed run (#1402)
+- `libs/eval-harness/src/finish-run-tasks.spec.ts` — coverage of that task and its check of the created titles, with no model (#1402)
+- `libs/eval-harness/fixtures/partly-filed/epic-filing.json` — the filing record of the seeded run (#1402)
+- `libs/eval-harness/fixtures/partly-filed/epic.md` — the draft of the seeded run (#1402)

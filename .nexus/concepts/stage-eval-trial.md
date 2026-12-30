@@ -2,7 +2,7 @@
 title: "Stage Eval Trial"
 aliases: ["eval harness", "eval trial", "trial folder", "eval target", "boundary fingerprint", "trial verdict"]
 touches: ["eval-gate-script", "eval-github-fake", "pointing-install", "epic-approval-gate", "eval-outcome-grader", "epic-regression-suite", "eval-trial-verdict", "eval-cost-counts", "eval-suite-run", "epic-target-suite"]
-last_updated_by: "#1292"
+last_updated_by: "#1310"
 status: active
 verification: verified
 ---
@@ -32,7 +32,7 @@ A maintainer uses trials to check that an edited stage still behaves, which the 
 - [pointing-install](pointing-install.md) — each trial installs Nexus into its own empty configuration as pointers into the maintainer's checkout.
 - [epic-approval-gate](epic-approval-gate.md) — the first eval task runs the epic stage in intent mode and approves its digest as drafted.
 - [eval-outcome-grader](eval-outcome-grader.md) — the task's graders read the finished trial's records, and their reasons join the verdict.
-- [epic-regression-suite](epic-regression-suite.md) — ten tasks for the epic stage, each run as one trial.
+- [epic-regression-suite](epic-regression-suite.md) — eleven tasks for the epic stage, each run as one trial.
 - [eval-trial-verdict](eval-trial-verdict.md) — decides from the finished run whether the trial passed, failed or ended as an error.
 - [eval-cost-counts](eval-cost-counts.md) — reads the trial's transcript for its tokens, turns and files read.
 - [eval-suite-run](eval-suite-run.md) — runs three trials of each task and saves each result when its trial ends.
@@ -55,3 +55,7 @@ A finished discovery is many long files, a drafted epic is a whole folder, and a
 ### 2026-12-26 — #1292 — A trial can end as an error, and a suite command can start one
 
 Forty-two trials run for hours, and a lost credential part-way through must not read as a row of stage failures. So a trial has a third outcome. This narrows two earlier entries: the time limit from #1281 and the missing result from #1342 still fail a trial when the stage is at fault. Refuted: calling every ending without a clean result an error, which would hide a stage that hangs. How a verdict is reached moved to the eval-trial-verdict page, because it is a concept of its own. The account comparison now leaves out the folders Claude Code synchronises by itself, which changed during trials and failed them at random. Every trial runs on Sonnet 5.6 unless another model is named. Refuted: Opus 5.6, which uses more of the usage limit on every full run.
+
+### 2026-12-29 — #1310 — The regression suite now has eleven tasks
+
+The epic regression suite gained a task that finishes a partly filed run, so its count on this page was out of date. Nothing about this page's own behaviour changed.

@@ -1,7 +1,7 @@
 ---
 title: "Epic Draft Filing"
 aliases: ["filing command", "epic-file", "file an approved draft", "stop before filing", "filing result", "filing read-back", "story creation groups"]
-touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-asset-store", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion"]
+touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-asset-store", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion", "finish-offer"]
 last_updated_by: "#1409"
 status: active
 verification: verified
@@ -9,7 +9,7 @@ verification: verified
 
 # Epic Draft Filing
 
-One plain command files an approved epic draft, from the feature issue to the deferral stub, and uses no model. It composes the existing filers and checkers. The epic stage does not call it yet and files by hand.
+One plain command files an approved epic draft, from the feature issue to the deferral stub, and uses no model. It composes the existing filers and checkers. The epic stage files every approved draft through it.
 
 ## How It Works
 
@@ -39,13 +39,14 @@ The command then reads the tracker back and sets missing links and kind markers.
 - [draft-ordering-block](draft-ordering-block.md) — the order in which stories are grouped and created, and the source of their blockers.
 - [backlog-stub](backlog-stub.md) — files the reviewer's declined asked-for stories as one deferral stub, after every story exists.
 - [issue-asset-store](issue-asset-store.md) — publishes each asset a body names before the first create, and creates no issue when a publish fails.
-- [approved-set-filing](approved-set-filing.md) — the same filing done by the stage's own steps, whose order of creates this command keeps.
+- [approved-set-filing](approved-set-filing.md) — how the epic stage uses this command: one call that stops before filing, then one that files.
 - [planning-run-folder](planning-run-folder.md) — accepts only a draft directly inside such a folder, and removes the folder after a complete filing.
 - [publishing-config-resolution](publishing-config-resolution.md) — resolves the epic and story repositories here and refuses to file when they differ.
 - [feature-listing](feature-listing.md) — reuses the feature issue the draft names, or files and closes a new one before the epic.
 - [filing-repeat](filing-repeat.md) — how the same command finishes a filing that stopped partway.
 - [applied-selection](applied-selection.md) — turns the reviewer's typed numbers into the filed set before any body is prepared.
 - [clean-body-assertion](clean-body-assertion.md) — the check for surviving drafting marks, run over the epic body and every story body.
+- [finish-offer](finish-offer.md) — asks this command what remains of a partly filed run, and calls it to file the rest.
 
 ## Decision Log
 
@@ -68,6 +69,10 @@ Two repositories are refused, because the batch filer looks up the epic's number
 ### 2026-12-28 — #1400 — The decisions comment is posted with the call the graders read
 
 The command posted the decisions comment through a different call from the one the epic stage uses. The eval graders look only at the stage's call, so a discovery filed by the command could not pass. That blocked the stories of #1310. The command now makes the same call as the stage and sends the text as a file, so a long set of decisions no longer has to fit on a command line. The comment, its marker and its place are unchanged.
+
+### 2026-12-29 — #1310 — The epic stage files through this command
+
+The stage used to file by hand while this command stood ready. It now calls the command twice after each approval: once with the stop before filing, and once to file. The command's own behaviour did not change. Why the stage makes two calls is recorded on [approved-set-filing](approved-set-filing.md).
 
 ### 2026-12-29 — #1409 — Assets are published before the first issue
 

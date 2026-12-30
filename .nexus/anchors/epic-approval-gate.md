@@ -24,4 +24,5 @@ generated: 2026-12-29
 - `components/commands/nxs.epic.md` — asks the feature question where filing first needs it: in the approval stop for a single epic, or straight after the stubs choice; promotion and discovery ask nothing (#1261)
 - `libs/portable-tools/src/feature-readers.spec.ts` — pins that drafting asks nothing and the feature question sits in the approval stop or after the stubs choice (#1261)
 - `libs/eval-harness/src/first-task.ts` — the first eval task: an intent-mode run of this stage whose approval stop is answered by its fixed option labels. (#1377)
-- `libs/eval-harness/src/suite.ts` — the ten regression tasks that run this stage (#1377)
+- `libs/eval-harness/src/suite.ts` — the eleven regression tasks that run this stage (#1402)
+- `libs/portable-tools/src/epic-stage-filing.spec.ts` — pins that a refused selection returns to this gate and that nothing is filed before approval (#1402)

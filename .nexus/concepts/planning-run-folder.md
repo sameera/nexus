@@ -1,8 +1,8 @@
 ---
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
-touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite", "epic-draft-filing", "filing-repeat"]
-last_updated_by: "#1309"
+touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite", "epic-draft-filing", "filing-repeat", "finish-offer"]
+last_updated_by: "#1310"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ A planning run keeps everything it drafts inside one folder under the checkout's
 
 ## How It Works
 
-The folder sits one level deeper than the shape the drain recognises and carries no close record, so the drain never lists, ages or drains a planning draft by construction. The run name is fixed at the run's first write: the stub's issue number in promotion mode, a short slug of the capability description in intent mode, because the feature is not asked until filing and there is no epic slug yet when a run decomposes into stubs, or the discovery folder's slug in discovery mode. Path derivation and removal both go through the toolkit, never shell in a command's own prose, since removal is a guarded delete inside the lead's checkout.
+The folder sits one level deeper than the shape the drain recognises and carries no close record, so the drain never lists, ages or drains a planning draft by construction. The run name is fixed at the run's first write: the stub's issue number in promotion mode, a short slug of the capability description in intent mode, because the feature is not asked until filing and there is no epic slug yet when a run decomposes into stubs, or the discovery folder's slug in discovery mode. When a partly filed run already holds that name, a new run adds a number to it. Path derivation and removal both go through the toolkit, never shell in a command's own prose, since removal is a guarded delete inside the lead's checkout.
 
 ## Key Invariants
 
@@ -21,7 +21,7 @@ The folder sits one level deeper than the shape the drain recognises and carries
 2. The folder is named once, before the right-size gate, for the run's whole life.
 3. Everything the run files from, the draft, the derived filing body, and any stub items, lives only in the run's own folder.
 4. The folder is removed only once every issue the run produces has filed without error; any other ending leaves it intact.
-5. A run reads, writes and removes only its own folder; two runs never share one.
+5. A run writes and removes only its own folder; two runs never share one. Before it has a folder, a new session may ask the filing command what remains of a partly filed run, which leaves that run's draft and approved text unchanged.
 6. The gate names the folder's path beside the digest; the same path a revise edits and a resume reads.
 7. Path derivation and removal are both performed by the toolkit, never by shell in command prose.
 
@@ -35,6 +35,7 @@ The folder sits one level deeper than the shape the drain recognises and carries
 - [epic-target-suite](epic-target-suite.md) — two of its tasks resume a draft seeded here, and its checks read the drafts kept from here at each question.
 - [epic-draft-filing](epic-draft-filing.md) — files only a draft directly inside this folder, and removes the folder after a complete result.
 - [filing-repeat](filing-repeat.md) — keeps the filing record and the ledgers here, so a new process can finish the filing.
+- [finish-offer](finish-offer.md) — lists these folders at the start of a session and offers to finish or resume the run each one holds.
 
 ## Decision Log
 
@@ -61,3 +62,9 @@ Mechanical reciprocity fan-out. Two target tasks resume a draft seeded in this f
 ### 2026-12-28 — #1309 — Reciprocal links from epic-draft-filing and filing-repeat
 
 Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it files only a draft directly inside this folder, and removes the folder after a complete result. The filing-repeat page names this page because it keeps the filing record and the ledgers here, so a new process can finish the filing. Nothing this page already states has changed.
+
+### 2026-12-29 — #1310 — A new session may look into a partly filed run, and never takes its folder
+
+The epic stage now offers to finish a run that stopped partway. To name what remains, a new session asks the filing command about another run's folder. The old rule said that a run reads only its own folder, so it was rewritten. The call may save a list of already filed stories into an old run's folder. It changes no draft and nothing on GitHub.
+
+Folder names come from the description or the stub's number, so the same start would reopen the old run's folder. A new run therefore adds a number to a name already held by a partly filed run. An unfiled draft the session listed keeps its folder in the same way. How such runs are recognised is on [finish-offer](finish-offer.md).
