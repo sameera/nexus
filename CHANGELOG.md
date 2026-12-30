@@ -5,6 +5,17 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.0.1
+
+- **`nexus feature-issue migrate` finds the features of a workspace hub.** In a hub it looked only in
+  `docs/features`, so it found nothing and said the migration was complete. It now reads the hub's docs
+  root, which is the repository root unless `hub.docs-root` says otherwise, and records each feature as
+  `features/<slug>`, the same path the `epic` stage records there. A lead who ran it in a hub runs it again. A single
+  repository behaves as before.
+- **`migrate` refuses when the docs root cannot be resolved,** for example a `workspace.yml` that does not
+  parse or a member whose hub is not checked out. It names the reason, reads and writes nothing, and
+  exits 1.
+
 ## 2.0.0
 
 - **Breaking: `epic` and `decision-record` publish `--assets` files into your team's asset store again,

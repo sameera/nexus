@@ -192,3 +192,39 @@ describe("migrate — epics and stubs name their feature issue (#1047)", () => {
         expect(report.lines.join("\n")).toMatch(/#1 does not list #21/);
     });
 });
+
+describe("migrate — epics and stubs in a workspace hub", () => {
+    it("gives the epic and the stub recording features/<slug> the filed issue's number, and a second run changes nothing", () => {
+        const root: string = repo();
+        fs.writeFileSync(
+            path.join(root, ".nexus", "config", "workspace.yml"),
+            "hub:\n  name: docs-hub\n  remote: git@github.com:acme/docs-hub.git\nmembers: []\n",
+        );
+        fs.mkdirSync(path.join(root, "features", "alpha"), { recursive: true });
+        const readmeFile: string = path.join(root, "features", "alpha", "README.md");
+        fs.writeFileSync(readmeFile, "# Alpha\n\nDoes alpha.\n");
+        const e = epicWithMeta(10, "feature_path: features/alpha");
+        const s = stub(11, "- **feature:** features/alpha");
+        const gh = new FakeGh([], [e, s]);
+        let filings = 0;
+        gh.fileFeatures = (items) => {
+            filings += items.length;
+            gh.features.push(...items.map((i) => ({ number: 1, state: "closed" as const, body: renderFeatureMeta(i.featurePath), labels: ["feature"], issueType: null })));
+            return { numbers: new Map(items.map((i) => [i.featurePath, 1])), failure: null };
+        };
+
+        const report = migrate(root, gh);
+        expect(e.body).toContain('feature_path: features/alpha\nfeature_issue: "#1"');
+        expect(s.body).toContain("- **feature:** features/alpha\n- **feature issue:** #1\n");
+        expect(report.lines).toContain("  #10: updated → #1 (features/alpha)");
+        expect(report.complete).toBe(true);
+        const pointed: string = fs.readFileSync(readmeFile, "utf8");
+        expect(pointed).toContain("> Feature issue: #1");
+
+        gh.edits = [];
+        const again = migrate(root, gh);
+        expect([filings, gh.edits]).toEqual([1, []]);
+        expect(fs.readFileSync(readmeFile, "utf8")).toBe(pointed);
+        expect(again.complete).toBe(true);
+    });
+});
