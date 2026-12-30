@@ -5,6 +5,13 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.0.2
+
+- **`nexus feature-issue migrate --apply` writes to an epic or stub whose body has CRLF line endings.**
+  It edited no such issue and reported it as failed, saying its body did not read back as written. A lead
+  who saw that runs it again with `--apply`; no check by hand is needed. A body whose text changed since it
+  was listed is still left alone.
+
 ## 2.0.1
 
 - **`nexus feature-issue migrate` finds the features of a workspace hub.** In a hub it looked only in

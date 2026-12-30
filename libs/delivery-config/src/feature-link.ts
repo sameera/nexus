@@ -124,11 +124,14 @@ export function missingFromFeature(run: GhRunner, feature: IssueAt, issues: Issu
 
 export type ReferenceWrite = { outcome: "written" } | { outcome: "stale" } | { outcome: "failed"; reason: string };
 
+/** A body as it is compared: GitHub's CRLF and a listing's LF are the same text. */
+const withLfEndings = (body: string): string => body.replace(/\r\n/g, "\n");
+
 function readBody(run: GhRunner, at: IssueAt): string | null {
     const result: RunResult = run(["api", `repos/${at.owner}/${at.name}/issues/${at.number}`]);
     if (result.status !== 0) return null;
     try {
-        return ((JSON.parse(result.stdout) as { body?: string | null }).body ?? "").replace(/\r\n/g, "\n");
+        return withLfEndings((JSON.parse(result.stdout) as { body?: string | null }).body ?? "");
     } catch {
         return null;
     }
@@ -137,13 +140,13 @@ function readBody(run: GhRunner, at: IssueAt): string | null {
 /**
  * Name the feature issue on an existing epic or stub (decision record #1049, D5): replace its body
  * with `next` only while it still reads `expected`, edit nothing but the body, and confirm by reading
- * it back. The migration writes every body through here and links through {@link linkToFeature}, so
+ * it back. Both comparisons ignore CRLF against LF and nothing else; `next` is sent as given. The migration writes every body through here and links through {@link linkToFeature}, so
  * both of its writes go through this one shared step (G3).
  */
 export function writeFeatureReference(run: GhRunner, issue: IssueAt, expected: string, next: string): ReferenceWrite {
     const current: string | null = readBody(run, issue);
     if (current === null) return { outcome: "failed", reason: `${key(issue)} could not be read` };
-    if (current !== expected) return { outcome: "stale" };
+    if (current !== withLfEndings(expected)) return { outcome: "stale" };
     const dir: string = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-feature-ref-"));
     try {
         const file: string = path.join(dir, "body.md");
@@ -153,5 +156,5 @@ export function writeFeatureReference(run: GhRunner, issue: IssueAt, expected: s
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
-    return readBody(run, issue) === next ? { outcome: "written" } : { outcome: "failed", reason: `${key(issue)} did not read back as written` };
+    return readBody(run, issue) === withLfEndings(next) ? { outcome: "written" } : { outcome: "failed", reason: `${key(issue)} did not read back as written` };
 }
