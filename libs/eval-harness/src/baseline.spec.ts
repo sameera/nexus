@@ -283,6 +283,12 @@ describe("comparing a later run with the baseline", () => {
         expect(about(text, "c")).not.toContain("cut short");
     });
 
+    it("marks a passed trial recorded without its completion report, and none whose record says nothing of one", async () => {
+        const { text } = await compare(run("target", ["a", "b"]), run("target", ["a", "b"], { "a/2": { completionReport: "missing" }, "b/1": { completionReport: "present" } }));
+        expect(about(text, "a")).toMatch(/cut short.*: later trial 2$/m);
+        expect(about(text, "b")).not.toContain("cut short");
+    });
+
     it("(1292:G37) states a changed model, lists new tasks as new and names baseline tasks the later run lacks", async () => {
         const { code, text } = await compare(run("target", ["g", "dropped"]), run("target", ["g", "eleventh"], {}, { model: "claude-other", commit: "beef" }));
         expect(code).toBe(0);

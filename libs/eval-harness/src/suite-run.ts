@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { checkoutState, type CheckoutState } from "./checkout-state.js";
+import type { CompletionReportState } from "./completion-report.js";
 import type { TrialCounts } from "./counts.js";
 import type { OutsideCause } from "./ending.js";
 import { failure, type Failure } from "./failures.js";
@@ -28,6 +29,7 @@ export interface TrialEntry {
     failures: Failure[];
     error?: OutsideCause;
     counts?: TrialCounts;
+    completionReport?: CompletionReportState;
     filesRead?: FileRead[] | null;
     modelGrade?: ModelGrade;
     folder?: string;
@@ -138,13 +140,14 @@ function stageFileSize(checkout: string): SuiteRecord["stageFile"] {
 
 /** Runs one trial; `save` is given its entry when the stage has ended, before the grading call. */
 async function runOne(opts: SuiteOptions, task: TrialTask, trial: number, model: string, save: (entry: TrialEntry) => void): Promise<TrialEntry> {
-    const entryOf = ({ verdict, failures, error, counts, filesRead, modelGrade, folder }: TrialResult): TrialEntry => ({
+    const entryOf = ({ verdict, failures, error, counts, completionReport, filesRead, modelGrade, folder }: TrialResult): TrialEntry => ({
         task: task.name,
         trial,
         verdict,
         failures,
         ...(error !== undefined ? { error } : {}),
         counts,
+        ...(completionReport !== undefined ? { completionReport } : {}),
         filesRead,
         modelGrade,
         folder: folder.dir,

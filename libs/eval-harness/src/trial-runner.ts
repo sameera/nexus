@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { writeTrialPrograms } from "./bin-programs.js";
-import { completionReportReasons, resultReasons } from "./completion-report.js";
+import { completionReportReasons, resultReasons, type CompletionReportState } from "./completion-report.js";
 import { readCounts, type TrialCounts } from "./counts.js";
 import { classifyEnding, type OutsideCause } from "./ending.js";
 import { describeFailure, failure, graderFailure, type Failure } from "./failures.js";
@@ -36,6 +36,11 @@ export interface TrialTask {
     github?: CannedTable;
     /** When true, the stage's final message must be a completion report, or the trial fails. */
     expectsCompletionReport?: boolean;
+    /**
+     * False when the run owes no completion report by design: it ends at a stop that wrote nothing
+     * (nxs-run-discipline §3). Every other run owes one, and a missing one is recorded without failing it.
+     */
+    owesCompletionReport?: false;
     /** The assertions applied to the finished trial's records; each reason one returns fails the trial. */
     graders?: Grader[];
     /** Assertions on how the run ended; when a refused question ended it, what they report only follows from that. */
@@ -96,6 +101,8 @@ export interface TrialResult {
     failures: Failure[];
     error?: OutsideCause;
     counts: TrialCounts;
+    /** Never part of the verdict. Absent when it is not known, or when the run owes no report. */
+    completionReport?: CompletionReportState;
     filesRead: FileRead[] | null;
     model: string;
     graderModel: string;
@@ -238,7 +245,9 @@ export async function runTrial(opts: TrialOptions): Promise<TrialResult> {
 
     const error: OutsideCause | undefined = classifyEnding({ messages, refused, timedOut, streamError, graderError: graded.error ?? outcome.error });
     const filesRead: FileRead[] | null = readFilesRead({ messages, invocation: opts.task.invocation, repo: folder.repo, config: folder.config, home: folder.home, checkout: opts.checkout });
-    const ended: Outcome = { failures, error, messages, filesRead, model: opts.model ?? observedModel ?? requested };
+    const reportKnown: boolean = timedOut === undefined && streamError === undefined && opts.task.owesCompletionReport !== false;
+    const completionReport: CompletionReportState | undefined = reportKnown ? (completionReportReasons(messages).length === 0 ? "present" : "missing") : undefined;
+    const ended: Outcome = { failures, error, messages, completionReport, filesRead, model: opts.model ?? observedModel ?? requested };
     // Saved before the grading call, so a crash during it loses only the grade.
     const ungraded: ModelGrade = { status: "missing", model: GRADER_MODEL, cause: "the run was cut off before the grading call ended" };
     opts.onEnded?.(recordResult(folder, opts.task.name, { ...ended, modelGrade: ungraded }));
@@ -289,6 +298,7 @@ interface Outcome {
     failures: Failure[];
     error?: OutsideCause;
     messages: unknown[];
+    completionReport?: CompletionReportState;
     filesRead?: FileRead[] | null;
     /** Absent when the stage never started, so nothing was filed. */
     modelGrade?: ModelGrade;
@@ -296,7 +306,7 @@ interface Outcome {
 }
 
 function recordResult(folder: TrialFolder, task: string, outcome: Outcome): TrialResult {
-    const { failures, error, model } = outcome;
+    const { failures, error, completionReport, model } = outcome;
     const verdict: TrialResult["verdict"] = error !== undefined ? "error" : failures.length === 0 ? "pass" : "fail";
     const record = {
         verdict,
@@ -304,6 +314,7 @@ function recordResult(folder: TrialFolder, task: string, outcome: Outcome): Tria
         failures,
         ...(error !== undefined ? { error } : {}),
         counts: readCounts(outcome.messages),
+        ...(completionReport !== undefined ? { completionReport } : {}),
         filesRead: outcome.filesRead ?? null,
         model,
         graderModel: GRADER_MODEL,

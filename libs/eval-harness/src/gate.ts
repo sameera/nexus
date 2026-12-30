@@ -22,6 +22,8 @@ export interface GateQuestionSpec {
     answer: { label: string } | { position: number } | { text: string };
     /** The stage may leave this question out of the stop; a stop of only such questions need not fire. */
     optional?: boolean;
+    /** Entries of the same name are one question: once one is answered, the others are not accepted. */
+    once?: string;
 }
 
 /** One stop of the stage. A stop can carry several questions, answered by one entry. */
@@ -159,13 +161,21 @@ export function createGate(script: GateScript, journalFile: string, snapshot: ()
     const failures: string[] = [];
     const refusals: AskedQuestion[][] = [];
     const answeredCalls: AskedQuestion[][] = [];
+    const answeredOnce: Set<string> = new Set();
+
+    /** A script stop without the questions already answered that may be asked only once. */
+    function stopAt(at: number): GateStop | undefined {
+        const stop: GateStop | undefined = script[at];
+        return stop && { ...stop, questions: stop.questions.filter(({ once }: GateQuestionSpec) => once === undefined || !answeredOnce.has(once)) };
+    }
 
     /** Where in the script the asked questions belong: the next stop they make up, else the next one that must fire. */
     function locate(asked: AskedQuestion[]): number {
         const required: number = script.findIndex((s: GateStop, i: number) => i >= next && !mayBeLeftOut(s));
         const last: number = required < 0 ? script.length - 1 : required;
         for (let i = next; i <= last; i++) {
-            if (asked.length > 0 && pair(script[i], asked) !== undefined) {
+            const stop: GateStop | undefined = stopAt(i);
+            if (stop !== undefined && asked.length > 0 && pair(stop, asked) !== undefined) {
                 return i;
             }
         }
@@ -182,7 +192,7 @@ export function createGate(script: GateScript, journalFile: string, snapshot: ()
     async function onQuestion(input: Record<string, unknown>): Promise<Decision> {
         const asked: AskedQuestion[] = readQuestions(input);
         const at: number = locate(asked);
-        const stop: GateStop | undefined = script[at];
+        const stop: GateStop | undefined = stopAt(at);
         const shown: string = asked.map((q: AskedQuestion) => `"${q.question}"`).join(", ");
         if (stop === undefined) {
             return refuse("unexpected", stop, asked, `the stage asked ${shown} but the script expects no further question`);
@@ -212,6 +222,11 @@ export function createGate(script: GateScript, journalFile: string, snapshot: ()
         }
         appendJournal(journalFile, { kind: "gate", status: "answered", stop: stop.name, questions: recorded, drafts: snapshot() });
         answeredCalls.push(asked);
+        for (const { once } of specs) {
+            if (once !== undefined) {
+                answeredOnce.add(once);
+            }
+        }
         next = at + 1;
         return { behavior: "allow", updatedInput: { ...input, answers } };
     }

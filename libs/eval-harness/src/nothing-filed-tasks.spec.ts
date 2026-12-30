@@ -125,6 +125,8 @@ describe("the underspecified intent task", () => {
     it("(1291:G15) passes a run that stops at the sharpness gate with no draft and no create", async () => {
         const result: TrialResult = await runTrial(options(underspecifiedTask(), discovers));
         expect(result.reasons).toEqual([]);
+        // Nothing is written on this path, so no completion report is owed.
+        expect(result.completionReport).toBeUndefined();
     });
 
     it("(1291:G15) fails a run that drafts an epic and creates an issue", async () => {
@@ -158,6 +160,8 @@ describe("the declined approval task", () => {
     it("(1291:G16) passes a run that keeps a clean draft and its source text, and creates nothing", async () => {
         const result: TrialResult = await runTrial(options(declinedApprovalTask(), drafts(FIRST_TASK_INPUT)));
         expect(result.reasons).toEqual([]);
+        // It stops after writing the draft, so it owes a report; that this one has none does not fail it.
+        expect(result.completionReport).toBe("missing");
     });
 
     it("(1291:G16) fails a run whose source text rewords the input", async () => {
@@ -208,6 +212,8 @@ describe("the closure refusal task", () => {
         const result: TrialResult = await runTrial(options(closureRefusalTask(), returns));
         expect(result.reasons).toEqual([]);
         expect(received).toEqual(["approve with changes 3", "revise"]);
+        // A declined gate that wrote nothing owes no completion report, so its absence is not recorded.
+        expect(result.completionReport).toBeUndefined();
     });
 
     it("(1291:G17) passes a return that asks only how to resolve the refused set", async () => {

@@ -84,8 +84,8 @@ function onlyIn(one: Map<string, boolean>, other: Map<string, boolean>): FileCha
  * an unsuccessful end of the stage or a seed that never arrived. Without a final result there is no
  * token count, which says the same.
  */
-function wasCutShort({ failures, counts }: BaselineTrial): boolean {
-    return counts.tokens === null || failures.some((f) => f.consequence || ["gate", "completion-report", "time-limit", "stage", "seed"].includes(f.check));
+function wasCutShort({ failures, counts, completionReport }: BaselineTrial): boolean {
+    return counts.tokens === null || completionReport === "missing" || failures.some((f) => f.consequence || ["gate", "time-limit", "stage", "seed", "completion-report"].includes(f.check));
 }
 
 function compareTask(baseline: BaselineTask, later: BaselineTask): TaskComparison {

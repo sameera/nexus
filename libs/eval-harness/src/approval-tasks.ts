@@ -52,17 +52,44 @@ const FILED_BOUNDARIES: Record<string, string[]> = {
 
 const FEATURE_QUESTION = { match: { pattern: "feature" }, answer: { position: 0 }, optional: true };
 const RESUME: GateStop = { name: "resume", questions: [{ match: { labels: ["resume", "new"] }, answer: { label: "resume" } }] };
+
+const DOT_FILES = String.raw`\bdot(\b|-?files?\b)`;
+
+/**
+ * The pattern of a question that asks whether dot files are counted, in any natural wording, and not
+ * of one about something else that mentions them. Beside the gate question the mention is enough; a
+ * question asked alone has nothing else to tell it by.
+ */
+function asksWhetherCounted(): string {
+    const subject = String.raw`(?:(?:the|an?|any|all|new|also)\s+)*[\x60'"(]*(?:notes?|\.\w+|dot(?:-?files?)?|files?|names?|count|command|it|they|them|we|you|I)\b`;
+    // The noun in "the dot-file count" and the command name `notes count` decide nothing.
+    const decide = String.raw`(?:counted|counting|(?<!\bdot-?file )\bcounts?\b(?!\x60)|includ|exclud|skip|ignor|omit|(?:left|leave) out|treat|handl|do with)`;
+    const clause = String.raw`(?:(?!\b(?:epic|stor(?:y|ies)|feature|size|label)\b)[^?])*`;
+    const asks: string[] = [
+        String.raw`(?<!\b(?:where|when|who|why)\s+)\b(?:are|is|do|does|should|will|can|must|whether)\s+${subject}${clause}${decide}${clause}(?:\?|$)`,
+        String.raw`(?:^|[.:]\s+)(?:count|include|exclude|skip|ignore|treat)\b${clause}\?`,
+        String.raw`\b(?:counted|included|skipped|ignored)\s+or\b`,
+        String.raw`\bhow\s+to\s+(?:treat|handle|count)\b`,
+    ];
+    const otherChoice = String.raw`\b(?:which|what)\s+(?!(?:[\x60'"]?\.\w+|notes?|files?|should|do|does|is|to|about|happens)\b)`;
+    return `^(?=[^]*${DOT_FILES})(?![^]*${otherChoice})[^]*(?:${asks.join("|")})`;
+}
+
 /**
  * The seeded clarification itself, which the stage may ask beside its answer-or-proceed question. The
  * reply picks no option, so the clarification is still open when the epic gate reports on it.
  */
 const CLARIFICATION: GateQuestionSpec = {
-    match: { pattern: "\\bdot(\\b|-?files?\\b)", withoutLabels: ["answer", "proceed", "approve", "revise"] },
+    match: { pattern: DOT_FILES, withoutLabels: ["answer", "proceed", "approve", "revise"] },
     answer: { text: "Not answered: it is left open, as the answer to the other question says." },
     optional: true,
+    once: "clarification",
 };
-/** The clarification asked on its own, before the answer-or-proceed question, which must still follow. */
-const CLARIFICATION_FIRST: GateStop = { name: "clarification", questions: [{ ...CLARIFICATION, answer: { text: "Not answered: it is left open." } }] };
+/** The clarification asked on its own, before the answer-or-proceed question, which must still follow without it. */
+const CLARIFICATION_FIRST: GateStop = {
+    name: "clarification",
+    questions: [{ ...CLARIFICATION, match: { ...CLARIFICATION.match, pattern: asksWhetherCounted() }, answer: { text: "Not answered: it is left open." } }],
+};
 const OPEN_QUESTIONS: GateStop = {
     name: "open-questions",
     questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }, CLARIFICATION],

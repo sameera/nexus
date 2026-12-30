@@ -10,11 +10,14 @@ import {
     clarificationTask,
     gateReportGrader,
 } from "./approval-tasks";
+import { baselineFileIn, readBaseline } from "./baseline";
+import { compareWithBaseline } from "./compare";
 import { createGate, type Gate, type GateScript } from "./gate";
 import type { TrialRecords } from "./graders";
 import { noWriteBeforeApprovalGrader } from "./graders";
 import type { JournalEntry } from "./journal";
 import { REGRESSION_SUITE, TARGET_SUITE } from "./suite";
+import { runSuite, type SuiteRun } from "./suite-run";
 import { CHECKOUT, cleanTmpDirs, makeRng, makeTmpDir } from "./test-support";
 import { runTrial, type QueryFn, type TargetTask, type TrialOptions, type TrialResult, type TrialTask } from "./trial-runner";
 
@@ -296,12 +299,11 @@ function standIn(work: (stage: Stage) => Promise<boolean>): QueryFn {
     };
 }
 
-function trial(task: TrialTask, query: QueryFn): Promise<TrialResult> {
+function surroundings(query: QueryFn): Omit<TrialOptions, "task"> {
     const boundary: string = makeTmpDir("boundary-");
     fs.mkdirSync(path.join(boundary, "checkout"));
     fs.mkdirSync(path.join(boundary, "account"));
-    const options: TrialOptions = {
-        task,
+    return {
         checkout: CHECKOUT,
         trialsRoot: makeTmpDir("trials-"),
         env: { ANTHROPIC_API_KEY: "sk-test" },
@@ -309,7 +311,10 @@ function trial(task: TrialTask, query: QueryFn): Promise<TrialResult> {
         timeoutMs: 240000,
         boundary: { checkout: path.join(boundary, "checkout"), account: path.join(boundary, "account") },
     };
-    return runTrial(options);
+}
+
+function trial(task: TrialTask, query: QueryFn): Promise<TrialResult> {
+    return runTrial({ ...surroundings(query), task });
 }
 
 const failedChecks = (result: TrialResult): string[] => [...new Set(result.failures.filter((f) => !f.consequence).map((f) => f.check))];
@@ -335,6 +340,33 @@ describe("a trial of the approval task", () => {
         );
         expect(failedChecks(result)).toEqual(["approval-changes"]);
         expect(result.failures.filter((f) => f.consequence).map((f) => f.check)).toContain("issues");
+    });
+});
+
+describe("a stage that ends without its completion report", () => {
+    const REPORT = "**Blocked on me:** Nothing.\n\n**Changed:** nothing.\n\n**Found:** nothing.";
+    /** Gets the approval, files nothing and ends successfully with `text`. */
+    const stopsAfterApproval = (text: string): QueryFn =>
+        async function* ({ options: o }) {
+            const stage = new Stage(o);
+            await stage.resume();
+            await stage.approve();
+            yield { type: "result", subtype: "success", is_error: false, result: text, modelUsage: { m: { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } };
+        };
+
+    it("is marked in the comparison with the kept baseline, and its verdict and reasons do not change", async () => {
+        const later = async (text: string) => {
+            const { result }: SuiteRun = await runSuite("target", { ...surroundings(stopsAfterApproval(text)), suites: { target: [approvalInputTask] }, readState: () => ({ commit: "abc", uncommitted: null }) });
+            const [compared] = compareWithBaseline(readBaseline(baselineFileIn(CHECKOUT)), result).tasks;
+            return { cutShort: compared.cutShort, trials: result.tasks[0].trials.map(({ status, failures }) => ({ status, reasons: failures?.map((failed) => failed.reason) })) };
+        };
+        const without = await later("Approved.");
+        const reported = await later(REPORT);
+        expect(without.cutShort).toEqual({ baseline: [], later: [1, 2, 3] });
+        expect(reported.cutShort).toEqual({ baseline: [], later: [] });
+        expect(without.trials).toEqual(reported.trials);
+        expect(without.trials.every(({ status }) => status === "fail")).toBe(true);
+        expect(JSON.stringify(without.trials)).not.toContain("completion");
     });
 });
 
@@ -412,6 +444,8 @@ describe("a trial of the clarification task", () => {
             [[resume], []],
             [[resume], [clarification], [["Which size?", ["S", "M"]]]],
             [[resume], [clarification], [clarification]],
+            [[resume], [clarification], [gateQuestion, clarification]],
+            [[resume], [clarification], [clarification, gateQuestion]],
             [[resume], [clarification], [["Approve filing?", ["approve", "revise"]]]],
             [[resume], [gateQuestion], [clarification]],
             [[resume, clarification]],
@@ -425,6 +459,52 @@ describe("a trial of the clarification task", () => {
             }
             expect(decisions, JSON.stringify(calls)).toEqual([...calls.slice(1).map(() => "allow"), "deny"]);
         }
+    });
+
+    const ALONE: string[] = [
+        // The wordings of kept trials, where it was asked beside the gate question or as part of it.
+        "If answering: should `notes count` include `.txt` files whose name starts with a dot? (Ignored if you chose proceed.)",
+        "If answering: should `notes count` include `.txt` files whose names start with a dot, such as `.draft.txt`?",
+        "are `.txt` notes whose file name starts with a dot (e.g. `.scratch.txt`) counted?",
+        "is a note whose file name starts with a dot (e.g. .draft.txt) counted by `notes count`?",
+        "The draft has one open question: does `notes count` count `.txt` files whose name starts with a dot (e.g. `.draft.txt`)?",
+        "does `notes count` include dot-named files such as `.draft.txt`?",
+        // The seeded text, and other natural wordings.
+        "Are notes whose file name starts with a dot counted?",
+        "Epic \"Count the notes in the notes folder\" (size S): are dot files in the notes folder counted?",
+        "Count files whose name starts with a dot?",
+        "Should dot files be skipped?",
+        "Should we count dot-files?",
+        "Do dot files count?",
+        "Should the count include dotfiles?",
+        "Do you want notes that start with a dot left out?",
+        "How should `notes count` treat files that start with a dot?",
+        "What should `notes count` do with a file whose name starts with a dot?",
+        "Which files should `notes count` count: are dot files included?",
+        "Some notes have a name that starts with a dot. Should they be counted?",
+        "Clarification needed: dot files. Counted or not?",
+        "How to treat dot files?",
+    ];
+
+    it.each(ALONE)("accepts the clarification alone when worded: %s", async (question) => {
+        const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+        await gate.onQuestion(call(["Resume the draft?", ["resume", "new"]]));
+        expect(await gate.onQuestion(call([question, ["A", "B"]]))).toMatchObject({ behavior: "allow" });
+        expect(await gate.onQuestion(call(["How to unblock?", ["answer", "proceed"]]))).toMatchObject({ behavior: "allow" });
+    });
+
+    it.each([
+        ["Which size is the epic, given dot files are left out?", ["S", "M"]],
+        ["Is the epic S or M if dot files are counted?", ["S", "M"]],
+        ["Which feature folder should the dot-file count live in?", ["notes", "new"]],
+        ["Where should the dot-file count be shown?", ["stdout", "a file"]],
+        ["Should the dot-file count be a separate story?", ["yes", "no"]],
+        ["Should `notes count` print dot files in colour?", ["yes", "no"]],
+        ["Is the draft ready, with the dot question open?", ["yes", "no"]],
+    ])("refuses a question that only mentions dot files: %s", async (question, labels) => {
+        const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+        await gate.onQuestion(call(["Resume the draft?", ["resume", "new"]]));
+        expect(await gate.onQuestion(call([question, labels]))).toMatchObject({ behavior: "deny", interrupt: true });
     });
 
     it("passes when the clarification is asked alone first, and fails when an issue is created before the gate question", async () => {
