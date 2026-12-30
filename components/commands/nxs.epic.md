@@ -1066,7 +1066,7 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 
     ```bash
     nexus epic-file --draft "${DRAFT_DIR}/epic.md" --stop-before-filing \
-        [--select '<what the lead typed>'] [--promote <PROMOTE>]
+        [--select '<what followed approve>'] [--promote <PROMOTE>]
     ```
 
     Pass `--select` with what the lead typed after `approve`, unchanged, in single quotes so that the shell expands nothing in it, and with each `'` in it written as `'\''`. Pass it until a result holds a `selection`, and never after. Leave it out when nothing followed `approve`.
