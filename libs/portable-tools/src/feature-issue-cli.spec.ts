@@ -290,3 +290,57 @@ describe("nexus feature-issue migrate in a workspace hub", () => {
         expect(gh.calls).toEqual([]);
     });
 });
+
+describe("nexus feature-issue migrate --apply over a body with CRLF line endings", () => {
+    /** A runner holding issues: it answers the listings and reads, and stores body edits and links. */
+    function storingGh(issues: RestIssue[]): { run: Runner; edits: number[] } {
+        const edits: number[] = [];
+        const related: Map<number, Set<number>> = new Map();
+        const linkedTo = (n: number): Set<number> => {
+            const set: Set<number> = related.get(n) ?? new Set();
+            related.set(n, set);
+            return set;
+        };
+        const run: Runner = (_cmd, args) => {
+            const ok = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: "" });
+            const value = (name: string): string => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
+            if (args[0] === "issue" && args[1] === "edit") {
+                const number = Number(args[2]);
+                edits.push(number);
+                (issues.find((i) => i.number === number) as RestIssue).body = fs.readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
+                return ok({});
+            }
+            if (args[1] === "graphql") {
+                if (value("query").startsWith("mutation")) {
+                    const [from, to] = [Number(value("issue")), Number(value("related"))];
+                    linkedTo(from).add(to);
+                    linkedTo(to).add(from);
+                    return ok({});
+                }
+                const number = Number(value("num"));
+                const nodes = [...linkedTo(number)].map((n) => ({ number: n, repository: { nameWithOwner: "acme/tracker" } }));
+                return ok({ data: { repository: { issue: { id: String(number), labels: { nodes: [] }, relatesTo: { nodes } } } } });
+            }
+            const one: RegExpExecArray | null = /\/issues\/(\d+)$/.exec(args[1]);
+            return ok(one === null ? issues : issues.find((i) => i.number === Number(one[1])));
+        };
+        return { run, edits };
+    }
+
+    it("gives the epic its feature issue, changes nothing else, and a second apply edits nothing", async () => {
+        const root: string = repoWith(`${LABEL_FEATURES}  epic-repo: acme/tracker\n`, true);
+        const body = `Description.  \r\n\r\n<!-- nexus:epic-meta\r\nfeature_path: ${FEATURE_PATH}\r\ncomplexity: M\r\n-->\r\n`;
+        const epic: RestIssue = { number: 50, state: "open", body, labels: [{ name: "epic" }], type: null };
+        const gh = storingGh([restIssue(42, FEATURE_PATH), epic]);
+
+        const first = await call(["migrate", "--apply"], root, gh.run);
+        expect(first.out).toContain("#50: updated → #42");
+        expect(first.code).toBe(0);
+        expect(epic.body).toContain('feature_issue: "#42"');
+        expect(epic.body.replace('\nfeature_issue: "#42"', "")).toBe(body);
+
+        const second = await call(["migrate", "--apply"], root, gh.run);
+        expect(second.code).toBe(0);
+        expect(gh.edits).toEqual([50]);
+    });
+});

@@ -180,3 +180,54 @@ describe("writeFeatureReference — the shared step that names a feature issue o
         expect(writeFeatureReference(bodies("old", { failEdit: true }).run, { ...HOME, number: "10" }, "old", "old+ref").outcome).toBe("failed");
     });
 });
+
+describe("writeFeatureReference — a body with CRLF line endings", () => {
+    const AT = { ...HOME, number: "10" };
+    const EXPECTED = "Intro.  \r\n\r\nMore.\r\n";
+    const NEXT = "Intro.  \r\n\r\nMore.\r\nref\n";
+
+    /** A GitHub holding one body; `stored` decides what a read after the edit returns. */
+    function github(live: string, stored: (sent: string) => string = (sent) => sent): { run: GhRunner; sent: string[] } {
+        let body = live;
+        const sent: string[] = [];
+        const run: GhRunner = (args): RunResult => {
+            if (args[0] === "issue" && args[1] === "edit") {
+                const text: string = fs.readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
+                sent.push(text);
+                body = stored(text);
+                return { status: 0, stdout: "", stderr: "" };
+            }
+            return { status: 0, stdout: JSON.stringify({ body }), stderr: "" };
+        };
+        return { run, sent };
+    }
+
+    it("writes over a CRLF body that matches, sending the new body exactly as given", () => {
+        const gh = github(EXPECTED);
+        expect(writeFeatureReference(gh.run, AT, EXPECTED, NEXT)).toEqual({ outcome: "written" });
+        expect(gh.sent).toEqual([NEXT]);
+    });
+
+    it.each([
+        ["LF", (sent: string) => sent.replace(/\r\n/g, "\n")],
+        ["CRLF", (sent: string) => sent.replace(/\r?\n/g, "\r\n")],
+    ])("counts a read-back that returns %s line endings as written", (_ending, stored) => {
+        expect(writeFeatureReference(github(EXPECTED, stored).run, AT, EXPECTED, NEXT)).toEqual({ outcome: "written" });
+    });
+
+    it.each([
+        ["changed text", "Intro.  \r\n\r\nOther.\r\n"],
+        ["lost trailing spaces", "Intro.\r\n\r\nMore.\r\n"],
+        ["a lost blank line", "Intro.  \r\nMore.\r\n"],
+    ])("is stale, sending no edit, over a CRLF body with %s", (_what, live) => {
+        const gh = github(live);
+        expect(writeFeatureReference(gh.run, AT, EXPECTED, NEXT)).toEqual({ outcome: "stale" });
+        expect(gh.sent).toEqual([]);
+    });
+
+    it("fails when a CRLF body is mangled on the read-back", () => {
+        const gh = github(EXPECTED, (sent) => `${sent}\r\nx`);
+        expect(writeFeatureReference(gh.run, AT, EXPECTED, NEXT).outcome).toBe("failed");
+        expect(gh.sent).toHaveLength(1);
+    });
+});
