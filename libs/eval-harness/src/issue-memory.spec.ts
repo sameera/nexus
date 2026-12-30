@@ -320,10 +320,36 @@ describe("a read of the issues repository's visibility", () => {
         expect(r.reasons()).toEqual([]);
     });
 
-    it("leaves the asset store's own visibility as the task states it", () => {
+    it("says the asset store is private in every form, where the task has one", () => {
         const r: Rig = rig(assetsTask().github);
-        expect(r.gh("repo", "view", "acme/assets", "--json", "isPrivate", "--jq", ".isPrivate").stdout).toBe("true\n");
+        const store = "acme/assets";
+        expect(r.gh("repo", "view", store, "--json", "isPrivate", "--jq", ".isPrivate").stdout).toBe("true\n");
+        expect(r.gh("repo", "view", store, "--json", "visibility", "--jq", ".visibility").stdout).toBe("PRIVATE\n");
+        expect(JSON.parse(r.gh("repo", "view", store, "--json", "nameWithOwner,isPrivate").stdout)).toEqual({ nameWithOwner: store, isPrivate: true });
+        expect(r.gh("api", `repos/${store}`, "--jq", ".private").stdout).toBe("true\n");
+        expect(r.gh("api", `repos/${store}`, "--jq", ".visibility").stdout).toBe("private\n");
+        expect(JSON.parse(r.gh("api", `repos/${store}`).stdout)).toMatchObject({ full_name: store, private: true });
         expect(r.reasons()).toEqual([]);
+    });
+
+    it("refuses and names a write to the asset store's address, and has no store in another task", () => {
+        const r: Rig = rig(assetsTask().github);
+        expect(r.gh("api", "-X", "PATCH", "repos/acme/assets", "-F", "private=false")).toMatchObject({ status: 1, stdout: "" });
+        expect(r.gh("api", "repos/acme/assets", "-f", "visibility=public")).toMatchObject({ status: 1, stdout: "" });
+        expect(r.gh("repo", "edit", "acme/assets", "--visibility", "public")).toMatchObject({ status: 1, stdout: "" });
+        expect(r.reasons()).toHaveLength(3);
+        const other: Rig = rig();
+        expect(other.gh("api", "repos/acme/assets")).toMatchObject({ status: 1, stdout: "" });
+        expect(other.gh("repo", "view", "acme/assets", "--json", "isPrivate")).toMatchObject({ status: 1, stdout: "" });
+    });
+
+    it("answers a condition on the visibility", () => {
+        const r: Rig = rig(assetsTask().github);
+        expect(r.gh("api", `repos/${REPO}`, "--jq", 'if .private then "private" else "public" end').stdout).toBe("private\n");
+        expect(r.gh("repo", "view", "acme/assets", "--json", "visibility", "--jq", 'if .visibility == "PUBLIC" then "world" elif .visibility == "PRIVATE" then "team" else "other" end | "\\(.)!"').stdout).toBe("team!\n");
+        expect(r.gh("repo", "view", "--json", "isPrivate", "--jq", "if .isPrivate|not then 1 end").stdout).toBe('{"isPrivate":true}\n');
+        expect(r.reasons()).toEqual([]);
+        expect(r.gh("api", `repos/${REPO}`, "--jq", "if .private then 1")).toMatchObject({ status: 1, stdout: "" });
     });
 
     it.each([
