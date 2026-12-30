@@ -165,6 +165,8 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
 
     `--resume` skips the question only when exactly one run can be continued and it is an unfiled draft.
 
+    A folder with no `epic.md` holds no draft. A run that stopped with only an `outline.md` is not an unfiled draft, so do not offer it.
+
     **A typed issue number.** When `$ARGUMENTS` is a single bare integer, look for its run before step 3 judges the unplanned label. A run matches when its epic is that issue, or the `promote` of its `epic-filing.json` is. Name the matching run first. On `new` for a stub that a partly filed run already promoted, step 3 reports the issue as already planned.
 
     A draft abandoned mid-run needs no cleanup: the filing only ever removes the run folder it files from.
@@ -182,7 +184,7 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
         nexus config resolve unplanned-label
         ```
 
-      The issue must exist, be **open**, and carry the resolved unplanned label. If it does not (closed, no such issue, or already planned), report **why** it is not promotable, name `--from #<n>` as the way to load an already-planned epic instead, and **file nothing**. Otherwise seed Phase 3 from the stub's body: the functional goal, the estimate, and the candidate story-group titles. Read `feature`/`feature_path` from the body's meta block, and the `feature issue` line when the Meta carries one. Skip the right-sizing gate, because the stub was already sized ≤ M when it was decomposed. Record `PROMOTE = <n>`.
+      The issue must exist, be **open**, and carry the resolved unplanned label. If it does not (closed, no such issue, or already planned), report **why** it is not promotable, name `--from #<n>` as the way to load an already-planned epic instead, and **file nothing**. Otherwise seed Phase 3 from the stub's body: the functional goal, the estimate, and the candidate story-group titles. Read `feature`/`feature_path` from the body's meta block, and the `feature issue` line when the Meta carries one. Record `PROMOTE = <n>`.
 
       **Promotion under an initiative also reads the initiative's kept context.** Before anything is drafted, look the context up:
 
@@ -211,9 +213,9 @@ Read the plan in full. It is part of the intent this run sizes and decomposes: t
         5. **Skip the sharpness precondition** of the right-size phase. Discovery is the thing that precondition refers people to, so firing it here would deadlock the work discovery itself produced. Then run the Phase 2 right-size gate **unchanged**.
     - **Anything else** → **intent mode**. The text is the capability description. A word that looks like a slug is intent, not a lookup key.
 
-**When a promoted stub proves oversized.** If Phase 3's rollup shows the stub cannot become a single epic, run the Phase 2 gate after all and emit fresh stub issues (Phase 2b). Then close the original **as not planned** with a comment naming its successors. Never close it as completed: nothing was delivered.
+**When a promoted stub proves oversized.** Phase 2 sizes a promoted stub from its outline, like any run. When the rollup is above M and the lead chooses stubs, emit fresh stub issues (Phase 2b). Then close the original **as not planned** with a comment naming its successors. Never close it as completed: nothing was delivered.
 
-**When that stub sits under an initiative**, its successors join the same initiative. Read the stub's parent and what the parent carries, and resolve the initiative marker (`nexus config resolve classification`, `nexus config resolve initiative-label`, `nexus config resolve initiative-type`):
+**When that stub sits under an initiative**, its successors join the same initiative. Before the right-size question is asked, read the stub's parent and what the parent carries, and resolve the initiative marker (`nexus config resolve classification`, `nexus config resolve initiative-label`, `nexus config resolve initiative-type`):
 
 ```bash
 gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){parent{number issueType{name} labels(first:100){nodes{name}}}}}}' -f o=<owner> -f r=<repo> -F n=<n>
@@ -344,22 +346,22 @@ nexus feature-issue check-related --feature "#<FEATURE_ISSUE>" --issues "<n>,<n>
 
 Add `--filed` when this run filed `FEATURE_ISSUE` (the lookup answered `file-new`): the read-back then also reads its state and exits non-zero while it is open. Never pass it for a reused feature issue, whose state this run leaves alone. A non-zero exit means a link is missing or could not be confirmed, or the feature issue this run filed is still open: report the run incomplete, name the missing issues or the open feature issue, and **keep the run folder**. Repeating the same filing adds the missing links and files nothing twice.
 
-## Phase 2 — Right-size gate (MANDATORY STOP) — skip in promotion mode
+## Phase 2 — Right-size gate (MANDATORY STOP)
 
-Before generating any epic content, assess the scope yourself using the rubric below. This is a judgment step. Read `<docs-root>/product/context.md` and `<docs-root>/system/stack.md` (the `<docs-root>` resolved in Phase 0) if present, to calibrate against existing patterns.
+This is the run's only sizing step. It runs for a typed intent, a promoted stub and a finished discovery, before any part of the draft. Size the scope yourself, from an outline of its stories. This is a judgment step. Read `<docs-root>/product/context.md` and `<docs-root>/system/stack.md` (the `<docs-root>` resolved in Phase 0) if present, to calibrate against existing patterns.
 
 ### Sharpness precondition — is this intent underspecified? (intent mode only)
 
-**This runs before sizing**, because sizing an intent nobody can state is a guess dressed as a measurement. It separates two problems the size rubric alone cannot tell apart:
+**This runs before the outline**, because sizing an intent nobody can state is a guess dressed as a measurement. It separates two problems the size rubric alone cannot tell apart:
 
 - **Oversized**: big but clear. The split is knowable now. The L/XL/XXL path below handles it.
 - **Underspecified**: foggy. The split itself hangs on decisions nobody has made, so pre-slicing it into work-shaped stubs is speculative over-generation.
 
 **The test is the stub shape itself.** Attempt the decomposition below and ask: can **each** functional goal be stated as a one-line goal, with an S or M estimate, and with candidate story titles? If decomposition cannot produce that shape, the intent is **underspecified**, not merely oversized. The test adds no new machinery, because that shape is already the output the decomposition step must produce.
 
-**When does this fire.** Intent mode only. In **promotion mode** and **discovery mode** the gate does **not** fire: a promoted stub was already discovered, and a consumed discovery is the output of the very thing this gate refers people to, so firing there would deadlock the work discovery itself produced. It lives inside this phase rather than as a phase of its own so that it inherits that skip rule instead of needing its own exemption.
+**When does this fire.** For a typed intent only, before the outline. In **promotion mode** and **discovery mode** the gate does **not** fire: a promoted stub was already discovered, and a consumed discovery is the output of the very thing this gate refers people to, so firing there would deadlock the work discovery itself produced.
 
-**If the goals are sharp**, every one of them, this precondition adds **no interaction at all**. Say nothing about it and continue to the sizing rubric below. A sharp, right-sized intent must see exactly the run it sees today.
+**If the goals are sharp**, every one of them, this precondition adds **no interaction at all**. Say nothing about it and continue to the outline below. A sharp, right-sized intent must see exactly the run it sees today.
 
 **Sharpness gate (MANDATORY STOP).** If they are not, stop before sizing. Render the assessment, then ask via `AskUserQuestion`:
 
@@ -384,9 +386,22 @@ at a time and ends when every goal is sharp enough to file — then `/nxs.epic -
 ```
 
 - **discover** → stop. **File nothing.** Report the command to run.
-- **override** → continue to the sizing rubric below, unchanged.
+- **override** → continue to the outline below, unchanged.
 
 **Wait for the lead's choice** (Planning invariants). The override exists because the sharpness call is a judgement the lead owns. A hard refusal would make a false positive unrecoverable, leaving the lead to reword the intent until the model relented.
+
+### The outline
+
+Write the outline to `${RUN_DIR}/outline.md` before any part of the full draft exists. It replaces any outline an earlier run left in that folder, and you never size from an outline this run did not write.
+
+Each entry is one line: the story title, its size of S or M, and the stories it waits on by title, or `none`.
+
+```markdown
+- <Story Title> · <S|M> · waits on: <Story Title>; <Story Title>
+- <Story Title> · <S|M> · waits on: none
+```
+
+The outline holds those lines and, once rolled up, the complexity. It holds no description, no acceptance criterion and no other part of the draft. Take its stories from the source of the entry mode, as Phase 3 step 2 reads it: the smallest set of independently deliverable stories. A story that would exceed M is split here.
 
 ### Sizing rubric
 
@@ -400,21 +415,21 @@ at a time and ends when every goal is sharp enough to file — then `/nxs.epic -
 
 Weigh distinct components, data entities, integration points, non-trivial NFRs (security, performance, observability), and known unknowns. Record the rating and its **drivers**; they go into the epic frontmatter (`complexity`, `complexity_drivers`).
 
-### Story-level sizing rolls up to the epic
+### The rollup
 
-The epic's size is **not** guessed top-down. It is the **rollup of its story sizes**. Each story is sized **S or M** in Phase 3, at story scale (S ≈ ≤1 day, M ≈ 1–3 days), and **no single story may exceed M**. A story that reads larger is split into ≤ M stories there, because the story is the implementation unit; an oversized story is a planning defect, not a big issue to file. The epic `complexity` is then **derived** from the story set: the dominant story size, the **story count**, and **cross-story integration**. A handful of S stories is an S/M epic. Many stories, or several M stories with heavy interlock, roll up to L/XL and re-fire the gate below.
+The epic's size is **not** guessed top-down. It is the **rollup of its story sizes**: the dominant story size (S ≈ ≤1 day, M ≈ 1–3 days), the **story count** and **cross-story integration**, read against the table above. A handful of S stories is an S/M epic. Many stories, or several M stories with heavy interlock, roll up to L/XL.
 
-This Phase-2 pass is therefore the **coarse pre-assessment** that catches obviously-oversized intent before any generation. Phase 3 finalizes `complexity` from the actually-sized stories. If that rollup lands **> M**, return here and apply the L/XL/XXL gate (offer stubs) before writing the epic.
+**Roll the outline up once.** End `outline.md` with the line `complexity: <S|M|L|XL|XXL>`, and record the drivers. Then act on the result:
 
-Interpret:
-
-| Assessment | Action |
+| Outline rollup | Next step |
 | --- | --- |
-| **S** (1–2 days) / **M** (3–5 days) | Proceed to Phase 3 and generate the full epic. |
-| **L** (1–2 weeks) | **Soft gate.** Fits a sprint but fills it with no slack for overruns. Present the assessment + utilization-risk warning, then **MANDATORY STOP**: proceed only on explicit confirmation, with decomposition offered as the safer alternative. |
-| **XL** (2–4 weeks) / **XXL** (1–3 months) | Present the assessment + proposed split, then **MANDATORY STOP** for a choice. XXL is feature-scale: recommend feature-level planning over a single epic. |
+| **S** (1–2 days) / **M** (3–5 days) | No question. Write the full draft (Phase 3). |
+| **L** (1–2 weeks) | **Soft gate.** Ask once. It fits a sprint but fills it with no slack for overruns. Present the assessment + utilization-risk warning, then **MANDATORY STOP**: proceed only on explicit confirmation, with decomposition offered as the safer alternative. |
+| **XL** (2–4 weeks) / **XXL** (1–3 months) | Ask once. Present the assessment + proposed split, then **MANDATORY STOP** for a choice. XXL is feature-scale: recommend feature-level planning over a single epic. |
 
-When **L/XL/XXL**, decompose the capability into right-sized functional goals using the rules below, then present the assessment and the proposed split. For **L** the split is the *alternative*; for **XL/XXL** it is the *expectation*.
+The right-size question is asked at most once in a run, and no later step returns to it. A resumed draft goes to the digest and never meets it.
+
+When **L/XL/XXL**, group the outline's stories into right-sized functional goals using the rules below, then present the assessment and the proposed split. For **L** the split is the *alternative*; for **XL/XXL** it is the *expectation*.
 
 ### Decomposition (L/XL/XXL)
 
@@ -423,7 +438,9 @@ When **L/XL/XXL**, decompose the capability into right-sized functional goals us
 - Give each goal: a kebab-case **slug**, a one-line **goal**, an **S/M estimate**, **blocked_by** ordering (foundational goals first, referenced by slug), and **candidate user-story group titles** (titles only, no acceptance criteria).
 - Prefer the fewest viable goals. A clean L often splits into 2–3 goals, not 6. Do not pad.
 
-Then offer. Use the variant matching the assessed size. When the run already has a story set (a rollup sent it back here), apply **the story count warning** (Phase 3): show it above the options and in the question text.
+Then offer. Use the variant matching the assessed size. Apply **the story count warning** (Phase 3), counted on the outline: show it above the options and in the question text.
+
+**The question shows the outline.** Show the outline above the options. The question text carries the complexity, the outline, and the count warning when there is one, because text shown before a question is not always on screen when the lead answers. The outline takes one line per story: its title, its size and the stories it waits on.
 
 **L (soft gate, fills the sprint):**
 
@@ -637,7 +654,7 @@ The flat choices skip this section entirely. On the initiative choice the run ta
     cp "<plan path>" "${RUN_DIR}/initiative/context/<keptAs>"
     ```
 
-Never write the run's `source.md` or the lead's typed capability description into the context, in any form.
+Never write the run's `source.md` or the lead's typed capability description into the context, in any form. The run's `outline.md` is never a context file either.
 
 **Before step 4, file the initiative**, as its own one-item batch in its own folder inside `RUN_DIR`. An initiative is a planning container, not an epic: it carries the initiative marker resolved at the gate and nothing else, so neither the epic classification nor the unplanned label. It has no parent.
 
@@ -752,14 +769,14 @@ machine blocks, hashes, label names, shell commands and Given / When / Then line
 2. Parse the capability description. In promotion mode that is the stub's goal + candidate story titles, and, under an initiative, the initiative's body and kept context, bounded by the stub's own goal (Phase 0): build on the decisions they already made rather than re-deriving them, and put work they assign to a sibling stub under Out of Scope, naming that stub. In discovery mode it is the discovery doc's destination plus the resolved decisions in full; the epic is built **on top of** those decisions, not by re-deriving them.
     - Extract actors, goals, actions, data, constraints, business value.
     - Decompose into the **smallest set of independently deliverable user stories** (INVEST). There is no smallest number of stories: an intent that needs one story gets one story.
-    - **Size each story `S` or `M`** (story-scale rubric) and **split any story that would exceed M** into ≤ M stories before finalizing. The story is the implementation unit, so an oversized story is split here, not filed. Record each story's `size`.
+    - Take the story titles, sizes and order from the outline (Phase 2). **Each story is `S` or `M`**: **split any story that would exceed M** into ≤ M stories before finalizing. The story is the implementation unit, so an oversized story is split here, not filed. Record each story's `size`.
     - **Order the stories while you draft them** (nxs-razor §10). Write the epic's `## Implementation Order` block: one row per story, naming the stories it waits on by title, or `none`. Ordering is not assigned after approval: the gate shows the reviewer what each story waits on, and the closure check needs the graph before anything is filed. Generate both the rows and the necessity line below from the story headings; never re-type a title.
     - **Answer the necessity question** (nxs-razor §7): which of these stories does the smallest usable version of this capability need? Write the answer as the epic's `## Smallest Usable Version` line. It is scope reasoning a later reader consumes, so it is one of the few razor outputs that reaches the filed body. It is also **checked, not asserted** (nxs-razor §11): the set you name must be closed under the ordering block's blockers, so name a story's blockers alongside it or leave that story out.
     - For unclear aspects, make informed guesses from context and standards. Mark `[NEEDS CLARIFICATION: …]` only when the choice materially changes scope or UX and no reasonable default exists. **Max 3 markers.** Prioritize: scope > security/privacy > UX > technical.
 3. For each story assign **`story_type`**:
     - `user`: acceptance criteria describe a behavioral outcome observable by an end-user.
     - `system`: acceptance criteria are a measurable technical assertion (metric, threshold, or pass/fail contract). Prose-only ACs ("implement caching") are not acceptable for a `system` story.
-4. **Roll up the epic complexity.** Derive `complexity` from the sized stories (dominant story size + story count + cross-story integration) and set `complexity_drivers` to match. **If the rollup exceeds M**, stop and return to the Phase 2 gate (present the L/XL/XXL options; stubs are the expected path) before writing anything.
+4. **Set the epic complexity** from the outline's rollup (Phase 2), and `complexity_drivers` to match. A draft whose stories end up differing from the outline is compared with it before the digest (Phase 5).
 5. Write the epic document (structure below). Resolve any remaining clarifications with the user before finalizing (use the clarification format in the guidelines).
 
 ### The story count warning
@@ -768,8 +785,8 @@ When a story set holds more than eight stories, show this line wherever the lead
 
 `⚠️ <N> stories: more than eight.`
 
-- **The two places:** the right-size question (Phase 2), when the run has a story set at that moment, and the approval question (Phase 5). Show it at both.
-- **What is counted:** every drafted story, ticked or not.
+- **The two places:** the right-size question (Phase 2) and the approval question (Phase 5). Show it at both.
+- **What is counted:** at the right-size question, the stories counted on the outline. At the approval question, every drafted story, ticked or not.
 - **Where it stands:** above the options or the checklist, and also in the question text, because text shown before a question is not always on screen when the lead answers.
 - **Eight stories or fewer:** show no warning about the count.
 
@@ -849,6 +866,16 @@ Fold the findings into Phase 5:
 
 Present a **decision-grade digest** for approval: the read-surface, not the full file. The full `epic.md` stays at `${DRAFT_DIR}/epic.md` as drill-down — **report that path** immediately above the digest, so the reviewer can open the full stories in the checkout before deciding rather than trusting the condensation. This is the human checkpoint. A reviewer approves the epic *and* its story breakdown here, in one screen, instead of glossing a long document.
 
+### The draft against the outline
+
+Each time the digest is about to be shown, also on a resumed draft, compare the drafted stories with the outline in `${DRAFT_DIR}/outline.md`. When they differ in number, size or dependencies, run the rollup (Phase 2) on the drafted stories, and set the draft's `complexity` and `complexity_drivers` from it. When the result is higher than the outline's, the digest carries the growth notice, which gives the higher size and what raised it:
+
+`⚠️ Larger than sized: the outline rolled up to <size>, the drafted stories roll up to <higher size>, because <what raised it>.`
+
+The notice is never written into the epic, and it asks no question: the lead can revise at the digest. A run folder with no outline, left by an earlier version of this stage, gives no notice. Once a selection was applied, the complexity follows the filed set, as "Applying the approved set" says.
+
+**The size banner** stands in the epic only when the lead went on past the right-size question, which is so when the outline's rollup is above M. It follows the draft's complexity. At L, it is the utilization-risk banner. At XL or XXL, it is the scope warning. At M or smaller, there is no banner. It names the size of the stories that are filed and never says that the epic grew. A draft with no outline keeps a banner only if it already holds one, re-derived the same way.
+
 **Open questions gate (MANDATORY STOP).** If `## Open Questions` carries any `[NEEDS CLARIFICATION]` items, issue creation is **blocked**. Present each item using the clarification format (Guidelines), then ask via **`AskUserQuestion`** (per the interaction convention) how to unblock:
 
 | Option | Action |
@@ -875,6 +902,8 @@ Then render the digest:
 ## <Epic Title>   ·   complexity: <S|M|L|XL>
 
 <the story count warning (Phase 3), when the draft holds more than eight stories>
+
+<the growth notice ("The draft against the outline"), when the drafted stories roll up higher than the outline>
 
 <when ASSETS is set — the store line, which nxs-assets requires here:>
 **Assets:** <n> file(s) → `<ASSET_STORE>` (<public | private>) — <file names, comma-separated>
@@ -983,9 +1012,9 @@ The **filed set** is the ticked set with the reviewer's numbers flipped. `nexus 
 
 1. **Re-derive what the story set determined: one step, in one place.** Run it whenever the filed story set **differs from the drafted one, in either direction**.
 
-    - the epic `complexity` rollup, re-derived **from the filed story set** by the Phase 3 step-4 rule, never from the draft as it was first written. How far cross-story integration raises it is your judgment, stated in `complexity_drivers`;
+    - the epic `complexity` rollup, re-derived **from the filed story set** by the rollup rule (Phase 2), never from the draft as it was first written. How far cross-story integration raises it is your judgment, stated in `complexity_drivers`;
     - the **needs-design** label that the filing command sets from that new value: M or larger carries it, S does not. A change that drops the epic below the threshold must drop the label, and **additions that carry the epic past it must gain the label**;
-    - any utilization-risk or scope banner in the epic body quoting the pre-change assessment, **re-derived, or removed**, so any warning the epic still carries **describes the story set that was actually filed**.
+    - any utilization-risk or scope banner in the epic body quoting the pre-change assessment, **re-derived, or removed**, by the banner rule of "The draft against the outline", so any warning the epic still carries **describes the story set that was actually filed**.
 
 2. **Re-run the gate** (Phase 4b) on the edited draft, then continue in Phase 6.
 
