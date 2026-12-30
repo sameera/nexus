@@ -838,7 +838,7 @@ The feature nav index (`<feature-path>/README.md`) is **not** written here. It i
 
 ## Phase 4b — Epic gate (nxs-epic-gate)
 
-Before showing the approval digest, run the **`nxs-epic-gate`** agent against the just-written `${DRAFT_DIR}/epic.md` draft. It is the planning-consistency check the story issues are filed behind. It verifies acceptance-criteria quality by `story_type`, story well-formedness (S/M sizing, INVEST), and epic internal consistency (no unresolved `[NEEDS CLARIFICATION]`, no self-contradicting terms). It checks the epic alone; story↔design coverage needs the decision record and is `/nxs.decision-record`'s job, not this gate's.
+Before showing the approval digest, run the **`nxs-epic-gate`** agent against the just-written `${DRAFT_DIR}/epic.md` draft. It is the planning-consistency check the story issues are filed behind. It verifies acceptance-criteria quality by `story_type`, story well-formedness (S/M sizing, INVEST), and epic internal consistency (open `[NEEDS CLARIFICATION]` markers, no self-contradicting terms). It checks the epic alone; story↔design coverage needs the decision record and is `/nxs.decision-record`'s job, not this gate's.
 
 ```
 Invoke: nxs-epic-gate
@@ -858,9 +858,11 @@ The gate's **mechanism observations** do not block (nxs-razor §6). Carry each i
 
 Fold the findings into Phase 5:
 
+Act on every finding as the report classes it:
+
 - **No critical/high findings** → carry the gate result into the digest as a one-line "epic gate: clean" and continue.
-- **Critical or high findings** → do **not** render the approval prompt. Surface the findings, fix `epic.md` in place (or resolve with the user where judgment is needed), then re-run the gate until it is clean. The gate is read-only; you apply the fixes.
-- **Exception: unresolved `[NEEDS CLARIFICATION]` markers.** Do **not** treat these as a blocking gate finding to auto-fix here. Their disposition belongs to the user at the **Phase 5 open-questions gate** (`answer` vs. `proceed` with them embedded), not to this gate. Carry any such finding forward as context for that gate and continue. The gate's other checks (AC quality, sizing/INVEST, self-contradiction) still block as normal.
+- **Critical or high finding** → do **not** render the approval prompt. Surface the findings, fix `epic.md` in place (or resolve with the user where judgment is needed), then re-run the gate until it is clean. The gate is read-only; you apply the fixes.
+- **Decision-required item** → take it to the **Phase 5 open-questions gate**.
 
 ## Phase 5 — Approval digest (MANDATORY STOP)
 
@@ -876,7 +878,7 @@ The notice is never written into the epic, and it asks no question: the lead can
 
 **The size banner** stands in the epic only when the lead went on past the right-size question, which is so when the outline's rollup is above M. It follows the draft's complexity. At L, it is the utilization-risk banner. At XL or XXL, it is the scope warning. At M or smaller, there is no banner. It names the size of the stories that are filed and never says that the epic grew. A draft with no outline keeps a banner only if it already holds one, re-derived the same way.
 
-**Open questions gate (MANDATORY STOP).** If `## Open Questions` carries any `[NEEDS CLARIFICATION]` items, issue creation is **blocked**. Present each item using the clarification format (Guidelines), then ask via **`AskUserQuestion`** (per the interaction convention) how to unblock:
+**Open questions gate (MANDATORY STOP).** If `## Open Questions` carries any `[NEEDS CLARIFICATION]` items, or the epic gate reports a decision-required item, issue creation is **blocked**. Present each item using the clarification format (Guidelines), then ask via **`AskUserQuestion`** (per the interaction convention) how to unblock:
 
 | Option | Action |
 |--------|--------|
@@ -887,6 +889,8 @@ Only one of these two selections unblocks the gate. **Do NOT render the approval
 
 - **answer** → apply the answers, remove every marker (loop until `## Open Questions` is empty), then render the digest below.
 - **proceed** → keep the markers in place and render the digest below, with the `## Open Questions` items surfaced in the digest (see the digest template) so the reviewer approves the epic *knowing* it ships with unresolved questions.
+
+The unblocking choice offers exactly the options **answer** and **proceed**. A question's own answers are never among them. The lead settles each question once in a session, whichever report names it. A question the lead chose to proceed with is not asked again, also when the epic gate reports it after the approval.
 
 Then render the digest:
 

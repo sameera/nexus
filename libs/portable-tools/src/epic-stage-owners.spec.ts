@@ -443,7 +443,7 @@ describe("a razor command whose output the stage used to describe", () => {
         const gate: string = stagePart(STEPS[1].from, STEPS[1].to);
         expect(gate).toMatch(/blocking razor finding is a high finding: do not render the Phase 5 digest/);
         expect(gate).toMatch(/mechanism observations\*\* do not block[^.]*\. Carry each into the Phase 5 digest/);
-        expect(gate).toMatch(/Exception: unresolved `\[NEEDS CLARIFICATION\]` markers/);
+        expect(gate).toMatch(/Decision-required item\*\* → take it to the \*\*Phase 5 open-questions gate\*\*/);
     });
 });
 

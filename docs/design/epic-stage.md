@@ -40,6 +40,10 @@ A reason that the razor or the asset contract already gives is not repeated here
 - **Nothing is published while drafting.** "The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing and leaves the store unchanged."
 - **The rule on the queue folder came from a success metric of an earlier epic.** "After this command completes, the working tree shows **zero** new files under `.nexus/queue/` (Success Metric 1)." The planning invariants block holds the rule now.
 
+## Phase 4b — Epic gate (nxs-epic-gate)
+
+- **The lead decides what happens to an open question, not the epic gate.** "Their disposition belongs to the user at the **Phase 5 open-questions gate** (`answer` vs. `proceed` with them embedded), not to this gate."
+
 ## Phase 5 — Approval digest (MANDATORY STOP)
 
 - **`revise` leaves the stored check result beside the draft.** It is left there "so the attach step runs on the resumed filing too".

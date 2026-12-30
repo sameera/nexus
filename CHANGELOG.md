@@ -19,6 +19,10 @@ behaviour says so.
   it can meet the question before drafting.
 - **`epic` reports a draft that outgrew its outline.** The approval digest states the higher size and what
   raised it. A risk banner now follows the size of the stories that are filed.
+- **`epic` and its gate agree on open questions.** The epic gate reported an unresolved clarification as
+  a high finding, and `epic` then ignored that severity. The gate now reports it as decision-required,
+  outside the four severities, and `epic` acts on the report as given. You answer or proceed once. If
+  you run the gate by itself, read the decision-required count as well as the severities.
 
 ## 2.0.1
 

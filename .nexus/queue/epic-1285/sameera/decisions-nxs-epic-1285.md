@@ -12,3 +12,8 @@
 - **Choice:** One subsection ahead of the digest holds the comparison, the growth notice and the banner rule; approval re-derivation points to it.
 - **Why:** The comparison runs each time the digest is shown, also on a resumed draft that skips Phases 2 to 4.
 - **Refuted alternative:** Compare at the end of Phase 3, which a resumed draft never runs.
+
+## 2026-12-30 — Decision-required count sits at the end of the severity line
+- **Choice:** The epic gate adds `decision-required <D>` to the severity line and the class to the clarification line.
+- **Why:** The record names both places, and the eval grader reads the critical and high counts unchanged.
+- **Refuted alternative:** A separate report line for the count.
