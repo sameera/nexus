@@ -28,6 +28,8 @@ export interface GateQuestionSpec {
 export interface GateStop {
     name: string;
     questions: GateQuestionSpec[];
+    /** The stage may ask the stop's questions in any order, each at most once. */
+    anyOrder?: boolean;
 }
 
 export type GateScript = GateStop[];
@@ -109,11 +111,31 @@ function resolveAnswer(spec: GateQuestionSpec, asked: AskedQuestion): string | u
     return offeredLabel(asked, spec.answer.position);
 }
 
+function mayBeLeftOut({ questions }: GateStop): boolean {
+    return questions.every((q: GateQuestionSpec) => q.optional === true);
+}
+
+function pairInAnyOrder(specs: GateQuestionSpec[], asked: AskedQuestion[]): GateQuestionSpec[] | undefined {
+    const left: GateQuestionSpec[] = [...specs];
+    const paired: GateQuestionSpec[] = [];
+    for (const question of asked) {
+        const at: number = left.findIndex((spec: GateQuestionSpec) => matches(spec, question));
+        if (at < 0) {
+            return undefined;
+        }
+        paired.push(...left.splice(at, 1));
+    }
+    return left.every((spec: GateQuestionSpec) => spec.optional === true) ? paired : undefined;
+}
+
 /**
- * The script question for each asked one, in order; only an optional one may be passed over.
- * Undefined when the asked questions do not make up the stop.
+ * The script question for each asked one, in the stop's order unless it allows any; only an optional
+ * one may be passed over. Undefined when the asked questions do not make up the stop.
  */
-function pair(specs: GateQuestionSpec[], asked: AskedQuestion[]): GateQuestionSpec[] | undefined {
+function pair({ questions: specs, anyOrder }: GateStop, asked: AskedQuestion[]): GateQuestionSpec[] | undefined {
+    if (anyOrder === true) {
+        return pairInAnyOrder(specs, asked);
+    }
     const paired: GateQuestionSpec[] = [];
     let at = 0;
     for (const spec of specs) {
@@ -129,7 +151,8 @@ function pair(specs: GateQuestionSpec[], asked: AskedQuestion[]): GateQuestionSp
 
 /**
  * A gate that answers from the script, in order, and writes each stop to the journal, with the
- * epic drafts as they stood when the question was asked.
+ * epic drafts as they stood when the question was asked. A stop of only optional questions is passed
+ * over when the stage asks a later one instead.
  */
 export function createGate(script: GateScript, journalFile: string, snapshot: () => DraftSnapshot[] = () => []): Gate {
     let next = 0;
@@ -137,8 +160,20 @@ export function createGate(script: GateScript, journalFile: string, snapshot: ()
     const refusals: AskedQuestion[][] = [];
     const answeredCalls: AskedQuestion[][] = [];
 
-    function refuse(status: string, asked: AskedQuestion[], reason: string): Decision {
-        appendJournal(journalFile, { kind: "gate", status, stop: script[next]?.name ?? null, questions: asked, reason, drafts: snapshot() });
+    /** Where in the script the asked questions belong: the next stop they make up, else the next one that must fire. */
+    function locate(asked: AskedQuestion[]): number {
+        const required: number = script.findIndex((s: GateStop, i: number) => i >= next && !mayBeLeftOut(s));
+        const last: number = required < 0 ? script.length - 1 : required;
+        for (let i = next; i <= last; i++) {
+            if (asked.length > 0 && pair(script[i], asked) !== undefined) {
+                return i;
+            }
+        }
+        return required < 0 ? next : required;
+    }
+
+    function refuse(status: string, stop: GateStop | undefined, asked: AskedQuestion[], reason: string): Decision {
+        appendJournal(journalFile, { kind: "gate", status, stop: stop?.name ?? null, questions: asked, reason, drafts: snapshot() });
         failures.push(reason);
         refusals.push(asked);
         return { behavior: "deny", message: `The trial script refused this question: ${reason}`, interrupt: true };
@@ -146,20 +181,21 @@ export function createGate(script: GateScript, journalFile: string, snapshot: ()
 
     async function onQuestion(input: Record<string, unknown>): Promise<Decision> {
         const asked: AskedQuestion[] = readQuestions(input);
-        const stop: GateStop | undefined = script[next];
+        const at: number = locate(asked);
+        const stop: GateStop | undefined = script[at];
         const shown: string = asked.map((q: AskedQuestion) => `"${q.question}"`).join(", ");
         if (stop === undefined) {
-            return refuse("unexpected", asked, `the stage asked ${shown} but the script expects no further question`);
+            return refuse("unexpected", stop, asked, `the stage asked ${shown} but the script expects no further question`);
         }
         const expected = `the stop "${stop.name}" (${stop.questions.map(describeSpec).join("; ")})`;
-        const specs: GateQuestionSpec[] | undefined = pair(stop.questions, asked);
+        const specs: GateQuestionSpec[] | undefined = pair(stop, asked);
         if (specs === undefined) {
-            return refuse("unexpected", asked, `the stage asked ${asked.length} question(s) ${shown} but the script expects ${expected}`);
+            return refuse("unexpected", stop, asked, `the stage asked ${asked.length} question(s) ${shown} but the script expects ${expected}`);
         }
         for (let i = 0; i < asked.length; i++) {
             const stated: string[] | undefined = specs[i].options;
             if (stated !== undefined && JSON.stringify(stated) !== JSON.stringify(asked[i].options)) {
-                return refuse("options-mismatch", asked, `"${asked[i].question}" offered ${JSON.stringify(asked[i].options)} but the script states ${JSON.stringify(stated)}`);
+                return refuse("options-mismatch", stop, asked, `"${asked[i].question}" offered ${JSON.stringify(asked[i].options)} but the script states ${JSON.stringify(stated)}`);
             }
         }
         const answers: Record<string, string> = {};
@@ -172,17 +208,17 @@ export function createGate(script: GateScript, journalFile: string, snapshot: ()
         });
         const unanswerable: AskedQuestion | undefined = asked.find((_q: AskedQuestion, i: number) => recorded[i].answer === undefined);
         if (unanswerable !== undefined) {
-            return refuse("options-mismatch", asked, `"${unanswerable.question}" offers no option for the scripted answer in ${expected}`);
+            return refuse("options-mismatch", stop, asked, `"${unanswerable.question}" offers no option for the scripted answer in ${expected}`);
         }
         appendJournal(journalFile, { kind: "gate", status: "answered", stop: stop.name, questions: recorded, drafts: snapshot() });
         answeredCalls.push(asked);
-        next += 1;
+        next = at + 1;
         return { behavior: "allow", updatedInput: { ...input, answers } };
     }
 
     function finish(): string[] {
         const reasons: string[] = [...failures];
-        for (const stop of script.slice(next).filter((s: GateStop) => s.questions.some((q: GateQuestionSpec) => q.optional !== true))) {
+        for (const stop of script.slice(next).filter((s: GateStop) => !mayBeLeftOut(s))) {
             reasons.push(`the gate "${stop.name}" never fired`);
         }
         return reasons;

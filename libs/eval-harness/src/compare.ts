@@ -80,11 +80,12 @@ function onlyIn(one: Map<string, boolean>, other: Map<string, boolean>): FileCha
 }
 
 /**
- * A refused question, the time limit, an unsuccessful end of the stage or a seed that never
- * arrived. Without a final result there is no token count, which says the same.
+ * A refused question, a scripted stop never reached, a missing completion report, the time limit,
+ * an unsuccessful end of the stage or a seed that never arrived. Without a final result there is no
+ * token count, which says the same.
  */
 function wasCutShort({ failures, counts }: BaselineTrial): boolean {
-    return counts.tokens === null || failures.some((f) => f.consequence || ["time-limit", "stage", "seed"].includes(f.check));
+    return counts.tokens === null || failures.some((f) => f.consequence || ["gate", "completion-report", "time-limit", "stage", "seed"].includes(f.check));
 }
 
 function compareTask(baseline: BaselineTask, later: BaselineTask): TaskComparison {

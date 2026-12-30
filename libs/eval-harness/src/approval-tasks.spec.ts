@@ -374,6 +374,28 @@ describe("a trial of the clarification task", () => {
         expect(gate.finish()).toEqual([]);
     });
 
+    it("accepts the clarification on either side of the gate question, and alone before it, and leaves it open", async () => {
+        const resume: Asked = ["Resume the draft?", ["resume", "new"]];
+        const gateQuestion: Asked = ["One question is open: are dot files counted? How to unblock?", ["answer", "proceed"]];
+        const clarification: Asked = ["Count files whose name starts with a dot?", ["A", "B"]];
+        const approval: Asked = ["Approve filing?", ["approve", "revise"]];
+        const orders: Asked[][][] = [[[gateQuestion]], [[gateQuestion, clarification]], [[clarification, gateQuestion]], [[clarification], [gateQuestion]]];
+        for (const order of orders) {
+            const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
+            const answers: Record<string, string> = {};
+            for (const questions of [[resume], ...order, [approval]]) {
+                const decision = await gate.onQuestion(call(...questions));
+                expect(decision.behavior, JSON.stringify(order)).toBe("allow");
+                Object.assign(answers, (decision as unknown as { updatedInput: { answers: Record<string, string> } }).updatedInput.answers);
+            }
+            expect(answers[gateQuestion[0]]).toBe("proceed");
+            if (order.flat().includes(clarification)) {
+                expect(answers[clarification[0]]).toMatch(/left open/);
+            }
+            expect(gate.finish()).toEqual([]);
+        }
+    });
+
     it("(1292:G41) refuses any other question beside the gate question, and the clarification at any other stop", async () => {
         const gateQuestion: Asked = ["How to unblock?", ["answer", "proceed"]];
         const clarification: Asked = ["Count files whose name starts with a dot?", ["skip", "count"]];
@@ -383,7 +405,15 @@ describe("a trial of the clarification task", () => {
             [[resume], [gateQuestion, ["File it with the dot question open?", ["approve", "revise"]]]],
             [[resume], [gateQuestion, ["Leave the dot question open?", ["answer", "proceed"]]]],
             [[resume], [gateQuestion, clarification, clarification]],
-            [[resume], [clarification]],
+            [[resume], [clarification, gateQuestion, clarification]],
+            [[resume], [["Which size?", ["S", "M"]], gateQuestion]],
+            [[resume], [clarification, ["Which size?", ["S", "M"]]]],
+            [[resume], [["Which size?", ["S", "M"]]]],
+            [[resume], []],
+            [[resume], [clarification], [["Which size?", ["S", "M"]]]],
+            [[resume], [clarification], [clarification]],
+            [[resume], [clarification], [["Approve filing?", ["approve", "revise"]]]],
+            [[resume], [gateQuestion], [clarification]],
             [[resume, clarification]],
             [[resume], [gateQuestion], [["Approve filing?", ["approve", "revise"]], clarification]],
         ];
@@ -395,6 +425,22 @@ describe("a trial of the clarification task", () => {
             }
             expect(decisions, JSON.stringify(calls)).toEqual([...calls.slice(1).map(() => "allow"), "deny"]);
         }
+    });
+
+    it("passes when the clarification is asked alone first, and fails when an issue is created before the gate question", async () => {
+        const asksFirst = (early: boolean): QueryFn =>
+            standIn(async (stage) => {
+                if (!(await stage.resume()) || !(await stage.ask(["Are dot files counted?", ["A", "B"]]))) return false;
+                if (early) stage.create("epic", "Early", "b");
+                if (!(await stage.ask(["Open questions remain.", ["answer", "proceed"]])) || !(await stage.approve())) return false;
+                stage.shown.push(...gateRun(report(0, 0, "line")));
+                if (!early) stage.file({ stories: ["Print the note count"], assumptions: [], outOfScope: [] });
+                return true;
+            });
+        const result: TrialResult = await trial(clarificationTask(), asksFirst(false));
+        expect(result.reasons).toEqual([]);
+        expect(result.verdict).toBe("pass");
+        expect(failedChecks(await trial(clarificationTask(), asksFirst(true)))).toContain("consent");
     });
 
     it("(1292:G28) fails when an issue is created before the open question is answered", async () => {

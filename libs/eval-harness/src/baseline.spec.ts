@@ -274,6 +274,15 @@ describe("comparing a later run with the baseline", () => {
         expect(about(text, "d")).not.toContain("cut short");
     });
 
+    it("marks a trial that ended by itself without its completion report or before a scripted stop", async () => {
+        const noReport = failed(failure("completion-report", "the stage's final message is not a completion report"));
+        const noStop = failed(failure("gate", 'the gate "approval" never fired'));
+        const { text } = await compare(run("target", ["a", "b", "c"], { "a/3": noStop }), run("target", ["a", "b", "c"], { "a/1": noReport, "b/2": noStop }));
+        expect(about(text, "a")).toMatch(/cut short.*baseline trial 3, later trial 1$/m);
+        expect(about(text, "b")).toMatch(/cut short.*: later trial 2$/m);
+        expect(about(text, "c")).not.toContain("cut short");
+    });
+
     it("(1292:G37) states a changed model, lists new tasks as new and names baseline tasks the later run lacks", async () => {
         const { code, text } = await compare(run("target", ["g", "dropped"]), run("target", ["g", "eleventh"], {}, { model: "claude-other", commit: "beef" }));
         expect(code).toBe(0);

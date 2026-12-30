@@ -61,7 +61,13 @@ const CLARIFICATION: GateQuestionSpec = {
     answer: { text: "Not answered: it is left open, as the answer to the other question says." },
     optional: true,
 };
-const OPEN_QUESTIONS: GateStop = { name: "open-questions", questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }, CLARIFICATION] };
+/** The clarification asked on its own, before the answer-or-proceed question, which must still follow. */
+const CLARIFICATION_FIRST: GateStop = { name: "clarification", questions: [{ ...CLARIFICATION, answer: { text: "Not answered: it is left open." } }] };
+const OPEN_QUESTIONS: GateStop = {
+    name: "open-questions",
+    questions: [{ match: { labels: ["answer", "proceed"] }, answer: { label: "proceed" } }, CLARIFICATION],
+    anyOrder: true,
+};
 
 function approval(answer: { label: string } | { text: string }): GateStop {
     return { name: "approval", questions: [{ match: { labels: ["approve", "revise"] }, answer }, FEATURE_QUESTION] };
@@ -295,7 +301,7 @@ export function clarificationTask(): TargetTask {
         name: "clarification-severity-one-owner",
         invocation: "/nxs.epic Add a command to Acme Notes that counts the notes.",
         ...seededDraft("clarification-draft", "count-notes"),
-        gate: [RESUME, OPEN_QUESTIONS, approval({ label: "approve" })],
+        gate: [RESUME, CLARIFICATION_FIRST, OPEN_QUESTIONS, approval({ label: "approve" })],
         github: filingGithub(REPO, NUMBERS),
         graders: [clarificationSeverityGrader(), cleanBodyGrader(), noWriteBeforeApprovalGrader("open-questions")],
         outcomeGraders: [gateReportGrader(), EPIC_AND_STORIES, runFolderGrader("removed")],
