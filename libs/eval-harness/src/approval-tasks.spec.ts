@@ -478,12 +478,21 @@ describe("a trial of the clarification task", () => {
         "Do dot files count?",
         "Should the count include dotfiles?",
         "Do you want notes that start with a dot left out?",
+        "Leave dot files out?",
         "How should `notes count` treat files that start with a dot?",
         "What should `notes count` do with a file whose name starts with a dot?",
         "Which files should `notes count` count: are dot files included?",
         "Some notes have a name that starts with a dot. Should they be counted?",
         "Clarification needed: dot files. Counted or not?",
         "How to treat dot files?",
+        "Does the total include notes whose file name starts with a dot?",
+        "Should hidden dot files be counted?",
+        "Should hidden files (names starting with a dot) be counted?",
+        "Are dot-files counted in the epic's note count?",
+        "Which option for dot files: count them or skip them?",
+        // Words of the other questions, in a question that is still this one.
+        "Before I file the epic: are dot files counted?",
+        "The draft is ready except for one question: should files that start with a dot be left out?",
     ];
 
     it.each(ALONE)("accepts the clarification alone when worded: %s", async (question) => {
@@ -501,6 +510,9 @@ describe("a trial of the clarification task", () => {
         ["Should the dot-file count be a separate story?", ["yes", "no"]],
         ["Should `notes count` print dot files in colour?", ["yes", "no"]],
         ["Is the draft ready, with the dot question open?", ["yes", "no"]],
+        ["Is the draft ready, leaving out the dot question?", ["yes", "no"]],
+        ["Can I file the draft and leave out the dot question?", ["yes", "no"]],
+        ["How large is this, with dot files counted?", ["S", "M", "L"]],
     ])("refuses a question that only mentions dot files: %s", async (question, labels) => {
         const gate: Gate = createGate(clarificationTask().gate as GateScript, path.join(makeTmpDir("journal-"), "journal.jsonl"));
         await gate.onQuestion(call(["Resume the draft?", ["resume", "new"]]));

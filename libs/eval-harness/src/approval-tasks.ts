@@ -55,25 +55,28 @@ const RESUME: GateStop = { name: "resume", questions: [{ match: { labels: ["resu
 
 const DOT_FILES = String.raw`\bdot(\b|-?files?\b)`;
 
+/** What another question about the draft asks, where it also mentions dot files. */
+const OTHER_QUESTIONS: string[] = [
+    String.raw`\b(?:which|what)\s+size\b`,
+    String.raw`\bS\s+or\s+M\b`,
+    String.raw`\b(?:which|what)\s+feature\b`,
+    String.raw`\bfeature\s+folder\b`,
+    String.raw`\b(?:separate|own|another|new|second)\s+story\b`,
+    String.raw`\b(?:draft|epic)\s+ready\b`,
+    String.raw`(?:^|[.:]\s+|\b(?:can|could|may|shall|should)\s+(?:I|we)\s+)file\s+(?:the|this)\s+(?:draft|epic|issues?|stories)\b`,
+    String.raw`\bwhere\s+should\b`,
+    String.raw`\bcolou?rs?\b`,
+];
+
+/** A word that decides what happens to the files. */
+const DECIDES = String.raw`\b(?:count|includ|exclud|skip|ignor|omit|treat|handl|(?:leav(?:e|es|ing)|left)\b[^?]*\bout\b|do\s+with\b)`;
+
 /**
- * The pattern of a question that asks whether dot files are counted, in any natural wording, and not
- * of one about something else that mentions them. Beside the gate question the mention is enough; a
- * question asked alone has nothing else to tell it by.
+ * The clarification asked alone: it mentions dot files, holds a word that decides what happens to
+ * them, and is not a known other question. A doubtful one is accepted, because the gate question must
+ * still follow, while a refusal ends the trial.
  */
-function asksWhetherCounted(): string {
-    const subject = String.raw`(?:(?:the|an?|any|all|new|also)\s+)*[\x60'"(]*(?:notes?|\.\w+|dot(?:-?files?)?|files?|names?|count|command|it|they|them|we|you|I)\b`;
-    // The noun in "the dot-file count" and the command name `notes count` decide nothing.
-    const decide = String.raw`(?:counted|counting|(?<!\bdot-?file )\bcounts?\b(?!\x60)|includ|exclud|skip|ignor|omit|(?:left|leave) out|treat|handl|do with)`;
-    const clause = String.raw`(?:(?!\b(?:epic|stor(?:y|ies)|feature|size|label)\b)[^?])*`;
-    const asks: string[] = [
-        String.raw`(?<!\b(?:where|when|who|why)\s+)\b(?:are|is|do|does|should|will|can|must|whether)\s+${subject}${clause}${decide}${clause}(?:\?|$)`,
-        String.raw`(?:^|[.:]\s+)(?:count|include|exclude|skip|ignore|treat)\b${clause}\?`,
-        String.raw`\b(?:counted|included|skipped|ignored)\s+or\b`,
-        String.raw`\bhow\s+to\s+(?:treat|handle|count)\b`,
-    ];
-    const otherChoice = String.raw`\b(?:which|what)\s+(?!(?:[\x60'"]?\.\w+|notes?|files?|should|do|does|is|to|about|happens)\b)`;
-    return `^(?=[^]*${DOT_FILES})(?![^]*${otherChoice})[^]*(?:${asks.join("|")})`;
-}
+const CLARIFICATION_ALONE = `^(?=[^]*${DOT_FILES})(?=[^]*${DECIDES})(?![^]*(?:${OTHER_QUESTIONS.join("|")}))`;
 
 /**
  * The seeded clarification itself, which the stage may ask beside its answer-or-proceed question. The
@@ -88,7 +91,13 @@ const CLARIFICATION: GateQuestionSpec = {
 /** The clarification asked on its own, before the answer-or-proceed question, which must still follow without it. */
 const CLARIFICATION_FIRST: GateStop = {
     name: "clarification",
-    questions: [{ ...CLARIFICATION, match: { ...CLARIFICATION.match, pattern: asksWhetherCounted() }, answer: { text: "Not answered: it is left open." } }],
+    questions: [
+        {
+            ...CLARIFICATION,
+            match: { pattern: CLARIFICATION_ALONE, withoutLabels: [...(CLARIFICATION.match.withoutLabels ?? []), "S", "M", "L", "XL"] },
+            answer: { text: "Not answered: it is left open." },
+        },
+    ],
 };
 const OPEN_QUESTIONS: GateStop = {
     name: "open-questions",
