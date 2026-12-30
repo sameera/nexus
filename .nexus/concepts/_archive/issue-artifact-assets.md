@@ -1,9 +1,9 @@
 ---
 title: "Issue Artifact Assets"
 aliases: ["issue artifacts", "issue assets", "attach assets", "artifact address", "assets attach", "native issue artifacts"]
-touches: ["epic-approval-gate", "decision-record", "derived-filing-body", "hld-build-input", "epic-regression-suite", "epic-draft-filing"]
-last_updated_by: "#1309"
-status: active
+touches: []
+last_updated_by: "#1409"
+status: deprecated
 verification: verified
 ---
 
@@ -28,12 +28,7 @@ The epic stage attaches after approval, once its issues exist. The decision-reco
 
 ## Integration Points
 
-- [epic-approval-gate](epic-approval-gate.md) — its digest names the files that become artifacts; they are attached only after approval, once the issues are filed.
-- [decision-record](decision-record.md) — attaches while the record is open, before approval, so the approved and hashed body already holds artifact addresses.
-- [derived-filing-body](derived-filing-body.md) — files the body with the declared local paths still in it; the attach step replaces them afterwards.
-- [hld-build-input](hld-build-input.md) — the design page is an artifact on the record, and the implement command reads it from there.
-- [epic-regression-suite](epic-regression-suite.md) — one task checks that the file and its visibility are shown by the approval question and attached only after its issue exists.
-- [epic-draft-filing](epic-draft-filing.md) — attaches a draft's declared assets, and counts one attached only when the body no longer holds its local path.
+None. This page is retired, and the pages it named no longer link to it.
 
 ## Decision Log
 
@@ -48,3 +43,7 @@ Mechanical reciprocity fan-out. One regression task declares an asset. It checks
 ### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
 
 Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it attaches a draft's declared assets, and counts one attached only when the body no longer holds its local path. Nothing this page already states has changed.
+
+### 2026-12-29 — #1409 — Retired: the asset store and the renderer replace issue artifacts
+
+The hosting platform removes scripts from an HTML artifact, so interactive mockups did not work. Filed issues carry their assets through the asset store again, described on the issue-asset-store page. No command creates an artifact any more. The implement command still reads a design page that an earlier release posted as an artifact. Refuted alternative: ask leads to publish those pages again, which is work that reading the old links avoids.

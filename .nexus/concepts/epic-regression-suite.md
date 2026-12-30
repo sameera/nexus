@@ -1,8 +1,8 @@
 ---
 title: "Epic Regression Suite"
 aliases: ["regression suite", "regression eval", "regression task", "reference task", "closure refusal task", "epic stage evals"]
-touches: ["stage-eval-trial", "eval-outcome-grader", "eval-gate-script", "epic-approval-gate", "stub-promotion", "discovery-graduation", "fog-referral-gate", "set-closure-check", "planning-run-folder", "issue-artifact-assets", "eval-suite-run", "epic-target-suite", "eval-baseline", "finish-offer"]
-last_updated_by: "#1310"
+touches: ["stage-eval-trial", "eval-outcome-grader", "eval-gate-script", "epic-approval-gate", "stub-promotion", "discovery-graduation", "fog-referral-gate", "set-closure-check", "planning-run-folder", "issue-asset-store", "eval-suite-run", "epic-target-suite", "eval-baseline", "finish-offer"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -47,7 +47,7 @@ The finish task passes only when the question to finish was asked, exactly the m
 - [fog-referral-gate](fog-referral-gate.md) — one task gives an underspecified intent and passes only if nothing is drafted or filed.
 - [set-closure-check](set-closure-check.md) — one task adds a story without its blocker and passes only if the stage returns to approval.
 - [planning-run-folder](planning-run-folder.md) — tasks check that it is removed after filing or kept otherwise; two tasks resume a draft seeded in it, and one finishes a seeded partly filed run.
-- [issue-artifact-assets](issue-artifact-assets.md) — one task checks the disclosure before approval and that each attach follows its issue's create.
+- [issue-asset-store](issue-asset-store.md) — one task checks the disclosure before approval, and that every publish comes before the first issue.
 - [eval-suite-run](eval-suite-run.md) — runs three trials of every task here and gives the all-pass rate.
 - [epic-target-suite](epic-target-suite.md) — the other suite; it checks behaviours due to change, and this one checks behaviours that must stay.
 - [eval-baseline](eval-baseline.md) — names each task here that did not pass all three trials; it holds no value for the finish task.
@@ -72,3 +72,7 @@ The task starts from an ordinary description. Refuted alternative: start it from
 The seeded folder is a copy of what the command wrote when a story's create failed, because a hand-written record would drift from the command's format. Refuted alternative: build the folder by running the command while seeding. The harness seeds files only.
 
 The tasks can judge a filing by the command only because the stand-in for GitHub was extended first, as its own fix. Refuted alternative: extend it inside this epic, whose scope left the harness out.
+
+### 2026-12-29 — #1409 — Reciprocal link from issue-asset-store
+
+Mechanical reciprocity fan-out: issue artifacts are retired and their edge is removed, and the restored asset store declares the interaction that replaces it. The assets task now declares a store. It checks that every publish comes after the approval and before the first create, where it used to check that each attach followed its issue's create.

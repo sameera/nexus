@@ -1,6 +1,6 @@
 ---
 concept: filing-repeat
-source_sha: 5c62527c60b8e479df41bc238511589fbafff656
+source_sha: cb1e1bb904b7647344ffca330c04b691fd33e9e2
 generated: 2026-12-29
 ---
 
@@ -13,5 +13,6 @@ generated: 2026-12-29
 - `libs/portable-tools/src/epic-file-resume.ts` — recognises an interrupted promotion and matches the stories of a run the stage left half filed
 - `libs/portable-tools/src/epic-file.ts` — decides whether the recorded content is fixed, and continues or holds back
 - `libs/portable-tools/src/epic-file-resume.spec.ts` — coverage for stops between steps, stage runs and held stories
+- `libs/portable-tools/src/epic-file-assets.ts` — reuses what was published and mends issues filed before the publish
 - `components/commands/nxs.epic.md` — finishes a stopped run by repeating the command (#1402)
 - `libs/portable-tools/src/epic-stage-finish.spec.ts` — pins finishing after a stop before any platform call, older runs included (#1402)

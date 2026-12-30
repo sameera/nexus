@@ -1,8 +1,8 @@
 ---
 title: "Filing Repeat"
 aliases: ["filing record", "resume a filing", "half-filed epic", "continue a stage run", "interrupted promotion", "approved text fixed at first write"]
-touches: ["epic-draft-filing", "planning-run-folder", "derived-filing-body", "resumable-batch-filing", "stub-promotion", "applied-selection", "finish-offer"]
-last_updated_by: "#1310"
+touches: ["epic-draft-filing", "planning-run-folder", "derived-filing-body", "resumable-batch-filing", "stub-promotion", "applied-selection", "issue-asset-store", "finish-offer"]
+last_updated_by: "#1409"
 status: active
 verification: verified
 ---
@@ -38,6 +38,7 @@ Under its own filing record, the command reuses a child that carries a missing s
 - [resumable-batch-filing](resumable-batch-filing.md) — its ledgers tell a repeat which issues exist; the command seeds one from a run the stage started.
 - [stub-promotion](stub-promotion.md) — recognises a promotion that happened before the epic's number was saved.
 - [applied-selection](applied-selection.md) — the applied selection is part of the filing record, so a repeat does not apply it again.
+- [issue-asset-store](issue-asset-store.md) — what was published is recorded at once, and a repeat publishes only a file that is missing or was edited.
 - [finish-offer](finish-offer.md) — finds the stopped run in a new session, asks the lead, and then repeats the command.
 
 ## Decision Log
@@ -57,3 +58,9 @@ Two small windows stay open. If the process dies after the tracker accepts a cre
 ### 2026-12-29 — #1310 — The stage offers this repeat to the lead
 
 The epic stage now files through the command, so a draft that names its epic without a filing record in force can only come from the stage as it was before. The page says so. In a new session the stage finds a stopped run and asks the lead whether to finish it. For an older run it first supplies the labels of the missing stories. The command's own rules did not change.
+
+### 2026-12-29 — #1409 — A repeat reuses what was published
+
+The filing record now keeps each published asset. A repeat uses it again only when the file's bytes, the store and the place in the store are the same. Refuted alternative: publish everything on each repeat. It lost because the store is never cleaned, so every copy would stay.
+
+An issue that existed before anything was published may still hold a local path, for example after a run that release 1.63 left half filed. The command reads such an issue and replaces only the declared paths. Refuted alternative: leave these issues alone, which would keep the local path in them for good.
