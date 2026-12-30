@@ -1,8 +1,8 @@
 ---
 title: "Applied Selection"
 aliases: ["apply the selection", "selected numbers", "checklist numbers", "flipped lines", "selection applied once", "left-out stories"]
-touches: ["epic-draft-filing", "filing-repeat", "addition-gate", "set-closure-check", "reading-list"]
-last_updated_by: "#1309"
+touches: ["epic-draft-filing", "filing-repeat", "addition-gate", "set-closure-check", "reading-list", "approved-set-filing"]
+last_updated_by: "#1310"
 status: active
 verification: verified
 ---
@@ -17,7 +17,7 @@ The command numbers the checklist exactly as the reviewer saw it, with the readi
 
 An accepted selection is recorded first, together with the draft as the reviewer read it. The draft is then replaced in one step. It loses every story, criterion, boundary and order row outside the set, and its smallest usable version line names exactly the filed stories.
 
-The lead can still change the set before anything is filed. With the kept copy put back, new numbers are accepted; without new numbers the recorded selection is applied again. With the draft edited, a call without numbers applies the ticks it then has. An asked-for story deleted from it counts as left out and is deferred. A story whose unchanged text stands under a new title was only renamed. When that cannot be told, the story counts as left out and a warning names both titles.
+The lead can still change the set before anything is filed. With the kept copy put back, new numbers are accepted; without new numbers the recorded selection is applied again. With the draft edited, a call without numbers applies the ticks it then has. An asked-for story deleted from it counts as left out and is deferred. A story whose unchanged text stands under a new title was only renamed. When that cannot be told, the story counts as left out and a warning names both titles. The epic stage never puts the kept copy back.
 
 ## Key Invariants
 
@@ -35,6 +35,7 @@ The lead can still change the set before anything is filed. With the kept copy p
 - [addition-gate](addition-gate.md) — the numbered list whose typed selection this applies as code.
 - [set-closure-check](set-closure-check.md) — the same closure rule, run over the selected set before the draft is edited.
 - [reading-list](reading-list.md) — its pages are the last numbers on the checklist, and the limit of seven applies after the flip.
+- [approved-set-filing](approved-set-filing.md) — the stage hands over the numbers as typed, returns to the checklist on a refusal, and takes none after an applied selection.
 
 ## Decision Log
 
@@ -45,3 +46,7 @@ After the draft is edited, the same number names another line. So the selection 
 Edits to the complexity or a banner change no checklist line, so the stage can make them between two calls. Whether the selection was applied is told by comparing the draft with the recorded copy. Refuted alternative: a flag set after the edit, which a stop between the two would leave wrong.
 
 A story missing from the edited draft counts as left out unless its text stands under a new title. Refuted alternative: compare titles only, which would file a deferral stub for a story that is being filed.
+
+### 2026-12-29 — #1310 — The epic stage does not use the kept copy
+
+The command accepts new numbers once the kept copy of the draft is put back. The epic stage does not offer that. A plain approval on the restored draft would apply the earlier numbers again, and edits the lead made by hand would be lost. A lead who wants another set after an applied selection edits the draft. The command's own rules did not change.

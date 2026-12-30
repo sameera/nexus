@@ -2,7 +2,7 @@
 title: "Eval Outcome Grader"
 aliases: ["outcome grader", "shared graders", "expected issues", "approval stop", "clean-body grader", "run-folder grader", "issue write"]
 touches: ["stage-eval-trial", "eval-gate-script", "eval-github-fake", "epic-regression-suite", "razor-enforcement", "planning-run-folder", "eval-trial-verdict", "epic-target-suite"]
-last_updated_by: "#1292"
+last_updated_by: "#1310"
 status: active
 verification: verified
 ---
@@ -37,7 +37,7 @@ A task lists apart its checks of what must exist by the end. After a refused que
 - [stage-eval-trial](stage-eval-trial.md) — runs the task's graders after the stage ends and adds each reason to the verdict.
 - [eval-gate-script](eval-gate-script.md) — the consent check measures from the last answer of a stop the script names.
 - [eval-github-fake](eval-github-fake.md) — supplies each recorded call with its bodies and the answer it was given, which gives issue numbers and parents.
-- [epic-regression-suite](epic-regression-suite.md) — nine of its ten tasks are judged by these graders.
+- [epic-regression-suite](epic-regression-suite.md) — ten of its eleven tasks are judged by these graders; its finish task names the answer to finish as the stop the consent check measures from.
 - [razor-enforcement](razor-enforcement.md) — the clean-body check runs this shared checker, so a rule change moves the grader too.
 - [planning-run-folder](planning-run-folder.md) — the run-folder check judges whether this folder was removed or kept, through the toolkit's own listing.
 - [eval-trial-verdict](eval-trial-verdict.md) — each grader's reason carries its check's name into the verdict; a grader that cannot run makes an error.
@@ -52,3 +52,7 @@ The model writes titles and the number of stories fresh on every run, so expecte
 ### 2026-12-26 — #1292 — Checks of how a run ended are kept apart, and a broken grader is an error
 
 A refused question ends a run early, so issues that must exist by the end are missing for that reason alone. Those reasons stay in the result, marked as following from the refusal, so they do not hide which check failed. Refuted: a grader that reports nothing after a refusal, which drops true reasons. A grader that cannot run used to fail the trial. It now makes the trial an error, because it proves nothing about the stage.
+
+### 2026-12-29 — #1310 — The regression suite now has eleven tasks
+
+The epic regression suite gained a task that finishes a partly filed run, so its count on this page was out of date. The new task gives the consent check the answer to finish as its stop, which the check already accepted as an input. Nothing about this page's own behaviour changed.
