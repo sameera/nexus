@@ -8,7 +8,7 @@ behaviour says so.
 ## 2.0.1
 
 - **`nexus feature-issue migrate` finds the features of a workspace hub.** In a hub it looked only in
-  `docs/features`, so it found nothing and said the migration was complete. It now reads the hub's docs
+  `docs/features`, so it found no features and gave no epic a feature issue. It now reads the hub's docs
   root, which is the repository root unless `hub.docs-root` says otherwise, and records each feature as
   `features/<slug>`, the same path the `epic` stage records there. A lead who ran it in a hub runs it again. A single
   repository behaves as before.
