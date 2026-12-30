@@ -15,10 +15,8 @@ import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { extractMeta } from "@nexus/epic-resolve/meta";
 import { serializeEpic } from "@nexus/epic-resolve/serialize";
 import { type KindClassification, isDeclaredFeature, isDeclaredInitiative, readKindMarkers } from "@nexus/delivery-config/issue-kind";
+import { type LocalDocsRootResult, localDocsRoot } from "@nexus/workspace/resolve";
 import { type FeatureIssueRef, type FeatureLookup, type FeatureSetting, lookupFeature, readLedgerNumber } from "./feature-issue.js";
-
-/** Where the features live, relative to the checkout. */
-export const FEATURES_DIR = "docs/features";
 
 /** The scratch folder the feature batch is filed from. Its kept ledger is the filing ledger. */
 export const MIGRATION_DIR = ".nexus/tmp/feature-migration";
@@ -55,6 +53,13 @@ export interface MigrationGh {
     link?(number: number, feature: number): "linked" | "present" | "failed";
     /** Which of `numbers` the feature issue does not list as related. Null when it cannot be read. */
     missingRelated?(feature: number, numbers: number[]): number[] | null;
+    /** The repository the epics live in. Null when unresolved. Absent: every README link counts. */
+    epicRepository?(): RepoName | null;
+}
+
+export interface RepoName {
+    owner: string;
+    name: string;
 }
 
 /** An epic or stub as listed. Only its body is ever written. */
@@ -163,12 +168,23 @@ function resolvedWithoutFeatureIssue(number: number, title: string, body: string
     return markdown.replace(/^feature_issue:.*\n/m, "").replace(/^- \*\*feature issue:\*\*.*\n/m, "");
 }
 
+/**
+ * Whether a README link can name an issue of `repo`: a relative link, or an issue URL of that
+ * repository. The same number in another repository is a different issue.
+ */
+function pointsInto(url: string, repo: RepoName): boolean {
+    if (!/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) return true;
+    const issue: RegExpExecArray | null = /^(?:https?:)?\/\/[^/]+\/([^/]+)\/([^/]+)\/issues\/\d+\/?(?:[?#].*)?$/i.exec(url);
+    return issue !== null && `${issue[1]}/${issue[2]}`.toLowerCase() === `${repo.owner}/${repo.name}`.toLowerCase();
+}
+
 /** The epics each feature README lists, as issue number to feature path. */
-function readmeMembership(root: string, folders: FeatureFolder[]): Map<number, string[]> {
+function readmeMembership(root: string, folders: FeatureFolder[], repo: RepoName | null): Map<number, string[]> {
     const listed: Map<number, string[]> = new Map();
     for (const folder of folders) {
         const text: string = fs.readFileSync(path.join(root, folder.path, "README.md"), "utf8");
-        for (const m of text.matchAll(/\[#(\d+)\]\(/g)) {
+        for (const m of text.matchAll(/\[#(\d+)\]\(\s*<?([^)\s>]*)/g)) {
+            if (repo !== null && !pointsInto(m[2], repo)) continue;
             const paths: string[] = listed.get(Number(m[1])) ?? [];
             if (!paths.includes(folder.path)) paths.push(folder.path);
             listed.set(Number(m[1]), paths);
@@ -221,9 +237,20 @@ function indexStatement(index: string, slug: string): string | null {
     return match === null ? null : match[1].trim();
 }
 
+/**
+ * Where the features live, relative to the checkout, with forward slashes: `features` in a hub whose
+ * docs root is its repository root, `docs/features` in a single repository. The path is recorded on
+ * GitHub, so a docs root that cannot be resolved is a refusal and never a guess.
+ */
+function resolveFeaturesDir(root: string): { ok: true; dir: string } | { ok: false; reason: string } {
+    const resolved: LocalDocsRootResult = localDocsRoot(root);
+    if (!resolved.ok) return { ok: false, reason: resolved.error.message };
+    return { ok: true, dir: path.posix.join(resolved.docsRoot, "features") };
+}
+
 /** Every feature folder under the features directory that holds a README, in name order. */
-export function readFeatureFolders(root: string): FeatureFolder[] {
-    const dir: string = path.join(root, FEATURES_DIR);
+export function readFeatureFolders(root: string, featuresDir: string): FeatureFolder[] {
+    const dir: string = path.join(root, featuresDir);
     if (!fs.existsSync(dir)) return [];
     const indexFile: string = path.join(dir, "README.md");
     const index: string = fs.existsSync(indexFile) ? fs.readFileSync(indexFile, "utf8") : "";
@@ -234,7 +261,7 @@ export function readFeatureFolders(root: string): FeatureFolder[] {
         .sort()
         .map((slug) => {
             const text: string = fs.readFileSync(path.join(dir, slug, "README.md"), "utf8");
-            return { path: `${FEATURES_DIR}/${slug}`, name: readName(text, slug), statement: readStatement(text) ?? indexStatement(index, slug) };
+            return { path: `${featuresDir}/${slug}`, name: readName(text, slug), statement: readStatement(text) ?? indexStatement(index, slug) };
         });
 }
 
@@ -253,6 +280,10 @@ function addPointerLine(root: string, featurePath: string, issue: number): void 
     fs.writeFileSync(file, next);
 }
 
+function refusedReport(refused: string): MigrationReport {
+    return { refused, features: [], lines: [`Refused: ${refused}. Nothing was read or written.`], complete: false };
+}
+
 function refusal(setting: FeatureSetting): string | null {
     if (setting.state === "off") return "the repository keeps features in the docs tree: set github.features to types or labels in .nexus/config/settings.yml";
     if (setting.state === "no-type" || setting.state === "unknown-mode") return setting.message;
@@ -262,12 +293,22 @@ function refusal(setting: FeatureSetting): string | null {
 /** Find, and with `apply` file, the feature issue of every feature folder. */
 export function migrateFeatures(input: MigrationInput): MigrationReport {
     const refused: string | null = refusal(input.setting);
-    if (refused !== null) return { refused, features: [], lines: [`Refused: ${refused}. Nothing was read or written.`], complete: false };
+    if (refused !== null) return refusedReport(refused);
+    const located = resolveFeaturesDir(input.root);
+    if (!located.ok) return refusedReport(`the docs root could not be resolved: ${located.reason.replace(/\.$/, "")}`);
     const setting = input.setting as Extract<FeatureSetting, { state: "on" }>;
 
     const listed: FeatureIssueRef[] | null = input.gh.listFeatures();
     if (listed === null) {
         return { refused: null, features: [], lines: ["Stopped: the feature issues could not be listed. Nothing was written; re-run once GitHub answers."], complete: false };
+    }
+    // Resolved before any write: without it a README link cannot be told from another repository's.
+    let epicRepo: RepoName | null = null;
+    if (input.gh.epicRepository !== undefined) {
+        epicRepo = input.gh.epicRepository();
+        if (epicRepo === null) {
+            return { refused: null, features: [], lines: ["Stopped: the epic repository could not be resolved. Nothing was written; re-run once GitHub answers or declare github.epic-repo."], complete: false };
+        }
     }
     const retiredLabel: string = resolvePublishingKey(input.root, "retired-feature-label").trim().toLowerCase();
     const ledger: string = path.join(input.root, MIGRATION_DIR, LEDGER_FILE);
@@ -275,7 +316,8 @@ export function migrateFeatures(input: MigrationInput): MigrationReport {
 
     let typeMissing: string | null = null;
     const closeOwn: number[] = [];
-    const plans: FeaturePlan[] = readFeatureFolders(input.root).map((folder) => {
+    const folders: FeatureFolder[] = readFeatureFolders(input.root, located.dir);
+    const plans: FeaturePlan[] = folders.map((folder) => {
         const ledgerNumber: number | null = readLedgerNumber(ledger, folder.path);
         const lookup: FeatureLookup = lookupFeature({
             setting,
@@ -308,7 +350,7 @@ export function migrateFeatures(input: MigrationInput): MigrationReport {
     const toFile: FeatureToFile[] = [];
     for (const plan of plans) {
         if (plan.action !== "file") continue;
-        const folder = readFeatureFolders(input.root).find((f) => f.path === plan.path) as FeatureFolder;
+        const folder = folders.find((f) => f.path === plan.path) as FeatureFolder;
         toFile.push({ featurePath: plan.path, name: plan.name, statement: folder.statement as string });
     }
     let failure: string | null = null;
@@ -336,13 +378,13 @@ export function migrateFeatures(input: MigrationInput): MigrationReport {
     let open: boolean = plans.some((p) => p.action !== "reuse" && p.action !== "filed");
     if (input.gh.listMembers === undefined || failure !== null) return { refused: null, features: plans, lines, complete: !open && failure === null };
 
-    const members = migrateMembers(input, plans, lines);
+    const members = migrateMembers(input, folders, epicRepo, plans, lines);
     open = open || members === null || members.some((m) => m.action !== "done" && m.action !== "updated");
     return { refused: null, features: plans, lines, complete: !open, members: members ?? [] };
 }
 
 /** Name each epic and stub's feature issue in its body and link the two (D4, D5). */
-function migrateMembers(input: MigrationInput, plans: FeaturePlan[], lines: string[]): MemberPlan[] | null {
+function migrateMembers(input: MigrationInput, folders: FeatureFolder[], epicRepo: RepoName | null, plans: FeaturePlan[], lines: string[]): MemberPlan[] | null {
     const gh = input.gh as Required<MigrationGh>;
     const listed: MemberIssue[] | null = gh.listMembers();
     if (listed === null) {
@@ -350,7 +392,7 @@ function migrateMembers(input: MigrationInput, plans: FeaturePlan[], lines: stri
         return null;
     }
     const markers: KindClassification = readKindMarkers(input.root);
-    const readme: Map<number, string[]> = readmeMembership(input.root, readFeatureFolders(input.root));
+    const readme: Map<number, string[]> = readmeMembership(input.root, folders, epicRepo);
     const issueOf: Map<string, number | null> = new Map(plans.map((p) => [p.path, p.issue ?? null]));
     const planned: Set<string> = new Set(plans.filter((p) => p.action === "file").map((p) => p.path));
 

@@ -245,3 +245,48 @@ describe("nexus feature-issue migrate", () => {
         expect(result.code).toBe(0);
     });
 });
+
+describe("nexus feature-issue migrate in a workspace hub", () => {
+    function hub(manifest: string): string {
+        const root: string = repoWith(LABEL_FEATURES);
+        fs.writeFileSync(path.join(root, ".nexus", "config", "workspace.yml"), manifest);
+        fs.mkdirSync(path.join(root, "features", "alpha"), { recursive: true });
+        fs.writeFileSync(path.join(root, "features", "alpha", "README.md"), "# Alpha\n\nDoes alpha.\n");
+        return root;
+    }
+
+    const MANIFEST = "hub:\n  name: docs-hub\n  remote: git@github.com:acme/docs-hub.git\nmembers: []\n";
+
+    it("plans the features at the repository root and the epics that record them", async () => {
+        const epic: RestIssue = { number: 50, state: "open", body: "E\n\n<!-- nexus:epic-meta\nfeature_path: features/alpha\n-->\n", labels: [{ name: "epic" }], type: null };
+        const gh = fakeGh([restIssue(42, "features/alpha"), epic]);
+        const result = await call(["migrate"], hub(MANIFEST), gh.run);
+        expect(result.out).toContain("features/alpha: uses #42");
+        expect(result.out).toContain("#50: update → #42 (features/alpha)");
+        expect(result.out).not.toContain("docs/features");
+        // An epic is still to be updated, so the plan is not complete.
+        expect(result.code).toBe(1);
+    });
+
+    it("places epics only by README links into the declared epic-repo", async () => {
+        const root: string = hub(MANIFEST);
+        fs.writeFileSync(path.join(root, ".nexus", "config", "settings.yml"), `github:\n${LABEL_FEATURES}  epic-repo: acme/tracker\n`);
+        fs.appendFileSync(
+            path.join(root, "features", "alpha", "README.md"),
+            "\n- [#60](https://github.com/acme/tracker/issues/60)\n- [#61](https://github.com/acme/app/issues/61)\n",
+        );
+        const epic = (number: number): RestIssue => ({ number, state: "open", body: "Hand filed.", labels: [{ name: "epic" }], type: null });
+        const gh = fakeGh([restIssue(42, "features/alpha"), epic(60), epic(61)]);
+        const result = await call(["migrate"], root, gh.run);
+        expect(result.out).toContain("#60: update → #42 (features/alpha)");
+        expect(result.out).toMatch(/#61: unplaced/);
+    });
+
+    it("refuses a malformed workspace.yml with exit 1 and no gh call", async () => {
+        const gh = fakeGh([]);
+        const result = await call(["migrate", "--apply"], hub("hub: [unclosed\n"), gh.run);
+        expect(result.code).toBe(1);
+        expect(result.out).toContain("could not parse YAML");
+        expect(gh.calls).toEqual([]);
+    });
+});

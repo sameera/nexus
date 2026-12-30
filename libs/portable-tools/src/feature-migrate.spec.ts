@@ -300,3 +300,83 @@ describe("the migration under features: types (decision record #1061 D3, G10)", 
         expect(gh.filed).toHaveLength(1);
     });
 });
+
+function hubWith(folders: Record<string, string>, docsRoot?: string, featuresDir = "features"): string {
+    const root: string = fs.mkdtempSync(path.join(os.tmpdir(), "feature-migrate-hub-"));
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.mkdirSync(path.join(root, ".nexus", "config"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".nexus", "config", "settings.yml"), `github:\n${OPTED_IN}`);
+    const lines: string[] = ["hub:", "  name: docs-hub", "  remote: git@github.com:acme/docs-hub.git", ...(docsRoot ? [`  docs-root: ${docsRoot}`] : []), "members: []", ""];
+    fs.writeFileSync(path.join(root, ".nexus", "config", "workspace.yml"), lines.join("\n"));
+    for (const [slug, text] of Object.entries(folders)) {
+        fs.mkdirSync(path.join(root, featuresDir, slug), { recursive: true });
+        fs.writeFileSync(path.join(root, featuresDir, slug, "README.md"), text);
+    }
+    return root;
+}
+
+describe("migrate — a workspace hub's docs root (epic #74)", () => {
+    it("finds the folders at the hub's repository root, records features/<slug>, and points each README at its issue", () => {
+        const gh = new FakeGh();
+        const root = hubWith({ alpha: readme("Alpha", "Does alpha.") });
+        const report = run(root, gh, true);
+        expect(report.features).toMatchObject([{ path: "features/alpha", action: "filed", issue: 500 }]);
+        expect(gh.issues.map((i) => parseFeaturePath(i.body))).toEqual(["features/alpha"]);
+        expect(report.lines).toContain('  features/alpha: filed #500 "Alpha"');
+        expect(report.complete).toBe(true);
+        expect(fs.readFileSync(path.join(root, "features", "alpha", "README.md"), "utf8")).toContain("> Feature issue: #500");
+    });
+
+    it("takes the statement from the hub's features index when the README has none", () => {
+        const gh = new FakeGh();
+        const root = hubWith({ alpha: `# Alpha\n\n## Epics\n` });
+        fs.writeFileSync(path.join(root, "features", "README.md"), "# Features\n\n- [Alpha](alpha/README.md) — Does alpha from the index.\n");
+        run(root, gh, true);
+        expect(gh.filed[0]).toMatchObject({ featurePath: "features/alpha", statement: "Does alpha from the index." });
+    });
+
+    it("follows an explicit hub docs-root", () => {
+        const gh = new FakeGh();
+        const root = hubWith({ alpha: readme("Alpha", "Does alpha.") }, "./handbook/", "handbook/features");
+        const report = run(root, gh, true);
+        expect(report.features).toMatchObject([{ path: "handbook/features/alpha", action: "filed" }]);
+        expect(gh.issues.map((i) => parseFeaturePath(i.body))).toEqual(["handbook/features/alpha"]);
+        expect(fs.readFileSync(path.join(root, "handbook", "features", "alpha", "README.md"), "utf8")).toContain("> Feature issue: #500");
+    });
+});
+
+describe("migrate — a docs root that cannot be resolved", () => {
+    function expectRefused(root: string, reason: RegExp): void {
+        const gh = new FakeGh();
+        let typeProbes = 0;
+        gh.hasIssueType = () => (typeProbes++, true);
+        fs.mkdirSync(path.join(root, "docs", "features", "alpha"), { recursive: true });
+        fs.writeFileSync(path.join(root, "docs", "features", "alpha", "README.md"), readme("Alpha", "Does alpha."));
+        const before: string = snapshot(root);
+        const report = run(root, gh, true);
+        expect(report.refused).toMatch(reason);
+        expect(report.complete).toBe(false);
+        expect(report.lines.join("\n")).toMatch(reason);
+        expect([gh.listCalls, typeProbes, gh.filed.length]).toEqual([0, 0, 0]);
+        expect(snapshot(root)).toBe(before);
+    }
+
+    it("refuses on a malformed workspace.yml, naming the reason, and never falls back to docs/", () => {
+        const root = hubWith({});
+        fs.writeFileSync(path.join(root, ".nexus", "config", "workspace.yml"), "hub: [unclosed\n");
+        expectRefused(root, /workspace\.yml: could not parse YAML/);
+    });
+
+    it("refuses in a member whose hub is not checked out", () => {
+        const root = repoWith(OPTED_IN, {});
+        fs.writeFileSync(path.join(root, ".nexus", "config", "hub.yml"), "hub:\n  name: absent-hub-4711\n  remote: git@github.com:acme/absent-hub-4711.git\n");
+        expectRefused(root, /absent-hub-4711/);
+    });
+
+    it("still refuses a repository that has not opted in with the opt-in message first", () => {
+        const root = hubWith({});
+        fs.writeFileSync(path.join(root, ".nexus", "config", "settings.yml"), "github:\n  classification: labels\n");
+        fs.writeFileSync(path.join(root, ".nexus", "config", "workspace.yml"), "hub: [unclosed\n");
+        expect(run(root, new FakeGh(), true).refused).toMatch(/github\.features/);
+    });
+});

@@ -192,3 +192,101 @@ describe("migrate — epics and stubs name their feature issue (#1047)", () => {
         expect(report.lines.join("\n")).toMatch(/#1 does not list #21/);
     });
 });
+
+describe("migrate — epics and stubs in a workspace hub", () => {
+    it("gives the epic and the stub recording features/<slug> the filed issue's number, and a second run changes nothing", () => {
+        const root: string = repo();
+        fs.writeFileSync(
+            path.join(root, ".nexus", "config", "workspace.yml"),
+            "hub:\n  name: docs-hub\n  remote: git@github.com:acme/docs-hub.git\nmembers: []\n",
+        );
+        fs.mkdirSync(path.join(root, "features", "alpha"), { recursive: true });
+        const readmeFile: string = path.join(root, "features", "alpha", "README.md");
+        fs.writeFileSync(readmeFile, "# Alpha\n\nDoes alpha.\n");
+        const e = epicWithMeta(10, "feature_path: features/alpha");
+        const s = stub(11, "- **feature:** features/alpha");
+        const gh = new FakeGh([], [e, s]);
+        let filings = 0;
+        gh.fileFeatures = (items) => {
+            filings += items.length;
+            gh.features.push(...items.map((i) => ({ number: 1, state: "closed" as const, body: renderFeatureMeta(i.featurePath), labels: ["feature"], issueType: null })));
+            return { numbers: new Map(items.map((i) => [i.featurePath, 1])), failure: null };
+        };
+
+        const report = migrate(root, gh);
+        expect(e.body).toContain('feature_path: features/alpha\nfeature_issue: "#1"');
+        expect(s.body).toContain("- **feature:** features/alpha\n- **feature issue:** #1\n");
+        expect(report.lines).toContain("  #10: updated → #1 (features/alpha)");
+        expect(report.complete).toBe(true);
+        const pointed: string = fs.readFileSync(readmeFile, "utf8");
+        expect(pointed).toContain("> Feature issue: #1");
+
+        gh.edits = [];
+        const again = migrate(root, gh);
+        expect([filings, gh.edits]).toEqual([1, []]);
+        expect(fs.readFileSync(readmeFile, "utf8")).toBe(pointed);
+        expect(again.complete).toBe(true);
+    });
+});
+
+describe("migrate — only links to the epic repository place an epic", () => {
+    /** The feature READMEs list #13 through the given link targets; the epic repository is acme/tracker. */
+    function linked(links: Record<string, string>): string {
+        const root: string = repo();
+        for (const [slug, target] of Object.entries(links)) {
+            fs.appendFileSync(path.join(root, "docs", "features", slug, "README.md"), `\n- [#13](${target})\n`);
+        }
+        return root;
+    }
+
+    const unrecorded = (): MemberIssue => ({ number: 13, title: "Hand filed", state: "open", labels: ["epic"], issueType: null, parent: null, body: "Hand-filed body." });
+
+    function ghWith(members: MemberIssue[], home: { owner: string; name: string } | null = { owner: "acme", name: "tracker" }): FakeGh {
+        const gh = new FakeGh([feature(1, "alpha"), feature(2, "beta")], members);
+        Object.assign(gh, { epicRepository: () => home });
+        return gh;
+    }
+
+    it("reports an epic linked only to another repository as unplaced, and neither edits nor links it", () => {
+        const e = unrecorded();
+        const gh = ghWith([e]);
+        const report = migrate(linked({ alpha: "https://github.com/acme/other/issues/13" }), gh);
+        expect(report.members).toMatchObject([{ number: 13, action: "unplaced" }]);
+        expect([gh.edits, gh.links, e.body]).toEqual([[], [], "Hand-filed body."]);
+    });
+
+    it.each([
+        ["an epic repository URL", "https://github.com/acme/tracker/issues/13"],
+        ["a URL that differs only in case", "https://github.com/ACME/Tracker/issues/13"],
+        ["a relative link", "../../issues/13"],
+    ])("places an epic linked by %s", (_name, target) => {
+        const e = unrecorded();
+        const gh = ghWith([e]);
+        migrate(linked({ alpha: target }), gh);
+        expect(e.body).toContain('feature_issue: "#1"');
+        expect(gh.links).toEqual([[13, 1]]);
+    });
+
+    it("notes no conflict when another feature's README links the same number in another repository", () => {
+        const e = epicWithMeta(13, "feature_path: docs/features/alpha");
+        const report = migrate(linked({ beta: "https://github.com/acme/other/issues/13" }), ghWith([e]));
+        expect(report.lines.join("\n")).not.toContain("lists it");
+        expect(report.members).toMatchObject([{ number: 13, action: "updated" }]);
+    });
+
+    it("stops before any write when the epic repository cannot be resolved", () => {
+        const e = epicWithMeta(13, "feature_path: docs/features/alpha");
+        const gh = ghWith([e], null);
+        gh.features = [];
+        let filings = 0;
+        gh.fileFeatures = () => (filings++, { numbers: new Map(), failure: null });
+        const root = linked({ alpha: "https://github.com/acme/tracker/issues/13" });
+        const readmeFile: string = path.join(root, "docs", "features", "alpha", "README.md");
+        const before: string = fs.readFileSync(readmeFile, "utf8");
+        const report = migrate(root, gh);
+        expect(report.complete).toBe(false);
+        expect(report.lines.join("\n")).toMatch(/Stopped: the epic repository could not be resolved/);
+        expect([filings, gh.edits, gh.links]).toEqual([0, [], []]);
+        expect(fs.readFileSync(readmeFile, "utf8")).toBe(before);
+    });
+});
