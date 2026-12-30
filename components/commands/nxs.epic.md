@@ -10,7 +10,7 @@ model: inherit
 
 Act as a product manager and delivery lead. Turn one capability description into a bounded epic: user stories with testable acceptance criteria. When the scope is oversized, turn it into decomposition stubs for later promotion instead. You do not design or implement; that work is downstream (`/nxs.decision-record`, the engineer).
 
-**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice, which also offers to finish a partly filed run (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
+**Finish line:** the epic and one issue per kept story are filed and the Phase 7 report is printed; on a `revise` only that report is printed; on the oversized path the stubs are filed instead, and with `--from` the materialized `epic.md` is written. **Gates:** the resume-or-new choice, which also offers to finish a partly filed run (Phase 0), the right-size gate (Phase 2), the feature-name confirmation (asked once, when the run first needs the feature: after a stubs choice, or inside the approval question), and the open-questions gate and the approval digest (Phase 5).
 
 Load the **`nxs-run-discipline`** skill before anything else. It governs how this stage runs between the gates named here.
 
@@ -860,7 +860,7 @@ Fold the findings into Phase 5:
 
 Act on every finding as the report classes it:
 
-- **No critical/high findings** → carry the gate result into the digest as a one-line "epic gate: clean" and continue.
+- **No critical/high findings** → carry the gate result into the digest as a one-line "epic gate: no critical or high findings", plus the decision-required count when it is not zero, and continue.
 - **Critical or high finding** → do **not** render the approval prompt. Surface the findings, fix `epic.md` in place (or resolve with the user where judgment is needed), then re-run the gate until it is clean. The gate is read-only; you apply the fixes.
 - **Decision-required item** → take it to the **Phase 5 open-questions gate**.
 
@@ -994,7 +994,7 @@ question text, so the choice is readable from the dialog alone. Put the story co
 label and its effect:
 
 - "**approve** — file it as ticked. To flip lines, type `approve 2,4`." As ticked, it files the smallest usable version, every model-added criterion on it, and every boundary, and adds no story. Once a selection was applied, the description is "file it" with no typed form.
-- "**revise** — stop." Edit the `${DRAFT_DIR}/epic.md` draft, then re-run with `/nxs.epic --resume`.
+- "**revise** — create no issue and end with the report." Edit the `${DRAFT_DIR}/epic.md` draft, then re-run with `/nxs.epic --resume`.
 
 This one `approve` option is both approvals of nxs-razor §8: the plain one, and the one that names a selection.
 
@@ -1016,7 +1016,7 @@ This one `approve` option is both approvals of nxs-razor §8: the plain one, and
 
 **An empty selection is identical to a plain approval**: the ticked set, no re-render and no second confirmation.
 
-- `revise` → stop. **File nothing.** Go to Phase 7 for the completion report. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
+- `revise` → Phase 7. **File nothing.** This holds on a resumed draft too: a `revise` always ends with the completion report. Leave `RUN_DIR` intact for editing; **report `${DRAFT_DIR}/epic.md`'s path again** as the file to edit and the one `/nxs.epic --resume` reads. Leave `${DRAFT_DIR}/assets.json` beside the draft: the resumed run recovers the declared assets from it.
 
 **Scope the reviewer does not take** is treated as nxs-razor §8 states. Discard a model-added story left unticked: no issue, no note. The filing command files every **asked-for** story left unticked in one epic stub, whether it arrived unticked or the reviewer unticked it out of the smallest usable version.
 
@@ -1066,10 +1066,10 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 
     ```bash
     nexus epic-file --draft "${DRAFT_DIR}/epic.md" --stop-before-filing \
-        [--select "<numbers as typed>"] [--promote <PROMOTE>]
+        [--select '<what the lead typed>'] [--promote <PROMOTE>]
     ```
 
-    Pass `--select` with what the lead typed after `approve`, unchanged, as one argument the shell expands nothing in, until a result holds a `selection`, and never after. Leave it out when nothing followed `approve`.
+    Pass `--select` with what the lead typed after `approve`, unchanged, in single quotes so that the shell expands nothing in it, and with each `'` in it written as `'\''`. Pass it until a result holds a `selection`, and never after. Leave it out when nothing followed `approve`.
 
 3. **Act on its JSON result**, and repeat the checking call after each change until it holds no refusal and nothing to supply.
 
@@ -1094,11 +1094,12 @@ The command derives the filing body from the labelled draft (nxs-razor §4). It 
 
 Report in the run-discipline skill's layout. Take every issue, the sequence and each asset from the command's result, exactly as it gives them. Take the feature, title, complexity and story types from the draft, as read before the filing call.
 
+**On a `revise`, report only this.** Blocked on me: the draft's path to edit, and `/nxs.epic --resume`. Changed: that the draft was kept and no issues were created, and, when `--plan` was passed, that the plan was kept nowhere. Found: the draft's title, complexity and story count.
+
 - **Blocked on me:**
     - **When `completion` is `incomplete`:** that the filing is incomplete, each `remaining` step, each reason the result gives, and that the run folder is kept, and that repeating the Phase 6 filing call, or `finish` in a new session, finishes it.
     - Each of the result's `warnings` that states a problem or something for the lead to do, such as saved github config to review and commit. Leave out the progress lines.
     - **In discovery mode**: that the discovery folder has been **consumed** and can be removed, and that removing it is a plain commit the user makes. This command does not delete it. Name it in the report only, never in an issue body or comment.
-    - If the user chose `revise`: that no issues were created, and how to resume (`/nxs.epic --resume`).
     - Last, on a complete filing: `/nxs.decision-record <epic-issue-#>` as the next step, to produce the decision record for this epic (it resolves the epic from its issue number). When nothing above applies, this is the one line, opening with "Nothing.".
 - **Changed:**
     - The `epic` issue, the `stories` issue numbers, and the implementation sequence as a table of issue numbers from the result's `sequence`.

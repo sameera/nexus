@@ -54,7 +54,7 @@ describe("the stage's two calls", () => {
     it("are a checking call that takes the typed numbers and then a filing call that names none (1310:G1, 1310:G2, 1310:G7)", () => {
         expect(CALLS).toHaveLength(2);
         expect(PHASE_6.indexOf("--stop-before-filing")).toBeLessThan(PHASE_6.lastIndexOf('nexus epic-file --draft "${DRAFT_DIR}/epic.md"'));
-        expect(CHECKING).toContain('--select "<numbers as typed>"');
+        expect(CHECKING).toContain("--select '<what the lead typed>'");
         expect(FILING).not.toContain("--select");
         expect(flat(PHASE_6)).toMatch(/\*\*Make the checking call\*\*, always/);
     });

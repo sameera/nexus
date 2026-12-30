@@ -11,8 +11,8 @@ behaviour says so.
   intent got a padded draft. It now writes the smallest set of stories that can each be delivered
   alone, with no smallest number of stories.
 - **`epic` warns when a set holds more than eight stories.** The warning names the count at the
-  approval question, and at the right-size question when stories exist by then. The count alone asks
-  no question, and no story is merged or removed because of it.
+  right-size question and at the approval question. The count alone asks no question, and no story is
+  merged or removed because of it.
 - **`epic` sizes once, from an outline, before it drafts.** It first writes each story's title, size and
   blockers, and rolls that outline up once. The right-size question is asked at most once, shows the
   outline, and is never asked again after a draft exists. A promoted stub is now sized this way too, so

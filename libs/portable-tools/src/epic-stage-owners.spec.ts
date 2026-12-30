@@ -347,7 +347,7 @@ describe("the asset lifecycle", () => {
         expect(resume).toMatch(/non-zero exit stops the run.*`unsupported` sets `ASSETS = none`, `declared` sets the four values/);
         expect(resume).toMatch(/\*\*Absent\*\* →.*Set `ASSETS = none`/);
         expect(resume).toMatch(/Never derive the declared list from the draft's prose/);
-        expect(stagePart("- `revise` → stop.", "\n\n")).toMatch(/Leave `\$\{DRAFT_DIR\}\/assets\.json` beside the draft/);
+        expect(stagePart("- `revise` → Phase 7.", "\n\n")).toMatch(/Leave `\$\{DRAFT_DIR\}\/assets\.json` beside the draft/);
     });
 
     it("files without the assets, and says so once, where no store is declared", () => {

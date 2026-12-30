@@ -4,6 +4,7 @@
  * unchanged, and the command decides what is a line number.
  */
 
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -132,6 +133,28 @@ describe("an answer the command cannot read", () => {
     });
 });
 
+describe("the typed text on the command line", () => {
+    /** The argument a shell hands on when the typed text is placed and escaped as the stage says. */
+    function received(typed: string): string {
+        const example: RegExpMatchArray | null = PHASE_6().match(/--select (['"])<[^>]+>\1/);
+        const escaped: RegExpMatchArray | null = PHASE_6().match(/each `'` in it written as `([^`]+)`/);
+        const quote: string = example?.[1] ?? "";
+        const argument: string = quote + typed.replaceAll("'", () => escaped?.[1] ?? "") + quote;
+        return spawnSync("sh", ["-c", `printf %s ${argument}`], { encoding: "utf8" }).stdout;
+    }
+
+    it("property: reaches the command as typed, whatever characters it holds (1285:G18, 1285:G20)", () => {
+        const parts: string[] = ["2", ",", " ", "'", '"', "$HOME", "`echo x`", "$(echo x)", "\\", ";", "&", "*", "!"];
+        let seed = 13;
+        const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+        for (const part of parts) expect(received(part), part).toBe(part);
+        for (let round = 0; round < 60; round++) {
+            const typed: string = Array.from({ length: 1 + random(6) }, () => parts[random(parts.length)]).join("");
+            expect(received(typed), typed).toBe(typed);
+        }
+    });
+});
+
 describe("numbers without approve", () => {
     it("are no approval: the stage says which answers it takes and asks again (1285:G21)", () => {
         const result: string = resultFor(/^Numbers alone/);
@@ -142,15 +165,26 @@ describe("numbers without approve", () => {
 });
 
 describe("revise", () => {
-    it("files nothing and ends with the completion report, wherever the stage says what revise does (1285:G31)", () => {
-        const bullet: string = flat(between("- `revise` → stop.", "**Scope the reviewer does not take**"));
-        for (const result of [resultFor(/^`revise`/), bullet]) {
-            expect(result).toMatch(/file nothing/i);
-            expect(result).toMatch(/Phase 7[^.]*completion report/);
-            expect(result).not.toMatch(/Phase 6/);
+    const OPTION = (): string => flat(between('- "**revise** —', "\n"));
+    const BULLET = (): string => flat(between("- `revise` →", "**Scope the reviewer does not take**"));
+
+    it("files nothing and ends with the completion report, wherever the stage says what revise does", () => {
+        for (const result of [OPTION(), resultFor(/^`revise`/), BULLET()]) {
+            expect(result).toMatch(/file nothing|create no issue/i);
+            expect(result).toMatch(/\breport\b/);
+            expect(result).not.toMatch(/Phase 6|\bstop\b/i);
         }
-        const report: string = STAGE.slice(STAGE.indexOf("## Phase 7 — Report completion"));
-        expect(report).toMatch(/- \*\*Blocked on me:\*\*[\s\S]*?If the user chose `revise`[\s\S]*?- \*\*Changed:\*\*[\s\S]*?- \*\*Found:\*\*/);
+        for (const result of [resultFor(/^`revise`/), BULLET()]) expect(result).toMatch(/Phase 7/);
+        expect(STAGE).toMatch(/\*\*Finish line:\*\*[^\n]*on a `revise` only that report is printed/);
+    });
+
+    it("ends with that report on a resumed draft too", () => {
+        expect(BULLET()).toMatch(/resumed draft too[^.]*`revise` always ends with the completion report/);
+    });
+
+    it("reports the draft to edit, how to resume, that nothing was filed and what the draft holds", () => {
+        const report: string = flat(between("**On a `revise`, report only this.**", "\n\n"));
+        expect(report).toMatch(/Blocked on me:[^.]*draft's path[^:]*`\/nxs\.epic --resume`.*Changed:[^.]*draft was kept[^.]*no issues were created.*`--plan`[^.]*kept nowhere.*Found:[^.]*title, complexity and story count/);
     });
 });
 
