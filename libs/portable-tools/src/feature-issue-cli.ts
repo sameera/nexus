@@ -494,6 +494,7 @@ export function realMigrationGh(root: string, setting: FeatureSetting, run: Runn
             const listed: RestIssue[] = [...byNumber.values()];
             return listed.map((i): MemberIssue => ({ ...toRef(i), title: i.title ?? "", parent: null }));
         },
+        epicRepository: () => homeRepo(root, gh),
         closeFeature: (number) => reader.close(number),
         hasIssueType: (name) => reader.hasIssueType(name),
         editBody: (number, expected, body) => {

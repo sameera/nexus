@@ -53,6 +53,13 @@ export interface MigrationGh {
     link?(number: number, feature: number): "linked" | "present" | "failed";
     /** Which of `numbers` the feature issue does not list as related. Null when it cannot be read. */
     missingRelated?(feature: number, numbers: number[]): number[] | null;
+    /** The repository the epics live in. Null when unresolved. Absent: every README link counts. */
+    epicRepository?(): RepoName | null;
+}
+
+export interface RepoName {
+    owner: string;
+    name: string;
 }
 
 /** An epic or stub as listed. Only its body is ever written. */
@@ -161,12 +168,23 @@ function resolvedWithoutFeatureIssue(number: number, title: string, body: string
     return markdown.replace(/^feature_issue:.*\n/m, "").replace(/^- \*\*feature issue:\*\*.*\n/m, "");
 }
 
+/**
+ * Whether a README link can name an issue of `repo`: a relative link, or an issue URL of that
+ * repository. The same number in another repository is a different issue.
+ */
+function pointsInto(url: string, repo: RepoName): boolean {
+    if (!/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) return true;
+    const issue: RegExpExecArray | null = /^(?:https?:)?\/\/[^/]+\/([^/]+)\/([^/]+)\/issues\/\d+\/?(?:[?#].*)?$/i.exec(url);
+    return issue !== null && `${issue[1]}/${issue[2]}`.toLowerCase() === `${repo.owner}/${repo.name}`.toLowerCase();
+}
+
 /** The epics each feature README lists, as issue number to feature path. */
-function readmeMembership(root: string, folders: FeatureFolder[]): Map<number, string[]> {
+function readmeMembership(root: string, folders: FeatureFolder[], repo: RepoName | null): Map<number, string[]> {
     const listed: Map<number, string[]> = new Map();
     for (const folder of folders) {
         const text: string = fs.readFileSync(path.join(root, folder.path, "README.md"), "utf8");
-        for (const m of text.matchAll(/\[#(\d+)\]\(/g)) {
+        for (const m of text.matchAll(/\[#(\d+)\]\(\s*<?([^)\s>]*)/g)) {
+            if (repo !== null && !pointsInto(m[2], repo)) continue;
             const paths: string[] = listed.get(Number(m[1])) ?? [];
             if (!paths.includes(folder.path)) paths.push(folder.path);
             listed.set(Number(m[1]), paths);
@@ -284,6 +302,14 @@ export function migrateFeatures(input: MigrationInput): MigrationReport {
     if (listed === null) {
         return { refused: null, features: [], lines: ["Stopped: the feature issues could not be listed. Nothing was written; re-run once GitHub answers."], complete: false };
     }
+    // Resolved before any write: without it a README link cannot be told from another repository's.
+    let epicRepo: RepoName | null = null;
+    if (input.gh.epicRepository !== undefined) {
+        epicRepo = input.gh.epicRepository();
+        if (epicRepo === null) {
+            return { refused: null, features: [], lines: ["Stopped: the epic repository could not be resolved. Nothing was written; re-run once GitHub answers or declare github.epic-repo."], complete: false };
+        }
+    }
     const retiredLabel: string = resolvePublishingKey(input.root, "retired-feature-label").trim().toLowerCase();
     const ledger: string = path.join(input.root, MIGRATION_DIR, LEDGER_FILE);
     const byNumber: Map<number, FeatureIssueRef> = new Map(listed.map((i) => [i.number, i]));
@@ -352,13 +378,13 @@ export function migrateFeatures(input: MigrationInput): MigrationReport {
     let open: boolean = plans.some((p) => p.action !== "reuse" && p.action !== "filed");
     if (input.gh.listMembers === undefined || failure !== null) return { refused: null, features: plans, lines, complete: !open && failure === null };
 
-    const members = migrateMembers(input, folders, plans, lines);
+    const members = migrateMembers(input, folders, epicRepo, plans, lines);
     open = open || members === null || members.some((m) => m.action !== "done" && m.action !== "updated");
     return { refused: null, features: plans, lines, complete: !open, members: members ?? [] };
 }
 
 /** Name each epic and stub's feature issue in its body and link the two (D4, D5). */
-function migrateMembers(input: MigrationInput, folders: FeatureFolder[], plans: FeaturePlan[], lines: string[]): MemberPlan[] | null {
+function migrateMembers(input: MigrationInput, folders: FeatureFolder[], epicRepo: RepoName | null, plans: FeaturePlan[], lines: string[]): MemberPlan[] | null {
     const gh = input.gh as Required<MigrationGh>;
     const listed: MemberIssue[] | null = gh.listMembers();
     if (listed === null) {
@@ -366,7 +392,7 @@ function migrateMembers(input: MigrationInput, folders: FeatureFolder[], plans: 
         return null;
     }
     const markers: KindClassification = readKindMarkers(input.root);
-    const readme: Map<number, string[]> = readmeMembership(input.root, folders);
+    const readme: Map<number, string[]> = readmeMembership(input.root, folders, epicRepo);
     const issueOf: Map<string, number | null> = new Map(plans.map((p) => [p.path, p.issue ?? null]));
     const planned: Set<string> = new Set(plans.filter((p) => p.action === "file").map((p) => p.path));
 

@@ -301,7 +301,7 @@ describe("the migration under features: types (decision record #1061 D3, G10)", 
     });
 });
 
-function hubWith(folders: Record<string, string>, docsRoot?: string, featuresDir: string = "features"): string {
+function hubWith(folders: Record<string, string>, docsRoot?: string, featuresDir = "features"): string {
     const root: string = fs.mkdtempSync(path.join(os.tmpdir(), "feature-migrate-hub-"));
     fs.mkdirSync(path.join(root, ".git"));
     fs.mkdirSync(path.join(root, ".nexus", "config"), { recursive: true });

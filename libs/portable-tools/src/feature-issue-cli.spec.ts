@@ -268,6 +268,20 @@ describe("nexus feature-issue migrate in a workspace hub", () => {
         expect(result.code).toBe(1);
     });
 
+    it("places epics only by README links into the declared epic-repo", async () => {
+        const root: string = hub(MANIFEST);
+        fs.writeFileSync(path.join(root, ".nexus", "config", "settings.yml"), `github:\n${LABEL_FEATURES}  epic-repo: acme/tracker\n`);
+        fs.appendFileSync(
+            path.join(root, "features", "alpha", "README.md"),
+            "\n- [#60](https://github.com/acme/tracker/issues/60)\n- [#61](https://github.com/acme/app/issues/61)\n",
+        );
+        const epic = (number: number): RestIssue => ({ number, state: "open", body: "Hand filed.", labels: [{ name: "epic" }], type: null });
+        const gh = fakeGh([restIssue(42, "features/alpha"), epic(60), epic(61)]);
+        const result = await call(["migrate"], root, gh.run);
+        expect(result.out).toContain("#60: update → #42 (features/alpha)");
+        expect(result.out).toMatch(/#61: unplaced/);
+    });
+
     it("refuses a malformed workspace.yml with exit 1 and no gh call", async () => {
         const gh = fakeGh([]);
         const result = await call(["migrate", "--apply"], hub("hub: [unclosed\n"), gh.run);

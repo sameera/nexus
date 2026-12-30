@@ -15,6 +15,9 @@ behaviour says so.
 - **`migrate` refuses when the docs root cannot be resolved,** for example a `workspace.yml` that does not
   parse or a member whose hub is not checked out. It names the reason, reads and writes nothing, and
   exits 1.
+- **`migrate` counts a README link only when it points into the epic repository.** A link to the same
+  number in another repository used to place the unrelated epic under that feature. Relative links still
+  count. If the epic repository cannot be resolved, the run stops and writes nothing.
 
 ## 2.0.0
 
