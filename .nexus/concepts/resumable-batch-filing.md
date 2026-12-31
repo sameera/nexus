@@ -1,8 +1,8 @@
 ---
 title: "Resumable Batch Filing"
 aliases: ["resume ledger", "batch filing", "re-runnable batch", "half-filed batch", "duplicate-issue guard", "keep manifest"]
-touches: ["delegating-port", "backlog-stub", "publishing-config-resolution", "story-identity", "target-root-convention", "report-free-shared-layer", "filing-preflight", "initiative", "initiative-filing", "epic-draft-filing", "filing-repeat"]
-last_updated_by: "#1309"
+touches: ["delegating-port", "backlog-stub", "publishing-config-resolution", "story-identity", "target-root-convention", "report-free-shared-layer", "filing-preflight", "initiative", "initiative-filing", "epic-draft-filing", "filing-repeat", "saved-intake"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -41,6 +41,7 @@ The run then reports what it created, reused, wired and rewrote, and — where a
 - [initiative-filing](initiative-filing.md) — the run that files an initiative and then its stubs through this batch path.
 - [epic-draft-filing](epic-draft-filing.md) — files a draft's feature issue, stories and deferral stub as separate batches through this path.
 - [filing-repeat](filing-repeat.md) — reads these ledgers to tell which issues of a stopped filing exist.
+- [saved-intake](saved-intake.md) — keeps this batch's ledgers with a stopped intake, so a repeat files only what is missing.
 
 ## Decision Log
 
@@ -67,3 +68,7 @@ Both filers, the single-epic filer and the batch filer, now add a relates-to lin
 ### 2026-12-28 — #1309 — The ledger entry is written before the identity lookup
 
 The entry used to be written once the created issue's identity was resolved. That lookup is a call to the platform that may be retried, so a stop during it filed the item twice on the next run. The filer now saves the number first and fills in the identity afterwards, for every caller. This is safe because a repeat already fills in a missing identity. It is the improvement that the entry for #353 set aside as belonging in its own change. A small window remains between the create and the save. This entry also records the links from epic-draft-filing and filing-repeat. Refuted alternative: leave the order as it is and accept the wider window. It lost because a stop during the lookup files the story twice.
+
+### 2026-12-31 — #1430 — Reciprocal link from saved-intake
+
+Mechanical reciprocity fan-out. Keeps this batch's ledgers with a stopped intake, so a repeat files only what is missing. Nothing this page already states has changed.

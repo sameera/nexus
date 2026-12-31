@@ -1,8 +1,8 @@
 ---
 title: "Filing Repeat"
 aliases: ["filing record", "resume a filing", "half-filed epic", "continue a stage run", "interrupted promotion", "approved text fixed at first write"]
-touches: ["epic-draft-filing", "planning-run-folder", "derived-filing-body", "resumable-batch-filing", "stub-promotion", "applied-selection", "issue-asset-store", "finish-offer"]
-last_updated_by: "#1409"
+touches: ["epic-draft-filing", "planning-run-folder", "derived-filing-body", "resumable-batch-filing", "stub-promotion", "applied-selection", "issue-asset-store", "finish-offer", "epic-feature-rule"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -40,6 +40,7 @@ Under its own filing record, the command reuses a child that carries a missing s
 - [applied-selection](applied-selection.md) — the applied selection is part of the filing record, so a repeat does not apply it again.
 - [issue-asset-store](issue-asset-store.md) — what was published is recorded at once, and a repeat publishes only a file that is missing or was edited.
 - [finish-offer](finish-offer.md) — finds the stopped run in a new session, asks the lead, and then repeats the command.
+- [epic-feature-rule](epic-feature-rule.md) — an epic filed earlier with no feature is finished without its stub; one not yet filed is read from the draft again and refused.
 
 ## Decision Log
 
@@ -64,3 +65,7 @@ The epic stage now files through the command, so a draft that names its epic wit
 The filing record now keeps each published asset. A repeat uses it again only when the file's bytes, the store and the place in the store are the same. Refuted alternative: publish everything on each repeat. It lost because the store is never cleaned, so every copy would stay.
 
 An issue that existed before anything was published may still hold a local path, for example after a run that release 1.63 left half filed. The command reads such an issue and replaces only the declared paths. Refuted alternative: leave these issues alone, which would keep the local path in them for good.
+
+### 2026-12-31 — #1430 — Reciprocal link from epic-feature-rule
+
+Mechanical reciprocity fan-out. An epic filed earlier with no feature is finished without its stub; one not yet filed is read from the draft again and refused. Nothing this page already states has changed.

@@ -1,8 +1,8 @@
 ---
 title: "Decision Record Review"
 aliases: ["decision-review skill", "record review", "review a decision record", "drift and over-specification check", "one choice per message", "review comment on the record"]
-touches: ["decision-record", "record-revision"]
-last_updated_by: "#1237"
+touches: ["decision-record", "record-revision", "epic-feature-rule", "backlog-stub"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -27,11 +27,14 @@ The outcome is drafted issues first and shown at one draft gate. After approval,
 4. Each open choice is asked alone, in prose, never through a fixed choice list.
 5. The issue changes are made and read back before the comment that refers to them is posted.
 6. The skill starts only when the lead invokes it, because it writes to GitHub.
+7. New epics are filed only through the filing commands. Where features are issues, each names an existing feature or is not filed.
 
 ## Integration Points
 
 - [decision-record](decision-record.md) — reviews a record before its approval and asks its author to revise it, without changing the record itself.
 - [record-revision](record-revision.md) — names the revise run as the outcome when the lead wrote the record.
+- [epic-feature-rule](epic-feature-rule.md) — the refusal that covers every epic this review files.
+- [backlog-stub](backlog-stub.md) — files a new unplanned epic as a stub, through the shared batch path.
 
 ## Decision Log
 
@@ -42,3 +45,7 @@ A record can bring back what the lead turned down, add mechanism no criterion as
 The fixed start runs as one command. That command replaces about six setup commands and ten to thirty separate issue reads on each run. It summarises nothing, so the model's analysis reads the same sources it read before. A closed sibling's comments, mostly close records, go to a separate file and are read only when a finding depends on that sibling. In one live run they made the initiative file 66 KB. The command finds an epic from a record's number by the empty epic the resolver returns, because the resolver does not fail on a record's number. The skill starts only when the lead types it, because it writes to GitHub.
 
 Refuted alternatives: splitting the instructions into reference files that load on demand, because almost every part is needed on every run that reaches the gate, so a split adds a file read and saves nothing; and renaming the skill to the plain hyphen form, which would break the command the lead types.
+
+### 2026-12-31 — #1430 — New epics go through the filing commands
+
+The review created epics directly, so nothing refused one that named no feature. The draft gate now shows each new epic's feature, which starts as the reviewed epic's and can be changed. When no existing feature fits, the review files nothing for that item and sends the lead to epic planning. Refuted alternative: keep direct creation and tell the stage to add the feature. It needs fewer steps, but nothing would refuse when the instruction is missed.

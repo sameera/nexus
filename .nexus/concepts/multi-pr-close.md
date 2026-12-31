@@ -1,8 +1,8 @@
 ---
 title: "Close Over Several Pull Requests"
 aliases: ["multi-pull-request close", "epic-wide close", "merge gate", "story pull-request set", "range list", "one entry per pull request", "storyless story waiver", "trunk head verification"]
-touches: ["pr-driven-flow", "pr-worktree", "durable-close-record", "distiller", "range-entry-diff", "remote-identity-normalization", "shipped-ledger"]
-last_updated_by: "#907"
+touches: ["pr-driven-flow", "pr-worktree", "durable-close-record", "distiller", "range-entry-diff", "remote-identity-normalization", "shipped-ledger", "epic-feature-rule"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -39,6 +39,7 @@ No range is derived here: each was stamped by the run that held the merged code,
 
 - [remote-identity-normalization](remote-identity-normalization.md) — canonicalizes the repository identity each stamped range entry carries.
 - [shipped-ledger](shipped-ledger.md) — supplies this close's merge state and its whole range list, already stamped.
+- [epic-feature-rule](epic-feature-rule.md) — stops this close before a worktree exists when scope is still to be filed and the epic names no feature.
 
 ## Decision Log
 
@@ -86,3 +87,7 @@ Mechanical reciprocity fan-out: the epic-wide receipt is retired, so the edge is
 ### 2026-10-10 — #907 — The close command takes the epic's number, and a pull request is only a way to find it
 
 The close was already addressed at the epic, but the command still asked for one pull request and used it only to find that epic. When an epic is made up of several pull requests, forcing the lead to pick one of them is confusing, because whichever one they pick, the close covers them all. The command now takes the epic's issue number directly. A pull request may still be given as a shortcut, in any of the forms the conformance stage accepts, and the command finds its epic and then runs exactly as it does for the number. Refuted alternative: keep the pull request as the only argument and teach it to read a pull request named in another repository. That repairs the failure for a member repository's pull request, but it still makes the lead choose one pull request to stand for the whole epic.
+
+### 2026-12-31 — #1430 — Reciprocal link from epic-feature-rule
+
+Mechanical reciprocity fan-out. Stops this close before a worktree exists when scope is still to be filed and the epic names no feature. Nothing this page already states has changed.

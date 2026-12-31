@@ -1,8 +1,8 @@
 ---
 title: "Epic Stub"
 aliases: ["epic stub", "backlog stub", "unplanned epic", "stub decomposition", "unplanned label", "needs-refinement label", "cross-feature backlog", "deferred scope filing", "deferral stub", "deferral floor", "deferred line"]
-touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate", "epic-draft-filing", "right-size-gate"]
-last_updated_by: "#1285"
+touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate", "epic-draft-filing", "right-size-gate", "epic-feature-rule", "decision-review"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ An epic stub is an epic identified but not yet planned — an epic issue carryin
 
 ## How It Works
 
-Three writers create stubs: the epic stage when scope exceeds one epic, the approval gate when the reviewer declines asked-for scope, and the close stage when it defers. Both author transient work-items and file them through the one batch filing path, which takes its canonical classification from the caller instead of stamping everything a story. That path upserts every label it will apply before creating anything, and a label it can neither create nor find stops the run with nothing created. A stub is never a sub-issue of an epic, because the close gate that blocks on open sub-issues has no exemptions and would deadlock on a stub it just filed. Its link to the epic that spawned it is a body mention. A stub of a decomposition the lead accepted as one objective is a sub-issue of that decomposition's initiative, which sits above the epic and is never read by close. Feature, estimate, candidate stories and provenance live in the body, never in labels. Planning a stub is stub promotion, which fills in this same issue.
+Five writers create stubs: the epic stage when scope exceeds one epic, the approval gate when the reviewer declines asked-for scope, the close stage when it defers, the intake gate for each kept follow-up, and the decision review when the lead approves a new one. All author transient work-items and file them through the one batch filing path, which takes its canonical classification from the caller instead of stamping everything a story. That path upserts every label it will apply before creating anything, and a label it can neither create nor find stops the run with nothing created. A stub is never a sub-issue of an epic, because the close gate that blocks on open sub-issues has no exemptions and would deadlock on a stub it just filed. Its link to the epic that spawned it is a body mention. A stub of a decomposition the lead accepted as one objective is a sub-issue of that decomposition's initiative, which sits above the epic and is never read by close. Feature, estimate, candidate stories and provenance live in the body, never in labels. Where features are issues, the filers refuse a stub whose body names no feature issue. Planning a stub is stub promotion, which fills in this same issue.
 
 ## Key Invariants
 
@@ -32,7 +32,7 @@ Three writers create stubs: the epic stage when scope exceeds one epic, the appr
 - [durable-close-record](durable-close-record.md) — carries the numbers deferred scope was filed under, so the stubs are filed before that comment is composed.
 - [discovery-graduation](discovery-graduation.md) — files stubs from a finished discovery through this same contract, adding the decisions each goal hangs on.
 - [fog-referral-gate](fog-referral-gate.md) — separates fog from oversized scope, so only scope that is big but clear reaches this decomposition path.
-- [resumable-batch-filing](resumable-batch-filing.md) — the one batch path both stub writers file through, whose preflight refuses a parented stub before anything is created.
+- [resumable-batch-filing](resumable-batch-filing.md) — the one batch path every stub writer files through, whose preflight refuses a parented stub before anything is created.
 - [epic-issue-filing](epic-issue-filing.md) — the single-issue path a promotion runs through, checking and clearing the unplanned marker this page names.
 - [initiative](initiative.md) — the one parent a stub may have, filed when the lead accepts that a decomposition's stubs serve one objective.
 - [stub-promotion](stub-promotion.md) — plans a stub in place on the issue it was filed under, split from this page.
@@ -41,6 +41,8 @@ Three writers create stubs: the epic stage when scope exceeds one epic, the appr
 - [intake-approval-gate](intake-approval-gate.md) — files a landed change's kept follow-ups here, through the same batch path a close already uses.
 - [epic-draft-filing](epic-draft-filing.md) — files the approval gate's deferral stub by code, in this same shape and after every story exists.
 - [right-size-gate](right-size-gate.md) — splits oversized scope into these stubs, one per functional goal.
+- [epic-feature-rule](epic-feature-rule.md) — refuses a stub that names no feature issue, whichever stage wrote it.
+- [decision-review](decision-review.md) — files a new stub here when the lead approves one during a record review.
 
 ## Decision Log
 
@@ -95,3 +97,7 @@ Mechanical reciprocity fan-out. The epic-draft-filing page names this page becau
 ### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
 
 Mechanical reciprocity fan-out. The split of oversized scope into stubs moved from the approval gate's page to its own. The approval gate keeps its edge for asked-for scope left unticked. Nothing about this page's own behaviour changed.
+
+### 2026-12-31 — #1430 — A stub names its feature, and five stages write stubs
+
+A stub with no feature is missing from its feature's list, and someone has to place it by hand. The filers now refuse one, so no writer needs a rule of its own. The page counted three writers; the intake gate already wrote stubs, and the decision review now files its own through the same batch path. Refuted alternative: let the filer add the missing feature line. It would change text the lead approved.

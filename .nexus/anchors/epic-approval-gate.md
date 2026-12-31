@@ -1,6 +1,6 @@
 ---
 concept: epic-approval-gate
-source_sha: 91e48af0dc17e1d9b3ac8f5d63fd9d767c6471ee
+source_sha: 949bcc070f0e68e3966fabb646a6e002d4c24f2e
 generated: 2026-12-31
 ---
 
@@ -9,8 +9,8 @@ generated: 2026-12-31
 
 # Code Anchors: Epic Approval Gate
 
-- `components/commands/nxs.epic.md` — takes intent directly, right-sizes, presents the decision-grade digest, and on approval files the epic and the approved story set together, sequenced from the draft's ordering block, committing nothing to the queue at planning; the oversized branch files one backlog stub issue per functional goal instead, and a promotion re-enters by issue number; the right-size phase opens with the sharpness precondition, a third entry mode consumes a finished discovery, and the epic is drafted plain the first time so the gate reads the filed wording with no translation step before it.
-- `components/commands/nxs.epic.md` — the razor obligations landed in this stage: the source text materialized before drafting, the necessity answer written into the epic body, the gate's blocking findings stopping the digest, the offer list and its two approval actions, the apply step's closure and rollup checks, the deferral stub for declined asked-for scope, and the derived filing body every issue is created from.
+- `components/commands/nxs.epic.md` — takes intent directly, right-sizes, presents the decision-grade digest, and on approval files the epic and the approved story set together, sequenced from the draft's ordering block, committing nothing to the queue at planning; the oversized branch files one backlog stub issue per functional goal instead, and a promotion re-enters by issue number; the right-size phase opens with the sharpness precondition, a third entry mode consumes a finished discovery, and the epic is drafted plain the first time so the gate reads the filed wording with no translation step before it. (#1437)
+- `components/commands/nxs.epic.md` — the razor obligations landed in this stage: the source text materialized before drafting, the necessity answer written into the epic body, the gate's blocking findings stopping the digest, the offer list and its two approval actions, the apply step's closure and rollup checks, the deferral stub for declined asked-for scope, and the derived filing body every issue is created from. (#1437)
 - `components/agents/nxs-epic-gate.md` — the gate that runs the shared checker against the draft and its source text, reports blocking findings as high, and carries mechanism observations to the digest.
 - `components/skills/nxs-gh-create-epic/SKILL.md` — files the epic issue from the epic document, or populates an unplanned epic's own issue in place when promoting one, embedding the raw planning frontmatter for the resolver and resolving the epic's target repo, classification and project through the shared resolver.
 - `libs/delivery-config/src/epic-filer/design.ts` — applies the needs-design label from the complexity rollup, upserting before applying.
@@ -18,14 +18,15 @@ generated: 2026-12-31
 - `components/commands/nxs.close.md` — addresses the epic where it was filed, resolving that target once and threading it onto every issue operation.
 - `libs/epic-resolve/src/planning-dir.ts` — the run folder this stage drafts into and names at the digest (#638)
 - `libs/portable-tools/src/reading-list.ts` — builds the list the digest shows as its own group, and applies the reviewer's ticked pages (#903)
-- `components/commands/nxs.epic.md` — renders the reading-list group in the numbered selection and refuses a selection over seven pages (#903)
-- `components/commands/nxs.epic.md` — asks the feature question where filing first needs it: in the approval stop for a single epic, or straight after the stubs choice; promotion and discovery ask nothing (#1261)
+- `components/commands/nxs.epic.md` — renders the reading-list group in the numbered selection and refuses a selection over seven pages (#1437)
+- `components/commands/nxs.epic.md` — asks the feature question where filing first needs it: in the approval stop for a single epic, or straight after the stubs choice; promotion and discovery ask nothing (#1437)
 - `libs/portable-tools/src/feature-readers.spec.ts` — pins that drafting asks nothing and the feature question sits in the approval stop or after the stubs choice (#1261)
 - `libs/eval-harness/src/first-task.ts` — the first eval task: an intent-mode run of this stage whose approval stop is answered by its fixed option labels. (#1377)
 - `libs/eval-harness/src/suite.ts` — the eleven regression tasks that run this stage (#1402)
 - `libs/portable-tools/src/epic-stage-filing.spec.ts` — pins that a refused selection returns to this gate and that nothing is filed before approval (#1402)
-- `components/commands/nxs.epic.md` — the two choices, the table that reads a typed approval, and the open-questions gate asked once in a session (#1415)
+- `components/commands/nxs.epic.md` — the two choices, the table that reads a typed approval, and the open-questions gate asked once in a session (#1437)
 - `components/agents/nxs-epic-gate.md` — classes an unresolved clarification as decision-required, outside the four severities (#1415)
 - `libs/portable-tools/src/epic-stage-approval.spec.ts` — pins how each approval answer is read and that nothing is filed on a refused one (#1415)
 - `libs/portable-tools/src/epic-stage-open-questions.spec.ts` — pins the decision-required class and the single rule for the epic gate's report (#1415)
 - `libs/portable-tools/src/codex-components.ts` — the shared Codex preamble, which shows the typed form of this digest (#1415)
+- `libs/portable-tools/src/epic-file-feature.spec.ts` — pins that a promoted stub or a discovery with no feature is asked for one (#1437)

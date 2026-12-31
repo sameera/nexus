@@ -1,8 +1,8 @@
 ---
 title: "Ephemeral Hand-Off Entry"
 aliases: ["ephemeral entry", "hand-off entry", "same-sitting entry", "ephemeral area", "tmp-first close", "entry kind"]
-touches: ["committed-queue", "distiller", "durable-close-record", "scratch-capture", "fix-lane", "intake-lane", "entry-slot-ownership"]
-last_updated_by: "#829"
+touches: ["committed-queue", "distiller", "durable-close-record", "scratch-capture", "fix-lane", "intake-lane", "entry-slot-ownership", "saved-intake"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -34,6 +34,7 @@ A local conformance run still writes the epic and its receipt here, but a pair w
 - [fix-lane](fix-lane.md) — the other writer into this area, whose entries carry no scratch home and so no committed removal target.
 - [intake-lane](intake-lane.md) — the third writer into this area, whose entries also carry no scratch home and so no committed removal target.
 - [entry-slot-ownership](entry-slot-ownership.md) — reads the recorded kind of whatever holds a number's slot here, and treats an unreadable entry as holding it.
+- [saved-intake](saved-intake.md) — a neighbour in the same ignored area that is never drained; it is removed once the intake entry is written.
 
 ## Decision Log
 
@@ -64,3 +65,7 @@ A close without a pull request could never pass its own shipped-record check, so
 ### 2026-10-04 — #829 — A local conformance run writes no receipt here
 
 Analyze run without a pull request now reports in the terminal and writes nothing, so no receipt lands in this area any more. The page said a local run still wrote one, and that sentence is corrected. The link to the conformance gate is removed, because writing that receipt here was the whole interaction. Nothing about discovery, consumption or the kind rule changed.
+
+### 2026-12-31 — #1430 — Reciprocal link from saved-intake
+
+Mechanical reciprocity fan-out. A neighbour in the same ignored area that is never drained; it is removed once the intake entry is written. Nothing this page already states has changed.
