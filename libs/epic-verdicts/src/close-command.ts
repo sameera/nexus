@@ -49,6 +49,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { featureTextToAdd, readFeatureReference } from "@nexus/delivery-config/epic-feature";
 import { classifyIssueKind, resolveFeatureMode, resolveKindClassification, type IssueKind } from "@nexus/delivery-config/issue-kind";
 import { fetchIssueFacts, fetchSubIssueFacts, type IssueFacts } from "@nexus/epic-resolve/gh";
 import { renderDiagnostic as renderEpicResolveDiagnostic } from "@nexus/epic-resolve/render";
@@ -683,7 +684,7 @@ export function runCloseCommand(deps: CloseCommandDeps, input: CloseInput): Clos
         title: resolved.resolved.title,
         feature: fm.get("feature") ?? "",
         featurePath: fm.get("feature_path") ?? "",
-        ...featureIssueOf(repoRoot, fm),
+        ...featureIssueOf(repoRoot, issuesRepo, resolved.markdown),
         date: input.date,
         nexusVersion: input.nexusVersion ?? null,
         issuesRepo,
@@ -712,6 +713,12 @@ export function runCloseCommand(deps: CloseCommandDeps, input: CloseInput): Clos
         }
     }
     const reusedStubs = stubs.size;
+
+    // Scope still to be filed needs the epic's feature, checked before anything is created (decision
+    // record #1435, D11).
+    if (content.approved.length > stubs.size && content.featureIssue === undefined && resolveFeatureMode(repoRoot) !== "docs") {
+        return stopped(missingFeatureStop(epicRef, resolved, rerun));
+    }
 
     // 4. Worktree. The first step that creates anything.
     say("Preparing the distill worktree...");
@@ -1396,11 +1403,38 @@ const MENTIONS_JQ =
     'pullRequest: (.pull_request != null), association: (.author_association // "") } | @json';
 
 /**
- * The feature issue the closed epic names, as `#N`, when the repository records features as
- * issues through `github.features` (decision records #1049 D8, #1061 G29). Otherwise nothing, so close files its stubs as it did (G20).
+ * The feature reference an epic carries, read as the feature's list reads it: the planning block's
+ * field, else the Meta section's line.
  */
-function featureIssueOf(root: string, fm: Map<string, string>): { featureIssue?: string } {
+function featureReferenceOf(markdown: string): string {
+    return (frontmatter(markdown).get("feature_issue") || /^- \*\*feature issue:\*\*[ \t]*(\S+)[ \t]*\r?$/m.exec(markdown)?.[1]) ?? "";
+}
+
+/**
+ * The feature issue the closed epic names, as `#N`, when the repository records features as
+ * issues through `github.features` (decision records #1049 D8, #1061 G29, #1435 D13). A reference
+ * to another repository counts as none.
+ */
+function featureIssueOf(root: string, issuesRepo: string, markdown: string): { featureIssue?: string } {
     if (resolveFeatureMode(root) === "docs") return {};
-    const m = /^#?([1-9]\d*)$/.exec((fm.get("feature_issue") ?? "").trim().replace(/^["']|["']$/g, ""));
-    return m === null ? {} : { featureIssue: `#${m[1]}` };
+    const [owner, name] = issuesRepoPath(issuesRepo).split("/");
+    const read = readFeatureReference(featureReferenceOf(markdown), () => ({ owner, name }));
+    return read.kind === "local" ? { featureIssue: read.plain } : {};
+}
+
+/** The stop for an epic that names no feature, with the exact text that makes it name one. */
+function missingFeatureStop(epicRef: string, resolved: Extract<ResolveEpicResult, { ok: true }>, rerun: string): CloseStop {
+    const line: string | null = /^feature_issue:.*$/m.exec(/^---\r?\n([\s\S]*?)\r?\n---/.exec(resolved.markdown)?.[1] ?? "")?.[0] ?? null;
+    const told = featureTextToAdd(resolved.resolved.planningBlock === true, line);
+    const where: string = {
+        line: "add this line inside the `<!-- nexus:epic-meta` block of its body",
+        replace: "replace the `feature_issue:` line of the `<!-- nexus:epic-meta` block in its body with this line",
+        block: "append this block to the end of its body",
+    }[told.kind];
+    const elsewhere: string = featureReferenceOf(resolved.markdown).includes("/") ? " (the one it names points at another repository)" : "";
+    return {
+        reason: `epic ${epicRef} must name a feature: it has approved deferred scope to file and names no feature issue${elsewhere}`,
+        item: `epic ${epicRef}`,
+        remedy: `find the feature's number with \`nexus feature-issue features\`, ${where}, with the number in place of <N>, then run ${rerun} again\n${told.text}`,
+    };
 }

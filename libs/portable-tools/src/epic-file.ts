@@ -13,6 +13,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseDraft } from "@nexus/delivery-config/epic-filer/document";
+import { REFERENCE_FAULTS, epicHome, readFeatureReference, shortenFeatureReferences, type HomeLookup } from "@nexus/delivery-config/epic-feature";
+import { resolveFeatureSetting, type FeatureSetting } from "./feature-issue.js";
 import { defaultEpicEnvironment, type EpicEnvironment } from "@nexus/delivery-config/epic-filer/environment";
 import { withDeferralLink, withFeatureIssue, withIssuesRepo, withLink } from "@nexus/delivery-config/epic-filer/link";
 import { runCreateEpic } from "@nexus/delivery-config/epic-filer/run";
@@ -323,7 +325,7 @@ function surroundingSteps(run: Run, record: FilingRecord, epic: string | null, f
 }
 
 const stubSteps = (record: FilingRecord): string[] =>
-    record.stub === null ? [] : [`file the deferral stub for: ${record.stub.stories.join("; ")}`];
+    record.stub === null || record.stubBarred === true ? [] : [`file the deferral stub for: ${record.stub.stories.join("; ")}`];
 
 /** The draft's frontmatter or, when there is no draft, that of the content prepared from it. */
 function draftFields(run: Run): Record<string, string> {
@@ -365,6 +367,27 @@ function reportFiled(run: Run, record: FilingRecord, ledger: Ledger = ownLedger(
     return titled(numbers);
 }
 
+const homeOf = (run: Run): HomeLookup => epicHome(run.gh, resolveKeyFromLayers(run.layers, "epic-repo") || null);
+
+/** Why the content names no feature issue of the epic repository where it must, or null. */
+function featureFault(run: Run, content: string): string | null {
+    if (resolveFeatureSetting(run.root).state === "off") return null;
+    const read = readFeatureReference(parseDraft(content).frontmatter["feature_issue"] ?? "", homeOf(run));
+    return read.kind === "local" ? null : REFERENCE_FAULTS[read.kind];
+}
+
+const BARRED = "the epic was filed with no feature issue of the epic repository, so no unplanned epic is filed for what was left out";
+
+/**
+ * A run that filed its epic without a feature before the filers refused one finishes without its
+ * deferral stub, and names what it leaves unrecorded (decision record #1435, D9).
+ */
+function barStub(run: Run, record: FilingRecord): void {
+    if (record.stub === null || recordedStub(run) !== null || featureFault(run, record.filing) === null) return;
+    record.stubBarred = true;
+    run.result.noStub = { reason: BARRED, stories: record.stub.stories };
+}
+
 /** Why this run files no stub. */
 function withoutStub(record: FilingRecord): { reason: string; stories: string[] } {
     if (record.continued && record.askedLeftOut.length > 0) return { reason: "the stage took this run over, so what the selection left out is not deferred", stories: record.askedLeftOut };
@@ -385,8 +408,8 @@ function stubStep(run: Run, record: FilingRecord, epic: string): boolean {
         return true;
     }
     const earlier: string | null = filedStub(run);
-    if (record.stub === null && earlier === null) {
-        run.result.noStub = withoutStub(record);
+    if ((record.stub === null || record.stubBarred === true) && earlier === null) {
+        run.result.noStub ??= withoutStub(record);
         return true;
     }
     const filed: StubFiling = record.stub === null ? { number: earlier, created: false } : fileStub(run, record.stub, record.filing, epic);
@@ -627,8 +650,25 @@ function prepareRecord(run: Run, from: Preparation): FilingRecord | null {
     else if (readme !== null && !fs.existsSync(readme) && inputs.statement === "") {
         result.toSupply.push("'statement', the feature's one line, in the inputs file");
     }
+    // An epic still to be filed names its feature before anything is written (decision record #1435,
+    // D8). The approved content holds the reference as `#N`, which a repeat compares with the issue.
+    const setting: FeatureSetting = resolveFeatureSetting(run.root);
+    const featured: boolean = epic === null && setting.state !== "off";
+    if (featured) {
+        const field = (name: string): string => (frontmatter[name] ?? "").trim();
+        if (setting.state !== "on") refusals.push({ reason: setting.message });
+        else if (field("feature_issue") !== "") {
+            const fault: string | null = featureFault(run, content);
+            if (fault !== null) refusals.push({ body: "epic", reason: `the draft ${fault}: the epic's feature is missing` });
+        } else if (field("feature") === "" && field("feature_path") === "") {
+            result.toSupply.push("the feature, which is missing: the 'feature' name and the 'feature_path', or the 'feature_issue', in the draft's frontmatter");
+        }
+        prepared.filing = shortenFeatureReferences(prepared.filing, homeOf(run));
+    }
     // Once the epic exists no feature issue is filed, since it would be filed out of order (G4).
-    const feature: FeaturePlan | null = epic === null ? planFeature(run, frontmatter, inputs.statement) : null;
+    const elsewhere: boolean = featured && (frontmatter["feature_issue"] ?? "").trim() !== "" && featureFault(run, content) !== null;
+    const planned: Record<string, string> = featured ? parseDraft(shortenFeatureReferences(content, homeOf(run))).frontmatter : frontmatter;
+    const feature: FeaturePlan | null = epic === null && !elsewhere ? planFeature(run, planned, inputs.statement) : null;
     if (feature?.refusal) refusals.push({ reason: feature.refusal });
     result.toSupply.push(...(feature?.missing ?? []));
     // What a run the stage started left out cannot be known, so it owes no stub.
@@ -984,7 +1024,9 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
         if (holds) epic = loaded.promote;
     }
 
-    const fixed: boolean = loaded !== null && (loaded.written || (epic !== null && loaded.filing !== ""));
+    // Content that names no feature and has no epic yet is read from the draft again, and refused (D9).
+    const reread: boolean = epic === null && loaded !== null && loaded.filing !== "" && loaded.feature === null && featureFault(run, loaded.filing) !== null;
+    const fixed: boolean = loaded !== null && !reread && (loaded.written || (epic !== null && loaded.filing !== ""));
     if (fixed || epic !== null) {
         const applied: AppliedSelection | undefined = loaded?.selection ?? aside;
         // The draft of a run the stage took over is read again, so its lines must be the selected ones.
@@ -1004,6 +1046,7 @@ function recordFor(run: Run, promote: string | null, selected: number[] | string
         result.filedSet = loaded.stories.map((story: RecordedStory) => story.title);
         result.leftOut = loaded.leftOut;
         const record: FilingRecord = { ...loaded, epic };
+        if (epic !== null) barStub(run, record);
         const goesOn: boolean = mayGoOn(result, stop);
         const match: StageMatch | null = matchMissing(run, record);
         if (match !== null && match.held.length > 0) {

@@ -29,7 +29,7 @@ import { type RewriteResult, refToNumber, rewritePass } from "./rewrite.js";
 import { type WireResult, refToDbId, wirePass } from "./wire.js";
 import { type PreflightOutcome, preflight } from "./preflight.js";
 import { stubParentsAreInitiatives } from "./stub-parent.js";
-import { featureIssuesAreFeatures, featureLinkPass } from "./feature.js";
+import { epicsNameTheirFeature, featureIssuesAreFeatures, featureLinkPass } from "./feature.js";
 import { resolveKeyFromLayers } from "../resolve.js";
 import { previewLine } from "./preview.js";
 import { type WriteReport } from "../write.js";
@@ -61,6 +61,31 @@ export function runCreateStory(
 
     const config: FilerConfig = resolveFilerConfig(ready.layers, args);
     reportIssuesRepo(config, io);
+
+    // Where features are issues, an epic names its feature (decision record #1435, D7). First, since
+    // a missing reference is told without asking GitHub.
+    const setting = (name: string): string => resolveKeyFromLayers(ready.layers, name) ?? "";
+    const epicRepo: string | null = setting("epic-repo") || args.issuesRepo || null;
+    const named = epicsNameTheirFeature(
+        {
+            items: ready.items,
+            projectRoot: ready.projectRoot,
+            epicRepo,
+            markers: {
+                classification: config.classification,
+                unplannedLabel: setting("unplanned-label"),
+                epicLabel: setting("epic-label"),
+                epicType: setting("epic-type"),
+                batchLabel: config.classificationLabel,
+                batchType: config.classificationType ?? "",
+            },
+            runner: () => env.runnerFor(ready.projectRoot),
+        },
+        io,
+    );
+    if (!named.ok) return 1;
+    // An epic's feature issue is read in the epic repository, never the story repository.
+    if (named.epics) config.featureRepo = epicRepo;
 
     // Decided before anything is created, and before a rehearsal previews a batch that could not be
     // filed. It reads from GitHub only when a stub names a parent.

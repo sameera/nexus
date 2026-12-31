@@ -2825,11 +2825,41 @@ describe("close names the feature issue on the stubs it files (epic #999, decisi
         expect(on.filed[0][0].body).not.toContain("feature issue");
     });
 
-    it("files the stubs as today for an epic that names no feature issue (G20)", () => {
+    const stoppedRun = (h: Harness): string => {
+        const outcome = runCloseCommand(h.deps, input(h));
+        expect(outcome.ok).toBe(false);
+        return renderCloseOutcome(outcome).stderr.join("\n");
+    };
+
+    it("stops before creating anything when approved scope is to be filed and the epic names no feature (1430:G22)", () => {
         const h = harness(withFeature(null));
         optIn(h, true);
+        const before = tree(h.repoRoot);
+        const said = stoppedRun(h);
+        expect(said).toContain("must name a feature");
+        expect(said).toContain('feature_issue: "#<N>"');
+        expect(said).toContain("nexus feature-issue features");
+        expect(h.filed).toEqual([]);
+        expect(tree(h.repoRoot)).toEqual(before);
+        expect(tree(h.wtPath)).toEqual([]);
+    });
+
+    it("counts a feature in another repository as none, and writes the plain number for the issues repository spelled out (1430:G28)", () => {
+        const other = harness(withFeature("elsewhere/repo#77"));
+        optIn(other, true);
+        expect(stoppedRun(other)).toContain("another repository");
+        expect(other.filed).toEqual([]);
+        const spelled = harness(withFeature(`${ISSUES.toUpperCase()}#77`));
+        optIn(spelled, true);
+        closed(spelled);
+        expect(spelled.filed[0][0].featureIssue).toBe("#77");
+        expect(spelled.filed[0][0].body).toContain("- **feature issue:** #77\n");
+    });
+
+    it("does not stop for a missing feature when no scope is approved (1430:G23)", () => {
+        const h = harness({ ...withFeature(null), verdict: () => present(approvedVerdict()) });
+        optIn(h, true);
         closed(h);
-        expect(h.filed[0][0].featureIssue).toBeUndefined();
-        expect(h.filed[0][0].body).not.toContain("feature issue");
+        expect(h.filed).toEqual([]);
     });
 });

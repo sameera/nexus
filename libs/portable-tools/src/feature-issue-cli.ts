@@ -15,7 +15,8 @@ import { type KindClassification, classifyIssueKind, isDeclaredFeature } from "@
 import { type IssueAt, linkToFeature, missingFromFeature, parseIssueAt, writeFeatureReference } from "@nexus/delivery-config/feature-link";
 import { type FilerEnvironment, defaultEnvironment } from "@nexus/delivery-config/story-filer/environment";
 import { runCreateStory } from "@nexus/delivery-config/story-filer/run";
-import { LEDGER_FILE, MIGRATION_DIR, type MemberIssue, type MigrationGh, type MigrationReport, migrateFeatures, namedFeatureIssue } from "./feature-migrate.js";
+import { LEDGER_FILE, MIGRATION_DIR, type MemberIssue, type MigrationGh, type MigrationReport, migrateFeatures } from "./feature-migrate.js";
+import { namedFeatureIssue } from "@nexus/delivery-config/epic-feature";
 import {
     type FeatureIssueRef,
     type FeatureLookup,

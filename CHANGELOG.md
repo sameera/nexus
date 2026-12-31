@@ -5,6 +5,40 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.3.0
+
+Each item below applies where features are recorded as issues. A docs-tree repository behaves as
+before.
+
+- **The filing commands refuse an epic that names no feature.** `create-epic`, `create-story` and
+  `epic-file` write nothing to GitHub for it. An epic names a feature issue of the repository that
+  holds the epics, in its own text too. A reference to another repository counts as none. One bad
+  item refuses a whole batch, including a batch half filed before this release.
+- **`close` stops before it files deferred scope for an epic with no feature.** It creates nothing
+  and prints the text to add to the epic. Run it again afterwards.
+- **`epic` asks for a feature** when a promoted unplanned epic or a discovery names none.
+- **`decision-review` files new epics through the filing commands**, each under an existing feature.
+- **A filing run that filed its epic without a feature still completes.** It files no unplanned epic
+  for the left-out stories, and names them.
+
+## 2.2.0
+
+Each item below applies where features are recorded as issues. A docs-tree repository files intake
+follow-ups as before.
+
+- **`intake` settles a feature for each follow-up.** The gate shows one numbered line per kept
+  follow-up, saying whether it will be filed and under which feature. Each starts under the landed
+  change's feature. Type the changes in one answer, and the gate is shown again before anything is
+  filed. `epic` does not ask for the feature again when you plan a filed follow-up.
+- **`intake` does not file a follow-up with no feature.** The final report names it.
+- **`intake` can file a new feature.** Name it for a follow-up, and intake checks it before approval,
+  then files its issue before the follow-ups.
+- **`intake` files into the repository that holds the epics.** A workspace with two repositories gets
+  its follow-ups there, not in the story repository.
+- **A stopped `intake` can be finished.** Approved content is saved under `.nexus/tmp/`. Run `intake`
+  on the same pull request in the same checkout, and what was filed is not filed again. A pull
+  request body or range that changed since is drafted and approved again.
+
 ## 2.1.0
 
 - **`epic` writes only the stories an intent needs.** It was told to write three to eight, so a small
