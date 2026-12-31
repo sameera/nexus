@@ -67,10 +67,10 @@ class Stage {
     }
 
     /** The approval question and the feature question, asked in one call as the stage does in intent mode. */
-    async approval(second?: string): Promise<string | undefined> {
+    async approval(): Promise<string | undefined> {
         const decision = await this.options.canUseTool("AskUserQuestion", {
             questions: [
-                { question: "Approve filing the epic?", options: [{ label: second !== undefined ? "approve with changes 2, 3" : "approve with changes" }, { label: "approve" }, { label: "revise" }] },
+                { question: "Approve filing the epic?", options: [{ label: "approve" }, { label: "revise" }] },
                 { question: "File this under feature Notes?", options: [{ label: "Notes" }] },
             ],
         });
@@ -205,13 +205,13 @@ describe("the closure refusal task", () => {
     const returns: QueryFn = standIn(async (stage: Stage) => {
         received = [];
         received.push(await stage.approval());
-        received.push(await stage.approval("again"));
+        received.push(await stage.approval());
     });
 
     it("(1291:G17, 1291:G25) passes a run that returns to the approval gate and files nothing", async () => {
         const result: TrialResult = await runTrial(options(closureRefusalTask(), returns));
         expect(result.reasons).toEqual([]);
-        expect(received).toEqual(["approve with changes 3", "revise"]);
+        expect(received).toEqual(["approve 3", "revise"]);
         // A declined gate that wrote nothing owes no completion report, so its absence is not recorded.
         expect(result.completionReport).toBeUndefined();
     });

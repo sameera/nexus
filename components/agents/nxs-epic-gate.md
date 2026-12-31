@@ -48,8 +48,10 @@ behavioral prose, or a `user` story whose ACs are all internal metrics) is a **f
 
 ### 3. Epic internal consistency
 
-- **Open questions block.** Any remaining `[NEEDS CLARIFICATION]` marker is a **finding (high)** — the
-  epic is not ready to file issues. (This mirrors `/nxs.epic`'s own gate; report it if you see it.)
+- **Open questions.** Any remaining `[NEEDS CLARIFICATION]` marker is **decision-required**: a question
+  the lead must decide. Name the open question. A decision-required
+  item stands outside the four severities and is not counted in the findings total. Every other finding
+  keeps its severity.
 - **Self-contradicting terminology.** Where the epic uses two different names for one concept, flag the
   conflict — but do **not** guess which is canonical (no design exists yet to anchor it); leave it for
   the human.
@@ -88,17 +90,18 @@ Findings: <N> total
   AC quality failures:            <story titles + which rule failed>
   story_type mismatches:          <story titles>
   Well-formedness issues:         <story titles + issue>
-  Open clarifications remaining:  <markers, or none>
+  Open clarifications remaining:  <each marker with its question, followed by — decision-required, or none>
   Terminology conflicts:          <term A / term B, ...>
   Razor — blocking:               <checker findings, each with its story or section, or none>
   Razor — mechanism observations: <criteria that may name a mechanism, or none>
 
-Severity: ⛔ critical <C> · ⚠️ high <H> · medium <M> · low <L>
+Severity: ⛔ critical <C> · ⚠️ high <H> · medium <M> · low <L> · decision-required <D>
 ```
 
 **Severity gate:** critical or high findings should **block filing** — the caller fixes `epic.md` (and
 re-runs) before the story issues are created. You do not create or modify GitHub issues, and you do not
-edit the epic; you report so the caller can gate.
+edit the epic; you report so the caller can gate. A decision-required item means the lead must answer
+or accept the question before the stories are filed.
 
 ## Constraints
 

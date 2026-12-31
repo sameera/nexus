@@ -25,6 +25,10 @@ A reason that the razor or the asset contract already gives is not repeated here
 
 - **A resumed draft can already name its feature.** The stage now asks for the feature late, but "a draft written by an older version of this command may already carry `feature` and `feature_path` in its frontmatter."
 
+## Phase 2 — Right-size gate (MANDATORY STOP)
+
+- **Sizing comes before the draft.** It "catches obviously-oversized intent before any generation".
+
 ## Phase 2b — Emit decomposition stubs (oversized path)
 
 - **A discovery's decisions are written twice (step 5).** "The gist is written twice because the two copies do different jobs. The **body** copy is the one promotion consumes, because promotion seeds its draft from the stub's body. The **comment** copy is the one that **survives**, because promotion rewrites that body wholesale; anything left only in the body is destroyed at exactly the moment the reasoning matters most. The duplication cannot drift, because **neither copy is ever edited again**. The hidden marker is what turns the surviving copy from an archive into an input: `/nxs.decision-record` finds it by that marker when it later designs the promoted epic."
@@ -35,6 +39,10 @@ A reason that the razor or the asset contract already gives is not repeated here
 - **The declared asset paths stay out of the draft's frontmatter.** "The frontmatter is embedded onto the epic issue as its meta block, and the Phase 6 assertion scans every line of the filing body, frontmatter included."
 - **Nothing is published while drafting.** "The reviewer approves a draft that names files on the lead's machine, so a revise at the gate costs nothing and leaves the store unchanged."
 - **The rule on the queue folder came from a success metric of an earlier epic.** "After this command completes, the working tree shows **zero** new files under `.nexus/queue/` (Success Metric 1)." The planning invariants block holds the rule now.
+
+## Phase 4b — Epic gate (nxs-epic-gate)
+
+- **The lead decides what happens to an open question, not the epic gate.** "Their disposition belongs to the user at the **Phase 5 open-questions gate** (`answer` vs. `proceed` with them embedded), not to this gate."
 
 ## Phase 5 — Approval digest (MANDATORY STOP)
 

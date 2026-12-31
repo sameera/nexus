@@ -240,7 +240,7 @@ const MANDATORY_STOPS: { stop: string; phase: string; mark: string; from: string
     { stop: "the sharpness gate", phase: "Phase 2", mark: "**Sharpness gate (MANDATORY STOP).**", from: "**Sharpness gate", to: "### Sizing rubric", options: ["discover", "override"] },
     { stop: "the L row of the sizing table", phase: "Phase 2", mark: "then **MANDATORY STOP**: proceed only on explicit confirmation", from: "**L (soft gate", to: "**XL / XXL (exceeds", options: ["proceed", "split-initiative", "split-flat"] },
     { stop: "the XL and XXL row of the sizing table", phase: "Phase 2", mark: "then **MANDATORY STOP** for a choice", from: "**XL / XXL (exceeds", to: "### The proposed objective", options: ["stubs-initiative", "stubs-flat", "full"] },
-    { stop: "the approval digest", phase: "Phase 5", mark: "## Phase 5 — Approval digest (MANDATORY STOP)", from: "Three options, each shown as its", to: "**The feature question", options: ["approve", "approve with changes", "revise"] },
+    { stop: "the approval digest", phase: "Phase 5", mark: "## Phase 5 — Approval digest (MANDATORY STOP)", from: "Two options, each shown as its", to: "**The feature question", options: ["approve", "revise"] },
     { stop: "the open-questions gate", phase: "Phase 5", mark: "**Open questions gate (MANDATORY STOP).**", from: "**Open questions gate", to: "Only one of these two selections", options: ["answer", "proceed"] },
 ];
 
@@ -347,7 +347,7 @@ describe("the asset lifecycle", () => {
         expect(resume).toMatch(/non-zero exit stops the run.*`unsupported` sets `ASSETS = none`, `declared` sets the four values/);
         expect(resume).toMatch(/\*\*Absent\*\* →.*Set `ASSETS = none`/);
         expect(resume).toMatch(/Never derive the declared list from the draft's prose/);
-        expect(stagePart("- `revise` → stop.", "\n\n")).toMatch(/Leave `\$\{DRAFT_DIR\}\/assets\.json` beside the draft/);
+        expect(stagePart("- `revise` → Phase 7.", "\n\n")).toMatch(/Leave `\$\{DRAFT_DIR\}\/assets\.json` beside the draft/);
     });
 
     it("files without the assets, and says so once, where no store is declared", () => {
@@ -443,7 +443,7 @@ describe("a razor command whose output the stage used to describe", () => {
         const gate: string = stagePart(STEPS[1].from, STEPS[1].to);
         expect(gate).toMatch(/blocking razor finding is a high finding: do not render the Phase 5 digest/);
         expect(gate).toMatch(/mechanism observations\*\* do not block[^.]*\. Carry each into the Phase 5 digest/);
-        expect(gate).toMatch(/Exception: unresolved `\[NEEDS CLARIFICATION\]` markers/);
+        expect(gate).toMatch(/Decision-required item\*\* → take it to the \*\*Phase 5 open-questions gate\*\*/);
     });
 });
 

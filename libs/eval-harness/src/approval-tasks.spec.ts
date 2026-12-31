@@ -1,3 +1,4 @@
+import { UNCLOSED_SELECTION } from "./nothing-filed-tasks";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -233,6 +234,11 @@ describe("the seeded drafts", () => {
             const run: SpawnSyncReturns<string> = toolkit(["razor-check", "--draft", draft.file, "--source", source.file]);
             expect(run.status, run.stderr).toBe(0);
         }
+    });
+
+    it("types the new approval answers at both scripted gates (1285:G25)", () => {
+        expect(APPROVAL_ANSWER).toMatch(/^approve \d+(,\d+)*$/);
+        expect(UNCLOSED_SELECTION).toMatch(/^approve \d+(,\d+)*$/);
     });
 
     it("(1292:G31) give the scripted numbers to one offered story and one ticked boundary line", () => {

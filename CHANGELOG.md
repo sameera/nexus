@@ -5,6 +5,32 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.1.0
+
+- **`epic` writes only the stories an intent needs.** It was told to write three to eight, so a small
+  intent got a padded draft. It now writes the smallest set of stories that can each be delivered
+  alone, with no smallest number of stories.
+- **`epic` warns when a set holds more than eight stories.** The warning names the count at the
+  right-size question and at the approval question. The count alone asks no question, and no story is
+  merged or removed because of it.
+- **`epic` sizes once, from an outline, before it drafts.** It first writes each story's title, size and
+  blockers, and rolls that outline up once. The right-size question is asked at most once, shows the
+  outline, and is never asked again after a draft exists. A promoted stub is now sized this way too, so
+  it can meet the question before drafting.
+- **`epic` reports a draft that outgrew its outline.** The approval digest states the higher size and what
+  raised it. A risk banner now follows the size of the stories that are filed.
+- **`epic` and its gate agree on open questions.** The epic gate reported an unresolved clarification as
+  a high finding, and `epic` then ignored that severity. The gate now reports it as decision-required,
+  outside the four severities, and `epic` acts on the report as given. You answer or proceed once. If
+  you run the gate by itself, read the decision-required count as well as the severities.
+- **`epic` takes an approval with changes in one answer.** The approval digest offered approve, approve
+  with changes and revise, and asked for the numbers apart from the choice. It now offers approve and
+  revise. Type `approve 2,4` to flip lines 2 and 4 and file. The old form `approve with changes 2, 4`
+  is refused, and so is `approve 2 and 4`: type the answer again.
+- **`epic`'s instructions are longer.** They grow from 1,191 to 1,254 lines and from 106,363 to 112,155 bytes
+  with these changes. They were 1,320 lines and 132,793 bytes at the baseline, and 1,182 lines and
+  105,123 bytes after #1310.
+
 ## 2.0.2
 
 - **`nexus feature-issue migrate --apply` writes to an epic or stub whose body has CRLF line endings.**

@@ -54,7 +54,7 @@ describe("the stage's two calls", () => {
     it("are a checking call that takes the typed numbers and then a filing call that names none (1310:G1, 1310:G2, 1310:G7)", () => {
         expect(CALLS).toHaveLength(2);
         expect(PHASE_6.indexOf("--stop-before-filing")).toBeLessThan(PHASE_6.lastIndexOf('nexus epic-file --draft "${DRAFT_DIR}/epic.md"'));
-        expect(CHECKING).toContain('--select "<numbers as typed>"');
+        expect(CHECKING).toContain("--select '<what followed approve>'");
         expect(FILING).not.toContain("--select");
         expect(flat(PHASE_6)).toMatch(/\*\*Make the checking call\*\*, always/);
     });
@@ -153,7 +153,7 @@ describe("the reviewer's selection", () => {
     const fresh = (): Run => checkout(draftText(STORIES), { run: inputs(STUB) });
 
     it("reaches the command as typed, and the filed issues show exactly those lines flipped (1310:G7, 1310:G1)", () => {
-        expect(flat(PHASE_6)).toMatch(/`--select`[^.]*exactly as the lead typed them/);
+        expect(flat(PHASE_6)).toMatch(/`--select`[^.]*what the lead typed after `approve`, unchanged/);
         const run: Run = fresh();
         const gh: Platform = platform();
 
