@@ -1,8 +1,8 @@
 ---
 title: "Initiative Context"
 aliases: ["initiative context", "kept context", "context summary", "context pointer", "context lookup", "attached plan", "design plan", "initiative context store", "context part", "collapsed context block", "part record", "legacy folder pointer"]
-touches: ["initiative", "stub-promotion", "decision-record", "citation-check", "epic-approval-gate", "reading-list"]
-last_updated_by: "#1039"
+touches: ["initiative", "stub-promotion", "decision-record", "citation-check", "reading-list", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -33,8 +33,8 @@ Both readers share one lookup that reads only the issue. It sets aside and names
 - [stub-promotion](stub-promotion.md) — reads the context into the planning run's source text, bounded by the stub's own goal.
 - [decision-record](decision-record.md) — reads the context before analysing, as decisions already settled.
 - [citation-check](citation-check.md) — an item drawn from the context can be cited as asked, because the context joins the source text.
-- [epic-approval-gate](epic-approval-gate.md) — the consent choice that shows the summary, the split reasoning and the deferred scope before anything is kept.
 - [reading-list](reading-list.md) — built for a promoted stub from the stub body and the draft, never from the context.
+- [right-size-gate](right-size-gate.md) — the consent choice that shows the summary, the split reasoning and the deferred scope before anything is kept.
 
 ## Decision Log
 
@@ -49,3 +49,7 @@ The committed folder was meant to be removed when the initiative's last child cl
 ### 2026-11-15 — #1039 — A deliberate edit to the context can be accepted instead of reverted
 
 A context edited after filing stopped planning and design, and the only way out was to edit it back to its filed text. That was wrong when the lead had made the edit on purpose, for example to record a decision approved after filing. The stop now names a restamp command. Run on its own, it previews what changed, who changed it and a token for that text. Run again with the token, it records the edited text as the new filed text, and only the hidden record changes. The two stages that read the context offer the restamp to a lead who is there to answer. They stop as before when the lead declines or nobody can be asked. The restamp refuses an edit by someone without write access, a missing part, an unreadable edit history, or a context that changed again after the preview, so the hash check still stops an edit nobody approved. Refuted alternative: have the readers accept any edit by a trusted author without asking. It lost because the lead would then never see that the settled decisions had changed.
+
+### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
+
+Mechanical reciprocity fan-out. The consent choice for oversized scope moved from the approval gate's page to its own, so this edge moves with it. Nothing about this page's own behaviour changed.

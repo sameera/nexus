@@ -1,8 +1,8 @@
 ---
 title: "Epic Stub"
 aliases: ["epic stub", "backlog stub", "unplanned epic", "stub decomposition", "unplanned label", "needs-refinement label", "cross-feature backlog", "deferred scope filing", "deferral stub", "deferral floor", "deferred line"]
-touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate", "epic-draft-filing"]
-last_updated_by: "#1309"
+touches: ["epic-approval-gate", "publishing-config-resolution", "issue-sourced-planning", "durable-close-record", "discovery-graduation", "fog-referral-gate", "resumable-batch-filing", "epic-issue-filing", "addition-gate", "initiative", "stub-promotion", "filing-preflight", "feature-issue-migration", "intake-approval-gate", "epic-draft-filing", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -25,7 +25,7 @@ Three writers create stubs: the epic stage when scope exceeds one epic, the appr
 
 ## Integration Points
 
-- [epic-approval-gate](epic-approval-gate.md) — what oversized scope becomes, and what a promotion re-enters this gate as.
+- [epic-approval-gate](epic-approval-gate.md) — defers asked-for scope left unticked as a stub, and is re-entered by a promoted one.
 - [addition-gate](addition-gate.md) — the convention whose declined asked-for stories become one deferral stub here.
 - [publishing-config-resolution](publishing-config-resolution.md) — supplies the unplanned label and the classification the batch filing path stamps, as resolved keys rather than hard-coded values.
 - [issue-sourced-planning](issue-sourced-planning.md) — its resolver refuses an unplanned epic by name instead of emitting one whose story set is empty.
@@ -40,6 +40,7 @@ Three writers create stubs: the epic stage when scope exceeds one epic, the appr
 - [feature-issue-migration](feature-issue-migration.md) — each existing stub, and each stub close files, names its epic's feature issue in its Meta section.
 - [intake-approval-gate](intake-approval-gate.md) — files a landed change's kept follow-ups here, through the same batch path a close already uses.
 - [epic-draft-filing](epic-draft-filing.md) — files the approval gate's deferral stub by code, in this same shape and after every story exists.
+- [right-size-gate](right-size-gate.md) — splits oversized scope into these stubs, one per functional goal.
 
 ## Decision Log
 
@@ -90,3 +91,7 @@ Mechanical reciprocity fan-out: intake follow-up filing moved to its own page. E
 ### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
 
 Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it files the approval gate's deferral stub by code, in this same shape and after every story exists. Nothing this page already states has changed.
+
+### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
+
+Mechanical reciprocity fan-out. The split of oversized scope into stubs moved from the approval gate's page to its own. The approval gate keeps its edge for asked-for scope left unticked. Nothing about this page's own behaviour changed.

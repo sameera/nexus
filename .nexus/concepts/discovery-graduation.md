@@ -1,8 +1,8 @@
 ---
 title: "Discovery Graduation"
 aliases: ["discovery graduation", "discovery entry mode", "decision gist", "marked gist comment", "consumed discovery"]
-touches: ["pre-epic-discovery", "backlog-stub", "epic-approval-gate", "decision-record", "discovery-ruling", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["pre-epic-discovery", "backlog-stub", "epic-approval-gate", "decision-record", "discovery-ruling", "epic-regression-suite", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -29,9 +29,10 @@ The epic stage gains an entry mode that takes a finished discovery folder. It sk
 
 - [pre-epic-discovery](pre-epic-discovery.md) — the stage whose finished folder this consumes, and which files nothing itself.
 - [backlog-stub](backlog-stub.md) — what a discovery larger than one epic becomes, through the existing contract and the existing filing path.
-- [epic-approval-gate](epic-approval-gate.md) — the stage this entry mode lives in, and whose right-size gate it reuses unchanged.
+- [epic-approval-gate](epic-approval-gate.md) — the stage this entry mode lives in, and whose approval digest it reaches like any run.
 - [decision-record](decision-record.md) — the stage that reads the surviving marked comment as an authoritative input.
 - [discovery-ruling](discovery-ruling.md) — ruled tickets count as resolved but are never copied onto a filed issue; an all-ruled discovery files nothing.
+- [right-size-gate](right-size-gate.md) — sizes a finished discovery from an outline of its stories, like any other run.
 - [epic-regression-suite](epic-regression-suite.md) — two tasks plan a finished discovery; one checks that the marked decisions comment is posted on the epic.
 
 ## Decision Log
@@ -47,3 +48,7 @@ A ticket ruled beyond the destination counts as resolved for the finished check,
 ### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
 
 Mechanical reciprocity fan-out. Two regression tasks plan a finished discovery as one epic, and one of them checks that the marked decisions comment is posted on that epic. Nothing about this page's own behaviour changed.
+
+### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
+
+Mechanical reciprocity fan-out. The right-size gate moved out of the epic-approval-gate page to its own page, so this page now links to it there. What this page asserts has not changed.

@@ -1,8 +1,8 @@
 ---
 title: "Story as Unit"
 aliases: ["user story as unit", "story-as-implementation-unit", "terminal planning unit", "no task layer", "bottom-up rollup"]
-touches: ["nexus-pipeline", "epic-approval-gate", "story-identity", "design-warrant", "set-closure-check"]
-last_updated_by: "#576"
+touches: ["nexus-pipeline", "epic-approval-gate", "story-identity", "design-warrant", "set-closure-check", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -30,6 +30,8 @@ Each story is sized within its epic, and the epic's complexity is a bottom-up ro
 - [design-warrant](design-warrant.md) — takes the floor of the rollup from these per-story sizes, and the needs-design label from the rollup.
 
 - [set-closure-check](set-closure-check.md) — checks that a chosen set of these units can actually run.
+- [right-size-gate](right-size-gate.md) — rolls these sizes up from an outline before drafting, and splits a story that would exceed M there.
+
 ## Decision Log
 
 ### 2026-06-29 — bootstrap — 0009: the story is the terminal unit
@@ -44,3 +46,7 @@ issue-number identity and withdrawal lifecycle attach to.
 ### 2026-09-13 — #576 — The rollup is taken from the stories actually filed
 
 The approval gate began letting the reviewer assemble the filed story set, adding stories the draft left out and dropping ones it held. The rollup is a property of that set, so an epic could otherwise be filed carrying a complexity taken from a draft nobody approved. A filed story that states no size now blocks, because the floor the set forces cannot be computed without it.
+
+### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
+
+Mechanical reciprocity fan-out. The epic is first sized from an outline of its stories. The filed complexity is still taken from the stories actually filed. Nothing about this page's own behaviour changed.
