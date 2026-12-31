@@ -2,6 +2,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+/** The branch a trial's repository is created on. */
+export const TRIAL_BRANCH = "main";
+
 export interface TrialFolder {
     dir: string;
     repo: string;

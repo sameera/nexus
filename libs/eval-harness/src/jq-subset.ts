@@ -126,6 +126,7 @@ const WITH_VALUE: Record<string, (value: unknown, arg: unknown) => unknown> = {
     contains,
     startswith: (v, s) => string(v).startsWith(string(s)),
     endswith: (v, s) => string(v).endsWith(string(s)),
+    split: (v, by) => (string(v) === "" ? [] : string(v).split(string(by))),
     index: (v, s) => {
         const at: number = Array.isArray(v) ? v.findIndex((x: unknown) => same(x, s)) : string(v).indexOf(string(s));
         return at < 0 ? null : at;
@@ -301,6 +302,9 @@ class Parser {
         if (token === "{") {
             return this.object();
         }
+        if (token === "if") {
+            return this.conditional();
+        }
         return this.named(token);
     }
 
@@ -333,6 +337,23 @@ class Parser {
             return (v) => WITH_FILTER[name](args[0](v), args[1]);
         }
         throw new UnknownJq(name);
+    }
+
+    /** What follows `if` or `elif`, up to `end`; without an `else` the input passes through. */
+    private conditional(): Filter {
+        const condition: Filter = this.pipe();
+        this.expect("then");
+        const yes: Filter = this.pipe();
+        let no: Filter = (v) => [v];
+        if (this.take("elif")) {
+            no = this.conditional();
+        } else {
+            if (this.take("else")) {
+                no = this.pipe();
+            }
+            this.expect("end");
+        }
+        return (v) => condition(v).flatMap((c: unknown) => (truthy(c) ? yes(v) : no(v)));
     }
 
     /** `{name}`, `{name: value}` and `{"name": value}`; a value that holds a comma or a pipe needs brackets, as in jq. */

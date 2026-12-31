@@ -1,14 +1,30 @@
 import { issueCreates, type CannedRoute, type CannedTable } from "./fake-gh.js";
+import { statedBy, viewOf, type StatedRepository } from "./repository-read.js";
+import { TRIAL_BRANCH } from "./trial-folder.js";
 
-/** The repository's name and address, in the forms `gh repo view` prints them. */
+/** A private repository, stated once under the call that asks for it; `repositoryRead` answers every form of the question from it. */
+function statedAs(call: string, repo: string): CannedRoute {
+    const stated: StatedRepository = { nameWithOwner: repo, url: `https://github.com/${repo}`, isPrivate: true, defaultBranchRef: { name: TRIAL_BRANCH } };
+    return { match: { pattern: `^${call}$` }, result: { stdout: `${JSON.stringify(stated)}\n` } };
+}
+
+/**
+ * The issues repository, which is also the checkout's own. It is private because that is neutral:
+ * `/nxs.epic` warns of a public asset store under a private repository, and notes a private store
+ * under a public one. The assets task's store is private.
+ */
 export function repoReads(repo: string): CannedRoute[] {
-    const url = `https://github.com/${repo}`;
     return [
-        { match: { pattern: "^repo view( -R \\S+)? --json nameWithOwner$" }, result: { stdout: `${JSON.stringify({ nameWithOwner: repo })}\n` } },
-        { match: { pattern: "^repo view( -R \\S+)? --json (nameWithOwner,url|url,nameWithOwner)$" }, result: { stdout: `${JSON.stringify({ nameWithOwner: repo, url })}\n` } },
-        { match: { pattern: "^repo view( -R \\S+)? --json url\\b" }, result: { stdout: `${url}\n` } },
-        { match: "repo view", result: { stdout: `${repo}\n` } },
+        statedAs(statedBy(), repo),
+        statedAs(statedBy(repo), repo),
+        // Any other view of this repository prints its name; a view that names another has no answer.
+        { match: { pattern: `${viewOf(repo)}|^repo view(?! (?:-R |--repo[ =])?[^-\\s])` }, result: { stdout: `${repo}\n` } },
     ];
+}
+
+/** A repository a stage reads only by its name, such as the asset store. */
+export function namedRepoReads(repo: string): CannedRoute[] {
+    return [statedAs(statedBy(repo), repo), { match: { pattern: viewOf(repo) }, result: { stdout: `${repo}\n` } }];
 }
 
 /** The issues the repository's listing holds before the run: none. The run's own are added to it. */
