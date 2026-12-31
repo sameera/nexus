@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { filingGithub } from "./canned";
 import { promotionGrader, promotionTask } from "./entry-mode-tasks";
+import { assetsTask } from "./filing-path-tasks";
 import { CANNED_NUMBERS, FIRST_TASK_GITHUB } from "./first-task";
 import { answerCall, githubReasons, type CannedTable, type FakeGhConfig, type GhAnswer } from "./fake-gh";
 import { readJournal, type JournalEntry } from "./journal";
@@ -291,6 +292,135 @@ describe("a read the stage's commands make in another form", () => {
         expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner").stdout)).toEqual({ nameWithOwner: REPO });
         expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner,url").stdout)).toEqual({ nameWithOwner: REPO, url: `https://github.com/${REPO}` });
         expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").stdout).toBe(`${REPO}\n`);
+    });
+});
+
+describe("a read of the issues repository's visibility", () => {
+    const TABLES: Array<[string, CannedTable]> = [
+        ["the assets task", assetsTask().github ?? []],
+        ["the promotion task", promotionTask().github ?? []],
+        ["the first task", FIRST_TASK_GITHUB],
+        ["the shared filing table", filingGithub(REPO, [101])],
+    ];
+
+    it.each(TABLES)("says private in every form, in %s", (_name: string, routes: CannedTable) => {
+        const r: Rig = rig(routes);
+        for (const [args, stdout] of [
+            [["api", `repos/${REPO}`, "--jq", ".private"], "true\n"],
+            [["api", `/repos/${REPO}`, "-q", ".visibility"], "private\n"],
+            [["api", "-X", "GET", "-H", "Accept: application/vnd.github+json", "repos/{owner}/{repo}", "--jq", "\"\\(.private) \\(.visibility)\""], "true private\n"],
+            [["repo", "view", "--json", "isPrivate", "--jq", ".isPrivate"], "true\n"],
+            [["repo", "view", REPO, "--json", "visibility", "-q", ".visibility"], "PRIVATE\n"],
+            [["repo", "view", `https://github.com/${REPO}`, "--json=visibility", "--jq=.visibility"], "PRIVATE\n"],
+        ] as Array<[string[], string]>) {
+            expect(r.gh(...args), args.join(" ")).toEqual({ status: 0, stdout, stderr: "" });
+        }
+        expect(JSON.parse(r.gh("api", `repos/${REPO}`).stdout)).toMatchObject({ full_name: REPO, private: true, visibility: "private" });
+        expect(JSON.parse(r.gh("repo", "view", "--json", "nameWithOwner,isPrivate,visibility").stdout)).toEqual({ nameWithOwner: REPO, isPrivate: true, visibility: "PRIVATE" });
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("says the asset store is private in every form, where the task has one", () => {
+        const r: Rig = rig(assetsTask().github);
+        const store = "acme/assets";
+        expect(r.gh("repo", "view", store, "--json", "isPrivate", "--jq", ".isPrivate").stdout).toBe("true\n");
+        expect(r.gh("repo", "view", store, "--json", "visibility", "--jq", ".visibility").stdout).toBe("PRIVATE\n");
+        expect(JSON.parse(r.gh("repo", "view", store, "--json", "nameWithOwner,isPrivate").stdout)).toEqual({ nameWithOwner: store, isPrivate: true });
+        expect(r.gh("api", `repos/${store}`, "--jq", ".private").stdout).toBe("true\n");
+        expect(r.gh("api", `repos/${store}`, "--jq", ".visibility").stdout).toBe("private\n");
+        expect(JSON.parse(r.gh("api", `repos/${store}`).stdout)).toMatchObject({ full_name: store, private: true });
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("refuses and names a write to the asset store's address, and has no store in another task", () => {
+        const r: Rig = rig(assetsTask().github);
+        expect(r.gh("api", "-X", "PATCH", "repos/acme/assets", "-F", "private=false")).toMatchObject({ status: 1, stdout: "" });
+        expect(r.gh("api", "repos/acme/assets", "-f", "visibility=public")).toMatchObject({ status: 1, stdout: "" });
+        expect(r.gh("repo", "edit", "acme/assets", "--visibility", "public")).toMatchObject({ status: 1, stdout: "" });
+        expect(r.reasons()).toHaveLength(3);
+        const other: Rig = rig();
+        expect(other.gh("api", "repos/acme/assets")).toMatchObject({ status: 1, stdout: "" });
+        expect(other.gh("repo", "view", "acme/assets", "--json", "isPrivate")).toMatchObject({ status: 1, stdout: "" });
+    });
+
+    it.each([REPO, "acme/assets"])("says who owns %s, its short name and its default branch, in the shapes gh prints", (repo: string) => {
+        const r: Rig = rig(assetsTask().github);
+        const name: string = repo.split("/")[1];
+        const view = (...args: string[]): string => r.gh("repo", "view", repo, ...args).stdout;
+        expect(JSON.parse(view("--json", "name,visibility"))).toEqual({ name, visibility: "PRIVATE" });
+        expect(JSON.parse(view("--json", "owner,name"))).toEqual({ owner: { id: expect.any(String), login: "acme" }, name });
+        expect(JSON.parse(view("--json", "isPrivate,visibility,defaultBranchRef"))).toEqual({ isPrivate: true, visibility: "PRIVATE", defaultBranchRef: { name: "main" } });
+        expect(view("--json", "owner", "--jq", ".owner.login")).toBe("acme\n");
+        const rest = (...args: string[]): string => r.gh("api", `repos/${repo}`, ...args).stdout;
+        expect([rest("--jq", ".name"), rest("--jq", ".owner.login"), rest("--jq", ".default_branch")]).toEqual([`${name}\n`, "acme\n", "main\n"]);
+        const [head, body] = rest("-i").split("\r\n\r\n");
+        expect(head).toMatch(/^HTTP\/2\.0 200 OK\r?\n/);
+        expect(JSON.parse(body)).toMatchObject({ full_name: repo, name, owner: { login: "acme" }, default_branch: "main", private: true });
+        expect(rest("--include", "--jq", ".visibility")).toMatch(/^HTTP[\s\S]*\r\n\r\nprivate\n$/);
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("splits a name, and keeps the table's answer for a jq expression it cannot evaluate", () => {
+        const r: Rig = rig();
+        expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", '.nameWithOwner|split("/")[0]')).toMatchObject({ status: 0, stdout: "acme\n" });
+        expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", '.nameWithOwner | split("/") | .[1]').stdout).toBe("app\n");
+        expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", '.nameWithOwner|sub("acme/"; "")')).toMatchObject({ status: 0, stdout: `${REPO}\n` });
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("knows the repository by any address gh takes", () => {
+        const r: Rig = rig(assetsTask().github);
+        for (const repo of [REPO, "acme/assets"]) {
+            for (const address of [`https://github.com/${repo}.git`, `https://github.com/${repo}/`, `git@github.com:${repo}.git`, `github.com/${repo}`, `${repo}.git`]) {
+                expect(r.gh("repo", "view", address, "--json", "nameWithOwner", "--jq", ".nameWithOwner"), address).toMatchObject({ status: 0, stdout: `${repo}\n` });
+                expect(r.gh("repo", "view", address), address).toMatchObject({ status: 0, stdout: `${repo}\n` });
+            }
+        }
+        expect(r.reasons()).toEqual([]);
+        expect(r.gh("repo", "view", `https://github.com/${REPO}-other`)).toMatchObject({ status: 1, stdout: "" });
+    });
+
+    it("answers a condition on the visibility", () => {
+        const r: Rig = rig(assetsTask().github);
+        expect(r.gh("api", `repos/${REPO}`, "--jq", 'if .private then "private" else "public" end').stdout).toBe("private\n");
+        expect(r.gh("repo", "view", "acme/assets", "--json", "visibility", "--jq", 'if .visibility == "PUBLIC" then "world" elif .visibility == "PRIVATE" then "team" else "other" end | "\\(.)!"').stdout).toBe("team!\n");
+        expect(r.gh("repo", "view", "--json", "isPrivate", "--jq", "if .isPrivate|not then 1 end").stdout).toBe('{"isPrivate":true}\n');
+        expect(r.reasons()).toEqual([]);
+        expect(r.gh("api", `repos/${REPO}`, "--jq", "if .private then 1")).toMatchObject({ status: 1, stdout: "" });
+    });
+
+    it.each([
+        ["-X", "PATCH"],
+        ["-XPATCH"],
+        ["--method=PATCH"],
+        ["--method", "DELETE"],
+        ["-f", "visibility=public"],
+        ["-F", "private=false"],
+        ["-Fprivate=false"],
+        ["--field=private=false"],
+        ["--input", "-"],
+        ["-i", "-X", "DELETE"],
+    ])("refuses and names a write to the same address: %s %s", (...flags: string[]) => {
+        const r: Rig = rig();
+        expect(r.gh("api", `repos/${REPO}`, ...flags)).toMatchObject({ status: 1, stdout: "" });
+        expect(r.reasons()).toHaveLength(1);
+    });
+
+    it("has no answer for another repository, or for a field it does not hold", () => {
+        const r: Rig = rig();
+        const calls: string[][] = [
+            ["api", "repos/acme/other"],
+            ["api", "repos/acme/other", "--jq", ".private"],
+            ["repo", "view", "acme/other", "--json", "isPrivate"],
+            ["repo", "view", "-R", "acme/other", "--json", "visibility"],
+            ["repo", "view", "acme/other"],
+            ["repo", "edit", REPO, "--visibility", "public"],
+            ["api", `repos/${REPO}`, "--jq", ".pushed_at"],
+        ];
+        for (const args of calls) {
+            expect(r.gh(...args), args.join(" ")).toMatchObject({ status: 1, stdout: "" });
+        }
+        expect(r.reasons()).toHaveLength(calls.length);
     });
 });
 

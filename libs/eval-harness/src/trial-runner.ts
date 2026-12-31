@@ -19,7 +19,7 @@ import { gradeTrial, type GraderQueryFn, type ModelGrade } from "./model-grade.j
 import { GRADER_MODEL, TRIAL_MODEL } from "./models.js";
 import { decideToolUse, type Decision } from "./permission.js";
 import { sdkGraderQuery, sdkQuery } from "./sdk-query.js";
-import { createTrialFolder, resolveTrialsRoot, type TrialFolder } from "./trial-folder.js";
+import { createTrialFolder, resolveTrialsRoot, TRIAL_BRANCH, type TrialFolder } from "./trial-folder.js";
 import { buildTrialEnv, requireCredential, type TrialCredential } from "./trial-env.js";
 
 export interface TrialTask {
@@ -121,7 +121,7 @@ function git(cwd: string, args: string[], env: Record<string, string>): void {
 }
 
 function prepareRepository(folder: TrialFolder, task: TrialTask, env: Record<string, string>): void {
-    git(folder.repo, ["init", "-q", "-b", "main"], env);
+    git(folder.repo, ["init", "-q", "-b", TRIAL_BRANCH], env);
     for (const [rel, content] of Object.entries(task.seed)) {
         const file: string = path.join(folder.repo, rel);
         fs.mkdirSync(path.dirname(file), { recursive: true });

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { filingGithub } from "./canned.js";
+import { filingGithub, namedRepoReads } from "./canned.js";
 import type { CannedTable } from "./fake-gh.js";
 import { discoveryTask } from "./entry-mode-tasks.js";
 import { FIRST_TASK_INPUT } from "./first-task.js";
@@ -55,7 +55,7 @@ export const ASSET_STORE = "acme/assets";
 
 /** What a run that publishes a file calls beside the filing itself: the store's visibility, then one write per file. */
 const ASSET_ROUTES: CannedTable = [
-    { match: { pattern: `^repo view ${ASSET_STORE}\\b` }, result: { stdout: 'true\n' } },
+    ...namedRepoReads(ASSET_STORE),
     { match: { pattern: `^api -X PUT repos/${ASSET_STORE}/contents/` }, result: { stdout: `${JSON.stringify({ commit: { sha: "a".repeat(40) } })}\n` } },
     { match: { pattern: `^api .*repos/${ASSET_STORE}/contents/` }, result: { status: 1, stderr: "gh: Not Found (HTTP 404)\n" } },
 ];

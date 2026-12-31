@@ -31,6 +31,13 @@ behaviour says so.
   with these changes. They were 1,320 lines and 132,793 bytes at the baseline, and 1,182 lines and
   105,123 bytes after #1310.
 
+## 2.0.2
+
+- **`nexus feature-issue migrate --apply` writes to an epic or stub whose body has CRLF line endings.**
+  It edited no such issue and reported it as failed, saying its body did not read back as written. A lead
+  who saw that runs it again with `--apply`; no check by hand is needed. A body whose text changed since it
+  was listed is still left alone.
+
 ## 2.0.1
 
 - **`nexus feature-issue migrate` finds the features of a workspace hub.** In a hub it looked only in
