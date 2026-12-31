@@ -36,7 +36,7 @@ A stub that sits under an initiative also reads the initiative's kept context in
 - [epic-regression-suite](epic-regression-suite.md) — one task promotes a stub and checks that its own issue is planned and no epic is created.
 - [filing-repeat](filing-repeat.md) — takes over a stub's issue after an interrupted promotion only when it holds the prepared epic body.
 - [finish-offer](finish-offer.md) — offers to finish an interrupted promotion before the stub's missing unplanned label is judged.
-- [right-size-gate](right-size-gate.md) — sizes a promoted stub from its outline, and offers its successors only the flat filing.
+- [right-size-gate](right-size-gate.md) — sizes a promoted stub from its outline, and proposes no objective for its successors.
 
 ## Decision Log
 

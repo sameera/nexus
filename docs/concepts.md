@@ -39,6 +39,7 @@ Orientation map of the concept store — 177 active concepts. Each links to its 
 - [Initiative](../.nexus/concepts/initiative.md) — An initiative is the parent issue of a decomposition's stubs when the lead accepts that those stubs serve one objective.
 - [Issue Asset Store](../.nexus/concepts/issue-asset-store.md) — A team names one repository, or one unprotected branch of one, that its filing stages publish issue graphics and mockups into.
 - [Planning Run Folder](../.nexus/concepts/planning-run-folder.md) — A planning run keeps everything it drafts inside one folder under the checkout's gitignored scratch area, named once before the run decides whether to draft a full epic or file decomposition stubs.
+- [Right-Size Gate](../.nexus/concepts/right-size-gate.md) — The epic stage sizes every planning run once, from an outline of its stories, before any part of the draft exists.
 - [Stage Eval Trial](../.nexus/concepts/stage-eval-trial.md) — A trial runs one Nexus stage from start to finish with no person present, in a new scratch repository.
 - [Addition Gate](../.nexus/concepts/addition-gate.md) — At the planning gate a plain approval files the smallest usable version and nothing else.
 - [Concept Store](../.nexus/concepts/concept-store.md) — The concept store is Nexus's machine knowledge surface: one distilled concept per file, keyed by a readable slug, holding current behavior, hard invariants, blast radius, and the durable why.
@@ -49,7 +50,6 @@ Orientation map of the concept store — 177 active concepts. Each links to its 
 - [Rule Set Enforcement](../.nexus/concepts/razor-enforcement.md) — A rule set is the single normative home for its rules only while a build fails when a restatement drifts from it.
 - [Epic Reading List](../.nexus/concepts/reading-list.md) — An epic carries a reading list: the concept pages that planning and conformance must read.
 - [Canonical Record Digest](../.nexus/concepts/record-digest.md) — One digest implementation computes the canonical hash of a decision-record body or a story body, and every stage that stamps or verifies either value invokes it.
-- [Right-Size Gate](../.nexus/concepts/right-size-gate.md) — The epic stage sizes every planning run once, from an outline of its stories, before any part of the draft exists.
 - [Shipped Payload](../.nexus/concepts/shipped-payload.md) — The payload is a stated set of files rather than whatever happens to be on disk, so nothing incidental reaches an adopter.
 - [Stub Promotion](../.nexus/concepts/stub-promotion.md) — Stub promotion plans an epic stub on the same issue it was filed under.
 - [Toolkit Location](../.nexus/concepts/toolkit-location.md) — Nexus ships one executable, and every invocation names it and a dispatch name rather than encoding where it lives.
@@ -67,6 +67,7 @@ Orientation map of the concept store — 177 active concepts. Each links to its 
 - [Criterion ID](../.nexus/concepts/criterion-id.md) — Every acceptance criterion on a story filed by the epic stage carries an ID, such as AC2, written at the start of its text on the story issue.
 - [Cut Gate](../.nexus/concepts/cut-gate.md) — A gate that shows a reviewer what the model added must also let them act on it in one action, or the labelling is decoration.
 - [Delegating Port](../.nexus/concepts/delegating-port.md) — A delegating port moves a toolkit's implementation onto another runtime one capability at a time, with no flag day and no second name.
+- [Discovery Graduation](../.nexus/concepts/discovery-graduation.md) — A finished discovery becomes issues only through the epic stage, which reads the discovery document as its intent and files through the emission path it already owns.
 - [Draft-Time Ordering Block](../.nexus/concepts/draft-ordering-block.md) — A drafted epic carries one block naming what each story waits on, keyed on story titles.
 - [Ephemeral Hand-Off Entry](../.nexus/concepts/ephemeral-handoff-entry.md) — An ephemeral hand-off entry is a version-ignored directory holding an epic file and a close record, none of them committed, for the very next drain.
 - [Eval Gate Script](../.nexus/concepts/eval-gate-script.md) — A gate script is an eval task's ordered list of the stops a stage is expected to make.
@@ -77,7 +78,6 @@ Orientation map of the concept store — 177 active concepts. Each links to its 
 - [Applied Selection](../.nexus/concepts/applied-selection.md) — The numbers a reviewer types name lines of the checklist as it was shown.
 - [Criterion Evidence](../.nexus/concepts/criterion-evidence.md) — Each guarantee in a decision record states which acceptance criteria it serves, by their qualified IDs, or states that it serves none.
 - [Design Warrant](../.nexus/concepts/design-warrant.md) — Whether an epic must have a decision record follows from its complexity rollup, and nothing else decides it.
-- [Discovery Graduation](../.nexus/concepts/discovery-graduation.md) — A finished discovery becomes issues only through the epic stage, which reads the discovery document as its intent and files through the emission path it already owns.
 - [Taxonomy Drift Advisory](../.nexus/concepts/drift-advisory.md) — The drift advisory is a deterministic, non-blocking step of the drain that reads the concept link graph and each page's filing and reports taxonomy decay as text in the distillation-PR body.
 - [Eval Suite Run](../.nexus/concepts/eval-suite-run.md) — A suite run is one command that runs three trials of every task in one named eval suite, on one commit and one model.
 - [Eval Trial Verdict](../.nexus/concepts/eval-trial-verdict.md) — An eval trial ends as a pass, a fail or an error.

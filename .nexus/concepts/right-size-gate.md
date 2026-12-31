@@ -1,7 +1,7 @@
 ---
 title: "Right-Size Gate"
 aliases: ["story outline", "outline rollup", "right-size question", "epic sizing", "story count warning", "growth notice", "oversized scope", "size banner"]
-touches: ["epic-approval-gate", "fog-referral-gate", "backlog-stub", "initiative", "initiative-context", "stub-promotion", "planning-run-folder", "story-as-unit", "epic-target-suite"]
+touches: ["epic-approval-gate", "fog-referral-gate", "backlog-stub", "initiative", "initiative-context", "stub-promotion", "planning-run-folder", "story-as-unit", "epic-target-suite", "discovery-graduation"]
 last_updated_by: "#1285"
 status: active
 verification: verified
@@ -36,9 +36,10 @@ Above eight stories, a warning names the count at this question and again at the
 - [backlog-stub](backlog-stub.md) — what oversized scope becomes, one stub per functional goal.
 - [initiative](initiative.md) — the parent this gate offers to file the stubs under, with the objective the lead accepts or declines.
 - [initiative-context](initiative-context.md) — the consent choice also shows the split reasoning, the deferred scope and the context summary, so every kept sentence was seen.
-- [stub-promotion](stub-promotion.md) — a promoted stub is sized here too, and its successors are offered only the flat filing.
+- [stub-promotion](stub-promotion.md) — a promoted stub is sized here too. Its successors get no proposed objective; under an initiative they join that same initiative.
 - [planning-run-folder](planning-run-folder.md) — keeps the outline as its own file, so a resumed draft can still be compared with it.
 - [story-as-unit](story-as-unit.md) — supplies the story sizes the rollup reads, and the rule that a too-large story is split.
+- [discovery-graduation](discovery-graduation.md) — a finished discovery is sized here like any other run.
 - [epic-target-suite](epic-target-suite.md) — two tasks check that a small epic is not padded and that this question comes exactly once.
 
 ## Decision Log
