@@ -58,6 +58,27 @@ describe("stage text", () => {
         expect(read("commands", "nxs.epic.md")).toMatch(/promoted stub or (the|a) discovery (that )?names no feature/i);
     });
 
+    it.each([
+        ["the Phase 2b stubs choice", "## Phase 2b", "1. **Resolve the classification"],
+        ["the Phase 5 approval", "**The feature question", "**Do NOT create any issue"],
+    ])("epic asks at %s when the source names no feature, and only then outside intent mode (1430:G21)", (_step: string, from: string, to: string) => {
+        const text: string = read("commands", "nxs.epic.md");
+        const start: number = text.indexOf(from);
+        const step: string = text.slice(start, text.indexOf(to, start));
+        expect(start).toBeGreaterThan(-1);
+        expect(step).toMatch(/promoted stub or (the|a) discovery (that )?names no feature/i);
+        expect(step).not.toMatch(/in promotion and discovery mode the feature is already known/i);
+        expect(step).toMatch(/names a feature[^.]*ask(ed)? (nothing|no second question)/i);
+    });
+
+    it("epic writes the answer into the draft and looks the feature up as intent mode does (1430:G21)", () => {
+        const text: string = read("commands", "nxs.epic.md");
+        const approval: string = text.slice(text.indexOf("**The feature question"), text.indexOf("**Do NOT create any issue"));
+        expect(approval).toMatch(/On an approval, whenever the question was asked, write `feature` and `feature_path`/);
+        const lookup: string = text.slice(text.indexOf("### Feature issue lookup"), text.indexOf("nexus feature-issue lookup --feature-path"));
+        expect(lookup).toMatch(/source names no feature[^.]*after the feature question is answered/i);
+    });
+
     it("decision review files every epic through a filing command (1430:G24)", () => {
         const skill: string = read("skills", "nxs.decision-review", "SKILL.md");
         expect(skill).toContain("nexus create-story");
