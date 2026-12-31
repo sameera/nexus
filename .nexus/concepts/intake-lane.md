@@ -1,15 +1,15 @@
 ---
 title: "Intake Lane"
 aliases: ["landed-change lane", "landed-change intake", "intake entry", "sixth entry point", "recording a landed change"]
-touches: ["fix-lane", "fix-razor", "ephemeral-handoff-entry", "distiller", "provenance-reference", "pr-worktree", "decision-record", "conformance-gate", "distillation-pr", "entry-slot-ownership", "intake-approval-gate"]
-last_updated_by: "#1192"
+touches: ["fix-lane", "fix-razor", "ephemeral-handoff-entry", "distiller", "provenance-reference", "pr-worktree", "decision-record", "conformance-gate", "distillation-pr", "entry-slot-ownership", "intake-approval-gate", "saved-intake"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
 
 # Intake Lane
 
-The intake lane records a design change that already landed as a merged pull request whose reasoning a decision record never approved. It takes one pull request reference, reads why from its body, review threads and commit messages, and asks the lead what those leave unexplained and, when the pull request identifies no single feature, which feature the change belongs to, if any. One approval gate follows; approval writes a drainable entry and files its follow-ups as epic stubs. Unlike the fix lane, its entries may create a page, change what one asserts, or retire an invariant.
+The intake lane records a design change that already landed as a merged pull request whose reasoning a decision record never approved. It takes one pull request reference, reads why from its body, review threads and commit messages, and asks the lead what those leave unexplained and, when the pull request identifies no single feature, which feature the change belongs to, if any. One approval gate follows; approval writes a drainable entry and files its follow-ups as epic stubs, after a feature issue for each new feature the lead named. Unlike the fix lane, its entries may create a page, change what one asserts, or retire an invariant.
 
 ## How It Works
 
@@ -36,6 +36,7 @@ The fix razor blocks a change that would create a page or alter what one asserts
 - [distillation-pr](distillation-pr.md) — flags this lane's writes distinctly in its body, since their why was reviewed only there.
 - [entry-slot-ownership](entry-slot-ownership.md) — refuses an epic reference and a foreign-kind collision here, before this lane's own refusals; re-recording is refused once this lane has filed its deferred-scope issues.
 - [intake-approval-gate](intake-approval-gate.md) — the lane's one approval: attribution, the settled feature and follow-up filing.
+- [saved-intake](saved-intake.md) — keeps an approved intake in the checkout, so a stopped run can be finished without filing anything twice.
 
 ## Decision Log
 
@@ -50,3 +51,7 @@ This lane could be pointed at an epic, or at a number that already carried a fix
 ### 2026-12-14 — #1192 — The approval gate splits into its own page
 
 The gate now settles the change's feature, and this page was already at its word cap. What the lead approves at the gate moved to intake-approval-gate: source attribution, follow-up filing and the settled feature. The invariants for attribution and filing moved there unchanged in meaning, and the remaining invariants are renumbered. The follow-up link to epic stubs moved with them. This page keeps why the lane exists, what it accepts and what the drain checks. Its summary now says the lane also asks which feature a change belongs to when the pull request identifies no single one.
+
+### 2026-12-31 — #1430 — Approval can also file a new feature
+
+The lead settled that intake files a new feature the way epic planning does, so a follow-up that fits no existing feature can still be filed under one. The feature issue comes first because the follow-up names it. Where features are issues, the approved content is now saved until the entry is written. Refuted alternative: look the new feature up only after approval. It needs fewer reads, but the lead would approve a follow-up that then cannot be filed.

@@ -1,8 +1,8 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "stub-promotion", "issue-asset-store", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite", "finish-offer", "right-size-gate"]
-last_updated_by: "#1285"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "stub-promotion", "issue-asset-store", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite", "finish-offer", "right-size-gate", "epic-feature-rule"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -63,6 +63,7 @@ The gate reads the drafted wording, with no translation step before it. Each sto
 - [epic-target-suite](epic-target-suite.md) — two of its tasks answer at this gate; one approves and names line numbers in a single typed answer.
 - [finish-offer](finish-offer.md) — offers an unfiled draft back to this gate; a partly filed run is finished without a second approval.
 - [right-size-gate](right-size-gate.md) — sizes the epic before the draft exists; its growth notice and story count warning appear in this digest.
+- [epic-feature-rule](epic-feature-rule.md) — where features are issues, a promoted stub or a discovery with no feature is asked here, before the filers would refuse it.
 
 ## Decision Log
 
@@ -173,3 +174,7 @@ The digest offered approve, approve with changes and revise, then took the numbe
 The epic gate reported an unresolved clarification as high, and the stage then ignored that severity, so two rules disagreed. The gate now has a class of its own for it, and the stage has one rule for the whole report. The gate runs again after an approval that changed the set, so a question the lead chose to proceed with is not asked again. The accepted cost is that a reader who runs the epic gate alone and reads only the severities can miss an open question. Refuted alternative: a medium finding, which says nothing about who must act.
 
 Sizing and the choices for oversized scope moved to [right-size-gate](right-size-gate.md), with the edges that belong to them.
+
+### 2026-12-31 — #1430 — A promoted stub or a discovery with no feature is asked for one
+
+Stubs without a feature exist and are not repaired. The stage treated a promoted one as already having a feature, so with the new refusal the lead would approve a draft and then be refused. The question is the one a typed intent already gets, at the same point. For a stub or a discovery it is asked only where features are issues. A source that gives only a feature path keeps that path as the answer. Refuted alternative: refuse such a stub at the start and have the lead edit its issue. It needs less text, but the stage already has the question.

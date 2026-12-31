@@ -1,8 +1,8 @@
 ---
 title: "Epic Draft Filing"
 aliases: ["filing command", "epic-file", "file an approved draft", "stop before filing", "filing result", "filing read-back", "story creation groups"]
-touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-asset-store", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion", "finish-offer"]
-last_updated_by: "#1409"
+touches: ["epic-issue-filing", "resumable-batch-filing", "derived-filing-body", "draft-ordering-block", "backlog-stub", "issue-asset-store", "approved-set-filing", "planning-run-folder", "publishing-config-resolution", "feature-listing", "filing-repeat", "applied-selection", "clean-body-assertion", "finish-offer", "epic-feature-rule"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -47,6 +47,7 @@ The command then reads the tracker back and sets missing links and kind markers.
 - [applied-selection](applied-selection.md) — turns the reviewer's typed numbers into the filed set before any body is prepared.
 - [clean-body-assertion](clean-body-assertion.md) — the check for surviving drafting marks, run over the epic body and every story body.
 - [finish-offer](finish-offer.md) — asks this command what remains of a partly filed run, and calls it to file the rest.
+- [epic-feature-rule](epic-feature-rule.md) — where features are issues, a draft with no feature is a missing value, refused before assets and feature issues are written.
 
 ## Decision Log
 
@@ -77,3 +78,7 @@ The stage used to file by hand while this command stood ready. It now calls the 
 ### 2026-12-29 — #1409 — Assets are published before the first issue
 
 The command used to attach assets after the issues existed. It now publishes every named asset first, so each issue is created with its final references and is not edited for them. All asset checks run before the publish, with the same replacement the filing uses. A draft that would keep a local path is therefore refused while the store is still untouched. Refuted alternative: publish first and check afterwards, which would leave files in a store that is never cleaned.
+
+### 2026-12-31 — #1430 — Reciprocal link from epic-feature-rule
+
+Mechanical reciprocity fan-out. Where features are issues, a draft with no feature is a missing value, refused before assets and feature issues are written. Nothing this page already states has changed.

@@ -1,8 +1,8 @@
 ---
 title: "Feature Listing"
 aliases: ["feature listing", "list features", "feature-issue listing", "feature mode", "github.features", "features from a query", "retired feature signal"]
-touches: ["issue-sourced-planning", "feature-issue-migration", "issue-kind-classification", "publishing-config-resolution", "landed-change-record", "intake-approval-gate", "epic-draft-filing"]
-last_updated_by: "#1309"
+touches: ["issue-sourced-planning", "feature-issue-migration", "issue-kind-classification", "publishing-config-resolution", "landed-change-record", "intake-approval-gate", "epic-draft-filing", "epic-feature-rule"]
+last_updated_by: "#1430"
 status: active
 verification: verified
 ---
@@ -40,6 +40,7 @@ A listing GitHub does not fully answer prints nothing. A new feature issue is fi
 - [landed-change-record](landed-change-record.md) — comments only on an issue carrying this feature marker and recording its feature.
 - [intake-approval-gate](intake-approval-gate.md) — selects a landed change's feature from the listed features.
 - [epic-draft-filing](epic-draft-filing.md) — reuses or files the feature issue by this marker, and closes a new one before the epic is created.
+- [epic-feature-rule](epic-feature-rule.md) — keeps an epic from being filed without the feature number this listing reads.
 
 ## Decision Log
 
@@ -58,3 +59,7 @@ The epic stage now asks for the feature at the approval question in intent mode,
 ### 2026-12-28 — #1309 — Reciprocal link from epic-draft-filing
 
 Mechanical reciprocity fan-out. The epic-draft-filing page names this page because it reuses or files the feature issue by this marker, and closes a new one before the epic is created. Nothing this page already states has changed.
+
+### 2026-12-31 — #1430 — Reciprocal link from epic-feature-rule
+
+Mechanical reciprocity fan-out. Keeps an epic from being filed without the feature number this listing reads. Nothing this page already states has changed.
