@@ -19,7 +19,7 @@ generated: 2026-12-31
 - `libs/epic-resolve/src/planning-dir.ts` — the run folder this stage drafts into and names at the digest (#638)
 - `libs/portable-tools/src/reading-list.ts` — builds the list the digest shows as its own group, and applies the reviewer's ticked pages (#903)
 - `components/commands/nxs.epic.md` — renders the reading-list group in the numbered selection and refuses a selection over seven pages (#1437)
-- `components/commands/nxs.epic.md` — asks the feature question where filing first needs it: in the approval stop for a single epic, or straight after the stubs choice; promotion and discovery ask nothing (#1437)
+- `components/commands/nxs.epic.md` — asks the feature question where filing first needs it: in the approval stop for a single epic, or straight after the stubs choice; a promoted stub or a discovery is asked only when it names no feature (#1437)
 - `libs/portable-tools/src/feature-readers.spec.ts` — pins that drafting asks nothing and the feature question sits in the approval stop or after the stubs choice (#1261)
 - `libs/eval-harness/src/first-task.ts` — the first eval task: an intent-mode run of this stage whose approval stop is answered by its fixed option labels. (#1377)
 - `libs/eval-harness/src/suite.ts` — the eleven regression tasks that run this stage (#1402)

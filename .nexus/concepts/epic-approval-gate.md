@@ -13,7 +13,7 @@ The epic stage files the epic and its story issues together, gated by a single d
 
 ## How It Works
 
-The epic stage takes a capability description directly, with no separate brief. It presents a digest of a right-sized epic: the feature line, the epic prose, the stories as sized one-liners with what each waits on, the assumptions and out-of-scope boundary, and the reading list of concept pages with the reason each was proposed. When the source names no feature, it is asked once, where filing first needs it: in the approval stop, or straight after the stubs choice.
+The epic stage takes a capability description directly, with no separate brief. It presents a digest of a right-sized epic: the feature line, the epic prose, the stories as sized one-liners with what each waits on, the assumptions and out-of-scope boundary, and the reading list of concept pages with the reason each was proposed. In intent mode the feature is asked once, where filing first needs it: in the approval stop, or straight after the stubs choice.
 
 The epic gate checks the draft first and runs the scope razor's checker. A critical or high finding stops the digest until it is fixed. An unresolved clarification is classed decision-required, outside the four severities. The lead answers it or proceeds with it before the digest.
 

@@ -9,7 +9,7 @@ generated: 2026-12-31
 
 # Code Anchors: Epic Issue Filing
 
-- `libs/delivery-config/src/epic-filer/run.ts` — the orchestrator: refusals before the first remote call, create-or-promote, the immediate link write-back, then best-effort decoration and the settings write-back. (#1437)
+- `libs/delivery-config/src/epic-filer/run.ts` — the orchestrator: refusals before the first remote write, create-or-promote, the immediate link write-back, then best-effort decoration and the settings write-back. (#1437)
 - `libs/delivery-config/src/epic-filer/preflight.ts` — the pre-write legality decision: containment, prerequisites, the missing title, promotion legality, and the empty-body refusal.
 - `libs/delivery-config/src/epic-filer/preflight.spec.ts` — coverage for every refusal this preflight decides before any remote call.
 - `libs/delivery-config/src/epic-filer/args.ts` — the epic filer's own frozen argument surface: attached values, prefix abbreviations, ambiguous-prefix refusal, and end-of-options.

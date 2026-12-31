@@ -31,7 +31,7 @@ The run then reports what it created, reused, wired and rewrote, and — where a
 ## Integration Points
 
 - [delegating-port](delegating-port.md) — the port that moved this contract onto the toolkit's own runtime, where preserving every flag, line and exit code was the bar.
-- [backlog-stub](backlog-stub.md) — the one batch path both stub writers file through, whose preflight limits a stub's parent to an initiative.
+- [backlog-stub](backlog-stub.md) — the one batch path every stub writer files through, whose preflight limits a stub's parent to an initiative.
 - [publishing-config-resolution](publishing-config-resolution.md) — supplies the classification, labels and project target the run establishes before the first issue, none of them hard-coded here.
 - [story-identity](story-identity.md) — resolves the pre-filing ref, in dependency graph and prose alike, into the issue number that becomes a story's only name.
 - [target-root-convention](target-root-convention.md) — the root the folder must resolve inside, and the root every platform call is bound to rather than the ambient directory.

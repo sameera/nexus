@@ -29,9 +29,9 @@ An epic that names its feature can still be missing from the list: a split's stu
 
 1. One epic without a feature refuses its whole batch, and every such item is named.
 2. A story, task, initiative or feature is never refused for a missing feature, and costs no extra read.
-3. A plain reference is judged without a GitHub call. A spelled-out one that cannot be compared is refused.
+3. This rule judges a plain reference without a GitHub call; the filers still read the named issue to confirm it is a feature. A spelled-out one that cannot be compared is refused.
 4. Close creates nothing when it stops for a missing feature, and never edits the epic's body.
-5. Both filers apply the rule before their first write, also in a rehearsal.
+5. Both filers apply the rule before their first write; the batch filer also applies it in a rehearsal.
 6. The filers never add a missing feature to approved text; they only shorten a reference.
 
 ## Integration Points
