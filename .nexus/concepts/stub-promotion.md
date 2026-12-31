@@ -1,8 +1,8 @@
 ---
 title: "Stub Promotion"
 aliases: ["stub promotion", "promote a stub", "plan a stub in place", "stub successors", "oversized stub"]
-touches: ["backlog-stub", "epic-approval-gate", "epic-issue-filing", "initiative", "initiative-context", "epic-regression-suite", "filing-repeat", "finish-offer"]
-last_updated_by: "#1310"
+touches: ["backlog-stub", "epic-approval-gate", "epic-issue-filing", "initiative", "initiative-context", "epic-regression-suite", "filing-repeat", "finish-offer", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ Stub promotion plans an epic stub on the same issue it was filed under. Planning
 
 ## How It Works
 
-The lead promotes a stub by running the epic stage on its issue number. The stub re-enters the approval gate like any other intent. On approval, the single-issue filing path edits the stub in place and clears its unplanned label.
+The lead promotes a stub by running the epic stage on its issue number. The stage sizes the stub from an outline of its stories, like any run, so the lead can meet the right-size question before drafting. The stub then re-enters the approval gate like any other intent. On approval, the single-issue filing path edits the stub in place and clears its unplanned label.
 
 A stub that proves larger than one epic is not planned. It is closed as not planned, and its closing names the successor stubs filed in its place.
 
@@ -29,13 +29,14 @@ A stub that sits under an initiative also reads the initiative's kept context in
 ## Integration Points
 
 - [backlog-stub](backlog-stub.md) — the unplanned epic this stage plans, whose number survives promotion.
-- [epic-approval-gate](epic-approval-gate.md) — the gate a promoted stub re-enters, which offers its successors only the flat filing.
+- [epic-approval-gate](epic-approval-gate.md) — the gate a promoted stub re-enters.
 - [epic-issue-filing](epic-issue-filing.md) — the single-issue path that edits the stub in place and clears its unplanned label.
 - [initiative](initiative.md) — the parent a promoted stub keeps, and the parent its successors join.
 - [initiative-context](initiative-context.md) — the parent's kept context, read into the planning run and bounded by the stub's own goal.
 - [epic-regression-suite](epic-regression-suite.md) — one task promotes a stub and checks that its own issue is planned and no epic is created.
 - [filing-repeat](filing-repeat.md) — takes over a stub's issue after an interrupted promotion only when it holds the prepared epic body.
 - [finish-offer](finish-offer.md) — offers to finish an interrupted promotion before the stub's missing unplanned label is judged.
+- [right-size-gate](right-size-gate.md) — sizes a promoted stub from its outline, and offers its successors only the flat filing.
 
 ## Decision Log
 
@@ -58,3 +59,7 @@ Mechanical reciprocity fan-out. The filing-repeat page names this page because i
 ### 2026-12-29 — #1310 — Reciprocal link from finish-offer
 
 Mechanical reciprocity fan-out. The finish-offer page names this page because a stub that a partly filed run already promoted gets the offer to finish, not a refusal as already planned. Nothing this page already states has changed.
+
+### 2026-12-31 — #1285 — A promoted stub is sized like any run
+
+Promotion used to skip the sizing step, because the stub was sized when it was split off. That estimate was made without sized stories, so it cannot stand in for the rollup of an outline. The accepted cost is that a promoted stub can now meet the right-size question before drafting. What happens to an oversized stub and its successors is unchanged.

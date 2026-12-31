@@ -1,15 +1,15 @@
 ---
 title: "Planning Run Folder"
 aliases: ["run folder", "planning scratch folder", "draft folder"]
-touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite", "epic-draft-filing", "filing-repeat", "finish-offer"]
-last_updated_by: "#1310"
+touches: ["epic-approval-gate", "issue-sourced-planning", "distiller", "eval-outcome-grader", "epic-regression-suite", "epic-target-suite", "epic-draft-filing", "filing-repeat", "finish-offer", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
 
 # Planning Run Folder
 
-A planning run keeps everything it drafts inside one folder under the checkout's gitignored scratch area, named once before the run decides whether to draft a full epic or file decomposition stubs. The folder holds the draft, its source text, the derived filing body, and any stub work items; the approval gate reports its path beside the digest so a reviewer can open the full stories. The run deletes its own folder only once every issue it produces has filed; any other ending leaves the folder in place so the run can resume.
+A planning run keeps everything it drafts inside one folder under the checkout's gitignored scratch area, named once before the run decides whether to draft a full epic or file decomposition stubs. The folder holds the outline the run was sized from, the draft, its source text, the derived filing body, and any stub work items; the approval gate reports its path beside the digest so a reviewer can open the full stories. The run deletes its own folder only once every issue it produces has filed; any other ending leaves the folder in place so the run can resume.
 
 ## How It Works
 
@@ -19,7 +19,7 @@ The folder sits one level deeper than the shape the drain recognises and carries
 
 1. A run folder sits one level deeper than the shape the drain recognises, so a draft is never mistaken for a drainable entry.
 2. The folder is named once, before the right-size gate, for the run's whole life.
-3. Everything the run files from, the draft, the derived filing body, and any stub items, lives only in the run's own folder.
+3. Everything the run sizes from or files from lives only in the run's own folder.
 4. The folder is removed only once every issue the run produces has filed without error; any other ending leaves it intact.
 5. A run writes and removes only its own folder; two runs never share one. Before it has a folder, a new session may ask the filing command what remains of a partly filed run, which leaves that run's draft and approved text unchanged.
 6. The gate names the folder's path beside the digest; the same path a revise edits and a resume reads.
@@ -36,6 +36,7 @@ The folder sits one level deeper than the shape the drain recognises and carries
 - [epic-draft-filing](epic-draft-filing.md) — files only a draft directly inside this folder, and removes the folder after a complete result.
 - [filing-repeat](filing-repeat.md) — keeps the filing record and the ledgers here, so a new process can finish the filing.
 - [finish-offer](finish-offer.md) — lists these folders at the start of a session and offers to finish or resume the run each one holds.
+- [right-size-gate](right-size-gate.md) — writes the outline here before the draft, and compares a resumed draft with it.
 
 ## Decision Log
 
@@ -68,3 +69,7 @@ Mechanical reciprocity fan-out. The epic-draft-filing page names this page becau
 The epic stage now offers to finish a run that stopped partway. To name what remains, a new session asks the filing command about another run's folder. The old rule said that a run reads only its own folder, so it was rewritten. The call may save a list of already filed stories into an old run's folder. It changes no draft and nothing on GitHub.
 
 Folder names come from the description or the stub's number, so the same start would reopen the old run's folder. A new run therefore adds a number to a name already held by a partly filed run. An unfiled draft the session listed keeps its folder in the same way. How such runs are recognised is on [finish-offer](finish-offer.md).
+
+### 2026-12-31 — #1285 — The folder also holds the outline
+
+The epic is now sized from an outline of its stories, kept as its own file here. A new session reads the draft file as an unfiled draft and would offer to resume it at the digest, so the outline cannot live in that file. Refuted alternative: keep it only in the conversation, where a summary could lose it before the draft is compared with it. A new run replaces an outline an earlier run left. The third invariant now covers the outline, and its list of files is left to the opening paragraph, which names them all.

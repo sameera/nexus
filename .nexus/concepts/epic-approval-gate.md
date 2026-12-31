@@ -1,27 +1,35 @@
 ---
 title: "Epic Approval Gate"
 aliases: ["approval digest gate", "epic filing gate", "decision-grade digest", "offer list at the digest", "waits on line"]
-touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "fog-referral-gate", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "initiative", "stub-promotion", "initiative-context", "issue-asset-store", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite", "finish-offer"]
-last_updated_by: "#1409"
+touches: ["nexus-pipeline", "story-as-unit", "issue-sourced-planning", "publishing-config-resolution", "decision-record", "backlog-stub", "discovery-graduation", "prose-translation", "scope-razor", "cut-gate", "derived-filing-body", "addition-gate", "draft-ordering-block", "set-closure-check", "design-warrant", "citation-check", "razor-enforcement", "planning-run-folder", "reading-list", "approved-set-filing", "stub-promotion", "issue-asset-store", "criterion-id", "stage-eval-trial", "eval-gate-script", "epic-regression-suite", "epic-target-suite", "finish-offer", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
 
 # Epic Approval Gate
 
-The epic stage files the epic and its story issues together, gated by a single decision-grade digest the human approves. The digest, not the epic document, is the read surface at the gate, and open questions block it. What a plain approval files is the smallest usable version.
+The epic stage files the epic and its story issues together, gated by a single decision-grade digest the human approves. The digest, not the epic document, is the read surface at the gate, and it waits until the lead has settled each open question. What a plain approval files is the smallest usable version.
 
 ## How It Works
 
-The epic stage takes a capability description directly, with no separate brief. It produces a right-sized epic and presents a digest: the feature line, the epic prose, the stories as sized one-liners with what each waits on, the assumptions and out-of-scope boundary, and the reading list of concept pages with the reason each was proposed. Approval is the single forcing function; open questions must be resolved first. In intent mode the feature is asked once, where filing first needs it: in the approval stop, or straight after the stubs choice. On approval, the stage files the approved set as described in approved-set-filing. Scope too large for one epic decomposes into backlog stub issues instead of several fully generated epics, and the gate's consent covers that irreversible filing. When the split has two or more goals, the consent choice offers filing them under an initiative or flat, and always proposes the objective the lead may decline. The gate reads the drafted wording, with no translation step before it. Each story body is a verbatim transcription of the derived filing body; only the reference rewrite to an issue number may change a body afterwards. The gate runs the scope razor's checker, and a blocking finding stops the digest. The digest carries a numbered offer list, and one typed selection both adds stories and keeps back removals. Issues are filed from a derived body, not the labelled draft.
+The epic stage takes a capability description directly, with no separate brief. It presents a digest of a right-sized epic: the feature line, the epic prose, the stories as sized one-liners with what each waits on, the assumptions and out-of-scope boundary, and the reading list of concept pages with the reason each was proposed. In intent mode the feature is asked once, where filing first needs it: in the approval stop, or straight after the stubs choice.
+
+The epic gate checks the draft first and runs the scope razor's checker. A critical or high finding stops the digest until it is fixed. An unresolved clarification is classed decision-required, outside the four severities. The lead answers it or proceeds with it before the digest.
+
+The digest carries one numbered checklist and offers approve and revise. Approval is the single forcing function. A plain approve files the set as ticked. Numbers typed after approve flip those lines, so one answer both adds stories and keeps back removals. A refused answer files nothing and returns to the choice.
+
+The gate reads the drafted wording, with no translation step before it. Each story body is a verbatim transcription of the derived filing body, not of the labelled draft; only the reference rewrite to an issue number may change a body afterwards. On approval, the stage files the approved set as described in approved-set-filing.
 
 ## Key Invariants
 
 1. The epic and its story issues are filed together for the approved set, gated by one approval.
 2. The decision-grade digest, not the epic document, is the read surface at the gate.
 3. Open questions and a blocking razor finding each stop the digest before filing.
-4. Oversized scope becomes backlog stub issues filed on the gate's consent, not fully generated epics. Two or more stubs are filed under an initiative only when the lead accepts its proposed objective.
+4. An open question is settled once in a session, also when the epic gate reports it again after the approval.
 5. The epic stage takes intent directly; no separate brief is a precondition.
+6. The stage acts on every finding as the epic gate classes it.
+7. Numbers typed without approve are not an approval.
 
 ## Integration Points
 
@@ -30,8 +38,7 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [issue-sourced-planning](issue-sourced-planning.md) — the model this gate files into: issues, not a committed file.
 - [publishing-config-resolution](publishing-config-resolution.md) — decides the repository, classification, and project for every issue this gate files.
 - [decision-record](decision-record.md) — filing applies its needs-design label from the complexity rollup.
-- [backlog-stub](backlog-stub.md) — what oversized scope becomes, and what a promotion re-enters this gate as.
-- [fog-referral-gate](fog-referral-gate.md) — the sharpness test inside this stage's right-size phase, which stops an underspecified intent before sizing.
+- [backlog-stub](backlog-stub.md) — what asked-for scope left unticked becomes, and what a promotion re-enters this gate as.
 - [discovery-graduation](discovery-graduation.md) — the entry mode consuming a finished discovery, which files through this stage's existing paths.
 - [prose-translation](prose-translation.md) — translates the epic before the digest, so the gate approves the wording that is filed.
 - [scope-razor](scope-razor.md) — the rule set the draft is written under, whose checker this gate runs before any digest is rendered.
@@ -39,17 +46,15 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [draft-ordering-block](draft-ordering-block.md) — the graph the digest shows each story's blockers from, and that filing walks to sequence the issues.
 - [set-closure-check](set-closure-check.md) — blocks a set that cannot run, at drafting time and again over the set this gate assembled.
 - [design-warrant](design-warrant.md) — the rollup rule this gate declares the needs-design label from.
-- [cut-gate](cut-gate.md) — the convention behind the digest's cut list and its third approval action.
+- [cut-gate](cut-gate.md) — the shape behind the digest's checklist and its one typed selection, which follows the word approve.
 - [derived-filing-body](derived-filing-body.md) — what every issue this gate files is filed from, asserted clean beforehand.
 
 - [citation-check](citation-check.md) — the evidence rule behind every `asked` label this gate renders and checks.
 - [razor-enforcement](razor-enforcement.md) — the shared checker this gate invokes, and the source of the observations its digest carries.
-- [planning-run-folder](planning-run-folder.md) — where the draft lives, named before the right-size gate, and the path this gate reports beside its digest.
+- [planning-run-folder](planning-run-folder.md) — where the draft lives, and the path this gate reports beside its digest.
 - [reading-list](reading-list.md) — its proposed pages appear in the digest's selection, and the approved list is filed with the epic.
 - [approved-set-filing](approved-set-filing.md) — what approval files and in what order; split from this page.
-- [initiative](initiative.md) — the parent this gate offers to file a decomposition's stubs under, with the objective the lead accepts or declines.
-- [stub-promotion](stub-promotion.md) — how a planned stub re-enters this gate, and why its successors are offered only the flat filing.
-- [initiative-context](initiative-context.md) — the consent choice also shows the split reasoning, the deferred scope and the context summary, so every kept sentence was seen.
+- [stub-promotion](stub-promotion.md) — how a planned stub re-enters this gate.
 - [issue-asset-store](issue-asset-store.md) — the digest names the files to publish, the store and who can see it; nothing is published before approval.
 - [criterion-id](criterion-id.md) — files every story with criterion IDs already in its text, so the approved story body never changes to add one.
 - [stage-eval-trial](stage-eval-trial.md) — the first eval task runs this stage in intent mode and approves the digest as drafted, with no person present.
@@ -57,6 +62,7 @@ The epic stage takes a capability description directly, with no separate brief. 
 - [epic-regression-suite](epic-regression-suite.md) — ten tasks approve, decline or resume at this gate or stop before it, and check that nothing is filed before its answer.
 - [epic-target-suite](epic-target-suite.md) — two of its tasks answer at this gate; one approves and names line numbers in a single typed answer.
 - [finish-offer](finish-offer.md) — offers an unfiled draft back to this gate; a partly filed run is finished without a second approval.
+- [right-size-gate](right-size-gate.md) — sizes the epic before the draft exists; its growth notice and story count warning appear in this digest.
 
 ## Decision Log
 
@@ -159,3 +165,11 @@ Mechanical reciprocity fan-out. The finish-offer page names this page because an
 ### 2026-12-29 — #1409 — Reciprocal link from issue-asset-store
 
 Mechanical reciprocity fan-out: issue artifacts are retired and their edge is removed, and the restored asset store declares the interaction that replaces it. The digest names the store, its visibility and how HTML pages will be linked. Nothing else about this concept changed.
+
+### 2026-12-31 — #1285 — One typed approval, and the epic gate alone classes an open question
+
+The digest offered approve, approve with changes and revise, then took the numbers in a second answer. A choice cannot carry numbers, so a third choice always needed that second answer. The lead now types the numbers after approve. The text goes unchanged to the filing command, which refuses anything that is not a line number and names it. The accepted cost is that the old form is refused and must be typed again. Refuted alternative: also accept the old wording and connecting words. The stage would then interpret text at a gate that files issues.
+
+The epic gate reported an unresolved clarification as high, and the stage then ignored that severity, so two rules disagreed. The gate now has a class of its own for it, and the stage has one rule for the whole report. The gate runs again after an approval that changed the set, so a question the lead chose to proceed with is not asked again. The accepted cost is that a reader who runs the epic gate alone and reads only the severities can miss an open question. Refuted alternative: a medium finding, which says nothing about who must act.
+
+Sizing and the choices for oversized scope moved to [right-size-gate](right-size-gate.md), with the edges that belong to them.

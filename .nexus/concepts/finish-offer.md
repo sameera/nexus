@@ -2,7 +2,7 @@
 title: "Finish Offer"
 aliases: ["finish a partly filed run", "partly filed run", "finish or new", "resume check", "unfiled draft", "start of an epic session"]
 touches: ["planning-run-folder", "filing-repeat", "epic-draft-filing", "stub-promotion", "epic-approval-gate", "epic-regression-suite"]
-last_updated_by: "#1310"
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ When a new epic session finds a run that began filing and then stopped, it offer
 
 ## How It Works
 
-The session lists every planning run folder first. A run is partly filed when its draft names its epic, when its derived filing body names one, or when its filing record says that writing began. Every other draft is unfiled.
+The session lists every planning run folder first. A run is partly filed when its draft names its epic, when its derived filing body names one, or when its filing record says that writing began. Every other draft is unfiled. A folder that holds only an outline holds no draft and is not offered.
 
 For each partly filed run, the session asks the filing command what remains. That call writes nothing to GitHub. The session then names the run, its epic, what is filed and each remaining step. A run the command refuses is named with the reason, and cannot be finished until that is mended.
 
@@ -50,3 +50,7 @@ The signs are read from the whole folder, because the command saves the epic's n
 All offers share one question, because two questions in a row would hide one choice behind the other. The resume option never finishes a partly filed run without asking. Refuted alternative: let it finish a single such run by itself, which saves one answer. That answer is the consent to the remaining writes. The accepted cost is that the lead sees the question on every start until the run is finished or its folder is deleted.
 
 The command marks its record before its first write. So a run without that mark has no approved content held by the command, and the session supplies the missing values. Refuted alternative: test for a missing record, which misses a run whose record holds only a selection.
+
+### 2026-12-31 — #1285 — A run that stopped at its outline is not offered
+
+The stage now writes an outline of the stories before the draft. A run that stops there has nothing the approval digest could show, so it is not an unfiled draft. A new run sizes from its own outline and never from one left behind.

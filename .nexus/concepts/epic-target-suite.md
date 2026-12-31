@@ -1,8 +1,8 @@
 ---
 title: "Epic Target Suite"
 aliases: ["target suite", "target task", "changed-behaviour check", "small-epic task", "right-size task", "clarification severity task"]
-touches: ["stage-eval-trial", "eval-suite-run", "eval-trial-verdict", "eval-gate-script", "eval-outcome-grader", "epic-approval-gate", "planning-run-folder", "epic-regression-suite", "eval-baseline"]
-last_updated_by: "#1292"
+touches: ["stage-eval-trial", "eval-suite-run", "eval-trial-verdict", "eval-gate-script", "eval-outcome-grader", "epic-approval-gate", "planning-run-folder", "epic-regression-suite", "eval-baseline", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -40,9 +40,14 @@ Each task has one check for the changed behaviour, and states what changes and w
 - [planning-run-folder](planning-run-folder.md) — two tasks resume a draft seeded there, and the drafts at each question are read from it.
 - [epic-regression-suite](epic-regression-suite.md) — covers what the rewrite must preserve; this suite covers what it changes.
 - [eval-baseline](eval-baseline.md) — names the tasks here that already passed all three trials.
+- [right-size-gate](right-size-gate.md) — two tasks check this gate: a small epic is not padded, and the question comes exactly once.
 
 ## Decision Log
 
 ### 2026-12-26 — #1292 — Four tasks for the behaviours the rewrite changes
 
 The regression suite cannot show that an intended change arrived. The planning tasks judge the draft as it stood at each question. Refuted: reading the final draft, which cannot show what existed earlier. The approval task types one answer. Refuted: picking approve-with-changes and typing numbers at a second stop, because a real trial showed the stage never asks for them. The clarification task starts from a seeded draft. Refuted: a typed intent, because none can force exactly one clarification to survive drafting. In the first full run only the clarification task failed, in all three trials. The other three passed all their trials, so they do not yet tell the old stage from a changed one. The epic accepts this and the baseline records it.
+
+### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
+
+Mechanical reciprocity fan-out. The behaviours that two target tasks check now have their own page. Nothing about this page's own behaviour changed.

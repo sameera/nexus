@@ -1,8 +1,8 @@
 ---
 title: "Initiative"
 aliases: ["initiative issue", "coherent decomposition", "proposed objective", "execution order", "reach statement", "flat filing", "planning container"]
-touches: ["backlog-stub", "epic-approval-gate", "issue-kind-classification", "resumable-batch-filing", "issue-sourced-planning", "publishing-config-resolution", "filing-preflight", "stub-promotion", "initiative-context", "initiative-filing"]
-last_updated_by: "#1011"
+touches: ["backlog-stub", "issue-kind-classification", "resumable-batch-filing", "issue-sourced-planning", "publishing-config-resolution", "filing-preflight", "stub-promotion", "initiative-context", "initiative-filing", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -30,7 +30,6 @@ A stub under an initiative is promoted by the usual steps and stays where it is.
 
 ## Integration Points
 
-- [epic-approval-gate](epic-approval-gate.md) — the consent choice that proposes the objective and offers the filing under an initiative or flat.
 - [backlog-stub](backlog-stub.md) — the stubs this issue groups, which may be a sub-issue of an initiative and never of an epic.
 - [issue-kind-classification](issue-kind-classification.md) — reads an issue as an initiative from its declared marker.
 - [resumable-batch-filing](resumable-batch-filing.md) — files the initiative and then its stubs, and retries a failed parent link on a repeat.
@@ -40,6 +39,7 @@ A stub under an initiative is promoted by the usual steps and stays where it is.
 - [initiative-context](initiative-context.md) — the planning context this issue carries in its body or in numbered comments, read when its stubs are planned.
 - [initiative-filing](initiative-filing.md) — files this issue with its context, then its stubs as children; split from this page.
 - [publishing-config-resolution](publishing-config-resolution.md) — supplies the initiative label or issue type; with no issue type declared under type mode, only the flat filing is offered.
+- [right-size-gate](right-size-gate.md) — the consent choice that proposes the objective and offers the filing under an initiative or flat.
 
 ## Decision Log
 
@@ -54,3 +54,7 @@ A long planning session ended in stubs that kept a one-line goal each, and the s
 ### 2026-11-14 — #1011 — The initiative carries its planning context itself
 
 The planning context used to sit in a committed folder that the body named, and that pointer would name nothing once the folder was removed. The initiative now files with its context in the body, collapsed below the summary, or in numbered comments when the context does not fit. The consent rule and the no-table rule are narrowed to text outside the context, because the context holds the lead's own plan, which may contain tables and text the lead supplied rather than saw. The narrowed rules pushed this page past the word cap, so the filing order, the read-back and the rule that every stub is a child of the initiative moved to the initiative-filing page. Refuted alternative: publish the context as a file in the issue asset store. It lost because that store is optional and the link would again point at a file.
+
+### 2026-12-31 — #1285 — Reciprocal link from right-size-gate
+
+Mechanical reciprocity fan-out. The consent choice for oversized scope moved from the approval gate's page to its own, so this edge moves with it. Nothing about this page's own behaviour changed.

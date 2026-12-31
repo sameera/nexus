@@ -1,8 +1,8 @@
 ---
 title: "Fog Referral Gate"
 aliases: ["sharpness gate", "sharpness precondition", "underspecified intent", "oversized versus underspecified", "discovery referral"]
-touches: ["pre-epic-discovery", "epic-approval-gate", "backlog-stub", "epic-regression-suite"]
-last_updated_by: "#1291"
+touches: ["pre-epic-discovery", "backlog-stub", "epic-regression-suite", "right-size-gate"]
+last_updated_by: "#1285"
 status: active
 verification: verified
 ---
@@ -13,7 +13,7 @@ The epic stage tests whether an intent's functional goals can be stated at all, 
 
 ## How It Works
 
-The test is the stub shape itself. The gate attempts the decomposition the oversized path would perform, and asks whether each functional goal can be stated as a one-line goal, with an estimate of size S or M, and with candidate story titles. If the decomposition cannot produce that shape, the intent is underspecified. The gate then stops before sizing, presents discovery as the recommended path, and files nothing until the lead answers. The override continues to the sizing rubric unchanged. Because the shape it tests is already the output the decomposition step must produce, the gate adds no machinery of its own. It lives inside the right-size phase rather than beside it, which is how it inherits that phase's existing skip rules: it does not fire when a backlog stub is promoted, and it does not fire when a finished discovery is consumed. A promoted stub was already discovered, and a consumed discovery is the output of the very thing this gate refers people to. When every goal is sharp, the gate adds no interaction at all.
+The test is the stub shape itself. The gate attempts the decomposition the oversized path would perform, and asks whether each functional goal can be stated as a one-line goal, with an estimate of size S or M, and with candidate story titles. If the decomposition cannot produce that shape, the intent is underspecified. The gate then stops before sizing, presents discovery as the recommended path, and files nothing until the lead answers. The override continues to the outline that sizes the epic. Because the shape it tests is already the output the decomposition step must produce, the gate adds no machinery of its own. It lives inside the right-size phase, which runs in every planning mode, and it states its own exemption: it does not fire when a backlog stub is promoted, and it does not fire when a finished discovery is consumed. A promoted stub was already discovered, and a consumed discovery is the output of the very thing this gate refers people to. When every goal is sharp, the gate adds no interaction at all.
 
 ## Key Invariants
 
@@ -27,9 +27,9 @@ The test is the stub shape itself. The gate attempts the decomposition the overs
 ## Integration Points
 
 - [pre-epic-discovery](pre-epic-discovery.md) — the stage this gate refers an underspecified intent to.
-- [epic-approval-gate](epic-approval-gate.md) — the right-size phase this gate lives inside, and whose skip rules it inherits.
 - [backlog-stub](backlog-stub.md) — what oversized but clear scope still becomes, which this gate exists to distinguish fog from.
 - [epic-regression-suite](epic-regression-suite.md) — one task gives an underspecified intent, answers discover, and checks that nothing is drafted or filed.
+- [right-size-gate](right-size-gate.md) — the right-size phase this gate lives inside, before the outline is written.
 
 ## Decision Log
 
@@ -40,3 +40,7 @@ The right-sizing gate measured size only, so a foggy initiative and a big-but-cl
 ### 2026-12-24 — #1291 — Reciprocal link from epic-regression-suite
 
 Mechanical reciprocity fan-out. One regression task gives an intent that names no goal, answers this gate with discover, and passes only if no epic is drafted and no issue is written. Nothing about this page's own behaviour changed.
+
+### 2026-12-31 — #1285 — The gate states its own exemption
+
+The right-size phase used to be skipped for a promoted stub, and this gate relied on that skip. The phase now runs in every planning mode, so there is no skip rule left to inherit. Both exemptions still hold for the same reasons, and the stage states them for this gate itself. This reverses the placement argument in the #228 entry. The accepted cost is that a later edit could drop the rule. The neighbour is now [right-size-gate](right-size-gate.md), which holds the phase this gate sits in.
