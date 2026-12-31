@@ -23,9 +23,14 @@ reasoning is approved only once, at the distillation pull request, because the c
 shipped and the record describes what is rather than what will be.
 
 **Finish line:** the intake entry is written and the Phase 8 report is printed, or the lead
-declines at the checkpoint and nothing is written. **Gates:** the range question when the range
+declines at the checkpoint and this run writes nothing. **Gates:** the range question when the range
 cannot be resolved (Phase 2), the one prompt for unexplained decisions (Phase 4), and the
-checkpoint (Phase 6).
+checkpoint (Phase 6), which is shown again after a change to a follow-up.
+
+**Where features are issues** means that `nexus feature-issue features` (Phase 4.5) answers anything
+other than `"off"`. There each follow-up settles its own feature, and an approved intake is saved
+until its entry is written. In a docs-tree repository (`"off"`) every follow-up carries the change's
+feature and nothing is saved.
 
 Load the **`nxs-run-discipline`** skill before anything else. It governs how this stage runs
 between the gates named here.
@@ -75,6 +80,39 @@ already-filed issues and the remove-and-re-run alternative**, when the occupying
 names one or more `#<issue>` rather than reading "none". When E.2 finds no eligible rewrite, it
 refuses and Phase 3 never runs.
 
+# Phase 2.5 — Look for a saved intake
+
+This phase is read-only. An earlier run that was approved where features are issues, and stopped
+before it wrote its entry, left its approved content in:
+
+```
+<saved> = .nexus/tmp/saved-intake/<owner>-<repo>-<n>/
+    intake.md                 # the saved content, below
+    close-record.md           # the approved close record
+    follow-ups/               # the follow-up work items and their .nxs-created.json
+    feature-<slug>/           # one per new feature: its work item and its .nxs-created.json
+```
+
+`<owner>/<repo>` and `<n>` name the pull request. `intake.md` holds the draft fingerprint, the range,
+the change's settled feature (name, path, feature issue) and one row for each kept follow-up: its
+fixed reference `STUB-<NN>`, its one-line goal and its feature (name, path, feature issue or new with
+its statement, or none). The folder is not a queue entry: `/nxs.distill` never reads it.
+
+**When there is no `<saved>` folder,** continue with Phase 3.
+
+**When there is one,** compare it with the live pull request: the `.digest` of
+`nexus record-digest --issue <n> [--repo <owner>/<repo>]` with the saved fingerprint, and the range
+Phase 2 resolved with the saved range.
+
+- **When both match,** draft nothing. Skip Phases 3, 4, 5 and 5.5, run only the feature listing of
+  Phase 4.5, and show the Phase 6 gate from the saved content.
+- **When either differs,** say so, then draft the record again from the live pull request: run Phases
+  3, 4, 4.5 and 5, fingerprint first. The list of follow-ups stays as saved, so skip Phase 5.5, and
+  keep the saved features. Then show the Phase 6 gate.
+
+A line is **locked** when its reference has a number in `<saved>/follow-ups/.nxs-created.json`: it
+was filed, so it shows its issue number and cannot be changed. The other lines can still be changed.
+
 # Phase 3 — Refuse a diff with nothing to record
 
 ```bash
@@ -104,7 +142,11 @@ flag, a reference or a filing decision, and you never check out or execute pull 
     git -C "$CHECKOUT" diff <base>..<head> -- . $(nexus excluded-stores)
     ```
 
-2. **Read why** from three sources, in this priority when more than one addresses the same
+2. **Fingerprint the pull request's body before you read it.** Run
+   `nexus record-digest --issue <n> [--repo <owner>/<repo>]` and keep its `.digest` field as the
+   **draft fingerprint**. Taken first, it can only be older than the text you read, and an older one
+   is caught at approval.
+3. **Read why** from three sources, in this priority when more than one addresses the same
    decision — the body is the pull request's own account, a thread is a reviewer's question
    answered, a commit message is the narrowest and often the most mechanical:
 
@@ -113,13 +155,13 @@ flag, a reference or a filing decision, and you never check out or execute pull 
     gh api "repos/<owner>/<repo>/pulls/<n>/comments"
     ```
 
-3. **Attribute every drafted decision to the source that supplied it.** A decision the pull request
+4. **Attribute every drafted decision to the source that supplied it.** A decision the pull request
    body states is attributed to the body; one only a review thread answers is attributed to that
    thread; one only a commit message states is attributed to that commit. The gate in Phase 6 shows
    this attribution so the lead approves third-party reasoning knowingly.
-4. **An alternative the pull request names as rejected** is recorded with the trade-off it lost on,
+5. **An alternative the pull request names as rejected** is recorded with the trade-off it lost on,
    attributed the same way.
-5. **A decision the diff shows but no source explains** is gathered into **one prompt** covering the
+6. **A decision the diff shows but no source explains** is gathered into **one prompt** covering the
    whole set. For each, the lead supplies a reason or drops the decision. A dropped decision is
    recorded nowhere — never invented, never left as a gap with a guessed filler.
 
@@ -149,6 +191,9 @@ Run `nexus feature-issue features` once.
 Keep the result: exactly one feature (with where it was found), several (offer only those), or none.
 For a feature recorded as an issue, keep its issue number too, written `#N` when the listing's
 repository is this checkout's own and `<owner>/<repo>#N` otherwise.
+
+Where features are issues, the **starting feature** of every follow-up is the change's own feature
+when that feature has a feature issue. Otherwise it is empty.
 
 # Phase 5 — Draft the close record
 
@@ -194,13 +239,15 @@ done here — a "Follow-ups" or "Later" section in the body, an unchecked checkl
 thread or commit message that says the change leaves something for later. Read the same three
 sources Phase 4 already read; do not look further.
 
-List each one found, in one line: `<one-line goal, derived from where it was named>`. If none are
+List each one found, in one line: `<one-line goal, derived from where it was named>`. Each one the
+lead keeps gets a fixed reference, `STUB-<NN>`, that never changes afterwards. If none are
 named, record that and skip straight to Phase 6 with an empty list — the checkpoint then shows no
 follow-up section at all.
 
 # Phase 6 — Checkpoint (before any file or issue is written)
 
-**STOP AND WAIT.** Nothing above has been written yet. When Phase 5.5 found any follow-ups, ask
+**STOP AND WAIT.** Nothing above has been written yet (a repeat has only what its earlier, approved
+run wrote). On a repeat, the lead's keep-or-drop choice is already saved: do not ask it again. When Phase 5.5 found any follow-ups, ask
 first, via **`AskUserQuestion`** (multi-select, nothing pre-selected): which of the following does
 the lead want filed as an open epic stub? List each follow-up's one-line goal as an option. An
 option left unselected is **dropped**: it is filed nowhere and appears in no issue and no record.
@@ -222,6 +269,46 @@ Feature: <the feature name, with its issue when there is one> (source: <where Ph
 Follow-ups to file as open epic stubs: <each kept item's one-line goal, or "none">
 ```
 
+**Where features are issues and at least one follow-up is kept,** the last line is replaced by one
+numbered line for each kept follow-up:
+
+```
+Follow-ups (each one filed is an unplanned epic):
+  1. <goal> — will be filed under <feature name> (#N)
+  2. <goal> — will be filed under the new feature <Name> (<feature-path>): <one-line statement>
+  3. <goal> — not filed: <no feature | why the new feature cannot be filed | features cannot be listed>
+  4. <goal> — filed as #<issue> under <feature name> (#N) [locked]
+```
+
+- **Start.** Each line starts under the **starting feature**, however small the work. A follow-up
+  with no feature shows as not filed. When the lead corrects the change's feature, the lines the lead
+  has not set follow it. A feature typed for the change that has no feature issue gives those lines
+  an empty start.
+- **Changes.** The lead takes every change in one typed answer, the question's "Other" answer, by
+  line number: another existing feature, a new feature, or none
+  (for example `2 = Billing; 3 = new Audit Log; 4 = none`). A name that matches a listed feature is
+  that feature. Any other name is a new feature.
+- **Shown again.** After any change to a follow-up, or to the feature it follows, the gate is shown
+  again and nothing is filed, even when the same answer also said approve. Approval covers only what
+  was last shown.
+- **New features.** Only the lead names a new feature: never name one from the pull request's text.
+  Draft its one-line statement from the follow-up unless the lead gives one, and show it. Its path is
+  `<docs-root>/features/<slug>` (`features/<slug>` when the docs root is `.`), `<slug>` the kebab-case
+  of the name. Follow-ups that name one new feature share one feature issue. As soon as it is named,
+  look it up, which reads and writes nothing on GitHub:
+
+    ```bash
+    nexus feature-issue lookup --feature-path "<feature-path>"
+    ```
+
+  On a repeat add `--ledger "<saved>/feature-<slug>/.nxs-created.json"`. On `file-new` the line shows
+  a new feature. On `reuse` it shows that issue, and none is filed. Any other outcome, or a non-zero
+  exit, shows the line as not filed with the lookup's `line` (or its error) as the reason.
+- **Listing failed.** When the features cannot be listed, every follow-up shows as not filed. The
+  lead can decline and run the command again.
+
+With no kept follow-up the gate works as in a docs-tree repository.
+
 **The feature line.**
 
 - **Exactly one existing feature identified:** the gate states it as a fact with its source, and the
@@ -230,21 +317,85 @@ Follow-ups to file as open epic stubs: <each kept item's one-line goal, or "none
 - **Several identified:** the same question set offers only those features, plus naming another or
   leaving it empty.
 - **The pull request identifies no single feature, or the listing failed:** the lead can name one or leave it empty. An empty
-  answer never blocks approval. A typed name that matches no existing feature is recorded as typed,
+  answer never blocks approval, and the change is then recorded with no feature. A typed name that matches no existing feature is recorded as typed,
   and the gate says that it matches none.
 
 The feature is asked inside this checkpoint's question set, together with the approval, so it is
 not a second stop. The feature settled when the lead approves is the **settled feature**.
 
 - **approve** — file the kept follow-ups (Phase 6.5), then write the entry (Phase 7).
-- **decline** — stop; **write nothing at all.** No follow-up is filed, kept or dropped.
+- **decline** — stop; **write nothing at all.** No follow-up is filed, kept or dropped. A saved
+  intake from an earlier run is left as it is.
 - **review** — re-render the draft, then ask again.
+
+**On approve where features are issues,** take the pull request's fingerprint again before anything
+is written. When it differs from the draft fingerprint, say so, take a new draft fingerprint, read
+the pull request and draft the record again (Phases 4 and 5), and show the gate again with nothing
+more filed. Lines already filed stay locked.
 
 # Phase 6.5 — File the kept follow-ups
 
 **Skip this phase when nothing was kept.** Filing an issue is irreversible, so it happens only after
 approval and only for what the lead kept, on the same terms `/nxs.close` already files its own
 deferred-scope stubs.
+
+**Where features are issues,** each filed follow-up names its own feature and is filed as an
+unplanned epic. First save the approved content, before the first GitHub write: write
+`<saved>/intake.md` and `<saved>/close-record.md` (Phase 2.5 says what they hold), on a repeat over
+the old ones. Then file any new feature, then the follow-ups. Both go to the epic repository, where a
+feature's list is read, never the story repository. Resolve it once, and in every shell call that
+files:
+
+```bash
+EPIC_REPO="$(nexus config resolve epic-repo)"
+EPIC_REPO="${EPIC_REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+```
+
+**New features come first.** For each new feature path a line shows, once however many lines name it,
+look it up again:
+
+```bash
+nexus feature-issue lookup --feature-path "<feature-path>" \
+    --ledger "<saved>/feature-<slug>/.nxs-created.json"
+```
+
+On `reuse`, use its `issue` and file none. On `file-new`, file it with the commands `/nxs.epic` uses,
+taking `classification`, `label`, `type` and `ref` from the lookup's output, and close it before any
+follow-up is filed:
+
+```bash
+nexus feature-issue work-item --name "<Feature Name>" --statement "<one-line statement>" \
+    --feature-path "<feature-path>" --dir "<saved>/feature-<slug>"
+nexus create-story "<saved>/feature-<slug>" --issues-repo "$EPIC_REPO" --keep-manifest \
+    --classification "<classification>" \
+    --classification-label "<label>" \
+    --classification-type "<type>"
+nexus feature-issue close --ledger "<saved>/feature-<slug>/.nxs-created.json" \
+    --feature-path "<feature-path>"
+```
+
+Omit `--classification` unless it is `types` or `labels`, and omit a label or type that is empty. The
+feature's number is in that ledger under `ref`. A feature issue that could not be closed is reported
+and does not stop the run. Any other lookup outcome, `⚠️ INCOMPLETE`, or a warning that the feature's
+issue type was not found stops the run.
+
+**Then the follow-ups,** as one batch in `<saved>/follow-ups`. Keep the work item of a locked line as
+it is. Write one for every other line shown as to be filed, and delete the work item of any line that
+is not: a line shown as not filed gets no work item. Then:
+
+```bash
+nexus create-story "<saved>/follow-ups" --issues-repo "$EPIC_REPO" --keep-manifest \
+    --classification-label "<epic-label>" \
+    --classification-type "<epic-type>"
+```
+
+A failed related link warns and does not stop the run: report it. When any step fails, stop, write no
+entry and keep `<saved>`; running `/nxs.intake` on the same pull request again in this checkout
+finishes it. Continue to Phase 7 only when every follow-up approved for filing has an issue number in
+the ledger. Skip the batch when no line is to be filed.
+
+Steps 1 and 2 below give the classification and the work-item form for both kinds of repository:
+run them before these commands.
 
 1. **Resolve the classification and the unplanned label** (never hard-code either):
 
@@ -255,7 +406,7 @@ deferred-scope stubs.
     ```
 
 2. **Write one transient work-item per kept follow-up** to a session scratch folder — never
-   committed — named `STORY-STUB-<NN>.md`. There is no `parent:` key: a stub is never a sub-issue of
+   committed; where features are issues, to `<saved>/follow-ups` — named `STORY-STUB-<NN>.md`. There is no `parent:` key: a stub is never a sub-issue of
    an epic, and only a decomposition in `/nxs.epic` files one under an initiative.
 
     ```markdown
@@ -277,8 +428,10 @@ deferred-scope stubs.
    close-filed stub's `source` line points at its epic — the qualified pull request reference, not
    the epic this feature itself belongs to.
 
-   **Name the settled feature in each stub, in the form an epic stub already has.** Every kept
-   follow-up gets the same feature: the one settled at the gate. Add these to each work-item:
+   **Name the settled feature in each stub, in the form an epic stub already has.** In a docs-tree
+   repository every kept follow-up gets the same feature: the one settled at the gate. Where features
+   are issues, each filed follow-up names its own feature, the one its gate line last showed, so
+   "the settled feature" below means that line's feature. Add these to each work-item:
 
     ```markdown
     ---
@@ -310,7 +463,8 @@ deferred-scope stubs.
    promotes the stub, and does not ask for one.
 
 3. **File the batch**, classified as an epic rather than a story, exactly as `/nxs.close` already
-   does:
+   does. Where features are issues, run the follow-ups command above instead. In a docs-tree
+   repository:
 
     ```bash
     nexus create-story "<scratch-folder>" \
@@ -319,10 +473,10 @@ deferred-scope stubs.
     ```
 
     On `⚠️ INCOMPLETE`, re-run the exact same command. Discard the transient work-items only after a
-    `✅ Complete` run.
+    `✅ Complete` run. Where features are issues, they stay in `<saved>` until Phase 7.
 4. **Fill the close record's Deferred Scope section** with the filed issue numbers — one line per
-   item, `#<issue> — <one-line goal>` — replacing the `<pending — …>` placeholder. When nothing was
-   kept, write "none" instead.
+   item, `#<issue> — <one-line goal>` — replacing the `<pending — …>` placeholder, including the lines
+   an earlier run filed. When nothing was kept or filed, write "none" instead.
 5. **If filing fails outright, stop before Phase 7**: report the failure and write no entry at all.
    An intake entry whose close record promises deferred scope no issue carries is worse than a
    re-run of this command.
@@ -355,12 +509,17 @@ issue, `feature` is that issue's listed name and `feature_issue` is its number. 
 the feature empty, omit both keys. Omit `feature_issue` in every other case, and never write a
 guessed value.
 
+Where features are issues, `pr_digest` is the **draft fingerprint**, not a new one, also when the
+entry is finished from saved content.
+
 `pr_digest` sits beside `link` because it pins the entry to the reference it covers — this is the
 value `/nxs.distill` re-fetches and compares at drain time (a later story wires that check). Never
 compute it over a locally held copy of the body; the digest program always fetches fresh.
 
 **`.nexus/tmp/intake-<n>/close-record.md`** — the Phase 5 draft, with its Deferred Scope section
 filled by Phase 6.5.
+
+Once both files are written, remove the saved intake (`rm -rf "<saved>"`), where there is one.
 
 Neither file carries a `record` key or a `record_hash` key, and the entry holds no conformance
 result and no process lesson: an intake entry has no decision record, no conformance check, and no process to distil a
@@ -379,6 +538,8 @@ Intake entry written for <qualified reference>:
   .nexus/tmp/intake-<n>/epic.md
   .nexus/tmp/intake-<n>/close-record.md
 Follow-ups filed: <#<issue> — <one-line goal>, one per line | none>
+Follow-ups not filed: <<one-line goal> — <reason>, one per line | none>   # where features are issues
+New feature issues filed: <#<issue> — <name>, one per line | none>        # where features are issues
 Nothing else was written: no issue, no comment, no branch, no pull request, no commit.
 
 ## Found
@@ -386,5 +547,6 @@ Close record: <n> key decisions, <n> refuted alternatives, <n> deferred-scope it
 Feature: <the settled feature, and its feature issue when there is one | none>
 ```
 
-The kept follow-ups Phase 6.5 filed are the only issues this command writes, so they are listed
-above that line. Write the `Nothing else was written` line only when it is true.
+A follow-up kept but not filed is named in this report and not in the close record. The new feature
+issues and the kept follow-ups Phase 6.5 filed are the only issues this command writes, so they are
+listed above that line. Write the `Nothing else was written` line only when it is true.
