@@ -27,6 +27,9 @@ behaviour says so.
   with changes and revise, and asked for the numbers apart from the choice. It now offers approve and
   revise. Type `approve 2,4` to flip lines 2 and 4 and file. The old form `approve with changes 2, 4`
   is refused, and so is `approve 2 and 4`: type the answer again.
+- **`epic`'s instructions are longer.** They grow from 1,191 to 1,254 lines and from 106,363 to 112,155 bytes
+  with these changes. They were 1,320 lines and 132,793 bytes at the baseline, and 1,182 lines and
+  105,123 bytes after #1310.
 
 ## 2.0.1
 
