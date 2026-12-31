@@ -23,7 +23,7 @@ The saved content is removed once the entry is written. In a docs-tree repositor
 
 ## Key Invariants
 
-1. Until the entry is written, a repeat in the same checkout files no feature issue and no follow-up a second time. A repeat from another checkout, or after a written entry was removed, has no such protection.
+1. Until the entry is written, a repeat in the same checkout files no feature issue and no follow-up a second time. A repeat from another checkout, or after a written entry was removed, files the follow-ups again.
 2. No entry is written until every follow-up approved for filing has an issue number.
 3. The entry carries the fingerprint its record was drafted from, never a newer one.
 4. A follow-up already filed is locked; the others can still be changed at the gate.
