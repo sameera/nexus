@@ -126,6 +126,7 @@ const WITH_VALUE: Record<string, (value: unknown, arg: unknown) => unknown> = {
     contains,
     startswith: (v, s) => string(v).startsWith(string(s)),
     endswith: (v, s) => string(v).endsWith(string(s)),
+    split: (v, by) => (string(v) === "" ? [] : string(v).split(string(by))),
     index: (v, s) => {
         const at: number = Array.isArray(v) ? v.findIndex((x: unknown) => same(x, s)) : string(v).indexOf(string(s));
         return at < 0 ? null : at;

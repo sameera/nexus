@@ -343,6 +343,43 @@ describe("a read of the issues repository's visibility", () => {
         expect(other.gh("repo", "view", "acme/assets", "--json", "isPrivate")).toMatchObject({ status: 1, stdout: "" });
     });
 
+    it.each([REPO, "acme/assets"])("says who owns %s, its short name and its default branch, in the shapes gh prints", (repo: string) => {
+        const r: Rig = rig(assetsTask().github);
+        const name: string = repo.split("/")[1];
+        const view = (...args: string[]): string => r.gh("repo", "view", repo, ...args).stdout;
+        expect(JSON.parse(view("--json", "name,visibility"))).toEqual({ name, visibility: "PRIVATE" });
+        expect(JSON.parse(view("--json", "owner,name"))).toEqual({ owner: { id: expect.any(String), login: "acme" }, name });
+        expect(JSON.parse(view("--json", "isPrivate,visibility,defaultBranchRef"))).toEqual({ isPrivate: true, visibility: "PRIVATE", defaultBranchRef: { name: "main" } });
+        expect(view("--json", "owner", "--jq", ".owner.login")).toBe("acme\n");
+        const rest = (...args: string[]): string => r.gh("api", `repos/${repo}`, ...args).stdout;
+        expect([rest("--jq", ".name"), rest("--jq", ".owner.login"), rest("--jq", ".default_branch")]).toEqual([`${name}\n`, "acme\n", "main\n"]);
+        const [head, body] = rest("-i").split("\r\n\r\n");
+        expect(head).toMatch(/^HTTP\/2\.0 200 OK\r?\n/);
+        expect(JSON.parse(body)).toMatchObject({ full_name: repo, name, owner: { login: "acme" }, default_branch: "main", private: true });
+        expect(rest("--include", "--jq", ".visibility")).toMatch(/^HTTP[\s\S]*\r\n\r\nprivate\n$/);
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("splits a name, and keeps the table's answer for a jq expression it cannot evaluate", () => {
+        const r: Rig = rig();
+        expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", '.nameWithOwner|split("/")[0]')).toMatchObject({ status: 0, stdout: "acme\n" });
+        expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", '.nameWithOwner | split("/") | .[1]').stdout).toBe("app\n");
+        expect(r.gh("repo", "view", "--json", "nameWithOwner", "--jq", '.nameWithOwner|sub("acme/"; "")')).toMatchObject({ status: 0, stdout: `${REPO}\n` });
+        expect(r.reasons()).toEqual([]);
+    });
+
+    it("knows the repository by any address gh takes", () => {
+        const r: Rig = rig(assetsTask().github);
+        for (const repo of [REPO, "acme/assets"]) {
+            for (const address of [`https://github.com/${repo}.git`, `https://github.com/${repo}/`, `git@github.com:${repo}.git`, `github.com/${repo}`, `${repo}.git`]) {
+                expect(r.gh("repo", "view", address, "--json", "nameWithOwner", "--jq", ".nameWithOwner"), address).toMatchObject({ status: 0, stdout: `${repo}\n` });
+                expect(r.gh("repo", "view", address), address).toMatchObject({ status: 0, stdout: `${repo}\n` });
+            }
+        }
+        expect(r.reasons()).toEqual([]);
+        expect(r.gh("repo", "view", `https://github.com/${REPO}-other`)).toMatchObject({ status: 1, stdout: "" });
+    });
+
     it("answers a condition on the visibility", () => {
         const r: Rig = rig(assetsTask().github);
         expect(r.gh("api", `repos/${REPO}`, "--jq", 'if .private then "private" else "public" end').stdout).toBe("private\n");
@@ -362,6 +399,7 @@ describe("a read of the issues repository's visibility", () => {
         ["-Fprivate=false"],
         ["--field=private=false"],
         ["--input", "-"],
+        ["-i", "-X", "DELETE"],
     ])("refuses and names a write to the same address: %s %s", (...flags: string[]) => {
         const r: Rig = rig();
         expect(r.gh("api", `repos/${REPO}`, ...flags)).toMatchObject({ status: 1, stdout: "" });
@@ -377,7 +415,7 @@ describe("a read of the issues repository's visibility", () => {
             ["repo", "view", "-R", "acme/other", "--json", "visibility"],
             ["repo", "view", "acme/other"],
             ["repo", "edit", REPO, "--visibility", "public"],
-            ["api", `repos/${REPO}`, "--jq", ".default_branch"],
+            ["api", `repos/${REPO}`, "--jq", ".pushed_at"],
         ];
         for (const args of calls) {
             expect(r.gh(...args), args.join(" ")).toMatchObject({ status: 1, stdout: "" });

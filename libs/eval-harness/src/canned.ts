@@ -1,9 +1,10 @@
 import { issueCreates, type CannedRoute, type CannedTable } from "./fake-gh.js";
-import { statedBy, type StatedRepository } from "./repository-read.js";
+import { statedBy, viewOf, type StatedRepository } from "./repository-read.js";
+import { TRIAL_BRANCH } from "./trial-folder.js";
 
 /** A private repository, stated once under the call that asks for it; `repositoryRead` answers every form of the question from it. */
 function statedAs(call: string, repo: string): CannedRoute {
-    const stated: StatedRepository = { nameWithOwner: repo, url: `https://github.com/${repo}`, isPrivate: true };
+    const stated: StatedRepository = { nameWithOwner: repo, url: `https://github.com/${repo}`, isPrivate: true, defaultBranchRef: { name: TRIAL_BRANCH } };
     return { match: { pattern: `^${call}$` }, result: { stdout: `${JSON.stringify(stated)}\n` } };
 }
 
@@ -17,13 +18,13 @@ export function repoReads(repo: string): CannedRoute[] {
         statedAs(statedBy(), repo),
         statedAs(statedBy(repo), repo),
         // Any other view of this repository prints its name; a view that names another has no answer.
-        { match: { pattern: `^repo view(?! (-R |--repo[ =])?(?!(https://)?(github\\.com/)?${repo}( |$))[^-\\s])` }, result: { stdout: `${repo}\n` } },
+        { match: { pattern: `${viewOf(repo)}|^repo view(?! (?:-R |--repo[ =])?[^-\\s])` }, result: { stdout: `${repo}\n` } },
     ];
 }
 
 /** A repository a stage reads only by its name, such as the asset store. */
 export function namedRepoReads(repo: string): CannedRoute[] {
-    return [statedAs(statedBy(repo), repo), { match: { pattern: `^repo view ${repo}( |$)` }, result: { stdout: `${repo}\n` } }];
+    return [statedAs(statedBy(repo), repo), { match: { pattern: viewOf(repo) }, result: { stdout: `${repo}\n` } }];
 }
 
 /** The issues the repository's listing holds before the run: none. The run's own are added to it. */

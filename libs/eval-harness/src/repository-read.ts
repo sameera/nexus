@@ -6,13 +6,22 @@ import { PARTIAL } from "./jq-subset.js";
  * Every other read of that repository is made from this answer.
  */
 export function statedBy(repo?: string): string {
-    return `repo view${repo === undefined ? "" : ` ${repo}`} --json nameWithOwner,url,isPrivate`;
+    return `repo view${repo === undefined ? "" : ` ${repo}`} --json nameWithOwner,url,isPrivate,defaultBranchRef`;
 }
 
 export interface StatedRepository {
     nameWithOwner: string;
     url: string;
     isPrivate: boolean;
+    defaultBranchRef: { name: string };
+}
+
+/** The `owner/name` an argument stands for: that text itself, or an address on github.com. */
+const ADDRESS = /^(?:(?:\S+[/@])?github\.com[/:])?([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/;
+
+/** A pattern for the text of a `gh repo view` that names `repo`, in any of those forms. */
+export function viewOf(repo: string): string {
+    return `^repo view (?:-R |--repo[ =])?(?:(?:\\S+[/@])?github\\.com[/:])?${repo}(?:\\.git)?/?(?: |$)`;
 }
 
 /** What the canned table states of a repository; undefined asks for the checkout's own. */
@@ -41,17 +50,26 @@ function readView(stated: Stated, args: string[]): RememberedAnswer | undefined 
         return undefined;
     }
     const target: string | undefined = named[0] ?? valuesOf(args, ["--repo", "-R"])[0];
-    const repo: StatedRepository | undefined = stated(target?.replace(/^(https:\/\/)?github\.com\//, ""));
+    const repo: StatedRepository | undefined = stated(target === undefined ? undefined : (ADDRESS.exec(target)?.[1] ?? target));
     if (repo === undefined) {
         return undefined;
     }
-    const known: Record<string, unknown> = { ...repo, visibility: repo.isPrivate ? "PRIVATE" : "PUBLIC" };
-    return asked.some((field: string) => known[field] === undefined) ? undefined : printed(Object.fromEntries(asked.map((field: string) => [field, known[field]])), args);
+    const [login, name]: string[] = repo.nameWithOwner.split("/");
+    const known: Record<string, unknown> = { ...repo, name, owner: { id: `O_${login}`, login }, visibility: repo.isPrivate ? "PRIVATE" : "PUBLIC" };
+    if (asked.some((field: string) => known[field] === undefined)) {
+        return undefined;
+    }
+    const answer: RememberedAnswer = printed(Object.fromEntries(asked.map((field: string) => [field, known[field]])), args);
+    // The table prints the name for any view, so an expression past the jq subset fails no trial.
+    return answer === "unknown" ? undefined : answer;
 }
+
+const INCLUDE: string[] = ["--include", "-i"];
+const HEADERS = "HTTP/2.0 200 OK\nContent-Type: application/json; charset=utf-8\r\n\r\n";
 
 /** `gh api repos/<owner>/<name>`. Only the flags of a read are taken, so a write is never answered here. */
 function readApi(stated: Stated, args: string[]): RememberedAnswer | undefined {
-    const named: string[] | undefined = positionals(args.slice(1), ["--jq", "-q", "--header", "-H", "--method", "-X"], ["--paginate"]);
+    const named: string[] | undefined = positionals(args.slice(1), ["--jq", "-q", "--header", "-H", "--method", "-X"], ["--paginate", ...INCLUDE]);
     const address: string | undefined = named?.length === 1 ? /^\/?repos\/([^/?]+\/[^/?]+)$/.exec(named[0])?.[1] : undefined;
     if (address === undefined || valuesOf(args, ["--method", "-X"]).some((m: string) => m !== "GET")) {
         return undefined;
@@ -60,7 +78,19 @@ function readApi(stated: Stated, args: string[]): RememberedAnswer | undefined {
     if (repo === undefined) {
         return undefined;
     }
-    return printed({ [PARTIAL]: true, full_name: repo.nameWithOwner, html_url: repo.url, private: repo.isPrivate, visibility: repo.isPrivate ? "private" : "public" }, args);
+    const [login, name]: string[] = repo.nameWithOwner.split("/");
+    const held: Record<string | symbol, unknown> = {
+        [PARTIAL]: true,
+        name,
+        full_name: repo.nameWithOwner,
+        private: repo.isPrivate,
+        owner: { [PARTIAL]: true, login },
+        html_url: repo.url,
+        visibility: repo.isPrivate ? "private" : "public",
+        default_branch: repo.defaultBranchRef.name,
+    };
+    const answer: RememberedAnswer = printed(held, args);
+    return answer !== "unknown" && "stdout" in answer && args.some((arg: string) => INCLUDE.includes(arg)) ? { stdout: HEADERS + answer.stdout } : answer;
 }
 
 /**
