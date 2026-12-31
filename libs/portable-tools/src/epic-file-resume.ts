@@ -5,6 +5,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { shortenFeatureReferences } from "@nexus/delivery-config/epic-feature";
 import { deriveFiledBody } from "@nexus/delivery-config/epic-filer/document";
 import { type RunResult } from "@nexus/delivery-config/gh";
 import { LEDGER_NAME, type Ledger, type LedgerEntry } from "@nexus/delivery-config/story-filer/ledger";
@@ -28,7 +29,10 @@ export function holdsPreparedBody(target: Target, stub: string, filing: string):
     const repo = `${target.repo.owner}/${target.repo.name}`;
     const read: RunResult = target.gh(["issue", "view", stub, "-R", repo, "--json", "body", "--jq", ".body"]);
     if (read.status !== 0) return null;
-    return comparable(read.stdout) === comparable(deriveFiledBody(filing));
+    // Content saved before the filer shortened a spelled-out feature reference is accepted either way.
+    const derived: string = deriveFiledBody(filing);
+    const held: string = comparable(read.stdout);
+    return held === comparable(derived) || held === comparable(shortenFeatureReferences(derived, () => target.repo));
 }
 
 /** The stage's own ledger in the run folder, or null when it is not there or cannot be read. */

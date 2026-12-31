@@ -79,6 +79,8 @@ export interface FilingRecord {
     askedLeftOut: string[];
     /** The deferral stub this run owes, or null when it owes none. */
     stub: DeferralStub | null;
+    /** The epic was filed with no feature before one was required, so the owed stub is not filed. */
+    stubBarred?: boolean;
     /** The promoted stub's own deferral counted one story, so nothing further is deferred. */
     floor: boolean;
 }

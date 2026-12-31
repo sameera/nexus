@@ -11,6 +11,7 @@ import { type GhRunner, resolveOwnerRepo } from "../gh.js";
 import { type ToolkitIo } from "../io.js";
 import { type FeatureCheck, type IssueAt, type LinkResult, checkFeatureIssue, linkToFeature, parseIssueAt } from "../feature-link.js";
 import { type CreatedRecord } from "./create.js";
+import { type EpicMarkers, epicFeature, epicHome, featuresAreIssues, isEpicItem } from "../epic-feature.js";
 import { type WorkItem } from "./frontmatter.js";
 
 export interface FeatureBatchCheck {
@@ -42,6 +43,45 @@ export function featureIssuesAreFeatures(check: FeatureBatchCheck, io: ToolkitIo
     }
     io.stderr("Nothing was created.");
     return false;
+}
+
+export interface EpicBatchCheck {
+    items: WorkItem[];
+    projectRoot: string;
+    epicRepo: string | null;
+    /** The classification this run applies and the markers that make an item an epic. */
+    markers: Omit<EpicMarkers, "labels">;
+    runner: () => GhRunner;
+}
+
+/**
+ * Where features are issues, every epic in the batch names its feature issue, or the whole batch is
+ * refused (decision record #1435, D7). An accepted epic has its reference written as `#N`.
+ * `epics` says whether the rule applied to any item.
+ */
+export function epicsNameTheirFeature(check: EpicBatchCheck, io: ToolkitIo): { ok: boolean; epics: boolean } {
+    const items: WorkItem[] = check.items.filter((item) => isEpicItem({ ...check.markers, labels: item.labels }));
+    if (items.length === 0) return { ok: true, epics: false };
+    const features = featuresAreIssues(check.projectRoot);
+    if ("error" in features) {
+        io.stderr(`Error: ${features.error}. Nothing was created.`);
+        return { ok: false, epics: true };
+    }
+    if (!features.on) return { ok: true, epics: false };
+    const home = epicHome((args: string[]) => check.runner()(args), check.epicRepo);
+    let ok = true;
+    for (const item of items) {
+        const verdict = epicFeature(item.featureIssue, item.body, home);
+        if (verdict.ok) {
+            item.featureIssue = verdict.plain;
+            item.body = verdict.body;
+            continue;
+        }
+        ok = false;
+        io.stderr(`Error: ${item.fileName} is an epic and ${verdict.reason}. Name its feature in \`feature_issue:\` and on its \`- **feature issue:**\` line, and re-run.`);
+    }
+    if (!ok) io.stderr("Nothing was created.");
+    return { ok, epics: true };
 }
 
 export interface FeatureLinkResult {

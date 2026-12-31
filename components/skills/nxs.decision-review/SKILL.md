@@ -220,6 +220,14 @@ consequence. Name a person by role, never by `@login`.
 appears that the lead did not decide, and every departure from Phase 3 is in it. Fix a wrong
 mapping yourself (a guarantee moved to the wrong epic), and say so at the gate.
 
+**Each new epic or unplanned epic names a feature, where features are issues.** Run
+`nexus feature-issue features`. On `"off"`, skip this rule. Otherwise the new epic's feature starts
+as the reviewed epic's feature issue, and the lead can change it to another listed feature. Its text
+carries that number: `feature_issue: "#<N>"` in its frontmatter and, for an unplanned epic,
+`- **feature issue:** #<N>` in its `## Meta`. Give its draft no `type`, so the configured epic type
+applies. When no existing feature fits, file no epic for that item and say to plan it with
+`/nxs.epic`: this review creates no feature.
+
 # Phase 6 — Draft gate (MANDATORY STOP)
 
 Show the lead:
@@ -229,7 +237,7 @@ Show the lead:
 2. Any correction you made to what was discussed, and any finding left out on purpose, with the
    reason.
 3. The **numbered list of every write**, in the order Phase 7 runs them: each issue created or
-   edited, the review comment, each pointer comment.
+   edited, the review comment, each pointer comment. Each new epic shows its feature.
 
 End with one question naming the writes: *Should I make the issue changes in steps 1–N, then post
 the comments in steps N+1–M?* Write nothing until the lead says yes. On a change request, redraft
@@ -240,7 +248,14 @@ and show the gate again. When the lead declines, stop and report the draft's loc
 Run the approved writes in order. Stop at the first failure with its diagnostic.
 
 1. **Issue changes.** File new issues first, with the type, labels, project and parent links the
-   siblings already filed use. Then edit the existing issues, changing only what the gate listed.
+   siblings already filed use. Never create an epic or an unplanned epic with `gh issue create`; the
+   filing commands refuse one that names no feature. Write its files under `<dir>`, then:
+   - an unplanned epic: one `STORY-*.md` work item in its own folder, filed with
+     `nexus create-story <folder> $ISSUES_ARG --classification-label <epic label> --classification-type "<epic type>"`;
+   - a planned epic: its draft, filed with `nexus create-epic <draft>`.
+
+   `$ISSUES_ARG` is `--issues-repo $ISSUES_REPO`, or empty when `ISSUES_REPO` is. Read the two names
+   from `nexus config resolve epic-label` and `nexus config resolve epic-type`. Then edit the existing issues, changing only what the gate listed.
    Read each issue back after its change, and confirm the parent links by listing the children of
    each parent touched.
 2. **Fill in the numbers.** Replace every `#NEW-<slug>` placeholder in the comment with the filed

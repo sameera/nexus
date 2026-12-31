@@ -125,6 +125,11 @@
       "default": "./src/story-filer/run.ts"
     },
     "./package.json": "./package.json",
+    "./epic-feature": {
+      "types": "./src/epic-feature.ts",
+      "import": "./src/epic-feature.ts",
+      "default": "./src/epic-feature.ts"
+    },
     "./feature-link": {
       "types": "./src/feature-link.ts",
       "import": "./src/feature-link.ts",

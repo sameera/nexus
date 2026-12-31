@@ -296,11 +296,13 @@ describe("docs-tree navigation", () => {
         expect(result.toSupply.join("\n")).toContain("feature_path");
     });
 
-    it("asks for no feature_path where features are issues and the draft names none (1309:G28)", () => {
+    it("refuses a draft that names no feature where features are issues, asking for no index row (1430:G18, 1430:G19)", () => {
         const run: Run = checkout(draftText(STORIES, { frontmatter: { feature_path: "" } }), { github: { features: "labels", "feature-label": "feature" } });
-        const { code, result } = file(run, platform());
-        expect(code).toBe(0);
-        expect(result.toSupply).toEqual([]);
+        const gh: Platform = platform();
+        const { code, result } = file(run, gh);
+        expect(code).toBe(1);
+        expect(result.toSupply.join("\n")).toContain("feature, which is missing");
+        expect(gh.writes()).toEqual([]);
     });
 
     it.each([

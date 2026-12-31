@@ -260,9 +260,10 @@ Capture the `path` it prints as **`RUN_DIR`**. It is repository-relative, under 
 
 The feature is an _output_ of planning, and nothing before filing reads it: sizing, drafting, the reading list and the epic gate never use it. So the run resolves it at the last point that still lets the lead consent to it, and never makes drafting wait on it:
 
-- **Promotion mode and discovery mode** → the feature is already recorded (steps 1 and 2 below), so nothing is asked. Resolve it, and run the feature issue lookup, straight after Phase 1, so the stubs consent and the digest can show the feature line.
+- **Promotion mode and discovery mode** → the feature is already recorded (steps 1 and 2 below), so nothing is asked, except as "A source that names no feature" below says. Resolve it, and run the feature issue lookup, straight after Phase 1, so the stubs consent and the digest can show the feature line.
 - **Intent mode, stubs path** → ask the feature question straight after the lead picks a `split-*` or `stubs-*` option at the Phase 2 gate, before Phase 2b writes any stub work item.
 - **Intent mode, epic path** → ask the feature question at the Phase 5 approval digest, in the same `AskUserQuestion` call as the approval choice. One stop carries both answers.
+- **A source that names no feature** → this applies only where the listing below did not answer `"off"`. A promoted stub or a discovery that names no feature (no feature issue and no feature path) is asked the feature question, as intent mode is: at the Phase 2 stubs choice, or in the approval question. One that names only a feature path keeps that path as the answer, and the lookup finds or files its issue. A feature issue in another repository counts as none. A source that names a feature is asked nothing.
 - **A resumed draft** → its frontmatter may already carry `feature` and `feature_path`. Offer that feature as the default answer.
 
 In intent mode, write `feature` and `feature_path` into the draft's frontmatter straight after the answer (on the epic path), and run the feature issue lookup below before anything is filed. The steps below say how the feature is found and what the question offers.

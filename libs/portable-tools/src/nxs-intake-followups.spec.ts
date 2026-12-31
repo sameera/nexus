@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readWorkItem } from "../../delivery-config/src/story-filer/frontmatter.js";
 import { parseIssueAt } from "../../delivery-config/src/feature-link.js";
-import { namedFeatureIssue } from "./feature-migrate.js";
+import { namedFeatureIssue } from "@nexus/delivery-config/epic-feature";
 import { authoredComponentRoot } from "./vendor-components.js";
 
 const SRC_DIR: string = __dirname;

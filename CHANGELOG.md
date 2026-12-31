@@ -5,6 +5,22 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.3.0
+
+Each item below applies where features are recorded as issues. A docs-tree repository behaves as
+before.
+
+- **The filing commands refuse an epic that names no feature.** `create-epic`, `create-story` and
+  `epic-file` write nothing to GitHub for it. An epic names a feature issue of the repository that
+  holds the epics, in its own text too. A reference to another repository counts as none. One bad
+  item refuses a whole batch, including a batch half filed before this release.
+- **`close` stops before it files deferred scope for an epic with no feature.** It creates nothing
+  and prints the text to add to the epic. Run it again afterwards.
+- **`epic` asks for a feature** when a promoted unplanned epic or a discovery names none.
+- **`decision-review` files new epics through the filing commands**, each under an existing feature.
+- **A filing run that filed its epic without a feature still completes.** It files no unplanned epic
+  for the left-out stories, and names them.
+
 ## 2.2.0
 
 Each item below applies where features are recorded as issues. A docs-tree repository files intake

@@ -157,7 +157,7 @@ describe("a stub that names its epic's feature issue (epic #999, decision record
         return { env, created: base.created, get links() { return state.links; } };
     }
 
-    const named: StubToFile = { ...stub(1), featureIssue: "#77" };
+    const named: StubToFile = { ...stub(1), featureIssue: "#77", body: stub(1).body.replace("- **feature:** delivery/close\n", "- **feature:** delivery/close\n- **feature issue:** #77\n") };
 
     it("links each filed stub to the feature issue as related (G19)", () => {
         const root = checkout("github:\n  classification: labels\n  project: none\n  features: labels\n");

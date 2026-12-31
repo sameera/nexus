@@ -9,6 +9,7 @@
  * call goes through `MigrationGh`, so the planner holds the rules and the CLI holds the wiring.
  */
 
+import { namedFeatureIssue } from "@nexus/delivery-config/epic-feature";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
@@ -106,7 +107,6 @@ export interface MemberPlan {
 
 const EPIC_META: RegExp = /<!--\s*nexus:epic-meta\b\s*\n([\s\S]*?)\n?-->/;
 const STUB_FEATURE: RegExp = /^- \*\*feature:\*\*\s*(.+?)\s*$/m;
-const STUB_ISSUE: RegExp = /^- \*\*feature issue:\*\*\s*#?(\d+)\s*$/m;
 
 /** The feature path an issue's own body records: its meta block's, else its stub Meta line's. */
 export function ownFeaturePath(body: string): string | null {
@@ -115,15 +115,6 @@ export function ownFeaturePath(body: string): string | null {
     if (line !== null) return unquote(line[1]);
     const stubLine: RegExpExecArray | null = STUB_FEATURE.exec(body);
     return stubLine === null ? null : unquote(stubLine[1]);
-}
-
-/** The feature issue an issue's body already names, or null. */
-export function namedFeatureIssue(body: string): number | null {
-    const meta: RegExpExecArray | null = EPIC_META.exec(body);
-    const field: RegExpExecArray | null = meta === null ? null : /^feature_issue:\s*["']?#?(\d+)["']?\s*$/m.exec(meta[1]);
-    if (field !== null) return Number(field[1]);
-    const line: RegExpExecArray | null = STUB_ISSUE.exec(body);
-    return line === null ? null : Number(line[1]);
 }
 
 /**

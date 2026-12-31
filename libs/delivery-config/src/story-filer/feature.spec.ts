@@ -15,11 +15,11 @@ import { runCreateStory } from "./run";
 const REPO = "acme/tracker";
 
 function repo(): string {
-    return checkoutWith({ classification: "labels", "story-repo": REPO, project: "none", features: "labels" });
+    return checkoutWith({ classification: "labels", "epic-repo": REPO, "story-repo": REPO, project: "none", features: "labels" });
 }
 
 function stub(ref: string, extra = ""): string {
-    return `---\nref: ${ref}\ntitle: "Goal ${ref}"\nlabels: [unplanned]\n${extra}---\n\nA goal.\n`;
+    return `---\nref: ${ref}\ntitle: "Goal ${ref}"\nlabels: [unplanned]\n${extra}---\n\nA goal.\n${extra === "" ? "" : `\n## Meta\n\n- **feature issue:** ${/#\d+/.exec(extra)?.[0]}\n`}`;
 }
 
 interface Graph {
@@ -129,10 +129,10 @@ describe("create-story — stubs that name their feature issue", () => {
 
     it("makes no feature call for a batch that names no feature issue (G1)", () => {
         const root: string = repo();
-        writeItem(root, "STORY-STUB-01.md", stub("STUB-01"));
+        writeItem(root, "STORY-STUB-01.md", stub("STUB-01").replace("[unplanned]", "[task]"));
         const g: Graph = graph();
         const gh = filingPlatform(graphAnswers(g));
-        expect(runCreateStory([scratch(root), "--classification-label", "epic"], recordingIo(root), gh.env)).toBe(0);
+        expect(runCreateStory([scratch(root)], recordingIo(root), gh.env)).toBe(0);
         expect(gh.calls.some((c) => c.join(" ").includes("relatesTo"))).toBe(false);
     });
 });

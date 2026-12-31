@@ -71,6 +71,8 @@ export interface ResolvedEpic {
      * that fetch itself failed, which is a fail-closed condition the caller already handles.
      */
     issuesRepo: string | null;
+    /** Whether the epic's body holds the hidden planning block. */
+    planningBlock?: boolean;
 }
 
 export type ResolveEpicResult =
@@ -323,7 +325,7 @@ export function resolveEpic(
     return {
         ok: true,
         record,
-        resolved: { number: epic.issue.number, title: epic.issue.title, stories, blockedBy, issuesRepo },
+        resolved: { number: epic.issue.number, title: epic.issue.title, stories, blockedBy, issuesRepo, planningBlock: rawFrontmatter !== null },
         markdown: serializeEpic({
             epic: { number: epic.issue.number, title: epic.issue.title, body, rawFrontmatter, issuesRepo },
             stories,

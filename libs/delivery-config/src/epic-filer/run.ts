@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import { type ToolkitIo } from "../io.js";
 import { CAPABILITY, type ArgsOutcome, type EpicArgs, epicUsage, parseEpicArgs } from "./args.js";
 import { stubKeyLines } from "../stub-key.js";
+import { epicFeature, epicHome, featuresAreIssues } from "../epic-feature.js";
 import { type GhRunner, ensureLabel, resolveOwnerRepo } from "../gh.js";
 import { type FeatureCheck, type IssueAt, type LinkResult, checkFeatureIssue, linkToFeature } from "../feature-link.js";
 import { type Outcome, Platform, extractIssueNumber } from "../story-filer/platform.js";
@@ -60,7 +61,7 @@ export function runCreateEpic(argv: string[], io: ToolkitIo, env: EpicEnvironmen
 
     const content: string = fs.readFileSync(ready.draft, "utf8");
     const { frontmatter }: ParsedDraft = parseDraft(content);
-    const filedBody: string = deriveFiledBody(content);
+    let filedBody: string = deriveFiledBody(content);
 
     const title: string = frontmatter["epic"] ?? "";
     if (title === "") {
@@ -72,6 +73,24 @@ export function runCreateEpic(argv: string[], io: ToolkitIo, env: EpicEnvironmen
 
     const config: EpicConfig = resolveEpicConfig(ready.layers, frontmatter);
     if (config.epicRepo !== null) out.line(`📦 Epic repo (from config): ${config.epicRepo}`);
+
+    // Where features are issues, the epic names its feature (decision record #1435, D7 and D13),
+    // refused before anything is written.
+    let featureRef: string = (frontmatter["feature_issue"] ?? "").trim();
+    const features = featuresAreIssues(ready.projectRoot);
+    if ("error" in features) {
+        out.error(`${features.error}. Nothing was written.`);
+        return 1;
+    }
+    if (features.on) {
+        const verdict = epicFeature(featureRef, filedBody, epicHome(ready.run, config.epicRepo));
+        if (!verdict.ok) {
+            out.error(`The draft ${verdict.reason}: the epic's feature is missing. Name it in \`feature_issue:\` and re-run. Nothing was written.`);
+            return 1;
+        }
+        featureRef = verdict.plain;
+        filedBody = verdict.body;
+    }
 
     const epic: EpicPlatform = new EpicPlatform(ready.run, config.epicRepo);
 
@@ -142,7 +161,6 @@ export function runCreateEpic(argv: string[], io: ToolkitIo, env: EpicEnvironmen
 
     // A named feature issue must read as a feature before anything is written (decision record
     // #1010, D8). A draft that names none reads nothing here.
-    const featureRef: string = (frontmatter["feature_issue"] ?? "").trim();
     let feature: { at: IssueAt; home: { owner: string; name: string } } | null = null;
     if (featureRef !== "") {
         const home = resolveOwnerRepo(ready.run, config.epicRepo);
