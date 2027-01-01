@@ -3382,3 +3382,87 @@ describe("a fix round's work list", () => {
         expect(prompt).toContain("Lists every repository.");
     });
 });
+
+describe("an environment problem at a suite point stops the run without retries and keeps the work", () => {
+    const MESSAGE = "Environment problem: /w has only 1 MiB free.";
+    const broken = { ok: false as const, message: MESSAGE, environment: { ran: true } };
+
+    /** A run whose local suite hits an environment problem at commit `at`. */
+    async function runAt(at: string, w: World) {
+        const h = harness(w);
+        const runTests = h.deps.runTests;
+        let hits = 0;
+        h.deps.runTests = (cwd, command) => {
+            const inner = runTests(cwd, command);
+            if (h.log[h.log.length - 1] !== `local-test ${command} ${at}`) return inner;
+            hits++;
+            return broken;
+        };
+        const out: string[] = [];
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: (l) => out.push(l), stderr: (l) => err.push(l) });
+        return { ...h, code, hits, err: err.join("\n"), out: out.join("\n") };
+    }
+
+    it("stops in the preflight at the base commit, before any session", async () => {
+        const r = await runAt("base", world());
+        expect(r.code).toBe(1);
+        expect(r.hits).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*at the base commit base.*Environment problem/);
+        expect(r.err).not.toMatch(/Real failure/);
+        expect(r.sessions).toHaveLength(0);
+        expect(r.log).toContain("restore base");
+        expect(r.log).toContain("switch nxs/epic-7");
+    });
+
+    it("keeps a story's commit on the local branch, unpushed, for a re-check", async () => {
+        const r = await runAt("sha1", world());
+        expect(r.code).toBe(1);
+        expect(r.hits).toBe(1);
+        expect(r.err).toMatch(/stopped at story-commit-check: .*Environment problem/);
+        expect(r.err).toMatch(/kept on the local nxs\/epic-7, unpushed/);
+        expect(r.err).not.toMatch(/Real failure/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+        expect(r.log).toContain("restore sha1");
+        expect(r.pushed).toHaveLength(0);
+    });
+
+    it("leaves a resumed branch as it was when its unpublished commit cannot be checked", async () => {
+        const all = [storyCommit(1)];
+        const r = await runAt("sha1", world({ local: "sha1", existing: all, commits: all }));
+        expect(r.code).toBe(1);
+        expect(r.hits).toBe(1);
+        expect(r.err).toMatch(/stopped at preflight: .*Environment problem/);
+        expect(r.err).toMatch(/nxs\/epic-7 was left as it was/);
+        expect(r.err).not.toMatch(/Real failure|rejected/);
+        expect(r.log.some((l) => l.startsWith("reject"))).toBe(false);
+        expect(r.log[r.log.length - 1]).not.toMatch(/^local-test/);
+        expect(r.log).toContain("switch nxs/epic-7");
+        expect(r.sessions).toHaveLength(0);
+        expect(r.pushed).toHaveLength(0);
+    });
+
+    it("stops at the pull request head without posting a result", async () => {
+        const h = harness(world());
+        let runs = 0;
+        h.deps.testRun = () => {
+            runs++;
+            return broken;
+        };
+        const err: string[] = [];
+        const code = await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: (l) => err.push(l) });
+        expect(code).toBe(1);
+        expect(runs).toBe(1);
+        expect(err.join("\n")).toMatch(/stopped at test-run: .*Environment problem.*No result was posted/);
+        expect(err.join("\n")).not.toMatch(/Real failure/);
+        expect(h.log.some((l) => l.startsWith("post-result"))).toBe(false);
+        expect(h.log).not.toContain("ready");
+    });
+
+    it("does not clear the checkout when the command never ran", async () => {
+        const h = harness(world());
+        h.deps.testRun = () => ({ ok: false, message: MESSAGE, environment: { ran: false } });
+        await runImplementEpic(h.deps, input(), { stdout: () => undefined, stderr: () => undefined });
+        expect(h.log.some((l) => l.startsWith("restore"))).toBe(false);
+    });
+});

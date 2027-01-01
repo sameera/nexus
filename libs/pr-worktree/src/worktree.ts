@@ -128,7 +128,7 @@ export function resolveWorktreeBase(repoRoot: string): { ok: true; base: string 
 }
 
 /** Whether `candidate` lies inside `repoRoot`'s working tree (the root itself counts). */
-function isInsideWorkingTree(candidate: string, repoRoot: string): boolean {
+export function isInsideWorkingTree(candidate: string, repoRoot: string): boolean {
     const rel: string = path.relative(path.resolve(repoRoot), candidate);
     return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
@@ -215,7 +215,7 @@ function isRegistered(run: Runner, fromDir: string, wtPath: string): boolean {
 }
 
 /** The repo's primary worktree — the safe cwd for `git worktree` mutations. */
-function mainWorktree(run: Runner, fromDir: string): string {
+export function mainWorktree(run: Runner, fromDir: string): string {
     const all = listWorktrees(run, fromDir);
     return all[0] ?? fromDir;
 }
