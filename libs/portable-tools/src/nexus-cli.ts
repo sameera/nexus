@@ -18,6 +18,7 @@
  *   nexus review-origin                say which review findings are already in a contained pull request
  *   nexus review-post                  check and post /nxs.code-review's ranked review (epic #918)
  *   nexus decision-review prepare      resolve and gather the sources /nxs.decision-review reads
+ *   nexus stage-steps                  print the step files a stage run reads (epic #1327)
  *   nexus workspace init               declare a multi-repo workspace (STORY-60.02)
  *   nexus workspace status             read-only workspace status (STORY-60.03)
  *   nexus workspace docs-root          print the resolved repo-relative docs root (STORY-81.01)
@@ -145,6 +146,7 @@ import { DECISION_REVIEW_SUBVERBS, DECISION_REVIEW_USAGE, runDecisionReview } fr
 import { runWorkspaceAddRepo } from "./workspace-add-repo.js";
 import { runWorkspaceInit } from "./workspace-init.js";
 import { runStageCommand, stageDeps, stageUsage, type StageVerb } from "./stage-command.js";
+import { listStageSteps, type StageStepsResult } from "./stage-steps.js";
 
 export interface CliIo {
     /** The invoking working directory (the repo a verb acts on / resolves from). */
@@ -1134,6 +1136,16 @@ const REGISTRY: Record<string, VerbEntry> = {
         ].join("\n"),
         run: runTemplatePath,
     },
+    "stage-steps": {
+        summary: "Print the step files a stage run reads, for its entry mode.",
+        usage: [
+            "  nexus stage-steps <stage> <entry-mode>",
+            "      Print the absolute path of each step file a run of the stage reads in that entry",
+            "      mode, one per line in step order, from the install location. Takes no options.",
+            "      Standard output holds paths only; a failure prints none and exits non-zero.",
+        ].join("\n"),
+        run: runStageSteps,
+    },
     "seed-templates": {
         summary: "Retired (epic #1028) — the stages read their templates from the installed release.",
         usage: [
@@ -1312,6 +1324,23 @@ async function runTemplatePath(argv: string[], io: CliIo): Promise<number> {
         return 1;
     }
     io.stdout(result.path);
+    return 0;
+}
+
+/** `nexus stage-steps` — the step list of a stage run (epic #1327). Paths or nothing on stdout. */
+async function runStageSteps(argv: string[], io: CliIo): Promise<number> {
+    if (argv.length !== 2 || argv.some((arg) => arg.startsWith("-"))) {
+        io.stderr(`stage-steps takes a stage name and an entry mode\n${USAGE}`);
+        return 2;
+    }
+    const result: StageStepsResult = listStageSteps(argv[0], argv[1]);
+    if (!result.ok) {
+        io.stderr(`stage-steps: ${result.message}`);
+        return 1;
+    }
+    for (const file of result.paths) {
+        io.stdout(file);
+    }
     return 0;
 }
 

@@ -5,6 +5,12 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.5.0
+
+- No change to how any pipeline stage behaves.
+- **A new command, `nexus stage-steps <stage> <entry-mode>`.** It prints the step files a stage run
+  reads, as absolute paths in step order. No shipped stage has step files yet, so no stage calls it.
+
 ## 2.4.0
 
 - **A full disk no longer rejects a story.** `nexus implement` stops and names the disk as an
