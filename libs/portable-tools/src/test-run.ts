@@ -4,8 +4,10 @@
  *
  * It refuses unless the checkout is clean and at the pull request's head (G12). It reads the test
  * command from the base branch's settings unless the invocation names one, never from the head
- * (G15). It makes a fresh report location outside the checkout, sets `NEXUS_TEST_REPORT` to a file
- * path inside it, and runs the command string unchanged (G11). The command writes a JUnit-style
+ * (G15). It makes a fresh folder outside the checkout, sets `NEXUS_TEST_REPORT` to a file path
+ * inside it and the command's temporary folder to the folder itself, and runs the command string
+ * unchanged (G11). The folder is removed afterwards. A disk with no room to run the command, or
+ * filled by a failed run, posts nothing. The command writes a JUnit-style
  * report there; the outcome of each named test comes from it. Without a report the exit status
  * still gates the run, no test counts, and the result says no named test result is shown.
  *
@@ -22,6 +24,7 @@ import * as path from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { resolvePublishingKey } from "@nexus/delivery-config/resolve";
 import { releaseVersion } from "@nexus/release-identity/release";
+import { builtinWorktreeBase, isInsideWorkingTree, mainWorktree, resolveWorktreeBase } from "@nexus/pr-worktree/worktree";
 import { git, type Runner } from "@nexus/workspace/run";
 import { maintainerAuthored } from "@nexus/pr-acceptance/receipt-blocks";
 import { tagsIn } from "./guarantee-tags.js";
@@ -34,6 +37,18 @@ export const REPORT_ENV = "NEXUS_TEST_REPORT";
 
 /** The file name of the report inside the fresh report location. */
 export const REPORT_FILE = "nexus-test-report.xml";
+
+/**
+ * The free space a run of the test command needs on the disk of its temporary folder: room for a
+ * suite's fixtures, caches and report, and far below what a healthy disk holds.
+ */
+export const MIN_SUITE_FREE_BYTES = 256 * 1024 * 1024;
+
+/** The folder under a declared worktree base that holds the temporary folders. No worktree folder Nexus makes has a `_` in its name. */
+const SUITE_TEMP_FOLDER = "_nexus-tmp";
+
+/** The age at which a temporary folder under the worktree base counts as left behind by an interrupted run. */
+const STALE_SUITE_TEMP_MS = 24 * 60 * 60 * 1000;
 
 const ENCODED_OPEN = "<!-- nexus:test-run-deflate ";
 
@@ -235,19 +250,66 @@ export function failingSinceByGuarantee(comments: readonly ResultComment[], head
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
 
-export interface TestRunDeps {
+/** What one run of the test command needs from the platform. */
+export interface SuiteDeps {
+    /** A fresh, empty folder outside the checkout at `cwd`, made for one run (D5): its temporary folder, holding its report. */
+    reportLocation(cwd: string): string;
+    /** Remove that folder and all it holds; throws when it cannot. */
+    removeLocation(dir: string): void;
+    /** The free bytes on the disk holding `dir`, or null when they cannot be read. */
+    freeBytes(dir: string): number | null;
+    /** Run `command` unchanged through the shell with `env` added; its exit status, or null. */
+    runCommand(cwd: string, command: string, env: Record<string, string>): number | null;
+    /** The report's text, or null when no file was written. */
+    readReport(file: string): string | null;
+}
+
+/** One run of the test command, or the environment problem that says nothing about the code; `ran` is whether the command ran. */
+export type SuiteRun = { ok: true; exitStatus: number | null; report: string | null } | { ok: false; message: string; ran: boolean };
+
+const mebibytes = (bytes: number): string => `${Math.floor(bytes / (1024 * 1024))} MiB`;
+
+/**
+ * Run the test command once with a private temporary folder, removed afterwards however the run
+ * ends. The command does not run on a disk without {@link MIN_SUITE_FREE_BYTES} free, and a failed
+ * run that left less than that says nothing about the code. An exit status of 0 is a pass regardless.
+ */
+export function runSuiteOnce(deps: SuiteDeps, cwd: string, command: string, say: (line: string) => void): SuiteRun {
+    const problem = (message: string, ran: boolean): SuiteRun => ({ ok: false, message: `Environment problem: ${message}`, ran });
+    let dir: string;
+    try {
+        dir = deps.reportLocation(cwd);
+    } catch (e) {
+        return problem(`no temporary folder could be made for the test command: ${e instanceof Error ? e.message : String(e)}`, false);
+    }
+    try {
+        const short = (): string | null => {
+            const free = deps.freeBytes(dir);
+            return free === null || free >= MIN_SUITE_FREE_BYTES ? null : `the disk holding ${path.dirname(dir)} has ${mebibytes(free)} free and a run of the test command needs ${mebibytes(MIN_SUITE_FREE_BYTES)}`;
+        };
+        const before = short();
+        if (before !== null) return problem(`${before}, so the command was not run. Free space on it, then run again.`, false);
+        const file = path.join(dir, REPORT_FILE);
+        const exitStatus = deps.runCommand(cwd, command, { [REPORT_ENV]: file, TMPDIR: dir, TMP: dir, TEMP: dir });
+        const after = exitStatus === 0 ? null : short();
+        if (after !== null) return problem(`after the test command failed, ${after}, so the failure says nothing about the code. Free space on it, then run again.`, true);
+        return { ok: true, exitStatus, report: deps.readReport(file) };
+    } finally {
+        try {
+            deps.removeLocation(dir);
+        } catch (e) {
+            say(`the temporary folder ${dir} could not be removed: ${e instanceof Error ? e.message.replace(/\s+/g, " ") : String(e)}`);
+        }
+    }
+}
+
+export interface TestRunDeps extends SuiteDeps {
     /** The pull request's head commit and base branch. */
     prState(cwd: string, pr: number): Outcome<{ head: string; base: string }>;
     clean(cwd: string): boolean;
     headSha(cwd: string): string | null;
     /** The test command the base branch's settings declare, or "" when none does (G15); not-ok when they cannot be read. */
     baseSetting(cwd: string, base: string): Outcome<string>;
-    /** A fresh, empty folder outside the checkout, made for this run (D5). */
-    reportLocation(): string;
-    /** Run `command` unchanged through the shell with `env` added; its exit status, or null. */
-    runCommand(cwd: string, command: string, env: Record<string, string>): number | null;
-    /** The report's text, or null when no file was written. */
-    readReport(file: string): string | null;
     postComment(cwd: string, pr: number, body: string): boolean;
     release: string;
 }
@@ -273,7 +335,7 @@ export function runTestRun(
     deps: TestRunDeps,
     input: TestRunInput,
     io: TestRunIo,
-): { code: number; result: TestRunResult | null; posted: boolean; cases?: TestCaseOutcome[] | null; body?: string } {
+): { code: number; result: TestRunResult | null; posted: boolean; cases?: TestCaseOutcome[] | null; body?: string; environment?: { message: string; ran: boolean } } {
     const refuse = (message: string): { code: number; result: null; posted: false } => {
         io.stderr(`test-run: ${message}`);
         return { code: 1, result: null, posted: false };
@@ -291,11 +353,10 @@ export function runTestRun(
     }
     const command = declared.trim();
     if (command === "") return refuse(`no test command is named with --command or declared as test-command in the settings of base branch ${state.value.base}.`);
-    const location = deps.reportLocation();
-    const reportPath = `${location.replace(/\/+$/, "")}/${REPORT_FILE}`;
     io.stderr(`test-run: running \`${command}\` at ${head} for pull request #${input.pr}`);
-    const exitStatus = deps.runCommand(input.cwd, command, { [REPORT_ENV]: reportPath });
-    const text = deps.readReport(reportPath);
+    const run = runSuiteOnce(deps, input.cwd, command, (l) => io.stderr(`test-run: ${l}`));
+    if (!run.ok) return { ...refuse(run.message), environment: { message: run.message, ran: run.ran } };
+    const { exitStatus, report: text } = run;
     const cases = text === null ? null : parseJunitReport(text);
     const result: TestRunResult = {
         head,
@@ -364,8 +425,52 @@ export function baseTestCommand(run: Runner, cwd: string, base: string): Outcome
     }
 }
 
+/**
+ * The folder the temporary folders of runs from `cwd` are made in: under the declared worktree base
+ * of the main checkout, or null for the system temporary folder, when none is declared or the
+ * declared one is inside a checkout the command runs in.
+ */
+function declaredTempParent(run: Runner, cwd: string, main: string): string | null {
+    const { base } = resolveWorktreeBase(main);
+    if (base === builtinWorktreeBase()) return null;
+    const real = (p: string): string => {
+        try {
+            return fs.realpathSync(p);
+        } catch {
+            return path.resolve(p);
+        }
+    };
+    const roots = [main, git(run, cwd, "rev-parse", "--show-toplevel") ?? cwd];
+    return roots.some((root) => isInsideWorkingTree(real(base), real(root))) ? null : path.join(base, SUITE_TEMP_FOLDER);
+}
+
+/**
+ * Remove the temporary folders interrupted runs left in `parent`; nothing ages them there. Only old
+ * `s-` folders go, and one that cannot be listed or removed is left: it never stops a run.
+ */
+function removeStaleTemp(parent: string): void {
+    const cutoff = Date.now() - STALE_SUITE_TEMP_MS;
+    let names: string[];
+    try {
+        names = fs.readdirSync(parent);
+    } catch {
+        return;
+    }
+    for (const name of names.filter((n) => n.startsWith("s-"))) {
+        const dir = path.join(parent, name);
+        try {
+            const stat = fs.lstatSync(dir);
+            if (stat.isDirectory() && stat.mtimeMs < cutoff) fs.rmSync(dir, { recursive: true, force: true });
+        } catch {
+            // Left for a later run.
+        }
+    }
+}
+
 /** The platform-backed deps, against the real git, gh and shell. */
 export function testRunDeps(run: Runner): TestRunDeps {
+    // Read once per checkout: implement's first run is at the base commit, so no commit it builds or checks later moves the folder.
+    const parents = new Map<string, string | null>();
     return {
         prState: (cwd, pr) => {
             const r = run("gh", ["pr", "view", String(pr), "--json", "headRefOid,baseRefName"], { cwd });
@@ -383,7 +488,28 @@ export function testRunDeps(run: Runner): TestRunDeps {
         },
         headSha: (cwd) => git(run, cwd, "rev-parse", "HEAD"),
         baseSetting: (cwd, base) => baseTestCommand(run, cwd, base),
-        reportLocation: () => fs.mkdtempSync(path.join(os.tmpdir(), "nexus-test-report-")),
+        reportLocation: (cwd) => {
+            const main = mainWorktree(run, cwd);
+            let parent = parents.get(main);
+            if (parent === undefined) {
+                parent = declaredTempParent(run, cwd, main);
+                parents.set(main, parent);
+            }
+            // Names stay short: a test that opens a unix socket here has about 108 characters for its path.
+            if (parent === null) return fs.mkdtempSync(path.join(os.tmpdir(), "nexus-suite-"));
+            fs.mkdirSync(parent, { recursive: true });
+            removeStaleTemp(parent);
+            return fs.mkdtempSync(path.join(parent, "s-"));
+        },
+        removeLocation: (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }),
+        freeBytes: (dir) => {
+            try {
+                const s = fs.statfsSync(dir);
+                return s.bavail * s.bsize;
+            } catch {
+                return null;
+            }
+        },
         runCommand: (cwd, command, env) => {
             // The command's own output goes to stderr, so stdout carries only the result line.
             const r = spawnSync(command, { cwd, shell: true, stdio: ["ignore", 2, 2], env: { ...process.env, ...env } });

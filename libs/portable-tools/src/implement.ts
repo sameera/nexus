@@ -47,7 +47,7 @@ import { type ArtifactAddress, parseArtifactUrl } from "@nexus/delivery-config/i
 import { commentDigest, commentVerdict, designLink, isCleanVerdict, newestHldComment, pageCopyPath, type RecordComment } from "./implement-hld.js";
 import { guaranteeTag } from "./guarantee-tags.js";
 import { noTestGuarantees } from "@nexus/scope-razor/no-test";
-import { REPORT_ENV, isTestRunResultBody, isTrustedResult, parseJunitReport, runTestRun, testRunDeps, prComments, type TestCaseOutcome } from "./test-run.js";
+import { isTestRunResultBody, isTrustedResult, parseJunitReport, runSuiteOnce, runTestRun, testRunDeps, prComments, type TestCaseOutcome, type TestRunDeps } from "./test-run.js";
 import { claudeOffersAuto, onPath, spawnSession, type SessionEnd, type SessionSpec } from "./distill-command.js";
 
 export type Harness = "claude" | "codex";
@@ -169,6 +169,9 @@ export type VerdictRead =
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
 
+/** A suite run's outcome. `environment` marks a failure that says nothing about the code, such as a full disk; `ran` is whether the command ran. */
+export type SuiteOutcome<T> = { ok: true; value: T } | { ok: false; message: string; environment?: { ran: boolean } };
+
 export interface ImplementDeps {
     /**
      * The epic's facts from the one resolver. With `write`, the resolved epic is also written to the
@@ -215,7 +218,7 @@ export interface ImplementDeps {
      * its exit status, or null when it did not finish, and every test case of the report it wrote to
      * the path in `NEXUS_TEST_REPORT`, or null when it wrote none (epic #1151, D5).
      */
-    runTests(cwd: string, command: string): Outcome<{ exitStatus: number | null; report: TestCaseOutcome[] | null }>;
+    runTests(cwd: string, command: string): SuiteOutcome<{ exitStatus: number | null; report: TestCaseOutcome[] | null }>;
     /** The files that differ between commits `from` and `to`, or null when they cannot be read. */
     changedFiles(cwd: string, from: string, to: string): string[] | null;
     /**
@@ -236,7 +239,7 @@ export interface ImplementDeps {
      * D3, D10): the head it ran at, whether the command exited 0, and its exit status. The result is
      * posted on the pull request whether it passed or failed.
      */
-    testRun(cwd: string, pr: number, command: string): Outcome<{ head: string; passed: boolean; exitStatus: number | null; cases: TestCaseOutcome[] | null; body: string }>;
+    testRun(cwd: string, pr: number, command: string): SuiteOutcome<{ head: string; passed: boolean; exitStatus: number | null; cases: TestCaseOutcome[] | null; body: string }>;
     /**
      * Post the rendered result of the last attempt `testRun` made on pull request `pr`. `testRun` posts
      * nothing itself, so a retried suite leaves one result and not one per attempt (epic #1257, D3).
@@ -972,16 +975,18 @@ export function endingText(ending: FailureEnding): string {
 /** How the suite ended at a suite point. */
 export type SuiteEnd<T> =
     | { kind: "error"; message: string }
+    | { kind: "environment"; message: string }
     | { kind: "restore"; message: string }
     | { kind: "pass"; value: T; earlier: FailedAttempt[] }
     | { kind: "fail"; value: T; attempts: FailedAttempt[]; ending: FailureEnding };
 
 /**
  * Run the suite at one suite point (epic #1257, D1, D6): after a failure, put the checkout back to the tested
- * commit and run again, until one attempt passes or three have failed. A suite that cannot be run is not retried.
+ * commit and run again, until one attempt passes or three have failed. A suite that cannot be run is not retried,
+ * nor is one stopped by an environment problem.
  */
 export function attemptSuite<T extends { exitStatus: number | null; report: TestCaseOutcome[] | null }>(
-    runOnce: () => { ok: true; value: T } | { ok: false; message: string },
+    runOnce: () => SuiteOutcome<T>,
     restore: () => { ok: true } | { ok: false; message: string },
     say: (line: string) => void,
     where: string,
@@ -989,7 +994,12 @@ export function attemptSuite<T extends { exitStatus: number | null; report: Test
     const failed: FailedAttempt[] = [];
     for (let n = 1; ; n++) {
         const r = runOnce();
-        if (!r.ok) return { kind: "error", message: r.message };
+        if (!r.ok) {
+            if (r.environment === undefined) return { kind: "error", message: r.message };
+            // What the stopped run wrote in the checkout is discarded, so a re-run is not refused for it.
+            const back = r.environment.ran ? restore() : null;
+            return { kind: "environment", message: back === null || back.ok ? r.message : `${r.message} The checkout could not be put back to the tested commit: ${back.message}` };
+        }
         if (r.value.exitStatus === 0) return { kind: "pass", value: r.value, earlier: failed };
         const a = failedAttempt(r.value.exitStatus, r.value.report);
         failed.push(a);
@@ -1285,6 +1295,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const where = `the base commit ${baseSha}`;
                 const t = attemptSuite(() => deps.runTests(cwd, testCommand), () => deps.restore(cwd, baseSha), say, where);
                 if (t.kind === "error") baseFailure = `the test command \`${testCommand}\` could not be run at the base commit ${baseSha}: ${t.message}`;
+                else if (t.kind === "environment") baseFailure = `the test command \`${testCommand}\` could not be judged at the base commit ${baseSha}. ${t.message} No agent session ran.`;
                 else if (t.kind === "restore") baseFailure = `${t.message} (at the base commit ${baseSha}).`;
                 else if (t.kind === "fail") {
                     const exit = t.value.exitStatus;
@@ -1327,6 +1338,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 // A commit that claims no story is a follow-up (checkStoryCommits); it gets the suite run, and no story to rebuild.
                 const story = claimedStories(c.message, facts.issuesRepo).find((n) => facts.stories.includes(n)) ?? null;
                 let condition: string | null = null;
+                let environment = false;
                 const others = story === null ? [] : otherClosingReferences(c.message, story, facts.issuesRepo);
                 if (others.length > 0) condition = `commit ${sha} also closes ${others.join(", ")}; a story's commit closes only its story.`;
                 if (condition === null) {
@@ -1337,7 +1349,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                         const where = `commit ${sha}`;
                         const t = attemptSuite(() => deps.runTests(cwd, testCommand), () => deps.restore(cwd, c.sha), say, where);
                         if (t.kind === "error") condition = `the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`;
-                        else if (t.kind === "restore") condition = `${t.message} (at commit ${sha}).`;
+                        else if (t.kind === "environment") {
+                            environment = true;
+                            condition = `the test command \`${testCommand}\` could not be judged at commit ${sha}. ${t.message}`;
+                        } else if (t.kind === "restore") condition = `${t.message} (at commit ${sha}).`;
                         else if (t.kind === "fail") {
                             const exit = t.value.exitStatus;
                             condition = `the test command \`${testCommand}\` ${exit === null ? "did not finish" : `exited ${exit}`} at commit ${sha}. It failed in all ${SUITE_ATTEMPTS} attempts. ${endingText(t.ending)}`;
@@ -1354,6 +1369,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 }
                 if (condition !== null) {
                     if (walked) backToBranch(condition);
+                    if (environment) return fail("preflight", `${condition} Nothing was pushed, and ${branch} was left as it was: a re-run checks the commit again.`);
                     if (story === null) {
                         return fail(
                             "preflight",
@@ -1452,7 +1468,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
          * left uncommitted, and with the declared test command exiting 0 at that commit. The suite runs
          * locally and posts nothing, so the ready rule and the run before analyze are unchanged.
          */
-        const checkStory = (story: number, since: string): { ok: true; tip: string; all: Commit[] } | { ok: false; condition: string; untouched?: TestCaseOutcome[] } => {
+        // `keep` marks a failure that says nothing against the story's commit, so it stays on the local branch.
+        const checkStory = (story: number, since: string): { ok: true; tip: string; all: Commit[] } | { ok: false; condition: string; keep?: boolean } => {
             const no = (condition: string): { ok: false; condition: string } => ({ ok: false, condition });
             const on = deps.currentBranch(cwd);
             if (on !== branch) return no(`the session left the checkout on ${on ?? "an unreadable branch"}, not ${branch}; the command pushes only that branch.`);
@@ -1479,6 +1496,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
             const where = `commit ${sha}`;
             const t = attemptSuite(() => deps.runTests(cwd, testCommand), () => deps.restore(cwd, tip), say, where);
             if (t.kind === "error") return no(`the test command \`${testCommand}\` could not be run at commit ${sha}: ${t.message}`);
+            if (t.kind === "environment") return { ok: false, condition: `the test command \`${testCommand}\` could not be judged at commit ${sha}. ${t.message}`, keep: true };
             if (t.kind === "restore") return no(`${t.message} (at commit ${sha}).`);
             if (t.kind === "fail") {
                 const exit = t.value.exitStatus;
@@ -1489,7 +1507,8 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 const changed = !everyNamed ? null : deps.changedFiles(cwd, since, tip);
                 const failing = distinctTests(t.attempts.map((a) => a.failing));
                 const untouched = changed === null ? null : untouchedFailure(failing, changed);
-                return untouched === null ? no(condition) : { ok: false, condition, untouched };
+                if (untouched === null) return no(condition);
+                return { ok: false, condition: `${condition} Every failing test belongs to a file story #${story}'s commit does not change: ${failingTestList(untouched)}.`, keep: true };
             }
             if (t.earlier.length > 0) {
                 const own = flakyStoryFailure(t.earlier, deps.changedFiles(cwd, since, tip));
@@ -1599,11 +1618,10 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 // D4, G10: the command, not the agent, decides whether the story is done.
                 const checked = checkStory(story, lastChecked);
                 // G15, G22: a re-check stop keeps the commit on the local branch, unpushed; a re-run checks it again first.
-                if (!checked.ok && checked.untouched !== undefined) {
+                if (!checked.ok && checked.keep === true) {
                     fail(
                         "story-commit-check",
-                        `${checked.condition} Every failing test belongs to a file story #${story}'s commit does not change: ${failingTestList(checked.untouched)}. ` +
-                            `The commit is kept on the local ${branch}, unpushed, for a re-check: re-run nexus implement, which runs the test command at it again before any session starts.`,
+                        `${checked.condition} The commit is kept on the local ${branch}, unpushed, for a re-check: re-run nexus implement, which runs the test command at it again before any session starts.`,
                     );
                 }
                 if (!checked.ok) reject("story-commit-check", checked.condition);
@@ -1750,6 +1768,7 @@ export async function runImplementEpic(deps: ImplementDeps, input: ImplementInpu
                 `head ${testedHead}`,
             );
             if (ts.kind === "error") return fail("test-run", `the test command could not be run for PR #${prNum}: ${ts.message}`);
+            if (ts.kind === "environment") return fail("test-run", `the test command \`${testCommand}\` could not be judged at head ${testedHead}. ${ts.message} No result was posted on PR #${prNum}.`);
             if (ts.kind === "restore") return fail("test-run", `${ts.message} (at head ${testedHead}). No result was posted on PR #${prNum}.`);
             if (!deps.postResult(cwd, prNum, ts.value.body)) return fail("test-run", `the result of the test command could not be posted on PR #${prNum}.`);
             if (ts.kind === "fail") {
@@ -1865,7 +1884,7 @@ export function remoteRepo(url: string): string | null {
 const PUSH_REMOTE = "origin";
 
 /** The platform-backed deps, against the real git, gh and harness. */
-export function implementEpicDeps(run: Runner): ImplementDeps {
+export function implementEpicDeps(run: Runner, suite: TestRunDeps = testRunDeps(run)): ImplementDeps {
     const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
     const err = (r: { status: number | null; stderr: string }, what: string): Outcome<never> => ({ ok: false, message: r.stderr.trim() || `${what} exited ${r.status}` });
     const prRepoOf = (cwd: string): string | null => {
@@ -1935,11 +1954,12 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
         },
         testCommandSetting: (root) => resolvePublishingKey(root, TEST_COMMAND_KEY),
         testRun: (cwd, pr, command) => {
-            const r = runTestRun(testRunDeps(run), { cwd, pr, command, post: false }, { stdout: () => undefined, stderr: (l) => process.stderr.write(`${l}\n`) });
+            const r = runTestRun(suite, { cwd, pr, command, post: false }, { stdout: () => undefined, stderr: (l) => process.stderr.write(`${l}\n`) });
+            if (r.environment !== undefined) return { ok: false, message: r.environment.message, environment: { ran: r.environment.ran } };
             if (r.result === null || r.body === undefined) return { ok: false, message: "nexus test-run refused; its reason is printed above" };
             return ok({ head: r.result.head, passed: r.code === 0, exitStatus: r.result.exitStatus, cases: r.cases ?? null, body: r.body });
         },
-        postResult: (cwd, pr, body) => testRunDeps(run).postComment(cwd, pr, body),
+        postResult: (cwd, pr, body) => suite.postComment(cwd, pr, body),
         restore: (cwd, sha) => {
             const reset = run("git", ["reset", "--hard", "-q", sha], { cwd });
             if (reset.status !== 0) return err(reset, "git reset");
@@ -2028,21 +2048,9 @@ export function implementEpicDeps(run: Runner): ImplementDeps {
                 });
         },
         runTests: (cwd, command) => {
-            const t = testRunDeps(run);
-            let dir: string;
-            try {
-                dir = t.reportLocation();
-            } catch (e) {
-                return { ok: false, message: e instanceof Error ? e.message : String(e) };
-            }
-            try {
-                const file = path.join(dir, "report.xml");
-                const exitStatus = t.runCommand(cwd, command, { [REPORT_ENV]: file });
-                const text = t.readReport(file);
-                return ok({ exitStatus, report: text === null ? null : parseJunitReport(text) });
-            } finally {
-                fs.rmSync(dir, { recursive: true, force: true });
-            }
+            const r = runSuiteOnce(suite, cwd, command, (l) => process.stderr.write(`implement: ${l}\n`));
+            if (!r.ok) return { ok: false, message: r.message, environment: { ran: r.ran } };
+            return ok({ exitStatus: r.exitStatus, report: r.report === null ? null : parseJunitReport(r.report) });
         },
         rejectWork: (cwd, branch, to, ref, message) => {
             const on = git(run, cwd, "rev-parse", "--abbrev-ref", "HEAD") === branch;

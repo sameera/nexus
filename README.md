@@ -432,8 +432,19 @@ request head, for up to 3 minutes. If the head never matches, the run stops and 
 commit, the head GitHub reported and the timeout.
 On a pull request you built by hand, run it from your own checkout before `/nxs.analyze --pr <N>`.
 
-Each run sets the environment variable `NEXUS_TEST_REPORT` to a file in a fresh folder outside the
-checkout. Make your test command write a JUnit-style report to that path, so each test named after a
+Each run of the command, in `nexus test-run` and at every point where `nexus implement` runs it, gets
+a fresh folder of its own. `TMPDIR`, `TMP` and `TEMP` point at it, `NEXUS_TEST_REPORT` names a file
+inside it, and it is removed when the run ends. The folder is made under the `worktree-path` base of
+your main checkout's settings, in `_nexus-tmp`. With no base declared, or with one inside the
+checkout, it is made under the system temporary folder. Folders an interrupted run left in
+`_nexus-tmp` are removed by a later run once they are a day old.
+
+A run needs 256 MiB free on that folder's disk. With less, the command does not run. A failed run
+that left less says nothing about the code, so it is not retried or reported as a real failure. In
+both cases Nexus names the disk and posts no result. `nexus implement` keeps a story's commit on the
+local run branch, unpushed, and a re-run checks it again.
+
+Make your test command write a JUnit-style report to that path, so each test named after a
 guarantee (`<epic>:G<n>`, such as `1087:G3`) gets its own outcome. For vitest:
 
 ```bash

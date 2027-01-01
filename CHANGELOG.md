@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.4.0
+
+- **A full disk no longer rejects a story.** `nexus implement` stops and names the disk as an
+  environment problem. It does not retry, and it does not call this a real failure. The story's commit
+  stays on the local run branch, unpushed, and a re-run checks it again.
+- **The test command needs 256 MiB free to run.** With less on the disk of its temporary folder,
+  `nexus implement` and `nexus test-run` stop before running it. A failed run that leaves less posts
+  no result on the pull request, so `analyze` has no result to read for that head.
+- **Each run of the test command gets its own temporary folder**, removed when the run ends. It is
+  made under your worktree base, or the system temporary folder when you declare none, and `TMPDIR`,
+  `TMP` and `TEMP` point at it.
+
 ## 2.3.0
 
 Each item below applies where features are recorded as issues. A docs-tree repository behaves as

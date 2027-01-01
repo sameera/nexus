@@ -33,21 +33,39 @@ interface FakeWorld {
     exit?: number | null;
     report?: string | null;
     postFails?: boolean;
+    /** The free bytes each successive reading gives; the last one repeats. */
+    free?: Array<number | null>;
+    removeFails?: boolean;
+    throws?: boolean;
 }
+
+const PLENTY = 10 * 1024 * 1024 * 1024;
 
 function fake(w: FakeWorld = {}) {
     const ran: Array<{ command: string; env: Record<string, string> }> = [];
     const posted: string[] = [];
     let reportPath = "";
+    const removed: string[] = [];
+    let reads = 0;
     const deps: TestRunDeps = {
         prState: () => ({ ok: true, value: { head: w.prHead ?? HEAD, base: "main" } }),
         clean: () => w.clean ?? true,
         headSha: () => w.head ?? HEAD,
         baseSetting: (_cwd, base) => (w.baseFails !== undefined ? { ok: false, message: w.baseFails } : { ok: true, value: base === "main" ? (w.baseSetting ?? "pnpm test") : "" }),
         reportLocation: () => "/tmp/nexus-report-1",
+        removeLocation: (dir) => {
+            removed.push(dir);
+            if (w.removeFails === true) throw new Error("EACCES: permission denied");
+        },
+        freeBytes: () => {
+            const next = (w.free ?? [PLENTY]).slice(Math.min(reads, (w.free ?? [PLENTY]).length - 1))[0];
+            reads++;
+            return next;
+        },
         runCommand: (_cwd, command, env) => {
             ran.push({ command, env });
             reportPath = env[REPORT_ENV];
+            if (w.throws === true) throw new Error("spawn E2BIG");
             return w.exit === undefined ? 0 : w.exit;
         },
         readReport: (p) => (p === reportPath && w.report !== undefined ? w.report : p === reportPath ? JUNIT : null),
@@ -57,7 +75,7 @@ function fake(w: FakeWorld = {}) {
         },
         release: "1.24.0",
     };
-    return { deps, ran, posted };
+    return { deps, ran, posted, removed };
 }
 
 function go(w: FakeWorld = {}, command: string | null = null) {
@@ -346,5 +364,61 @@ describe("the test-run command a lead runs by hand does not retry (1257:G15)", (
         expect(r.code).toBe(1);
         expect(r.ran).toHaveLength(1);
         expect(r.posted).toHaveLength(1);
+    });
+});
+
+describe("a private temporary folder and a full disk", () => {
+    it("gives the command the report folder as its temporary folder and removes it, pass or fail", () => {
+        for (const exit of [0, 1]) {
+            const f = go({ exit });
+            expect(f.ran[0].env.TMPDIR).toBe("/tmp/nexus-report-1");
+            expect(f.ran[0].env.TMP).toBe("/tmp/nexus-report-1");
+            expect(f.ran[0].env.TEMP).toBe("/tmp/nexus-report-1");
+            expect(f.ran[0].env[REPORT_ENV].startsWith("/tmp/nexus-report-1/")).toBe(true);
+            expect(f.removed).toEqual(["/tmp/nexus-report-1"]);
+        }
+    });
+
+    it("removes the folder when the run throws, and a failed removal does not hide the error", () => {
+        const f = fake({ throws: true, removeFails: true });
+        const err: string[] = [];
+        expect(() => runTestRun(f.deps, { cwd: "/r", pr: 5, command: null }, { stdout: () => undefined, stderr: (l) => err.push(l) })).toThrow("spawn E2BIG");
+        expect(f.removed).toEqual(["/tmp/nexus-report-1"]);
+    });
+
+    it("keeps a passed run passed when the folder cannot be removed, and says so in one line", () => {
+        const f = go({ removeFails: true });
+        expect(f.code).toBe(0);
+        expect(f.wasPosted).toBe(true);
+        expect(f.err.split("\n").filter((l) => l.includes("EACCES"))).toHaveLength(1);
+    });
+
+    it("does not run the command on a nearly full disk, and names the path, the free space and the need", () => {
+        const f = go({ free: [5 * 1024 * 1024] });
+        expect(f.code).toBe(1);
+        expect(f.ran).toHaveLength(0);
+        expect(f.posted).toHaveLength(0);
+        expect(f.err).toMatch(/Environment problem: .*\/tmp.*5 MiB free.*256 MiB/);
+        expect(f.removed).toEqual(["/tmp/nexus-report-1"]);
+    });
+
+    it("posts no result when the command failed and left the disk full", () => {
+        const f = go({ exit: 1, free: [PLENTY, 0] });
+        expect(f.code).toBe(1);
+        expect(f.ran).toHaveLength(1);
+        expect(f.posted).toHaveLength(0);
+        expect(f.err).toMatch(/Environment problem: .*0 MiB free/);
+    });
+
+    it("takes a command that exited 0 as a pass however full the disk is", () => {
+        const f = go({ exit: 0, free: [PLENTY, 0] });
+        expect(f.code).toBe(0);
+        expect(f.posted).toHaveLength(1);
+    });
+
+    it("runs when the free space cannot be read", () => {
+        const f = go({ exit: 1, free: [null] });
+        expect(f.ran).toHaveLength(1);
+        expect(f.posted).toHaveLength(1);
     });
 });
