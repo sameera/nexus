@@ -129,3 +129,65 @@ describe("the private temporary folder of a suite attempt", () => {
         expect(r.ok ? "" : r.message).toMatch(/Environment problem/);
     });
 });
+
+describe("folders an interrupted run left under the worktree base", () => {
+    const HOUR = 60 * 60 * 1000;
+
+    /** A folder named `name` under `parent`, holding a file and last modified `hours` ago. */
+    function leftover(parent: string, name: string, hours: number): string {
+        const dir = path.join(parent, name);
+        fs.mkdirSync(path.join(dir, "inner"), { recursive: true });
+        fs.writeFileSync(path.join(dir, "inner", "fixture"), "x");
+        const at = new Date(Date.now() - hours * HOUR);
+        fs.utimesSync(dir, at, at);
+        return dir;
+    }
+
+    function declared(): { cwd: string; parent: string } {
+        const base = temp("suite-base-");
+        const parent = path.join(base, "_nexus-tmp");
+        fs.mkdirSync(parent);
+        return { cwd: checkout(base), parent };
+    }
+
+    it("removes one over a day old and keeps a recent one, which another run may be using", () => {
+        const { cwd, parent } = declared();
+        const old = leftover(parent, "s-old111", 25);
+        const recent = leftover(parent, "s-new111", 23);
+        seen(cwd);
+        expect(fs.existsSync(old)).toBe(false);
+        expect(fs.existsSync(recent)).toBe(true);
+    });
+
+    it("keeps whatever it did not make, however old", () => {
+        const { cwd, parent } = declared();
+        const other = leftover(parent, "notes", 100);
+        const beside = leftover(path.dirname(parent), "s-beside", 100);
+        const system = leftover(os.tmpdir(), `s-${path.basename(path.dirname(parent))}`, 100);
+        dirs.push(system);
+        seen(cwd);
+        expect([other, beside, system].map((d) => fs.existsSync(d))).toEqual([true, true, true]);
+    });
+
+    it("leaves the system temporary folder alone when no worktree base is declared", () => {
+        const system = leftover(os.tmpdir(), `s-${path.basename(temp("suite-id-"))}`, 100);
+        dirs.push(system);
+        seen(checkout(null));
+        expect(fs.existsSync(system)).toBe(true);
+    });
+
+    // Permissions do not stop root, and Windows does not honour them.
+    it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("still runs when one cannot be removed, and removes the others", () => {
+        const { cwd, parent } = declared();
+        const stuck = leftover(parent, "s-stuck1", 48);
+        const old = leftover(parent, "s-old222", 48);
+        fs.chmodSync(path.join(stuck, "inner"), 0o500);
+        try {
+            seen(cwd);
+            expect(fs.existsSync(stuck)).toBe(true);
+            expect(fs.existsSync(old)).toBe(false);
+        } finally {
+            fs.chmodSync(path.join(stuck, "inner"), 0o700);
+        }
+    });
+});

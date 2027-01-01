@@ -47,6 +47,9 @@ export const MIN_SUITE_FREE_BYTES = 256 * 1024 * 1024;
 /** The folder under a declared worktree base that holds the temporary folders. No worktree folder Nexus makes has a `_` in its name. */
 const SUITE_TEMP_FOLDER = "_nexus-tmp";
 
+/** The age at which a temporary folder under the worktree base counts as left behind by an interrupted run. */
+const STALE_SUITE_TEMP_MS = 24 * 60 * 60 * 1000;
+
 const ENCODED_OPEN = "<!-- nexus:test-run-deflate ";
 
 export type TestOutcome = "passed" | "failed" | "skipped";
@@ -441,6 +444,29 @@ function declaredTempParent(run: Runner, cwd: string, main: string): string | nu
     return roots.some((root) => isInsideWorkingTree(real(base), real(root))) ? null : path.join(base, SUITE_TEMP_FOLDER);
 }
 
+/**
+ * Remove the temporary folders interrupted runs left in `parent`; nothing ages them there. Only old
+ * `s-` folders go, and one that cannot be listed or removed is left: it never stops a run.
+ */
+function removeStaleTemp(parent: string): void {
+    const cutoff = Date.now() - STALE_SUITE_TEMP_MS;
+    let names: string[];
+    try {
+        names = fs.readdirSync(parent);
+    } catch {
+        return;
+    }
+    for (const name of names.filter((n) => n.startsWith("s-"))) {
+        const dir = path.join(parent, name);
+        try {
+            const stat = fs.lstatSync(dir);
+            if (stat.isDirectory() && stat.mtimeMs < cutoff) fs.rmSync(dir, { recursive: true, force: true });
+        } catch {
+            // Left for a later run.
+        }
+    }
+}
+
 /** The platform-backed deps, against the real git, gh and shell. */
 export function testRunDeps(run: Runner): TestRunDeps {
     // Read once per checkout: implement's first run is at the base commit, so no commit it builds or checks later moves the folder.
@@ -472,6 +498,7 @@ export function testRunDeps(run: Runner): TestRunDeps {
             // Names stay short: a test that opens a unix socket here has about 108 characters for its path.
             if (parent === null) return fs.mkdtempSync(path.join(os.tmpdir(), "nexus-suite-"));
             fs.mkdirSync(parent, { recursive: true });
+            removeStaleTemp(parent);
             return fs.mkdtempSync(path.join(parent, "s-"));
         },
         removeLocation: (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }),

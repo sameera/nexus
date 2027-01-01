@@ -436,7 +436,8 @@ Each run of the command, in `nexus test-run` and at every point where `nexus imp
 a fresh folder of its own. `TMPDIR`, `TMP` and `TEMP` point at it, `NEXUS_TEST_REPORT` names a file
 inside it, and it is removed when the run ends. The folder is made under the `worktree-path` base of
 your main checkout's settings, in `_nexus-tmp`. With no base declared, or with one inside the
-checkout, it is made under the system temporary folder.
+checkout, it is made under the system temporary folder. Folders an interrupted run left in
+`_nexus-tmp` are removed by a later run once they are a day old.
 
 A run needs 256 MiB free on that folder's disk. With less, the command does not run. A failed run
 that left less says nothing about the code, so it is not retried or reported as a real failure. In
