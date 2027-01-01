@@ -10,6 +10,9 @@ behaviour says so.
 - No change to how any pipeline stage behaves.
 - **A new command, `nexus stage-steps <stage> <entry-mode>`.** It prints the step files a stage run
   reads, as absolute paths in step order. No shipped stage has step files yet, so no stage calls it.
+- **Feature flags for step files.** A `feature-flags` section in your repository settings turns a
+  stage's own flag on or off, one `<stage>/<flag>: on` line each. A flag adds, drops or swaps a step.
+  A flag you do not name is off. No shipped stage declares a flag yet.
 
 ## 2.4.0
 

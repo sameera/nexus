@@ -1139,9 +1139,11 @@ const REGISTRY: Record<string, VerbEntry> = {
     "stage-steps": {
         summary: "Print the step files a stage run reads, for its entry mode.",
         usage: [
-            "  nexus stage-steps <stage> <entry-mode>",
+            "  nexus stage-steps <stage> <entry-mode> [--dir <startDir>]",
             "      Print the absolute path of each step file a run of the stage reads in that entry",
-            "      mode, one per line in step order, from the install location. Takes no options.",
+            "      mode, one per line in step order, from the install location. The feature-flags",
+            "      section of the repository's settings turns the stage's feature flags on or off;",
+            "      --dir sets where the search for those settings starts.",
             "      Standard output holds paths only; a failure prints none and exits non-zero.",
         ].join("\n"),
         run: runStageSteps,
@@ -1329,11 +1331,19 @@ async function runTemplatePath(argv: string[], io: CliIo): Promise<number> {
 
 /** `nexus stage-steps` — the step list of a stage run (epic #1327). Paths or nothing on stdout. */
 async function runStageSteps(argv: string[], io: CliIo): Promise<number> {
-    if (argv.length !== 2 || argv.some((arg) => arg.startsWith("-"))) {
+    const names: string[] = [];
+    let dir: string = ".";
+    let wellFormed: boolean = true;
+    for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === "--dir" && argv[i + 1] !== undefined) dir = argv[++i];
+        else if (argv[i].startsWith("-")) wellFormed = false;
+        else names.push(argv[i]);
+    }
+    if (!wellFormed || names.length !== 2) {
         io.stderr(`stage-steps takes a stage name and an entry mode\n${USAGE}`);
         return 2;
     }
-    const result: StageStepsResult = listStageSteps(argv[0], argv[1]);
+    const result: StageStepsResult = listStageSteps(names[0], names[1], path.resolve(io.cwd, dir));
     if (!result.ok) {
         io.stderr(`stage-steps: ${result.message}`);
         return 1;

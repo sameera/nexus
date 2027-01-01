@@ -1,6 +1,7 @@
 /**
- * `nexus stage-steps <stage> <entry-mode>` (epic #1327, story #1329): plain code reads a stage's
- * declaration at the install location and prints the step files a run of that entry mode reads.
+ * `nexus stage-steps <stage> <entry-mode>` (epic #1327, stories #1329 and #1331): plain code reads a
+ * stage's declaration at the install location and prints the step files a run of that entry mode
+ * reads, as the repository's feature flags leave them.
  * Every stage here is a fixture.
  */
 
@@ -61,14 +62,45 @@ function writeFile(file: string, text: string): void {
     fs.writeFileSync(file, text);
 }
 
-/** A stage folder under `root`: the declaration, and one step file for each step it names. */
-function writeStage(root: string, stage: string, steps: Step[]): string {
+type Flag = { add: string } | { drop: string } | { swap: string; with: string };
+
+/** A stage folder under `root`: the declaration, and one step file for each file it names. */
+function writeStage(root: string, stage: string, steps: Step[], flags?: Record<string, Flag>): string {
     const folder: string = path.join(root, "skills", stage);
-    writeFile(path.join(folder, "steps.json"), JSON.stringify({ steps }));
-    for (const step of steps) {
-        writeFile(path.join(folder, step.file), `text of ${step.file}\n`);
+    writeFile(path.join(folder, "steps.json"), JSON.stringify({ steps, flags }));
+    const replacements: string[] = Object.values(flags ?? {}).flatMap((flag) => ("with" in flag ? [flag.with] : []));
+    for (const file of [...steps.map((step) => step.file), ...replacements]) {
+        writeFile(path.join(folder, file), `text of ${file}\n`);
     }
     return folder;
+}
+
+/** A repository whose settings give `flags` (`<stage>/<flag>` to value) in the feature-flags section. */
+function writeRepo(flags: Record<string, string>, file: string = "settings.yml", repo: string = makeTmpDir("stage-repo-")): string {
+    const lines: string[] = Object.entries(flags).map(([key, value]) => `  ${key}: ${value}`);
+    writeFile(path.join(repo, ".nexus", "config", file), ["feature-flags:", ...lines, ""].join("\n"));
+    return repo;
+}
+
+const FLAGGED_STEPS: Step[] = [
+    { file: "read-input.md", modes: ["intent", "promotion"] },
+    { file: "cold-read.md", modes: ["intent"] },
+    { file: "gate.md", modes: ["intent"] },
+    { file: "draft.md", modes: ["intent", "promotion"] },
+    { file: "file.md", modes: ["intent", "promotion"] },
+];
+
+const FLAGS: Record<string, Flag> = {
+    "with-cold-read": { add: "cold-read.md" },
+    "no-gate": { drop: "gate.md" },
+    "new-draft": { swap: "draft.md", with: "draft-v2.md" },
+};
+
+/** The intent list of the flagged fixture with the named flags on. */
+async function flaggedList(settings: Record<string, string>, mode: string = "intent"): Promise<Run & { files: string[] }> {
+    const folder: string = writeStage(useConfigDir(), "nxs.demo", FLAGGED_STEPS, FLAGS);
+    const result: Run = await run(["stage-steps", "nxs.demo", mode], writeRepo(settings));
+    return { ...result, files: result.out.map((line) => path.relative(folder, line)) };
 }
 
 const DEMO_STEPS: Step[] = [
@@ -300,6 +332,248 @@ describe("nexus stage-steps: release and install", () => {
     });
 });
 
+const DECLARED_INTENT: string[] = ["read-input.md", "gate.md", "draft.md", "file.md"];
+
+interface FlagCase {
+    steps: Step[];
+    flags: Record<string, Flag>;
+    on: Set<string>;
+    /** The list the declaration and the flags that are on should give. */
+    expected: string[];
+}
+
+/** A random declaration in which every step is plain, added, dropped or swapped, each flag on or off. */
+function randomFlagCase(next: (bound: number) => number): FlagCase {
+    const steps: Step[] = [{ file: "first.md", modes: ["intent"] }];
+    const flags: Record<string, Flag> = {};
+    const on = new Set<string>();
+    const expected: string[] = ["first.md"];
+    for (let i = 0, count = 1 + next(6); i < count; i++) {
+        const file: string = `${next(90) + 10}-${i}.md`;
+        steps.push({ file, modes: ["intent"] });
+        const kind: number = next(4);
+        const flag: string = `flag-${i}`;
+        const isOn: boolean = kind !== 0 && next(2) === 1;
+        if (kind === 1) flags[flag] = { add: file };
+        if (kind === 2) flags[flag] = { drop: file };
+        if (kind === 3) flags[flag] = { swap: file, with: `new-${i}.md` };
+        if (isOn) on.add(flag);
+        if (kind === 0 || (kind === 1 && isOn) || (kind === 2 && !isOn) || (kind === 3 && !isOn)) expected.push(file);
+        if (kind === 3 && isOn) expected.push(`new-${i}.md`);
+    }
+    return { steps, flags, on, expected };
+}
+
+describe("nexus stage-steps: feature flags", () => {
+    it("adds its step at its place when on, and leaves it out when off (1327:G12, 1327:G13)", async () => {
+        const on = await flaggedList({ "nxs.demo/with-cold-read": "on" });
+        const off = await flaggedList({ "nxs.demo/with-cold-read": "off" });
+
+        expect(on.files).toEqual(["read-input.md", "cold-read.md", "gate.md", "draft.md", "file.md"]);
+        expect(off.files).toEqual(DECLARED_INTENT);
+    });
+
+    it("drops its step when on, and lists it when off (1327:G12, 1327:G13)", async () => {
+        const on = await flaggedList({ "nxs.demo/no-gate": "on" });
+        const off = await flaggedList({ "nxs.demo/no-gate": "off" });
+
+        expect(on.files).toEqual(["read-input.md", "draft.md", "file.md"]);
+        expect(off.files).toEqual(DECLARED_INTENT);
+    });
+
+    it("puts the replacement at the place and entry modes of the original when on (1327:G12, 1327:G13)", async () => {
+        const on = await flaggedList({ "nxs.demo/new-draft": "on" });
+        const promotion = await flaggedList({ "nxs.demo/new-draft": "on" }, "promotion");
+        const off = await flaggedList({ "nxs.demo/new-draft": "off" });
+
+        expect(on.files).toEqual(["read-input.md", "gate.md", "draft-v2.md", "file.md"]);
+        expect(promotion.files).toEqual(["read-input.md", "draft-v2.md", "file.md"]);
+        expect(off.files).toEqual(DECLARED_INTENT);
+    });
+
+    it("treats every flag as off in a repository that names none (1327:G13)", async () => {
+        const folder: string = writeStage(useConfigDir(), "nxs.demo", FLAGGED_STEPS, FLAGS);
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"]);
+
+        expect(result.code).toBe(0);
+        expect(result.out).toEqual(DECLARED_INTENT.map((file) => path.join(folder, file)));
+        expect(result.err).toEqual([]);
+    });
+
+    it("property: any flags, each on or off, give the declaration's list as the flags that are on change it (1327:G12)", async () => {
+        const next = generator(12);
+        for (let round = 0; round < 40; round++) {
+            const { steps, flags, on, expected } = randomFlagCase(next);
+            const folder: string = writeStage(useConfigDir(), "nxs.demo", steps, flags);
+            const settings = Object.fromEntries(Object.keys(flags).map((f) => [`nxs.demo/${f}`, on.has(f) ? "on" : "off"]));
+
+            const result: Run = await run(["stage-steps", "nxs.demo", "intent"], writeRepo(settings));
+
+            expect(result.code).toBe(0);
+            expect(result.out).toEqual(expected.map((file) => path.join(folder, file)));
+        }
+    });
+
+    it("property: with every flag off or unnamed, no flag and no file listed only when on is mentioned (1327:G13)", async () => {
+        const next = generator(13);
+        for (let round = 0; round < 40; round++) {
+            const { steps, flags } = randomFlagCase(next);
+            const folder: string = writeStage(useConfigDir(), "nxs.demo", steps, flags);
+            const named: string[] = Object.keys(flags).filter(() => next(2) === 1);
+            const hidden: string[] = Object.values(flags).flatMap((f) => ("add" in f ? [f.add] : "with" in f ? [f.with] : []));
+
+            const result: Run = await run(
+                ["stage-steps", "nxs.demo", "intent"],
+                writeRepo(Object.fromEntries(named.map((f) => [`nxs.demo/${f}`, "off"]))),
+            );
+
+            expect(result.code).toBe(0);
+            expect(result.out).toEqual(steps.filter((s) => !hidden.includes(s.file)).map((s) => path.join(folder, s.file)));
+            const text: string = [...result.out, ...result.err].join("\n");
+            for (const word of [...Object.keys(flags), ...hidden]) {
+                expect(text).not.toContain(word);
+            }
+        }
+    });
+
+    it("lets the per-person settings override the committed value", async () => {
+        const folder: string = writeStage(useConfigDir(), "nxs.demo", FLAGGED_STEPS, FLAGS);
+        const repo: string = writeRepo({ "nxs.demo/no-gate": "off" });
+        writeRepo({ "nxs.demo/no-gate": "on" }, "settings.local.yml", repo);
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"], repo);
+
+        expect(result.out).not.toContain(path.join(folder, "gate.md"));
+    });
+
+    it("searches for the settings from the directory it is given", async () => {
+        const folder: string = writeStage(useConfigDir(), "nxs.demo", FLAGGED_STEPS, FLAGS);
+        const repo: string = writeRepo({ "nxs.demo/no-gate": "on" });
+        const nested: string = path.join(repo, "deep", "er");
+        fs.mkdirSync(nested, { recursive: true });
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent", "--dir", nested]);
+        const mistyped: Run = await run(["stage-steps", "nxs.demo", "intent", "--dir", path.join(repo, "nope")], repo);
+
+        expect(result.code).toBe(0);
+        expect(result.out).not.toContain(path.join(folder, "gate.md"));
+        expect(mistyped.code).not.toBe(0);
+        expect(mistyped.out).toEqual([]);
+    });
+
+    it("ignores a feature flag of another stage", async () => {
+        const result = await flaggedList({ "nxs.other/anything": "maybe" });
+
+        expect(result.code).toBe(0);
+        expect(result.files).toEqual(DECLARED_INTENT);
+    });
+
+    it("property: a flag that names an undeclared step is refused, on or off, and both are named (1327:G14)", async () => {
+        const next = generator(14);
+        const shapes: ((step: string) => Flag)[] = [
+            (step) => ({ add: step }),
+            (step) => ({ drop: step }),
+            (step) => ({ swap: step, with: "other.md" }),
+        ];
+        for (let round = 0; round < 30; round++) {
+            const step: string = `gone-${next(1000)}.md`;
+            const flag: string = `flag-${next(1000)}`;
+            writeStage(useConfigDir(), "nxs.demo", DEMO_STEPS, { [flag]: shapes[next(shapes.length)](step) });
+            const value: string = next(2) === 1 ? "on" : "off";
+
+            const result: Run = await run(
+                ["stage-steps", "nxs.demo", "intent"],
+                writeRepo({ [`nxs.demo/${flag}`]: value }),
+            );
+
+            expect(result.code).not.toBe(0);
+            expect(result.out).toEqual([]);
+            expect(result.err.join("\n")).toContain(flag);
+            expect(result.err.join("\n")).toContain(step);
+        }
+    });
+
+    it("property: two flags that govern one step are refused (1327:G15)", async () => {
+        const next = generator(15);
+        const shapes: Flag[] = [
+            { add: "draft.md" },
+            { drop: "draft.md" },
+            { drop: "./draft.md" },
+            { swap: "draft.md", with: "v2.md" },
+            { swap: "load-stub.md", with: "draft.md" },
+            { swap: "load-stub.md", with: "v2.md" },
+        ];
+        for (let round = 0; round < 30; round++) {
+            // The first two shapes of a pair both touch draft.md, or both swap in the same file.
+            const first: Flag = shapes[next(4)];
+            const second: Flag = shapes[next(4)];
+            writeStage(useConfigDir(), "nxs.demo", DEMO_STEPS, { one: first, two: second });
+
+            const result: Run = await run(["stage-steps", "nxs.demo", "intent"]);
+
+            expect(result.code, JSON.stringify([first, second])).not.toBe(0);
+            expect(result.out).toEqual([]);
+        }
+    });
+
+    it.each<[string, Record<string, Flag>]>([
+        ["swaps one replacement in twice", { one: { swap: "draft.md", with: "v2.md" }, two: { swap: "load-stub.md", with: "v2.md" } }],
+        ["swaps in a step the stage already lists", { one: { swap: "draft.md", with: "load-stub.md" } }],
+        ["swaps in a file outside the stage folder", { one: { swap: "draft.md", with: "../other.md" } }],
+        ["states two effects at once", { one: { add: "draft.md", drop: "load-stub.md" } as Flag }],
+        ["states no effect", { one: {} as Flag }],
+    ])("prints no path when a flag %s", async (_: string, flags: Record<string, Flag>) => {
+        const config: string = useConfigDir();
+        writeFile(path.join(config, "skills", "nxs.demo", "steps.json"), JSON.stringify({ steps: DEMO_STEPS, flags }));
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"]);
+
+        expect(result.code).not.toBe(0);
+        expect(result.out).toEqual([]);
+    });
+
+    it("property: an undeclared flag, or a value other than on or off, is refused and both are named (1327:G16)", async () => {
+        const next = generator(16);
+        const values: string[] = ["On", "OFF", "true", "yes", "1", '"on"', "'off'", "on # later", ""];
+        for (let round = 0; round < 30; round++) {
+            const undeclared: boolean = next(2) === 1;
+            const flag: string = undeclared ? `typo-${next(1000)}` : "no-gate";
+            const value: string = undeclared ? ["on", "off"][next(2)] : values[next(values.length)];
+
+            const result = await flaggedList({ [`nxs.demo/${flag}`]: value });
+
+            expect(result.code, `${flag}: ${value}`).not.toBe(0);
+            expect(result.out).toEqual([]);
+            expect(result.err.join("\n")).toContain(flag);
+            expect(result.err.join("\n")).toContain(`'${value}'`);
+        }
+    });
+
+    it("property: a flag set only in the hub's settings leaves a member's list unchanged (1327:G17)", async () => {
+        const next = generator(17);
+        for (let round = 0; round < 10; round++) {
+            const folder: string = writeStage(useConfigDir(), "nxs.demo", FLAGGED_STEPS, FLAGS);
+            const parent: string = makeTmpDir("stage-workspace-");
+            const remote: string = "git@github.com:acme/docs-hub.git";
+            const hub: string = path.join(parent, "docs-hub");
+            const member: string = path.join(parent, "web-app");
+            writeFile(
+                path.join(hub, ".nexus", "config", "workspace.yml"),
+                `hub:\n  name: docs-hub\n  remote: ${remote}\nmembers:\n  - name: web-app\n    remote: git@github.com:acme/web-app.git\n`,
+            );
+            writeFile(path.join(member, ".nexus", "config", "hub.yml"), `hub:\n  name: docs-hub\n  remote: ${remote}\n`);
+            const set: string[] = Object.keys(FLAGS).filter(() => next(2) === 1);
+            writeRepo(Object.fromEntries(["no-gate", ...set].map((f) => [`nxs.demo/${f}`, "on"])), "settings.yml", hub);
+
+            const result: Run = await run(["stage-steps", "nxs.demo", "intent"], member);
+
+            expect(result.code).toBe(0);
+            expect(result.out).toEqual(DECLARED_INTENT.map((file) => path.join(folder, file)));
+        }
+    });
+});
+
 describe("nexus stage-steps: never outside the stage folder", () => {
     it.each([["../nxs.demo"], ["nxs.demo/../nxs.demo"], ["/etc"], [".."], [""]])(
         "refuses the stage name '%s' (1327:G6)",
@@ -370,6 +644,6 @@ describe("nexus stage-steps: usage", () => {
     it("is listed in the executable's usage with everything it accepts (1327:G11)", async () => {
         const help: Run = await run(["--help"]);
 
-        expect(help.out.join("\n")).toContain("nexus stage-steps <stage> <entry-mode>");
+        expect(help.out.join("\n")).toContain("nexus stage-steps <stage> <entry-mode> [--dir <startDir>]");
     });
 });
