@@ -13,6 +13,9 @@ behaviour says so.
 - **Feature flags for step files.** A `feature-flags` section in your repository settings turns a
   stage's own flag on or off, one `<stage>/<flag>: on` line each. A flag adds, drops or swaps a step.
   A flag you do not name is off. No shipped stage declares a flag yet.
+- **The command prints a whole list or none.** It refuses an unknown stage or entry mode and names the
+  accepted ones. It also refuses a missing step file, a settings file it cannot read and a flag entry it
+  cannot apply. The cause goes to the error stream on one line.
 
 ## 2.4.0
 

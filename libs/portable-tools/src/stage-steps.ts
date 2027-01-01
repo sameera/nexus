@@ -46,6 +46,7 @@ import { isNexusNamespaced } from "./nexus-namespace.js";
 
 const DECLARATION_FILENAME = "steps.json";
 const SETTINGS_SECTION = "feature-flags";
+const SETTINGS_FILES: readonly string[] = ["settings.yml", "config.yml", "settings.local.yml"];
 
 interface Step {
     file: string;
@@ -62,8 +63,22 @@ interface Declaration {
 
 export type StageStepsResult = { ok: true; paths: string[] } | { ok: false; message: string };
 
+/**
+ * A refusal is one line: a line break in a given value or in a parser's message is shown escaped,
+ * so no line of the error stream can begin with a path.
+ */
+export function oneLine(message: string): string {
+    return message.replace(/[\p{Cc}\u2028\u2029]/gu, (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 function fail(message: string): StageStepsResult {
-    return { ok: false, message };
+    return { ok: false, message: oneLine(message) };
+}
+
+/** The accepted values as a refusal names them. */
+function accepted(values: Iterable<string>): string {
+    const quoted: string[] = Array.from(values, (value: string) => `'${value}'`);
+    return quoted.length === 0 ? "none" : quoted.join(", ");
 }
 
 /** True for a relative file name that stays under the folder it is joined to, on one line. */
@@ -168,17 +183,36 @@ function readDeclaration(file: string): Declaration {
 }
 
 /**
+ * Throws when a settings file exists at `root` and cannot be read. The shared settings reader skips
+ * such a committed file, which here would turn every flag off without a message.
+ */
+function assertReadable(root: string): void {
+    for (const name of SETTINGS_FILES) {
+        const file: string = path.join(root, ".nexus", "config", name);
+        if (fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined) {
+            fs.readFileSync(file);
+        }
+    }
+}
+
+/**
  * The effects of the stage's flags that the repository at `startDir` turns on. Throws when its
- * settings give the stage a flag it does not declare, or a value other than `on` or `off`.
+ * settings cannot be read, hold an entry that names no stage, or give the stage a flag it does not
+ * declare or a value other than `on` or `off`.
  */
 function effectsTurnedOn(stage: string, flags: Map<string, Effect>, startDir: string): Effect[] {
     if (!fs.statSync(startDir).isDirectory()) {
         throw new Error(`'${startDir}' is not a directory`);
     }
-    const settings: Record<string, string> = readRawSettings(findConfigRoot(startDir))?.[SETTINGS_SECTION] ?? {};
+    const root: string = findConfigRoot(startDir);
+    assertReadable(root);
+    const settings: Record<string, string> = readRawSettings(root)?.[SETTINGS_SECTION] ?? {};
     const prefix: string = `${stage}/`;
     const on: Effect[] = [];
     for (const [key, value] of Object.entries(settings)) {
+        if (key.indexOf("/") <= 0) {
+            throw new Error(`the settings entry '${key}' names no stage; an entry reads '<stage>/<flag>: on' or 'off'`);
+        }
         if (!key.startsWith(prefix)) {
             continue;
         }
@@ -237,21 +271,27 @@ function stageFolders(location: string): Map<string, string> {
 
 /**
  * The step files a run of `stage` in `mode` reads, as absolute paths in step order, under the
- * feature flags of the repository the search from `startDir` finds.
+ * feature flags of the repository the search from `startDir` finds. A run that gave no entry mode is
+ * refused with the modes the stage accepts.
  */
-export function listStageSteps(stage: string, mode: string, startDir: string): StageStepsResult {
+export function listStageSteps(stage: string, mode: string | undefined, startDir: string): StageStepsResult {
     const location: InstallLocationResult = resolveInstallLocation();
     if (!location.ok) {
         return fail(location.message);
     }
     try {
-        const folder: string | undefined = stageFolders(location.path).get(stage);
+        const folders: Map<string, string> = stageFolders(location.path);
+        const folder: string | undefined = folders.get(stage);
         if (folder === undefined) {
-            return fail(`no stage '${stage}' has step files at ${location.path}`);
+            return fail(`no stage '${stage}' has step files at ${location.path}; the stages that have them: ${accepted([...folders.keys()].sort())}`);
         }
         const declaration: Declaration = readDeclaration(path.join(folder, DECLARATION_FILENAME));
-        if (!declaration.steps.some((step) => step.modes.includes(mode))) {
-            return fail(`stage '${stage}' declares no step for entry mode '${mode}'`);
+        const modes = new Set<string>(declaration.steps.flatMap((step) => step.modes));
+        if (mode === undefined) {
+            return fail(`no entry mode was given for stage '${stage}'; it accepts: ${accepted(modes)}`);
+        }
+        if (!modes.has(mode)) {
+            return fail(`stage '${stage}' declares no step for entry mode '${mode}'; it accepts: ${accepted(modes)}`);
         }
         const on: Effect[] = effectsTurnedOn(stage, declaration.flags, startDir);
         const paths: string[] = stepFiles(declaration, on, mode).map((file) => path.join(folder, file));

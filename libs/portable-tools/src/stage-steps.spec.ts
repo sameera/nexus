@@ -647,3 +647,149 @@ describe("nexus stage-steps: usage", () => {
         expect(help.out.join("\n")).toContain("nexus stage-steps <stage> <entry-mode> [--dir <startDir>]");
     });
 });
+
+describe("nexus stage-steps: refusals", () => {
+    /** Every line of the error stream, as a reader of both streams together would see them. */
+    function errorLines(result: Run): string[] {
+        return result.err.join("\n").split(/\r\n|[\n\r\u2028\u2029]/);
+    }
+
+    /** A line a reader of the list could take for one of its paths. */
+    const PATH_LINE: RegExp = /^\s*(\/|\.{1,2}\/|~\/|[A-Za-z]:\\)/;
+
+    function expectRefusal(result: Run): void {
+        expect(result.code).not.toBe(0);
+        expect(result.out).toEqual([]);
+        expect(errorLines(result)[0]).toMatch(/^stage-steps: /);
+        for (const line of errorLines(result)) {
+            expect(line).not.toMatch(PATH_LINE);
+        }
+    }
+
+    it("property: an unknown stage is named beside every stage there is (1327:G18)", async () => {
+        const next = generator(18);
+        for (let round = 0; round < 10; round++) {
+            const config: string = useConfigDir();
+            const stages: string[] = Array.from({ length: 1 + next(3) }, (_, i) => `nxs.stage-${i}-${next(100)}`);
+            for (const stage of stages) writeStage(config, stage, DEMO_STEPS);
+            const given: string = `nxs.gone-${next(1000)}`;
+
+            const result: Run = await run(["stage-steps", given, "intent"]);
+
+            expectRefusal(result);
+            for (const word of [given, ...stages]) {
+                expect(result.err.join("\n")).toContain(`'${word}'`);
+            }
+        }
+    });
+
+    it("property: an unknown or missing entry mode is refused, with every accepted mode named (1327:G18)", async () => {
+        const next = generator(181);
+        for (let round = 0; round < 20; round++) {
+            const modes: string[] = Array.from({ length: 1 + next(4) }, (_, i) => `mode-${i}-${next(100)}`);
+            writeStage(useConfigDir(), "nxs.demo", modes.map((mode, i) => ({ file: `${i}.md`, modes: [mode] })));
+            const given: string | undefined = next(2) === 1 ? `wrong-${next(1000)}` : undefined;
+
+            const result: Run = await run(["stage-steps", "nxs.demo", ...(given === undefined ? [] : [given])]);
+
+            expectRefusal(result);
+            for (const word of [given ?? "nxs.demo", ...modes]) {
+                expect(result.err.join("\n")).toContain(`'${word}'`);
+            }
+        }
+    });
+
+    it("says that no stage has step files when there is none (1327:G18)", async () => {
+        useConfigDir();
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"]);
+
+        expectRefusal(result);
+        expect(result.err.join("\n")).toContain("'nxs.demo'");
+        expect(result.err.join("\n")).toContain("none");
+    });
+
+    it.each(["settings.yml", "config.yml", "settings.local.yml"])(
+        "refuses a %s that exists and cannot be read (1327:G20)",
+        async (file: string) => {
+            writeStage(useConfigDir(), "nxs.demo", DEMO_STEPS);
+            const repo: string = makeTmpDir("stage-repo-");
+            // A directory in the file's place cannot be read, whoever runs the specs.
+            fs.mkdirSync(path.join(repo, ".nexus", "config", file), { recursive: true });
+
+            const result: Run = await run(["stage-steps", "nxs.demo", "intent"], repo);
+
+            expectRefusal(result);
+        },
+    );
+
+    it("refuses a settings file that is a pointer to nothing (1327:G20)", async () => {
+        writeStage(useConfigDir(), "nxs.demo", DEMO_STEPS);
+        const repo: string = makeTmpDir("stage-repo-");
+        fs.mkdirSync(path.join(repo, ".nexus", "config"), { recursive: true });
+        fs.symlinkSync(path.join(repo, "gone.yml"), path.join(repo, ".nexus", "config", "settings.yml"));
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"], repo);
+
+        expectRefusal(result);
+    });
+
+    it("refuses an unreadable declaration (1327:G20)", async () => {
+        fs.mkdirSync(path.join(useConfigDir(), "skills", "nxs.demo", "steps.json"), { recursive: true });
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"]);
+
+        expectRefusal(result);
+    });
+
+    it("property: a list that comes out empty is refused (1327:G20)", async () => {
+        const next = generator(20);
+        for (let round = 0; round < 10; round++) {
+            const steps: Step[] = Array.from({ length: 1 + next(4) }, (_, i) => ({ file: `${i}.md`, modes: ["intent"] }));
+            const flags: Record<string, Flag> = Object.fromEntries(steps.map((step, i) => [`flag-${i}`, { drop: step.file }]));
+            writeStage(useConfigDir(), "nxs.demo", steps, flags);
+            const settings = Object.fromEntries(Object.keys(flags).map((flag) => [`nxs.demo/${flag}`, "on"]));
+
+            const result: Run = await run(["stage-steps", "nxs.demo", "intent"], writeRepo(settings));
+
+            expectRefusal(result);
+        }
+    });
+
+    it.each(["no-gate", "/no-gate"])("refuses the settings entry '%s', which names no stage", async (key: string) => {
+        const result = await flaggedList({ [key]: "on" });
+
+        expectRefusal(result);
+        expect(result.err.join("\n")).toContain(`'${key}'`);
+    });
+
+    it("property: whatever values are given, no line of a refusal begins with a path (1327:G21)", async () => {
+        const next = generator(21);
+        const parts: string[] = ["\n", "\r", "\u2028", "/etc/passwd", "./a.md", "x", " "];
+        const value = (): string => `v${Array.from({ length: 1 + next(5) }, () => parts[next(parts.length)]).join("")}`;
+        writeStage(useConfigDir(), "nxs.demo", DEMO_STEPS);
+        for (let round = 0; round < 30; round++) {
+            const args: string[][] = [
+                [value(), "intent"],
+                ["nxs.demo", value()],
+                ["nxs.demo", "intent", "--dir", value()],
+                ["nxs.demo", "intent", `-${value()}`],
+                ["nxs.demo", "intent", value()],
+                [value()],
+                [],
+            ];
+
+            const result: Run = await run(["stage-steps", ...args[next(args.length)]]);
+
+            expectRefusal(result);
+        }
+    });
+
+    it("keeps a refusal on one line when a broken declaration holds path-like lines (1327:G21)", async () => {
+        writeFile(path.join(useConfigDir(), "skills", "nxs.demo", "steps.json"), '{"steps":\n/etc/passwd\n}');
+
+        const result: Run = await run(["stage-steps", "nxs.demo", "intent"]);
+
+        expectRefusal(result);
+    });
+});

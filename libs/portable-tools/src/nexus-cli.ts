@@ -146,7 +146,7 @@ import { DECISION_REVIEW_SUBVERBS, DECISION_REVIEW_USAGE, runDecisionReview } fr
 import { runWorkspaceAddRepo } from "./workspace-add-repo.js";
 import { runWorkspaceInit } from "./workspace-init.js";
 import { runStageCommand, stageDeps, stageUsage, type StageVerb } from "./stage-command.js";
-import { listStageSteps, type StageStepsResult } from "./stage-steps.js";
+import { listStageSteps, oneLine, type StageStepsResult } from "./stage-steps.js";
 
 export interface CliIo {
     /** The invoking working directory (the repo a verb acts on / resolves from). */
@@ -1333,14 +1333,16 @@ async function runTemplatePath(argv: string[], io: CliIo): Promise<number> {
 async function runStageSteps(argv: string[], io: CliIo): Promise<number> {
     const names: string[] = [];
     let dir: string = ".";
-    let wellFormed: boolean = true;
+    let unknown: string | undefined;
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === "--dir" && argv[i + 1] !== undefined) dir = argv[++i];
-        else if (argv[i].startsWith("-")) wellFormed = false;
+        else if (argv[i].startsWith("-")) unknown ??= argv[i];
         else names.push(argv[i]);
     }
-    if (!wellFormed || names.length !== 2) {
-        io.stderr(`stage-steps takes a stage name and an entry mode\n${USAGE}`);
+    const unexpected: string | undefined = unknown ?? names[2];
+    if (unexpected !== undefined || names.length === 0) {
+        const cause: string = unexpected === undefined ? "no stage name was given" : `unexpected argument '${unexpected}'`;
+        io.stderr(`stage-steps: ${oneLine(cause)}\n${REGISTRY["stage-steps"].usage}`);
         return 2;
     }
     const result: StageStepsResult = listStageSteps(names[0], names[1], path.resolve(io.cwd, dir));
