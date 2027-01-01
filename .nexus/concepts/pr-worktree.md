@@ -1,8 +1,8 @@
 ---
 title: "PR Flow Worktree"
 aliases: ["worktree base", "worktree location", "pr worktree", "worktree isolation", "configurable worktree path"]
-touches: ["pr-driven-flow", "publishing-config-resolution", "verb-reachability", "fix-lane", "intake-lane", "multi-pr-close"]
-last_updated_by: "#1141"
+touches: ["pr-driven-flow", "publishing-config-resolution", "verb-reachability", "fix-lane", "intake-lane", "multi-pr-close", "suite-run-environment"]
+last_updated_by: "#1440"
 status: active
 verification: verified
 ---
@@ -37,6 +37,7 @@ A per-checkout segment is appended underneath. Reuse is path-based. Removal is f
 - [fix-lane](fix-lane.md) — takes the merge-safe range through a read that resolves it without creating a worktree.
 - [intake-lane](intake-lane.md) — takes the merge-safe range through the same worktree-free read the fix lane uses.
 - [multi-pr-close](multi-pr-close.md) — opens one worktree for the whole epic, after every gate and every range derivation has passed, never one per pull request.
+- [suite-run-environment](suite-run-environment.md) — makes each suite run's temporary folder under the base this page resolves, apart from every worktree.
 
 ## Decision Log
 
@@ -67,3 +68,7 @@ Close over several pull requests opens one of these worktrees for the whole epic
 ### 2026-12-10 — #1141 — The range read follows a member's pull request from the hub
 
 The fix and intake lanes run from the hub, but in a workspace almost every pull request they record lives in a member repository. The range read took only a bare number and read it in the checkout it ran in. From the hub, that number named the hub's own pull request, so the read found nothing or the wrong one. Inside the member, the role gate refused. Leads had to work out the range by hand and pass it in. The range read now also takes a qualified reference or a pull-request link. A reference that names a declared member is read in that member's checkout, which is found through the same workspace lookup conformance already uses. The read reports that checkout, because the hub holds none of the member's commits and the lanes must run their checks there. Running inside a member checkout still refuses. The list of several pull requests that close uses still takes bare numbers, because close never crosses repositories.
+
+### 2027-01-01 — #1440 — Reciprocal link from suite-run-environment
+
+Mechanical reciprocity fan-out: suite runs now make their temporary folders under the resolved base, in a folder no worktree name can collide with. Where worktrees are created, and the gate on it, did not change.
