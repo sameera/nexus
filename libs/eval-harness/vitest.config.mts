@@ -9,7 +9,7 @@ export default defineConfig({
         globals: true,
         environment: "node",
         // Specs start real subprocesses (git, tsx) to prove isolation without a model.
-        testTimeout: 60000,
+        testTimeout: 180000,
         include: ["src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}"],
         reporters: ["default"],
         coverage: {

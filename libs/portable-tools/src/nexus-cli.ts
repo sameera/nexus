@@ -18,6 +18,7 @@
  *   nexus review-origin                say which review findings are already in a contained pull request
  *   nexus review-post                  check and post /nxs.code-review's ranked review (epic #918)
  *   nexus decision-review prepare      resolve and gather the sources /nxs.decision-review reads
+ *   nexus stage-steps                  print the step files a stage run reads (epic #1327)
  *   nexus workspace init               declare a multi-repo workspace (STORY-60.02)
  *   nexus workspace status             read-only workspace status (STORY-60.03)
  *   nexus workspace docs-root          print the resolved repo-relative docs root (STORY-81.01)
@@ -145,6 +146,7 @@ import { DECISION_REVIEW_SUBVERBS, DECISION_REVIEW_USAGE, runDecisionReview } fr
 import { runWorkspaceAddRepo } from "./workspace-add-repo.js";
 import { runWorkspaceInit } from "./workspace-init.js";
 import { runStageCommand, stageDeps, stageUsage, type StageVerb } from "./stage-command.js";
+import { listStageSteps, oneLine, type StageStepsResult } from "./stage-steps.js";
 
 export interface CliIo {
     /** The invoking working directory (the repo a verb acts on / resolves from). */
@@ -1134,6 +1136,18 @@ const REGISTRY: Record<string, VerbEntry> = {
         ].join("\n"),
         run: runTemplatePath,
     },
+    "stage-steps": {
+        summary: "Print the step files a stage run reads, for its entry mode.",
+        usage: [
+            "  nexus stage-steps <stage> <entry-mode> [--dir <startDir>]",
+            "      Print the absolute path of each step file a run of the stage reads in that entry",
+            "      mode, one per line in step order, from the install location. The feature-flags",
+            "      section of the repository's settings turns the stage's feature flags on or off;",
+            "      --dir sets where the search for those settings starts.",
+            "      Standard output holds paths only; a failure prints none and exits non-zero.",
+        ].join("\n"),
+        run: runStageSteps,
+    },
     "seed-templates": {
         summary: "Retired (epic #1028) — the stages read their templates from the installed release.",
         usage: [
@@ -1312,6 +1326,33 @@ async function runTemplatePath(argv: string[], io: CliIo): Promise<number> {
         return 1;
     }
     io.stdout(result.path);
+    return 0;
+}
+
+/** `nexus stage-steps` — the step list of a stage run (epic #1327). Paths or nothing on stdout. */
+async function runStageSteps(argv: string[], io: CliIo): Promise<number> {
+    const names: string[] = [];
+    let dir: string = ".";
+    let unknown: string | undefined;
+    for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === "--dir" && argv[i + 1] !== undefined) dir = argv[++i];
+        else if (argv[i].startsWith("-")) unknown ??= argv[i];
+        else names.push(argv[i]);
+    }
+    const unexpected: string | undefined = unknown ?? names[2];
+    if (unexpected !== undefined || names.length === 0) {
+        const cause: string = unexpected === undefined ? "no stage name was given" : `unexpected argument '${unexpected}'`;
+        io.stderr(`stage-steps: ${oneLine(cause)}\n${REGISTRY["stage-steps"].usage}`);
+        return 2;
+    }
+    const result: StageStepsResult = listStageSteps(names[0], names[1], path.resolve(io.cwd, dir));
+    if (!result.ok) {
+        io.stderr(`stage-steps: ${result.message}`);
+        return 1;
+    }
+    for (const file of result.paths) {
+        io.stdout(file);
+    }
     return 0;
 }
 

@@ -81,8 +81,8 @@ edited body is what runs. There is no deploy step, no copy to refresh and no sec
 sync — the duplicate-set diagnostic stays quiet because the pointers and the checkout are the same
 files, compared by resolved real path.
 
-Re-run the install verb only when you add or remove a component file; editing an existing one needs
-nothing.
+Re-run the install verb only when you add or remove a component file, a stage's step file included;
+editing an existing one needs nothing.
 
 ## The other half of the loop: put the executable on your PATH
 

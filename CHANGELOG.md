@@ -5,6 +5,18 @@ an item says is what a lead running a pipeline stage will experience differently
 commit was called, not which file moved, not which library moved. A release that changes no stage
 behaviour says so.
 
+## 2.5.0
+
+- No change to how any pipeline stage behaves.
+- **A new command, `nexus stage-steps <stage> <entry-mode>`.** It prints the step files a stage run
+  reads, as absolute paths in step order. No shipped stage has step files yet, so no stage calls it.
+- **Feature flags for step files.** A `feature-flags` section in your repository settings turns a
+  stage's own flag on or off, one `<stage>/<flag>: on` line each. A flag adds, drops or swaps a step.
+  A flag you do not name is off. No shipped stage declares a flag yet.
+- **The command prints a whole list or none.** It refuses an unknown stage or entry mode and names the
+  accepted ones. It also refuses a missing step file, a settings file it cannot read and a flag entry it
+  cannot apply. The cause goes to the error stream on one line.
+
 ## 2.4.0
 
 - **A full disk no longer rejects a story.** `nexus implement` stops and names the disk as an
